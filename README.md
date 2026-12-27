@@ -1,49 +1,79 @@
-<p align="center"><img src="Source/Assets/Branding/logo_official.png" width="180" alt="Sah Do Mu Sool logo"></p>
-
 <h1 align="center">Sah Do Mu Sool: FIGHTERS</h1>
 
-<p align="center">A 2D platform fighter built around the martial art Sah Do Mu Sool. Play online with a room code, on one computer, or against the computer.</p>
+<p align="center">
+  A free 1v1 platform fighter with four arenas and three martial artists.<br>
+  Take on the computer, share a keyboard, or invite a friend online.
+</p>
 
-<h2 align="center">
-<a href="https://github.com/SwashX-dev/Sah-Do-Mu-Sool-FIGHTERS-Source-/releases/latest/download/SahDoMuSoolFighters-Setup.exe">⬇ Download for Windows</a>
-&nbsp;&nbsp;|&nbsp;&nbsp;
-<a href="https://github.com/SwashX-dev/Sah-Do-Mu-Sool-FIGHTERS-Source-/releases/latest/download/SahDoMuSoolFighters-macOS.dmg">⬇ Download for macOS</a>
-</h2>
+<table align="center">
+  <tr>
+    <td align="center" width="450">
+      <h3><a href="https://github.com/SwashX-dev/Sah-Do-Mu-Sool-FIGHTERS-Source-/releases/latest/download/SahDoMuSoolFighters-Setup.exe">↓ Download for Windows</a></h3>
+      Windows 10 or 11 · 64-bit · EXE
+    </td>
+    <td align="center" width="450">
+      <h3><a href="https://github.com/SwashX-dev/Sah-Do-Mu-Sool-FIGHTERS-Source-/releases/latest/download/SahDoMuSoolFighters-macOS.dmg">↓ Download for Mac</a></h3>
+      macOS 11+ · Apple silicon and Intel · DMG
+    </td>
+  </tr>
+</table>
 
-Free. No account, no other software needed. Windows 10 or 11 (64-bit), or macOS 11 or newer (Apple silicon and Intel).
+<p align="center">
+  <a href="#installation">Installation</a> ·
+  <a href="#your-first-match">Your first match</a> ·
+  <a href="#controls">Controls</a> ·
+  <a href="#development">Development</a> ·
+  <a href="https://github.com/SwashX-dev/Sah-Do-Mu-Sool-FIGHTERS-Source-/releases/latest">Release notes</a>
+</p>
 
-## Install on Windows
+![Kyle launches Kaden across Mountain Dojo in a three-stock match](Documentation/screenshots/fight.png)
 
-1. Download and open **SahDoMuSoolFighters-Setup.exe**.
-2. Windows may show "Windows protected your PC", because the game is not signed with a paid certificate. Choose **More info**, then **Run anyway**.
-3. Follow the installer. It needs no administrator password. Start the game from the desktop or the Start menu.
+<p align="center">
+  <a href="Documentation/screenshots/title.png"><img src="Documentation/screenshots/title.png" width="32%" alt="Title screen with Kyle and Kaden"></a>
+  <a href="Documentation/screenshots/select.png"><img src="Documentation/screenshots/select.png" width="32%" alt="Fighter selection comparing Kyle’s speed and Kaden’s jumping ability"></a>
+  <a href="Documentation/screenshots/crates.png"><img src="Documentation/screenshots/crates.png" width="32%" alt="Legendary Noel and his stat changes after opening a crate"></a>
+</p>
 
-Without an installer: download [the zip](https://github.com/SwashX-dev/Sah-Do-Mu-Sool-FIGHTERS-Source-/releases/latest/download/SahDoMuSoolFighters-Windows.zip), extract all of it, and open `SahDoMuSoolFighters.exe`.
+## Installation
 
-## Install on macOS
+**Windows** — Open `SahDoMuSoolFighters-Setup.exe`, follow the installer and select **Play now**. You can launch the game again from the Start menu. For a portable copy, [download the Windows ZIP](https://github.com/SwashX-dev/Sah-Do-Mu-Sool-FIGHTERS-Source-/releases/latest/download/SahDoMuSoolFighters-Windows.zip), extract the entire folder and run `SahDoMuSoolFighters.exe` inside it.
 
-1. Download and open **SahDoMuSoolFighters-macOS.dmg**, then drag the game onto **Applications**.
-2. Open the game from Applications. The first time, macOS says it cannot verify the app, because it is not registered with Apple. Choose **Done**.
-3. Open **System Settings**, then **Privacy & Security**. Scroll down and choose **Open Anyway** next to the game's name, then confirm.
+**Mac** — Open `SahDoMuSoolFighters-macOS.dmg`, drag the game into **Applications**, then open it from there. The same download runs on Apple silicon and Intel Macs.
 
-You do this once. Only do it for a copy you downloaded from this page.
+<details>
+<summary><strong>First launch blocked by Windows or macOS?</strong></summary>
 
-## Play online
+The Windows installer is unsigned. The Mac app is signed locally and has not been notarized by Apple. Only continue if you trust the download. You can compare its SHA-256 hash with the [checksums for the latest release](https://github.com/SwashX-dev/Sah-Do-Mu-Sool-FIGHTERS-Source-/releases/latest/download/SHA256SUMS.txt).
 
-1. Both players open the game and choose **Play Online**.
-2. One player creates a room and sends the 6-character code to the other.
-3. The other player joins with that code. Pick fighters, press ready, fight.
+- **Windows** — If SmartScreen shows “Windows protected your PC,” choose **More info** → **Run anyway**.
+- **Mac** — If macOS cannot verify the developer, dismiss the alert. In **System Settings** → **Privacy & Security**, find the game and choose **Open Anyway**. On older versions, look in **System Preferences** → **Security & Privacy** → **General**.
 
-There is nothing to set up on your router. Both players need the same version of the game. The players' computers connect directly to each other, so the other player's computer can see your IP address, as in any peer-to-peer game. Some company, school and mobile networks block direct connections. If a room will not connect, try another network.
+</details>
+
+**Updates** — The game checks GitHub at launch. Choose **Update now** and then **Install and restart** to keep playing with your existing save. You can keep playing offline if you skip an update.
+
+## Your first match
+
+Choose **Single Player** to start as **Noel** against another Noel on Easy. Each hit raises your opponent’s damage percentage, which makes the next hit send them farther. Knock them out of the arena to take a stock. Take their last stock to win.
+
+**Off the edge?** Jump back toward the stage, then use **Up + Special** (`W` + `L` on the keyboard) to gain height. In **Training**, turn on **Show hit areas** and **Show frame data** to practice timing.
+
+Finish a solo or online match of at least 20 seconds to earn coins, even if you lose. Your first win of the day adds 200 coins, enough for one **Character Crate**. Crates can unlock **Kyle** for fast, close-range strikes, **Kaden** for long kicks and high jumps, or a new rarity for a fighter you own. Turn on **Balanced stats** to play without rarity bonuses or penalties.
+
+### Play with a friend
+
+- **On one computer** — Choose **Local Multiplayer**. On a shared keyboard, press **Space** to join on the left and **Enter** to join on the right. You can also use controllers.
+- **Online** — Both players need the same game version. In **Play Online**, choose **Create Room** and share the six-character code privately. Your friend chooses **Join Room** and enters the code. Select **Ready** to keep your equipped fighter or **Change Character** to pick another. The match starts when both players are ready.
+
+Online matches use a direct peer-to-peer connection, so your opponent can see your IP address. If a network blocks direct connections, try another network.
 
 ## Controls
 
-These are the defaults. Everything can be changed in **Settings**.
+Hold a direction while attacking to change the move. You can remap each layout under **Settings** → **Buttons**.
 
 | Action | Keyboard | Xbox | PlayStation |
-| --- | --- | --- | --- |
-| Move | A / D | Left stick or D-pad | Left stick or D-pad |
-| Up / down | W / S | Left stick or D-pad | Left stick or D-pad |
+| :--- | :--- | :--- | :--- |
+| Move and aim | W A S D | Left stick or D-pad | Left stick or D-pad |
 | Jump | Space | A | Cross |
 | Light attack | J | X | Square |
 | Heavy attack | K | Y | Triangle |
@@ -55,41 +85,35 @@ These are the defaults. Everything can be changed in **Settings**.
 | Walk (hold) | Left Ctrl | Press left stick | L3 |
 | Pause | Esc | Menu | Options |
 
-Hold a direction with an attack or special for a different move. With two players on one keyboard, player 1 uses the left side (attacks on F, G, H) and player 2 uses the arrow keys and the number pad.
+<details>
+<summary><strong>Two players on one keyboard</strong></summary>
 
-## Updates
+| Action | Left player | Right player | Right player without a number pad |
+| :--- | :--- | :--- | :--- |
+| Move and aim | W A S D | Arrow keys | Arrow keys |
+| Jump | Space | Num 0 | Right Shift |
+| Light attack | F | Num 1 | Comma |
+| Heavy attack | G | Num 2 | Period |
+| Special | H | Num 3 | Slash |
+| Block | Left Shift | Num 4 | Semicolon |
+| Grab | R | Num 5 | Apostrophe |
+| Dodge | T | Num 6 | Left bracket |
+| Sprint (hold) | E | Num 8 | Right bracket |
+| Walk (hold) | Left Ctrl | Num 7 | Right Ctrl |
+| Pause | Esc | Num Enter | Backspace |
 
-The game looks for a new version each time it starts. If there is one, choose **Update now**, then **Install and restart**. Every download is checked before anything is replaced, and if the new version does not start, the old one is put back. Your progress is kept. Offline play always works without updating.
+</details>
 
-## Screenshots
+## Development
 
-| | |
-| --- | --- |
-| ![Title screen](Documentation/screenshots/title.png) | ![Fighter selection](Documentation/screenshots/select.png) |
-| ![A match](Documentation/screenshots/fight.png) | ![Crates](Documentation/screenshots/crates.png) |
+Open [Source/project.godot](Source/project.godot) in [Godot 4.7.2](https://godotengine.org/download/archive/4.7.2-stable/) and press **F5**. The project uses GDScript and includes the WebRTC libraries for Windows and macOS.
 
----
+| Task | Where to start |
+| :--- | :--- |
+| Add a fighter | [Character guide](Documentation/ADDING_A_CHARACTER.md) · [Move list](Documentation/MOVES.md) · [Sprite sheets](ArtSource/Characters) |
+| Change gameplay | [Simulation](Source/Scripts/sim) · [Fighters](Source/Characters) · [Arenas](Source/Arenas) · [System interfaces](Documentation/CONTRACTS.md) |
+| Work on multiplayer | [Rooms and rollback](Source/Networking) · [Optional signaling server](Multiplayer%20Server/README.md) |
+| Test and package | [Build instructions](Documentation/BUILDING.md) · [Test suite](Source/Tests) · [macOS testing](Documentation/MACOS_STATUS.md) |
+| Publish an update | [Release guide](Documentation/RELEASING.md) · [Changelog](CHANGELOG.md) |
 
-## For developers
-
-The game is made with [Godot 4.7.2](https://godotengine.org/download/archive/4.7.2-stable/) and GDScript. Open `Source/project.godot` in the editor and press F5. The WebRTC library is included for Windows and macOS.
-
-| Folder | Contents |
-| --- | --- |
-| `Source/` | The Godot project |
-| `Source/Characters/`, `Source/Arenas/` | One folder per fighter and per arena |
-| `Source/Scripts/` | Simulation, match view, AI, progression, updater |
-| `Source/Networking/` | Rooms, connection and rollback |
-| `Source/UI/` | Menus and in-match display |
-| `Source/Tests/` | Headless tests |
-| `Multiplayer Server/` | Optional signaling server you can host yourself |
-| `Tools/build/` | Export, packaging, installer and update tests |
-| `Documentation/` | Engineering documents |
-
-- **Run the tests:** `python Tools/build/run_tests.py --godot <Godot binary> --import`
-- **Add a fighter:** make a folder in `Source/Characters/` with a `character.json` and its sprites. No code changes. See [Adding a character](Documentation/ADDING_A_CHARACTER.md).
-- **Build:** see [Building](Documentation/BUILDING.md).
-- **Release:** raise `config/version` in `Source/project.godot`, add a section to `CHANGELOG.md`, commit, then push a tag such as `v1.0.1`. GitHub builds, tests and publishes it. See [Releasing](Documentation/RELEASING.md).
-- **Interfaces between systems:** [Contracts](Documentation/CONTRACTS.md). **State of macOS support:** [macOS status](Documentation/MACOS_STATUS.md).
-
-The code is under the [MIT licence](LICENSE). Godot Engine, the WebRTC libraries and the fonts have their own licences, listed in [Third-party notices](Documentation/THIRD_PARTY_NOTICES.md). The Sah Do Mu Sool logo belongs to its owner and is not covered by the MIT licence.
+The code uses the [MIT license](LICENSE). The Sah Do Mu Sool logo belongs to its owner and is excluded from that license. See [third-party notices](Documentation/THIRD_PARTY_NOTICES.md) for Godot, WebRTC and the fonts.
