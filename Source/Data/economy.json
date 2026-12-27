@@ -1,0 +1,15 @@
+{
+  "schema": 1,
+  "rewards": {
+    "online": {"win": 150, "loss": 50},
+    "solo": {"win": 100, "loss": 50}
+  },
+  "first_daily_win": 200,
+  "crate_price": 200,
+  "min_match_seconds": 20,
+  "duplicate_refund": {
+    "cursed": 40, "weakened": 50, "standard": 60, "uncommon": 80,
+    "rare": 120, "epic": 180, "legendary": 400, "mythical": 1000
+  },
+  "strip": {"length": 48, "stop_min": 38, "stop_max": 42}
+}

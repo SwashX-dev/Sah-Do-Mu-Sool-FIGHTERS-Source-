@@ -1,0 +1,53 @@
+extends SceneTree
+## Version comparison, allowed addresses and update.json validation.
+
+const Feed = preload("res://Scripts/update/release_feed.gd")
+
+var _failed := false
+
+
+func _initialize() -> void:
+	_versions()
+	_urls()
+	_manifest()
+	quit(1 if _failed else 0)
+
+
+func _check(ok: bool, what: String) -> void:
+	print(("PASS " if ok else "FAIL ") + what)
+	_failed = _failed or not ok
+
+
+func _versions() -> void:
+	var ordered: Array[String] = ["0.9.9", "1.0.0-alpha", "1.0.0-alpha.1", "1.0.0-alpha.beta", "1.0.0-beta.2",
+		"1.0.0-beta.11", "1.0.0", "1.0.1", "1.0.10", "1.2.0", "2.0.0", "10.0.0"]
+	var ok := true
+	for i in ordered.size():
+		for j in ordered.size():
+			ok = ok and Feed.compare_versions(ordered[i], ordered[j]) == signi(i - j)
+	_check(ok, "semantic versions sort correctly")
+	_check(Feed.compare_versions("v1.2.3", "1.2.3+build.5") == 0, "leading v and build data are ignored")
+	_check(Feed.compare_versions("latest", "1.0.0") == 0 and Feed.compare_versions("9.9", "1.0.0") == 0, "unreadable versions never win")
+
+
+func _urls() -> void:
+	var good := ["https://github.com/a/b/releases/latest/download/update.json", "https://release-assets.githubusercontent.com/x?y=z"]
+	var bad := ["http://github.com/a", "https://github.com.evil.example/a", "https://evil.example/github.com", "https://github.com:8443/a",
+		"https://github.com@evil.example/a", "file:///C:/a", "https://raw.githubusercontent.com/a", "http://127.0.0.1/a", ""]
+	for url: String in good:
+		_check(Feed.url_allowed(url, false), "allowed: " + url)
+	for url: String in bad:
+		_check(not Feed.url_allowed(url, false), "refused: " + url)
+	_check(Feed.url_allowed("http://127.0.0.1:8000/a", true) and not Feed.url_allowed("http://10.0.0.1/a", true), "the test mode adds only this computer")
+
+
+func _manifest() -> void:
+	var entry := {"name": "Game-Windows.zip", "size": 10, "sha256": "a".repeat(64)}
+	var base := {"version": "1.1.0", "minimum_version": "1.0.0", "files": {"windows": entry}}
+	_check(Feed.parse_manifest(JSON.stringify(base).to_utf8_buffer(), "windows").get("version") == "1.1.0", "a valid update.json is accepted")
+	_check(Feed.parse_manifest(JSON.stringify(base).to_utf8_buffer(), "macos").has("error"), "a missing platform is refused")
+	_check(Feed.parse_manifest("<html>".to_utf8_buffer(), "windows").has("error"), "a page that is not JSON is refused")
+	for change: Dictionary in [{"name": "../x.zip"}, {"name": "x.exe"}, {"size": 0}, {"size": "10"}, {"size": 1e12}, {"sha256": "abc"}]:
+		var copy := base.duplicate(true)
+		(copy["files"]["windows"] as Dictionary).merge(change, true)
+		_check(Feed.parse_manifest(JSON.stringify(copy).to_utf8_buffer(), "windows").has("error"), "refused: %s" % change)

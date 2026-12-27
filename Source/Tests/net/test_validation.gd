@@ -1,0 +1,126 @@
+extends SceneTree
+## Hostile input: random bytes, truncations, wrong types and out of range values must be rejected quietly.
+
+const C := preload("res://Scripts/sim/sim_const.gd")
+const Proto := preload("res://Networking/protocol.gd")
+const PeerLink := preload("res://Networking/peer_link.gd")
+const NetConfig := preload("res://Networking/net_config.gd")
+const Rollback := preload("res://Networking/rollback_session.gd")
+const Mqtt := preload("res://Networking/mqtt_client.gd")
+const Fake := preload("res://Tests/net/fake_sim.gd")
+var fails := 0
+var rng := RandomNumberGenerator.new()
+
+
+func check(ok: bool, what: String) -> void:
+	print(("PASS " if ok else "FAIL ") + what)
+	if not ok:
+		fails += 1
+
+
+func noise(n: int) -> PackedByteArray:
+	var b := PackedByteArray()
+	b.resize(n)
+	for i in n:
+		b[i] = rng.randi() & 255
+	return b
+
+
+func ctl(d: Variant) -> Dictionary:
+	return Proto.parse_ctl(JSON.stringify(d).to_utf8_buffer())
+
+
+func _init() -> void:
+	rng.seed = 5
+	var lob := {"settings": {"stocks": 3, "time": 420, "arena": "dojo", "balanced": false},
+			"players": [{"slot": 0, "name": "Alpha", "char": "noel", "rarity": "standard", "ready": true, "connected": true},
+			{"slot": 1, "name": "Bravo", "char": "kyle", "rarity": "standard", "ready": false, "connected": true}]}
+	check(ctl({"t": "lobby", "lobby": lob}).lobby.players[1].name == "Bravo", "valid lobby accepted")
+	check(ctl({"t": "ready", "on": true}) == {"t": "ready", "on": true}, "valid ready accepted")
+	check(not ctl({"t": "ready", "on": true, "evil": [1]}).has("evil"), "unknown fields dropped")
+	var bad: Array = [null, 5, [], "x", {}, {"t": 5}, {"t": "nope"}, {"t": "ready"}, {"t": "ready", "on": 1}, {"t": "ready", "on": "true"},
+		{"t": "loadout", "char": "../x", "rarity": "standard", "name": "A"}, {"t": "loadout", "char": "noel", "rarity": ["a"], "name": "A"},
+		{"t": "loadout", "char": "n".repeat(33), "rarity": "standard", "name": "A"}, {"t": "resync", "mid": 0, "req": 1}, {"t": "resync", "mid": 1.5, "req": 1},
+		{"t": "resync", "mid": 1e300, "req": 1}, {"t": "result", "mid": 1, "winner": 9, "stocks": [], "kos": [], "ticks": 1},
+		{"t": "result", "mid": 1, "winner": 0, "stocks": [1, 2, 3, 4, 5], "kos": [], "ticks": 1}, {"t": "result", "mid": 1, "winner": 0, "stocks": [-1], "kos": [], "ticks": 1},
+		{"t": "start_go", "mid": 1, "n": "zz", "check": ""}, {"t": "welcome", "slot": 0, "token": "a".repeat(32), "lobby": lob}, {"t": "lobby", "lobby": []},
+		{"t": "lobby", "lobby": {"settings": lob.settings, "players": []}}, {"t": "lobby", "lobby": {"settings": lob.settings, "players": [lob.players[1]]}},
+		{"t": "lobby", "lobby": {"settings": {"stocks": 9999, "time": 1, "arena": "dojo", "balanced": false}, "players": lob.players}},
+		{"t": "lobby", "lobby": {"settings": lob.settings, "players": [lob.players[0], lob.players[0], lob.players[0], lob.players[0], lob.players[0]]}}]
+	var leaked := 0
+	for b: Variant in bad:
+		if not ctl(b).is_empty():
+			leaked += 1
+			print("  leaked ", b)
+	check(leaked == 0, "%d malformed messages rejected" % bad.size())
+	leaked = 0
+	for _i in 20000:
+		var b := noise(rng.randi() % 80)
+		if b.size() > 0 and rng.randf() < 0.5:
+			b[0] = [0x7B, 1, 4][rng.randi() % 3]
+		if not Proto.parse_ctl(b).is_empty() or not Proto.decode_state(b, 40).is_empty():
+			leaked += 1
+	check(leaked == 0, "20000 random packets rejected on the reliable channel")
+	check(ctl({"t": "ready", "on": true, "pad": "x".repeat(9000)}).is_empty(), "oversized message rejected")
+
+	var good := Proto.encode_input(77, 1, 50, 3, 40, 30, 0xDEADBEEF, 41, PackedInt32Array([1, 2, 0xFFFFFF]))
+	var d := Proto.decode_input(good)
+	check(d.mid == 77 and d.tick == 50 and d.cs == 0xDEADBEEF and d.inputs[2] == C.IN_MASK, "input packet round trip, bits masked")
+	leaked = 0
+	for n in good.size():
+		if not Proto.decode_input(good.slice(0, n)).is_empty():
+			leaked += 1
+	check(leaked == 0, "truncated input packets rejected")
+	var sim := Fake.new()
+	sim.setup({"seed": 3}, [{}, {}] as Array[Dictionary], {})
+	var s := Rollback.new()
+	s.configure(77, 0, 2, false)
+	s.send_unreliable = func(_b: PackedByteArray) -> void: pass
+	s.send_reliable = func(_v: Variant) -> void: pass
+	s.start(sim, {})
+	for _i in 30000:
+		var b := good.duplicate() if rng.randf() < 0.7 else noise(30 + 2 * (rng.randi() % 60))
+		for _k in 1 + rng.randi() % 4:
+			b[rng.randi() % b.size()] = rng.randi() & 255
+		s.on_input_packet(1, b)
+		if _i % 10 == 0:
+			s.advance(PackedInt32Array([rng.randi() & C.IN_MASK]))
+	check(s.tick >= 0 and s.tick - s.confirmed_tick() <= Rollback.MAX_ROLLBACK + 1 and s.confirmed_tick() < s.tick + 512, "30000 corrupted input packets: session still consistent")
+	var st := Proto.encode_state(77, 1, 10, sim.save_state())
+	check(Proto.decode_state(st, 40).state == sim.save_state(), "state packet round trip")
+	check(Proto.decode_state(st, 41).is_empty() and Proto.decode_state(st.slice(0, st.size() - 5), 40).is_empty(), "wrong size and cut state rejected")
+	s = Rollback.new()
+	s.configure(77, 1, 2, false)
+	s.start(sim, {})
+	sim.step(PackedInt32Array([1, 2]))
+	var before := sim.checksum()
+	s.on_state_packet(st)
+	check(sim.checksum() == before, "state that was never asked for is ignored")
+	var ref := PackedInt64Array()
+	ref.resize(C.H.SIZE + 2 * C.F.SIZE + 32)
+	ref[C.H.COUNT] = 2
+	for i in 2:
+		ref[C.H.SIZE + i * C.F.SIZE + C.F.FACING] = 1
+	check(Proto.state_ok(ref, ref, []), "plausible match state accepted")
+	leaked = 0
+	for v: Array in [[C.H.COUNT, 9], [C.H.PHASE, 77], [C.H.SIZE + C.F.STATE, 500], [C.H.SIZE + C.F.MOVE, 9999], [C.H.SIZE + C.F.X, 1 << 40], [C.H.SIZE + C.F.FACING, 0], [C.H.SIZE + C.F.GRAB_OTHER, 7], [C.H.SIZE + C.F.STOCKS, -5]]:
+		var t := ref.duplicate()
+		t[v[0]] = v[1]
+		if Proto.state_ok(t, ref, []):
+			leaked += 1
+	check(leaked == 0, "states with impossible values rejected")
+
+	check(Proto.clean_name("  Al\u0007pha\n\u202Eevil  ") == "Alphaevil", "control and direction characters removed from names")
+	check(Proto.clean_name("x".repeat(500)).length() == Proto.NAME_MAX and Proto.clean_name(12) == "Player" and Proto.clean_name("\u200B ") == "Player", "name length and type bounded")
+	check(Proto.clean_name("Jos\u00E9 \uD55C\uAE00") == "Jos\u00E9 \uD55C\uAE00", "normal letters from other scripts kept")
+	check(ctl({"t": "loadout", "char": "noel", "rarity": "standard", "name": "\uD55C\uAE00 \u0E01\u00E9"}).get("name") == "\uD55C\uAE00 \u0E01\u00E9", "names in other scripts pass the encoding check")
+	check(Proto.normalise_code(" k7m-x42 ") == "K7MX42" and Proto.normalise_code("K7MX4") == "" and Proto.normalise_code("K7MX4O") == "", "room codes normalised and checked")
+	check(PeerLink.clean_candidates([["0", 0, "candidate:1 1 UDP 1 192.0.2.1 5 typ host"], ["0", 0, "evil"], ["0", -1, "candidate:"], [1, 2], "x", ["0", 0, "candidate:\nx"]]).size() == 1, "only well formed candidates pass")
+	check(NetConfig.clean({"stun": ["http://x", 5, "stun:a:1"], "turn": [{"urls": ["file:///x"]}, 7], "mqtt_brokers": ["ws://plain"], "signaling_url": "javascript:1"}) == {"signaling_url": "", "mqtt_brokers": [], "stun": ["stun:a:1"], "turn": [], "force_relay": false}, "config entries checked")
+	var m := Mqtt.new()
+	for _i in 5000:
+		m._buf = noise(rng.randi() % 200)
+		m._parse()
+	check(true, "MQTT parser survived 5000 random buffers")
+	print("RESULT %s" % ("PASS" if fails == 0 else "FAIL"))
+	quit(1 if fails > 0 else 0)

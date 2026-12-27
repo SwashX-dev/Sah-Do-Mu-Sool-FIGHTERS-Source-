@@ -1,0 +1,1088 @@
+extends RefCounted
+## A computer player. think() returns the input bits for this tick, exactly like a human's controls.
+##
+## Fair play: the opponent is only ever seen through a copy of the match that is `delay` ticks old. Everything about
+## where they are now is a guess from that. The levels differ in reaction time, judgement, aim, combos, defence,
+## launch control, recovery and how varied they play. No level changes damage or speed.
+## Decisions use whole numbers and a private random sequence, so the same seed always plays the same match.
+@warning_ignore_start("integer_division")
+
+const C = preload("res://Scripts/sim/sim_const.gd")
+const Moves = preload("res://Scripts/ai/ai_moves.gd")
+
+const SUB := 256
+const HS: int = C.H.SIZE
+const FS: int = C.F.SIZE
+const X: int = C.F.X
+const Y: int = C.F.Y
+const VX: int = C.F.VX
+const VY: int = C.F.VY
+const FACING: int = C.F.FACING
+const STATE: int = C.F.STATE
+const STATE_T: int = C.F.STATE_T
+const MOVE: int = C.F.MOVE
+const MOVE_T: int = C.F.MOVE_T
+const DAMAGE: int = C.F.DAMAGE
+const STOCKS: int = C.F.STOCKS
+const STAMINA: int = C.F.STAMINA
+const GROUNDED: int = C.F.GROUNDED
+const PLATFORM: int = C.F.PLATFORM
+const JUMPS: int = C.F.JUMPS_LEFT
+const HITLAG: int = C.F.HITLAG
+const HITSTUN: int = C.F.HITSTUN
+const INVULN: int = C.F.INVULN
+const FLAGS: int = C.F.FLAGS
+const LEFT: int = C.IN_LEFT
+const RIGHT: int = C.IN_RIGHT
+const UP: int = C.IN_UP
+const DOWN: int = C.IN_DOWN
+const JUMP: int = C.IN_JUMP
+const LIGHT: int = C.IN_LIGHT
+const HEAVY: int = C.IN_HEAVY
+const SPECIAL: int = C.IN_SPECIAL
+const BLOCK: int = C.IN_BLOCK
+const GRAB: int = C.IN_GRAB
+const DODGE: int = C.IN_DODGE
+const TAPS: int = C.IN_JUMP | C.IN_LIGHT | C.IN_HEAVY | C.IN_SPECIAL | C.IN_GRAB | C.IN_DODGE
+const HISTORY := 32
+
+enum Mode { APPROACH, HOVER, RETREAT, JUMP_IN, GUARD, IDLE }
+
+## delay: reaction ticks. think: ticks between plans. check: ticks between looks for an opening. The rest are percent,
+## except noise (score points) and aim (px of misjudged distance).
+const LEVELS := {
+	"easy": {"delay": 26, "think": 34, "check": 11, "act": 32, "noise": 70, "aim": 34, "lead": 30, "defend": 10, "combo": 10, "di": 0, "tech": 5, "recover": 72, "punish": 15, "edge": 0, "mix": 5},
+	"normal": {"delay": 21, "think": 24, "check": 8, "act": 46, "noise": 42, "aim": 20, "lead": 60, "defend": 24, "combo": 40, "di": 25, "tech": 25, "recover": 86, "punish": 40, "edge": 6, "mix": 10},
+	"hard": {"delay": 14, "think": 16, "check": 4, "act": 74, "noise": 22, "aim": 9, "lead": 85, "defend": 44, "combo": 68, "di": 60, "tech": 50, "recover": 95, "punish": 70, "edge": 16, "mix": 16},
+	"expert": {"delay": 10, "think": 11, "check": 3, "act": 88, "noise": 9, "aim": 3, "lead": 95, "defend": 72, "combo": 90, "di": 88, "tech": 80, "recover": 100, "punish": 88, "edge": 28, "mix": 24},
+	"nightmare": {"delay": 5, "think": 8, "check": 2, "act": 100, "noise": 3, "aim": 0, "lead": 100, "defend": 94, "combo": 100, "di": 100, "tech": 96, "recover": 100, "punish": 100, "edge": 40, "mix": 30},
+}
+
+var slot := 0
+var difficulty := "normal"
+
+var _k: Dictionary = LEVELS["normal"]
+var _delay := 21
+var _rng := 1
+var _sim: RefCounted = null
+var _books: Array[Moves.Book] = []
+var _me: Moves.Book = null
+var _foe: Moves.Book = null
+var _foe_slot := -1
+var _hist: Array[PackedInt64Array] = []
+var _head := 0
+
+# Arena, in px.
+var _floors: PackedInt32Array = [] ## left, right, y, is_solid
+var _solids: PackedInt32Array = [] ## left, top, right, bottom
+var _ledges: PackedInt32Array = [] ## x, y, dir
+var _blast: PackedInt32Array = []
+
+# Plan.
+var _tick := 0
+var _last := 0
+var _script: Array[PackedInt32Array] = [] ## [bits, ticks]
+var _mode := Mode.HOVER
+var _mode_until := 0
+var _check_at := 0
+var _aim := 0
+var _hold_jump_until := 0
+var _attack_id := -1 ## tick at which the current own move started
+var _follow := false
+var _threat_id := -1
+var _threat_plan := 0
+var _threat_until := 0
+var _launch_id := -1
+var _launch_bits := 0
+var _tech_try := false
+var _ledge_wait := 0
+var _ledge_pick := 0
+var _sloppy := false ## this trip back to the stage is played badly
+var _was_off := false
+var _chasing := false
+var _next_jump := 0
+var _recent := PackedInt32Array([-1, -1, -1, -1])
+var _recent_at := 0
+
+# This tick, in px. `o` values are the guess of where the opponent is now.
+var _s: PackedInt64Array = []
+var _b := 0
+var _x := 0
+var _y := 0
+var _vx := 0
+var _vy := 0
+var _face := 1
+var _ground := false
+var _d: PackedInt64Array = [] ## delayed view
+var _ob := 0
+var _ox := 0
+var _oy := 0
+var _ovx := 0
+var _ovy := 0
+var _oground := false
+var _ost := 0
+var _o_stun := 0 ## ticks the opponent still cannot act, as far as we can tell
+
+var _best: Moves.Move = null
+var _best_face := 1
+var _best_score := 0
+
+
+func setup(p_slot: int, p_difficulty: String, p_seed: int) -> void:
+	slot = p_slot
+	difficulty = p_difficulty if LEVELS.has(p_difficulty) else "normal"
+	_k = LEVELS[difficulty]
+	_delay = _k["delay"]
+	_rng = ((p_seed * 48271) ^ (p_slot * 7919 + 12345)) & 0x7fffffff
+	_sim = null
+
+
+func think(sim: RefCounted) -> int:
+	if sim != _sim:
+		_bind(sim)
+	_s = sim.get("S")
+	_tick = _s[C.H.TICK]
+	# Must be a real copy. Packed arrays are shared by reference, and a shared one would show the present.
+	_head = (_head + 1) % HISTORY
+	_hist[_head] = _s.duplicate()
+	var out := 0
+	if _s[C.H.PHASE] == C.Ph.FIGHT:
+		_look()
+		out = _play()
+	# A button only counts when it goes down, so let go for a tick between two presses.
+	if _tick >= _hold_jump_until:
+		out &= ~(_last & TAPS & ~HEAVY)
+	else:
+		out &= ~(_last & TAPS & ~HEAVY & ~JUMP)
+	if out & LEFT and out & RIGHT:
+		out &= ~(LEFT | RIGHT)
+	_last = out
+	return out
+
+
+func _bind(sim: RefCounted) -> void:
+	_sim = sim
+	_books.clear()
+	for l: Dictionary in sim.get("loadouts"):
+		_books.append(Moves.read(l))
+	_me = _books[slot]
+	_hist.resize(HISTORY)
+	var first: PackedInt64Array = sim.get("S")
+	for i: int in HISTORY:
+		_hist[i] = first.duplicate()
+	_floors.clear()
+	_solids.clear()
+	_ledges.clear()
+	_blast.clear()
+	var arena: Dictionary = sim.get("arena")
+	for r: Array in arena["solids"]:
+		_solids.append_array([int(r[0]), int(r[1]), int(r[0]) + int(r[2]), int(r[1]) + int(r[3])])
+		_floors.append_array([int(r[0]), int(r[0]) + int(r[2]), int(r[1]), 1])
+	for r: Array in arena["platforms"]:
+		_floors.append_array([int(r[0]), int(r[0]) + int(r[2]), int(r[1]), 0])
+	for r: Array in arena["ledges"]:
+		_ledges.append_array([int(r[0]), int(r[1]), int(r[2])])
+	for v: Variant in arena["blast"]:
+		_blast.append(int(v))
+	_script.clear()
+	_last = 0
+	_mode_until = 0
+	_foe_slot = -1
+	_next_jump = 0
+	_check_at = 0
+	_hold_jump_until = 0
+	_threat_until = 0
+	_threat_id = -1
+
+
+func _rand(n: int) -> int:
+	_rng = (_rng * 1103515245 + 12345) & 0x7fffffff
+	return (_rng >> 12) % maxi(1, n)
+
+
+func _chance(percent: int) -> bool:
+	return _rand(100) < percent
+
+
+func _toward(x: int) -> int:
+	return RIGHT if x > _x else LEFT
+
+
+# ---------------------------------------------------------------- seeing
+
+func _look() -> void:
+	_b = HS + slot * FS
+	_x = _s[_b + X] / SUB
+	_y = _s[_b + Y] / SUB
+	_vx = _s[_b + VX]
+	_vy = _s[_b + VY]
+	_face = _s[_b + FACING]
+	_ground = _s[_b + GROUNDED] == 1
+	_d = _hist[posmod(_head - _delay, HISTORY)]
+	_pick_foe()
+	if _foe_slot < 0:
+		return
+	_ob = HS + _foe_slot * FS
+	_ost = _d[_ob + STATE]
+	_oground = _d[_ob + GROUNDED] == 1
+	_ovx = _d[_ob + VX]
+	_ovy = _d[_ob + VY]
+	_o_stun = _stuck_for(_ost)
+	var now := _foe_at(0)
+	_ox = now.x
+	_oy = now.y
+
+
+func _pick_foe() -> void:
+	var best := -1
+	var best_distance := 1 << 30
+	var team := _s[_b + C.F.TEAM]
+	for i: int in _s[C.H.COUNT]:
+		var o := HS + i * FS
+		if i == slot or _d[o + STOCKS] <= 0 or _d[o + C.F.TEAM] == team:
+			continue
+		var distance := absi(_d[o + X] / SUB - _x) + absi(_d[o + Y] / SUB - _y)
+		if i == _foe_slot:
+			distance -= 150
+		if distance < best_distance:
+			best_distance = distance
+			best = i
+	if best != _foe_slot:
+		_foe_slot = best
+		_foe = _books[best] if best >= 0 else null
+
+
+## How long the opponent stays unable to act, from what was seen `delay` ticks ago.
+func _stuck_for(st: int) -> int:
+	var t := _d[_ob + STATE_T]
+	var left := 0
+	match st:
+		C.St.HITSTUN, C.St.TUMBLE:
+			left = _d[_ob + HITSTUN] + _d[_ob + HITLAG]
+		C.St.LAND, C.St.GUARDBREAK, C.St.BLOCKSTUN, C.St.GETUP:
+			left = _d[_ob + C.F.STATE_D] - t
+		C.St.HELPLESS:
+			left = 40
+		C.St.ATTACK, C.St.GRAB_TRY:
+			var mi := _d[_ob + MOVE]
+			if mi >= 0:
+				var move := _foe.moves[mi]
+				if _d[_ob + MOVE_T] + _delay > move.last:
+					left = move.free_at - _d[_ob + MOVE_T]
+	return maxi(0, left - _delay)
+
+
+## Where the opponent should be `t` ticks from now.
+func _foe_at(t: int) -> Vector2i:
+	var time := (_delay + t) * int(_k["lead"]) / 100
+	var x := _d[_ob + X]
+	var y := _d[_ob + Y]
+	if _oground:
+		if _ost == C.St.RUN or _ost == C.St.SPRINT or _ost == C.St.WALK or _ost == C.St.ROLL:
+			x += _ovx * mini(time, 16)
+		else:
+			x += _ovx * mini(time, 5)
+		return Vector2i(x / SUB, y / SUB)
+	if _ost == C.St.LEDGE or _ost == C.St.RESPAWN or _ost == C.St.KO or _ost == C.St.GRABBED:
+		return Vector2i(x / SUB, y / SUB)
+	x += _ovx * time
+	var g := _foe.gravity
+	var top := maxi(_foe.fall, _ovy)
+	var rise := clampi((top - _ovy) / maxi(1, g), 0, time)
+	var end := y + _ovy * rise + g * rise * (rise + 1) / 2 + top * (time - rise)
+	if end > y:
+		var floor_y := _floor_below(x / SUB, y / SUB)
+		if floor_y < 9000:
+			end = mini(end, floor_y * SUB)
+	return Vector2i(x / SUB, end / SUB)
+
+
+## The first floor at or under this point, or 9999.
+func _floor_below(x: int, y: int) -> int:
+	var best := 9999
+	for i: int in range(0, _floors.size(), 4):
+		if x >= _floors[i] and x <= _floors[i + 1] and _floors[i + 2] >= y - 2 and _floors[i + 2] < best:
+			best = _floors[i + 2]
+	return best
+
+
+## Left and right end of the floor under this point, joined with floors that touch it at the same height.
+func _floor_span(x: int, y: int) -> Vector2i:
+	var span := Vector2i(x, x)
+	var found := false
+	for pass_index: int in 2:
+		for i: int in range(0, _floors.size(), 4):
+			if absi(_floors[i + 2] - y) > 3:
+				continue
+			if (not found and x >= _floors[i] - 3 and x <= _floors[i + 1] + 3) or (found and _floors[i] <= span.y + 3 and _floors[i + 1] >= span.x - 3):
+				span = Vector2i(mini(span.x, _floors[i]), maxi(span.y, _floors[i + 1]))
+				found = true
+	return span
+
+
+# ---------------------------------------------------------------- top level
+
+func _play() -> int:
+	var st := _s[_b + STATE]
+	if st != C.St.HITSTUN and st != C.St.TUMBLE:
+		_tech_try = false
+	match st:
+		C.St.KO, C.St.VICTORY, C.St.DEFEAT, C.St.THROWN, C.St.THROW, C.St.LEDGE_CLIMB, C.St.GETUP:
+			_script.clear()
+			return 0
+		C.St.RESPAWN:
+			_script.clear()
+			return _toward(0) if _s[_b + STATE_T] > 25 + _delay * 2 + _rand(12) else 0
+		C.St.GRABBED:
+			# Struggle. Faster hands on higher levels.
+			return [LEFT, RIGHT, UP, DOWN][_rand(4)] if _tick % maxi(2, _delay / 3) == 0 else 0
+		C.St.HITSTUN, C.St.TUMBLE:
+			_script.clear()
+			return _launched(st)
+		C.St.DOWN:
+			return _on_floor()
+		C.St.LEDGE:
+			_script.clear()
+			return _on_ledge()
+		C.St.GRAB_HOLD:
+			return _holding()
+	if _foe_slot < 0:
+		return 0
+	if st == C.St.ATTACK or st == C.St.GRAB_TRY:
+		return _attacking()
+	_attack_id = -1
+	if not _ground and _is_off():
+		_was_off = true
+		if not _keeps_chasing():
+			_script.clear()
+			return _recover(st)
+	else:
+		if _was_off or _ground:
+			_was_off = false
+			_chasing = false
+			_sloppy = false
+	if not _script.is_empty():
+		return _run_script()
+	if _ground:
+		return _on_ground(st)
+	return _in_air(st)
+
+
+func _run_script() -> int:
+	var entry := _script[0]
+	entry[1] -= 1
+	if entry[1] <= 0:
+		_script.pop_front()
+	else:
+		_script[0] = entry
+	return entry[0]
+
+
+func _say(bits: int, ticks: int) -> void:
+	_script.append(PackedInt32Array([bits, ticks]))
+
+
+# ---------------------------------------------------------------- being hit
+
+func _launched(st: int) -> int:
+	var id := _tick - _s[_b + STATE_T]
+	if _s[_b + FLAGS] & C.FL_LAUNCH:
+		# Still frozen by the hit: choose a direction once, then hold it until the launch.
+		if _launch_id != _s[_b + DAMAGE]:
+			_launch_id = _s[_b + DAMAGE]
+			_launch_bits = _influence() if _chance(_k["di"]) else 0
+			_tech_try = _chance(_k["tech"])
+		return _launch_bits
+	if _s[_b + HITSTUN] > 0 or id < 0:
+		return _tech(_toward(_home_x()))
+	if _is_off():
+		return _recover(st)
+	if st == C.St.TUMBLE and _vy > 0 and _oy > _y - 40 and _chance(20):
+		return _toward(_ox) | LIGHT
+	return _tech(_toward(_home_x()))
+
+
+## Presses block just before a tumble lands, which breaks the fall.
+func _tech(bits: int) -> int:
+	if _tech_try and _s[_b + STATE] == C.St.TUMBLE and _vy > 0:
+		var land := _floor_below(_x, _y)
+		if land < 9000 and (land - _y) * SUB < _vy * 7:
+			_tech_try = false
+			return bits | BLOCK
+	return bits
+
+
+## Bends the launch away from the nearest edge of the screen.
+func _influence() -> int:
+	var kx := _s[_b + C.F.KBX]
+	var ky := _s[_b + C.F.KBY]
+	if ky == 0:
+		return _toward(_home_x())
+	var best := 0
+	var least := 1 << 40
+	for turn: int in [-1, 1]:
+		# 16 degrees: cos 0.961, sin 0.276.
+		var nx := (kx * 961 - ky * 276 * turn) / 1000
+		var ny := (kx * 276 * turn + ky * 961) / 1000
+		var side := (_blast[2] - _x) if nx > 0 else (_x - _blast[0])
+		var danger := maxi(absi(nx) * 1000 / maxi(80, side), -ny * 1250 / maxi(80, _y - _blast[1]))
+		if danger < least:
+			least = danger
+			var ix := -ky * turn
+			var iy := kx * turn
+			best = 0
+			if absi(ix) * 2 > absi(iy):
+				best |= RIGHT if ix > 0 else LEFT
+			if absi(iy) * 2 > absi(ix):
+				best |= DOWN if iy > 0 else UP
+	return best
+
+
+func _on_floor() -> int:
+	if _s[_b + STATE_T] < 10 + _delay / 2 + _rand(6):
+		return 0
+	var near := absi(_ox - _x) < 150 and absi(_oy - _y) < 120
+	var pick := _rand(100)
+	if near and pick < 30 + int(_k["mix"]):
+		return LIGHT
+	if pick < 80:
+		var away := LEFT if _ox > _x else RIGHT
+		var span := _floor_span(_x, _y)
+		if (away == LEFT and _x - span.x < 230) or (away == RIGHT and span.y - _x < 230):
+			away = (LEFT | RIGHT) ^ away
+		return away
+	return UP
+
+
+func _on_ledge() -> int:
+	var t := _s[_b + C.F.LEDGE_T]
+	if t <= 1:
+		_ledge_wait = 8 + _rand(maxi(4, _delay * 2))
+		_ledge_pick = _rand(100)
+		if _foe_slot >= 0 and absi(_ox - _x) > 330:
+			_ledge_pick = 0
+		elif _chance(100 - int(_k["mix"]) * 3):
+			_ledge_pick = _rand(45)
+	if t < _ledge_wait:
+		return 0
+	if _ledge_pick < 38:
+		return UP
+	if _ledge_pick < 62:
+		return DODGE
+	if _ledge_pick < 80:
+		return LIGHT
+	_hold_jump_until = _tick + 12
+	return JUMP | _toward(0)
+
+
+func _holding() -> int:
+	var t := _s[_b + STATE_T]
+	if t < 6 + _delay / 2 or _foe_slot < 0:
+		return 0
+	# Throw toward the nearer side when it can finish the stock or force a recovery, otherwise up for a follow-up.
+	var span := _stage_span()
+	var out_dir := 1 if span.y - _x < _x - span.x else -1
+	var edge := mini(span.y - _x, _x - span.x)
+	var hurt := _d[_ob + DAMAGE] / 10
+	if edge < 320 or hurt > 90:
+		return RIGHT if out_dir > 0 else LEFT
+	if _chance(_k["combo"]):
+		return UP if _chance(65) else DOWN
+	return [LEFT, RIGHT, UP, DOWN][_rand(4)]
+
+
+# ---------------------------------------------------------------- getting home
+
+func _stage_span() -> Vector2i:
+	var span := Vector2i(_solids[0], _solids[2])
+	for i: int in range(4, _solids.size(), 4):
+		span = Vector2i(mini(span.x, _solids[i]), maxi(span.y, _solids[i + 2]))
+	return span
+
+
+## The middle of the nearest solid ground.
+func _home_x() -> int:
+	var best := 0
+	var distance := 1 << 30
+	for i: int in range(0, _solids.size(), 4):
+		var x := clampi(_x, _solids[i] + 60, _solids[i + 2] - 60)
+		if absi(x - _x) < distance:
+			distance = absi(x - _x)
+			best = x
+	return best
+
+
+## True when nothing but the void is below.
+func _is_off() -> bool:
+	return _floor_below(_x, _y) > 9000
+
+
+func _keeps_chasing() -> bool:
+	if not _chasing or _foe_slot < 0 or _s[_b + STATE] == C.St.HELPLESS:
+		return false
+	var span := _stage_span()
+	var out := maxi(span.x - _x, _x - span.y)
+	return _s[_b + JUMPS] > 0 and _s[_b + C.F.RECOVERY_USED] == 0 and _y < 30 and out < 90 + int(_k["edge"]) * 3 and (_vy < 6 * SUB or _y < -150)
+
+
+func _recover(st: int) -> int:
+	if not _sloppy and _s[_b + STATE_T] == 1 and not _chance(_k["recover"]):
+		_sloppy = true
+	# The nearest ledge, or the nearest gap to rise through.
+	var goal := Vector2i(0, 0)
+	var out := 0
+	var distance := 1 << 30
+	for i: int in range(0, _ledges.size(), 3):
+		if absi(_x - _ledges[i]) < distance:
+			distance = absi(_x - _ledges[i])
+			goal = Vector2i(_ledges[i], _ledges[i + 1])
+			out = _ledges[i + 2]
+	var outside := (_x - goal.x) * out ## px beyond the ledge, negative when under the stage
+	var bits := 0
+	if outside >= 0:
+		bits = LEFT if out > 0 else RIGHT
+		if outside < _me.half_w + 4 and _y - _me.height > goal.y - _me.ledge_reach and _y < goal.y + _me.height + _me.ledge_reach:
+			bits = 0 # Close enough to hang on. Pushing into the wall does nothing.
+	else:
+		var gap := _gap_x()
+		if gap != 99999:
+			bits = 0 if absi(gap - _x) < 30 else _toward(gap)
+			distance = absi(gap - _x)
+		else:
+			bits = RIGHT if out > 0 else LEFT
+	if st == C.St.HELPLESS or _s[_b + HITLAG] > 0 or st == C.St.AIRDODGE:
+		return bits
+	if _s[_b + C.F.LEDGE_CD] > 12 and _vy < 0:
+		return bits
+
+	# Will drifting alone arrive before falling past the ledge?
+	var low := goal.y + _me.height + _me.ledge_reach * 6 / 10
+	var time := _fall_time(_y, low)
+	var speed := maxi(_me.air_speed * 85 / 100, 1)
+	var arrive := maxi(0, distance - _me.ledge_reach) * SUB / speed + 5
+	if outside < 0 and _y > goal.y:
+		arrive = 999
+	var makes_it := time >= arrive
+	if makes_it and not (st == C.St.TUMBLE and _y > low - 90):
+		return bits
+	if _vy < 0 and not _sloppy:
+		return bits
+	if _tick < _next_jump:
+		return bits
+	# Out of reach on this fall: double jump first, the special last.
+	if _s[_b + JUMPS] > 0 and (_y > goal.y - 60 or distance > 260 or _sloppy or time < arrive - 6):
+		_next_jump = _tick + 14
+		_hold_jump_until = _tick + 2
+		return bits | JUMP
+	if _s[_b + C.F.RECOVERY_USED] == 0:
+		var need := _y - (goal.y + _me.height * 7 / 10)
+		var must := need + _vy * 9 / SUB > _me.rec_rise * 8 / 10
+		if must or distance > _me.rec_travel + _me.ledge_reach + 40 or _y > goal.y + _me.height or _sloppy:
+			_next_jump = _tick + 10
+			return bits | UP | SPECIAL
+		return bits
+	if _s[_b + C.F.AIRDODGE_USED] == 0 and (_y > goal.y + _me.height - 20 or distance > 200):
+		return bits | UP | DODGE
+	return bits
+
+
+## Ticks until the feet pass `low`, falling from here.
+func _fall_time(from_y: int, low: int) -> int:
+	var y := from_y * SUB
+	var v := _vy
+	for t: int in 40:
+		if y > low * SUB:
+			return t * 3
+		v = mini(v + _me.gravity * 3, maxi(_me.fall, _vy))
+		y += v * 3
+	return 120
+
+
+## The middle of a pass-through floor between two solids, for coming up from below. 99999 when there is none near.
+func _gap_x() -> int:
+	for i: int in range(0, _floors.size(), 4):
+		if _floors[i + 3] == 1 or _floors[i + 2] >= _y or _x < _floors[i] - 60 or _x > _floors[i + 1] + 60:
+			continue
+		var middle := (_floors[i] + _floors[i + 1]) / 2
+		var blocked := false
+		for k: int in range(0, _solids.size(), 4):
+			blocked = blocked or (middle > _solids[k] and middle < _solids[k + 2])
+		if not blocked:
+			return middle
+	return 99999
+
+
+# ---------------------------------------------------------------- attacking
+
+## A move is running: aim it, and continue into the next one when it connects.
+func _attacking() -> int:
+	var mt := _s[_b + MOVE_T]
+	var mi := _s[_b + MOVE]
+	if mi < 0:
+		return 0
+	var move := _me.moves[mi]
+	var started := mt <= 1
+	var id := _s[_b + C.F.HITS] * 100 + mi
+	if started or id != _attack_id:
+		if started:
+			_follow = _chance(_k["combo"])
+		_attack_id = id
+	if not _script.is_empty():
+		return _run_script()
+	var bits := 0
+	if not _ground:
+		if _is_off():
+			_was_off = true
+			return _toward(_home_x())
+		if move.kind == Moves.Kind.AIR and absi(_ox - _x) > 24:
+			bits = _safe_drift(_toward(_ox))
+		if _me.landing_roll and _follow and _vy > 0 and _y > _floor_below(_x, _y) - 60 and mt > move.last:
+			bits = _safe_drift(_toward(_ox) if _chance(50) else (LEFT if _ox > _x else RIGHT)) | BLOCK
+		return bits
+	if not _follow or _s[_b + FLAGS] & C.FL_HIT == 0:
+		return bits
+	if _s[_b + HITLAG] > 3:
+		return bits
+	var into := move.hit_cancel_into if mt >= move.hit_cancel_from - 2 else PackedInt32Array()
+	if into.is_empty() and mt >= move.cancel_from - 2:
+		into = move.cancel_into
+	if into.is_empty():
+		if move.hit_jump and mt >= move.hit_cancel_from and _oy < _y - 60 and _chance(60):
+			_hold_jump_until = _tick + 10
+			return _toward(_ox) | JUMP
+		return bits
+	_best = null
+	_best_score = -30
+	var dir := 1 if _ox >= _x else -1
+	for next: int in into:
+		var option := _me.moves[next]
+		if option.slot >= 0 and not _can_special(option):
+			continue
+		if option.recovery and _oy > _y - 80:
+			continue
+		_score(option, dir, true)
+	if _best == null or (_stops_combo(move) and _best_score < 40):
+		return bits
+	_follow = _chance(_k["combo"])
+	return _press(_best, _best_face, true)
+
+
+## A finished chain on a guard is unsafe, so better players stop there.
+func _stops_combo(_move: Moves.Move) -> bool:
+	return (_ost == C.St.BLOCK or _ost == C.St.BLOCKSTUN) and int(_k["punish"]) > 60
+
+
+func _can_special(move: Moves.Move) -> bool:
+	return _s[_b + C.F.CD_N + move.slot] <= 0 and _s[_b + STAMINA] >= move.stamina + 60
+
+
+func _find_attack(options: Array[Moves.Move]) -> void:
+	_best = null
+	_best_score = 24
+	if _d[_ob + INVULN] - _delay > 14 or _ost == C.St.KO or _ost == C.St.RESPAWN:
+		return
+	# Nothing to hit from far away.
+	if absi(_ox - _x) > 420 or absi(_oy - _y) > 420:
+		return
+	var dir := 1 if _ox >= _x else -1
+	for move: Moves.Move in options:
+		if move.slot >= 0 and not _can_special(move):
+			continue
+		if move.counter:
+			continue
+		if _ground:
+			_score(move, dir, false)
+		else:
+			_score(move, _face if move.kind == Moves.Kind.AIR else dir, false)
+
+
+## Would this move land, and is it worth it? Keeps the best answer in _best.
+func _score(move: Moves.Move, face: int, chain: bool) -> void:
+	if move.windows.is_empty():
+		return
+	var gap := (_ox - _x) * face
+	# Quick refusal before the exact test.
+	if gap > move.reach + 150 or gap < move.back - 150:
+		return
+	if _ground and move.button == LIGHT and move.dirs == 0 and face != _face and not chain:
+		return
+	var grab := move.kind == Moves.Kind.GRAB
+	if grab and (not _oground or _o_stun > 0 or _d[_ob + C.F.GRAB_IMM] > _delay):
+		return
+	var lands := -1
+	var score := 0
+	var kb := 0
+	var hurt := _d[_ob + DAMAGE]
+	for w: PackedInt32Array in move.windows:
+		var t := w[0]
+		var foe := _foe_at(t)
+		var mx := _x
+		var my := _y
+		if not move.sets_x:
+			mx += _vx * (mini(t, 5) if _ground else t) / SUB
+		if not _ground and not move.sets_y:
+			var v := mini(_vy + _me.gravity * t / 2, _me.fall)
+			my += v * t / SUB
+			if _vy >= 0:
+				my = mini(my, _floor_below(_x, _y))
+		var left := mx + w[1] if face > 0 else mx - w[1] - w[3]
+		var hw := _foe.half_w - 3
+		var edge := foe.x + _aim
+		if left < edge + hw and left + w[3] > edge - hw and my + w[2] < foe.y - 4 and my + w[2] + w[4] > foe.y - _foe.height:
+			if lands < 0:
+				lands = t
+			score += w[5]
+			kb = w[6] + w[7] * (hurt + w[5]) / 1000
+			if kb > 420:
+				break
+	if lands < 0:
+		return
+	if not _stays_safe(move, face):
+		return
+	if grab:
+		score = 55
+	elif not chain:
+		# A knock-out move is worth waiting for, an ordinary launch a little.
+		var side := (_blast[2] - _ox) if face > 0 else (_ox - _blast[0])
+		var way := (_oy - _blast[1]) if move.angle > 60 and move.angle < 120 else side
+		if kb * 52 / 100 > way:
+			score += 110
+		else:
+			score += kb / 40
+	else:
+		score += kb / 40
+	score -= lands * 3
+	score -= maxi(0, move.free_at - move.last) * 6 / 10
+	if _o_stun >= lands:
+		score += 60
+	elif not chain and lands > 7:
+		# They can see a slow move coming.
+		score -= (lands - 7) * 5
+	if move.index == _me.opener:
+		score += _me.chain_dmg * int(_k["combo"]) * (20 + _me.aggression) / 9000
+	# Being predictable gets punished, so the same answer loses value each time.
+	if not chain:
+		for used: int in _recent:
+			if used == move.index:
+				score -= int(_k["mix"])
+	if _ost == C.St.BLOCK or _ost == C.St.BLOCKSTUN:
+		score += 110 if grab else (-10 if _d[_ob + STAMINA] < 250 else -55)
+	if _me.prefer.has(move.index):
+		score += 26
+	if move.recovery:
+		score -= 45
+	score += _rand(int(_k["noise"]) * 2 + 1) - int(_k["noise"])
+	if score > _best_score:
+		_best_score = score
+		_best = move
+		_best_face = face
+
+
+## False when the move would carry its user over the edge.
+func _stays_safe(move: Moves.Move, face: int) -> bool:
+	var travel := move.travel if move.sets_x else 0
+	if absi(travel) < 40 and _ground:
+		return true
+	var end := _x + travel * face
+	if not _ground and not move.sets_x:
+		end += _vx * 14 / SUB
+	if _floor_below(end + 30 * (1 if end > _x else -1), _y - 4) < 9000:
+		return true
+	return _chasing and not move.helpless and _s[_b + JUMPS] > 0 and _y < -20
+
+
+## Turns a chosen move into button presses.
+func _press(move: Moves.Move, face: int, chain: bool = false) -> int:
+	var bits := move.button
+	var forward := RIGHT if face > 0 else LEFT
+	if move.dirs & 1 and not (chain and move.button == LIGHT and move.dirs == 0):
+		bits |= forward
+	if move.dirs & 2:
+		bits |= LEFT if face > 0 else RIGHT
+	if move.dirs & 4:
+		bits |= UP
+	if move.dirs & 8:
+		bits |= DOWN
+	_script.clear()
+	if not chain:
+		_recent[_recent_at] = move.index
+		_recent_at = (_recent_at + 1) % _recent.size()
+	if move.chargeable and _o_stun > move.first + 12 and _chance(_k["punish"]):
+		_say(bits, mini(move.charge_max, _o_stun - move.first - 6))
+	_say(0, 1)
+	return bits
+
+
+# ---------------------------------------------------------------- defence
+
+## Answers an attack that was seen to start. Returns 0 when there is nothing to answer.
+func _defend(st: int) -> int:
+	if _tick < _threat_until:
+		if _threat_plan == BLOCK:
+			return BLOCK if _s[_b + STAMINA] > 120 else 0
+		return 0
+	if _ost != C.St.ATTACK and _ost != C.St.GRAB_TRY:
+		return 0
+	var mi := _d[_ob + MOVE]
+	if mi < 0:
+		return 0
+	var move := _foe.moves[mi]
+	var mt := _d[_ob + MOVE_T] + _delay
+	if move.windows.is_empty() or mt > move.last:
+		return 0
+	var id := _tick - _delay - _d[_ob + MOVE_T]
+	if absi(id - _threat_id) <= 2:
+		return 0
+	# One decision for each attack.
+	var face := _d[_ob + FACING]
+	var gap := (_x - _ox) * face
+	var travel := maxi(0, move.travel * maxi(0, move.last - mt) / maxi(1, move.free_at)) if move.sets_x else 0
+	if gap > move.reach + travel + _me.half_w + 20 or gap < move.back - _me.half_w - 20:
+		return 0
+	if _y - _me.height > _oy + move.bottom + 20 or _y < _oy + move.top - 20:
+		return 0
+	_threat_id = id
+	if not _chance(_k["defend"]):
+		return 0
+	var left := maxi(0, move.first - mt)
+	if not _ground:
+		if _s[_b + C.F.AIRDODGE_USED] == 0 and left < 8 and _chance(55):
+			return DODGE | _safe_drift(LEFT if _ox > _x else RIGHT)
+		return 0
+	var pick := _rand(100)
+	if _ost == C.St.GRAB_TRY:
+		_hold_jump_until = _tick + 8
+		return JUMP if pick < 70 else DODGE
+	for special: Moves.Move in _me.ground:
+		if special.counter and _can_special(special) and left < 9 and left > 2 and pick < 35:
+			return _press(special, 1 if _ox >= _x else -1)
+	if pick < 62 and _s[_b + STAMINA] > 320:
+		_threat_plan = BLOCK
+		_threat_until = _tick + maxi(5, move.last - mt + 3)
+		return BLOCK
+	if left > 8 and pick < 82 and gap > 60 and int(_k["punish"]) > 50:
+		# Step out of range and hit the miss.
+		_mode = Mode.RETREAT
+		_mode_until = _tick + left + 4
+		return 0
+	if _s[_b + STAMINA] > 260 and st != C.St.BLOCK:
+		if left < 7:
+			return DODGE | (0 if _chance(45) else _roll_side())
+	return 0
+
+
+## Through the opponent when the edge is close, otherwise away.
+func _roll_side() -> int:
+	var span := _floor_span(_x, _y)
+	var away := LEFT if _ox > _x else RIGHT
+	var room := _x - span.x if away == LEFT else span.y - _x
+	if room < 240 or _chance(35):
+		return LEFT if away == RIGHT else RIGHT
+	return away
+
+
+# ---------------------------------------------------------------- on the ground
+
+func _on_ground(st: int) -> int:
+	if st == C.St.JUMPSQUAT or st == C.St.ROLL or st == C.St.SPOTDODGE or st == C.St.GUARDBREAK or st == C.St.LAND or st == C.St.BLOCKSTUN:
+		if st == C.St.BLOCKSTUN and _tick < _threat_until:
+			return BLOCK
+		return _last & (LEFT | RIGHT | JUMP) if st == C.St.JUMPSQUAT else 0
+	var guard := _defend(st)
+	if guard != 0:
+		return guard
+	if _tick >= _check_at:
+		_check_at = _tick + int(_k["check"])
+		_aim = _rand(int(_k["aim"]) * 2 + 1) - int(_k["aim"])
+		_find_attack(_me.ground)
+		var eager := maxi(int(_k["act"]), int(_k["punish"]) if _o_stun > 0 else 0)
+		if _best != null and _chance(eager):
+			return _press(_best, _best_face)
+	if _tick >= _mode_until:
+		_plan()
+	return _walk()
+
+
+func _plan() -> void:
+	_mode_until = _tick + int(_k["think"]) + _rand(int(_k["think"]))
+	var gap := absi(_ox - _x)
+	var level := absi(_oy - _y) < 70
+	var pick := _rand(100)
+	if _d[_ob + INVULN] > _delay + 20 or _ost == C.St.RESPAWN or _ost == C.St.KO:
+		_mode = Mode.RETREAT if gap < 330 and _chance(_k["defend"]) else Mode.HOVER
+		return
+	if _o_stun > 8 and _chance(_k["punish"]):
+		_mode = Mode.APPROACH
+		_mode_until = _tick + _o_stun
+		return
+	if gap < _foe.light_reach + 70 and level and _s[_b + STAMINA] > 420 and _chance(int(_k["defend"]) / 3):
+		_mode = Mode.GUARD
+		_mode_until = _tick + 9 + _rand(14)
+		return
+	var lazy := (100 - int(_k["act"])) * 6 / 10
+	if pick < lazy:
+		_mode = Mode.IDLE if _chance(55) else Mode.HOVER
+		return
+	pick = _rand(100)
+	var push := 30 + _me.aggression * 45 / 100 + (_d[_ob + DAMAGE] - _s[_b + DAMAGE]) / 120
+	if gap > 420:
+		push += 25
+	if pick < push:
+		_mode = Mode.JUMP_IN if _chance(_me.air_love * (80 if level else 50) / 100) else Mode.APPROACH
+	elif pick < push + int(_k["mix"]) and gap < 190:
+		_mode = Mode.GUARD if _chance(65) else Mode.RETREAT
+		_mode_until = _tick + 10 + _rand(12)
+	elif pick < 94:
+		_mode = Mode.HOVER
+	else:
+		_mode = Mode.RETREAT
+
+
+func _walk() -> int:
+	var foe_off := not _oground and _floor_below(_ox, _oy) > 9000
+	if foe_off or _ost == C.St.LEDGE:
+		return _guard_edge(foe_off)
+	var gap := absi(_ox - _x)
+	var bits := 0
+	var rise := _y - _oy ## positive when the opponent is higher
+	# Another height: go where they stand or will land.
+	if absi(rise) > 70 and _mode != Mode.RETREAT and _mode != Mode.IDLE and (_oground or rise > 0):
+		var climb := _change_height(rise)
+		if climb != 0:
+			return climb
+	match _mode:
+		Mode.IDLE:
+			return 0
+		Mode.GUARD:
+			return BLOCK if _s[_b + STAMINA] > 380 else 0
+		Mode.RETREAT:
+			bits = LEFT if _ox > _x else RIGHT
+			if gap > 380:
+				bits = 0
+		Mode.HOVER:
+			# Stand just outside their reach, close enough to step in and strike.
+			var spot := maxi(_foe.light_reach + _me.half_w + 24, _me.style_range)
+			if gap > spot + 45:
+				bits = _toward(_ox)
+			elif gap < spot - 25:
+				bits = LEFT if _ox > _x else RIGHT
+			elif _chance(12):
+				_mode = Mode.APPROACH
+				_mode_until = _tick + 14
+			elif _face != (1 if _ox > _x else -1):
+				bits = _toward(_ox) | C.IN_WALK
+		Mode.APPROACH:
+			if gap > maxi(34, _me.light_reach * 6 / 10):
+				bits = _toward(_ox)
+			elif _face != (1 if _ox > _x else -1):
+				bits = _toward(_ox) | C.IN_WALK
+		Mode.JUMP_IN:
+			var leap := _me.air_speed * 24 / SUB
+			if gap < leap + 60 and gap > 40:
+				_mode = Mode.HOVER
+				_mode_until = _tick + 30
+				# A short hop keeps the attack low. A full jump lands on top of them.
+				_hold_jump_until = _tick + (3 if _chance(45) else 14)
+				return _toward(_ox) | JUMP
+			bits = _toward(_ox) if gap >= leap else (LEFT if _ox > _x else RIGHT)
+	if bits & (LEFT | RIGHT):
+		if gap > 340 and _mode != Mode.HOVER and _s[_b + STAMINA] > 620:
+			bits |= C.IN_SPRINT
+		bits = _mind_edge(bits)
+	return bits
+
+
+## Never walks off the stage. Walking off a platform with ground below is fine.
+func _mind_edge(bits: int) -> int:
+	var span := _floor_span(_x, _y)
+	var dir := 1 if bits & RIGHT else -1
+	var margin := 26 + absi(_vx) * 5 / SUB
+	var room := span.y - _x if dir > 0 else _x - span.x
+	if room > margin:
+		return bits
+	if _floor_below((span.y if dir > 0 else span.x) + dir * 70, _y) < 9000:
+		return bits
+	return (LEFT if dir > 0 else RIGHT) if _vx * dir > 3 * SUB else 0
+
+
+func _change_height(rise: int) -> int:
+	if rise > 0:
+		var gap := absi(_ox - _x)
+		if gap > 170:
+			return _mind_edge(_toward(_ox))
+		if _tick < _next_jump or _me.jump_height + _me.djump_height < rise - 40:
+			return 0
+		_next_jump = _tick + 24 + _rand(int(_k["think"]))
+		_hold_jump_until = _tick + 16
+		return JUMP | (_toward(_ox) if gap > 30 else 0)
+	if _s[_b + PLATFORM] >= 0 and _floor_below(_x, _y + 6) < 9000 and _tick >= _next_jump:
+		_next_jump = _tick + 20
+		return DOWN | JUMP
+	return 0
+
+
+## The opponent is off the stage or hanging on the ledge.
+func _guard_edge(foe_off: bool) -> int:
+	var span := _stage_span()
+	var side := 1 if _ox > (span.x + span.y) / 2 else -1
+	var post := (span.y if side > 0 else span.x) - side * (70 if foe_off else 105)
+	var out := maxi(span.x - _ox, _ox - span.y)
+	if foe_off and _tick >= _mode_until and absi(_x - post) < 130:
+		_mode_until = _tick + 30
+		if _chance(_k["edge"]) and _ost != C.St.HELPLESS and out < 250 and _oy > -260 and _oy < 110 and _s[_b + JUMPS] > 1 and _s[_b + DAMAGE] < 1300:
+			_chasing = true
+			_hold_jump_until = _tick + 8
+			return JUMP | (RIGHT if side > 0 else LEFT)
+	if absi(_x - post) > 34:
+		return _mind_edge(_toward(post))
+	if _face != side:
+		return _mind_edge((RIGHT if side > 0 else LEFT) | C.IN_WALK)
+	return 0
+
+
+# ---------------------------------------------------------------- in the air
+
+func _in_air(st: int) -> int:
+	if st == C.St.HELPLESS or st == C.St.AIRDODGE:
+		return _safe_drift(_toward(_home_x()))
+	var hold := JUMP if _tick < _hold_jump_until else 0
+	var guard := _defend(st)
+	if guard != 0:
+		return guard
+	if _tick >= _check_at:
+		_check_at = _tick + int(_k["check"])
+		_aim = _rand(int(_k["aim"]) * 2 + 1) - int(_k["aim"])
+		_find_attack(_me.air)
+		if _best != null and _chance(_k["act"]):
+			return _press(_best, _best_face) | (hold & _last)
+	var bits := 0
+	if _tick >= _mode_until and _mode != Mode.HOVER:
+		_plan()
+	if absi(_ox - _x) > 26:
+		bits = _toward(_ox) if _mode != Mode.RETREAT else (LEFT if _ox > _x else RIGHT)
+	bits = _safe_drift(bits)
+	# A second jump to reach someone higher up.
+	if hold == 0 and _vy > -2 * SUB and _oy < _y - 110 and absi(_ox - _x) < 210 and _s[_b + JUMPS] > 0 and _tick >= _next_jump and not _chasing:
+		if _oground or _o_stun > 6 or _chance(_me.air_love / 4):
+			_next_jump = _tick + 30
+			_hold_jump_until = _tick + 6
+			return bits | JUMP
+	var land := _floor_below(_x, _y)
+	if _vy > 0:
+		if _me.landing_roll and land - _y < 70 and _chance(_me.air_love):
+			return _safe_drift(_toward(_ox) if absi(_ox - _x) > 110 else (LEFT if _ox > _x else RIGHT)) | BLOCK
+		# Pass through platforms, or drop fast, when the opponent is below.
+		if _oy > _y + 90 and land < 9000 and _oy > land + 40 and absi(_ox - _x) < 260 and not _chasing:
+			bits |= DOWN
+	return bits | hold
+
+
+## Stops drifting toward the void.
+func _safe_drift(bits: int) -> int:
+	if _chasing or bits & (LEFT | RIGHT) == 0:
+		return bits
+	var dir := 1 if bits & RIGHT else -1
+	var ahead := _x + dir * 90 + _vx * 10 / SUB
+	if _floor_below(ahead, _y - 4) < 9000:
+		return bits
+	return (bits & ~(LEFT | RIGHT)) | _toward(_home_x())

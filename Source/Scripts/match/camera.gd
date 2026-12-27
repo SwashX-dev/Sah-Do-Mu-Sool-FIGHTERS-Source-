@@ -1,0 +1,126 @@
+extends Camera2D
+## Frames every fighter, keeps inside the arena camera bounds and leads the action a little.
+
+var bounds := Rect2(-1100, -880, 2200, 1300)
+var zoom_max := 1.57
+var shake_scale := 1.0
+var reduce_motion := false
+var home := Vector2(0, -170)
+
+var _center := Vector2(0, -170)
+var _zoom := 1.0
+var _trauma := 0.0
+var _kick := Vector2.ZERO
+var _kick_v := Vector2.ZERO
+var _t := 0.0
+var _focus := Vector2.ZERO
+var _focus_w := 0.0
+var _focus_goal := 0.0
+var _focus_zoom := 1.9
+var _ready_once := false
+
+
+func setup(limits: Array) -> void:
+	if limits.size() == 4:
+		bounds = Rect2(float(limits[0]), float(limits[1]), float(limits[2]) - float(limits[0]), float(limits[3]) - float(limits[1]))
+	home = Vector2(bounds.get_center().x, -170.0)
+	_center = home
+	_ready_once = false
+
+
+func zoom_min(view: Vector2) -> float:
+	return maxf(view.x / bounds.size.x, view.y / bounds.size.y)
+
+
+## Impact shake. `dir` pushes the picture along the blow first, then noise settles it.
+func shake(amount: float, dir: Vector2 = Vector2.ZERO) -> void:
+	if reduce_motion:
+		amount *= 0.3
+	_trauma = minf(1.0, _trauma + amount * shake_scale)
+	_kick_v += dir * amount * 900.0 * shake_scale
+
+
+## Slow push-in on a point (last stock, game set).
+func focus(point: Vector2, zoom_to: float = 1.9) -> void:
+	_focus = point
+	_focus_goal = 1.0
+	_focus_zoom = zoom_to
+
+
+func release() -> void:
+	_focus_goal = 0.0
+
+
+func update(delta: float, points: Array[Vector2], vels: Array[Vector2], heights: Array[float]) -> void:
+	var view := get_viewport_rect().size
+	var zmin := zoom_min(view)
+	var goal := home
+	var gz := 1.0
+	if not points.is_empty():
+		var lo := Vector2(INF, INF)
+		var hi := Vector2(-INF, -INF)
+		for i in points.size():
+			var lead := vels[i] * Vector2(0.20, 0.10)
+			var p := points[i] + lead.limit_length(170.0)
+			lo = lo.min(p + Vector2(-130, -heights[i] - 80.0))
+			hi = hi.max(p + Vector2(130, 90))
+		lo = lo.max(bounds.position)
+		hi = hi.min(bounds.end)
+		if hi.x < lo.x:
+			lo.x = clampf(lo.x, bounds.position.x, bounds.end.x - 300.0)
+			hi.x = lo.x + 300.0
+		if hi.y < lo.y:
+			lo.y = clampf(lo.y, bounds.position.y, bounds.end.y - 300.0)
+			hi.y = lo.y + 300.0
+		var span := hi - lo
+		goal = (lo + hi) * 0.5
+		# keep the floor in the lower third so jumps have room
+		goal.y -= 24.0
+		gz = clampf(minf(view.x / (span.x + 190.0), view.y / (span.y + 130.0)), zmin, zoom_max)
+	if _focus_w > 0.001 or _focus_goal > 0.0:
+		_focus_w = move_toward(_focus_w, _focus_goal, delta * (1.1 if _focus_goal > 0.0 else 1.8))
+		var w := smoothstep(0.0, 1.0, _focus_w)
+		goal = goal.lerp(_focus, w)
+		gz = lerpf(gz, maxf(_focus_zoom, zmin), w)
+	if not _ready_once:
+		_ready_once = true
+		_center = goal
+		_zoom = maxf(gz * 0.82, zmin)
+	# open up quickly, close in gently
+	var kz := 6.5 if gz < _zoom else 2.8
+	_zoom = lerpf(_zoom, gz, 1.0 - exp(-kz * delta))
+	_zoom = maxf(_zoom, zmin)
+	var far := clampf(_center.distance_to(goal) / 260.0, 0.0, 1.0)
+	_center = _center.lerp(goal, 1.0 - exp(-(4.2 + 4.0 * far + 3.0 * _focus_w) * delta))
+	var half := view * 0.5 / _zoom
+	_center.x = _fit(_center.x, half.x, bounds.position.x, bounds.end.x)
+	_center.y = _fit(_center.y, half.y, bounds.position.y, bounds.end.y)
+	# shake
+	_t += delta
+	_trauma = maxf(0.0, _trauma - delta * 1.9)
+	_kick_v += (-_kick * 620.0 - _kick_v * 30.0) * minf(delta, 0.03)
+	_kick += _kick_v * minf(delta, 0.03)
+	var s := _trauma * _trauma * 17.0
+	var n := Vector2(sin(_t * 61.0) + sin(_t * 37.0 + 1.3), sin(_t * 53.0 + 2.1) + sin(_t * 71.0)) * 0.5 * s
+	position = _center
+	offset = (n + _kick.limit_length(26.0)) / _zoom
+	rotation = 0.0
+	zoom = Vector2(_zoom, _zoom)
+
+
+func _fit(v: float, half: float, lo: float, hi: float) -> float:
+	return (lo + hi) * 0.5 if half * 2.0 >= hi - lo else clampf(v, lo + half, hi - half)
+
+
+func base_center() -> Vector2:
+	return _center
+
+
+func current_zoom() -> float:
+	return _zoom
+
+
+## Visible world rectangle without shake.
+func view_rect() -> Rect2:
+	var s := get_viewport_rect().size / _zoom
+	return Rect2(_center - s * 0.5, s)

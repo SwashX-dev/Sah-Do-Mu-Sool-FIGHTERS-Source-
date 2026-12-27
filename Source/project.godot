@@ -1,0 +1,49 @@
+; Engine configuration file.
+config_version=5
+
+[application]
+
+config/name="Sah Do Mu Sool: FIGHTERS"
+config/description="Online platform fighter built around Sah Do Mu Sool."
+config/version="1.0.0"
+run/main_scene="res://UI/Main.tscn"
+config/features=PackedStringArray("4.7", "GL Compatibility")
+config/use_custom_user_dir=true
+config/custom_user_dir_name="SahDoMuSoolFighters"
+boot_splash/bg_color=Color(0.027, 0.024, 0.031, 1)
+boot_splash/show_image=false
+config/icon="res://Assets/Branding/logo_official.png"
+
+[autoload]
+
+Settings="*res://Scripts/core/settings.gd"
+Content="*res://Scripts/core/content.gd"
+Controls="*res://Scripts/core/controls.gd"
+Save="*res://Scripts/meta/save.gd"
+Economy="*res://Scripts/meta/economy.gd"
+AudioDirector="*res://Audio/audio_director.gd"
+Net="*res://Networking/net.gd"
+Updater="*res://Scripts/update/updater.gd"
+App="*res://UI/app.gd"
+
+[display]
+
+window/size/viewport_width=1920
+window/size/viewport_height=1080
+window/size/window_width_override=1600
+window/size/window_height_override=900
+window/stretch/mode="canvas_items"
+window/stretch/aspect="expand"
+
+[physics]
+
+common/physics_ticks_per_second=60
+common/max_physics_steps_per_frame=6
+
+[rendering]
+
+renderer/rendering_method="gl_compatibility"
+renderer/rendering_method.mobile="gl_compatibility"
+textures/vram_compression/import_etc2_astc=true
+textures/canvas_textures/default_texture_filter=3
+environment/defaults/default_clear_color=Color(0.027, 0.024, 0.031, 1)

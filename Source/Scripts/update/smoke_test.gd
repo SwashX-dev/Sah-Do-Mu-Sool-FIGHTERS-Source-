@@ -1,0 +1,133 @@
+extends Node
+## Self-check of a built game, started with `-- --smoke-test`. Prints a summary and exits with 0 or 1.
+## Release builds are launched with it on Windows and macOS before anything is published.
+
+const MATCH_SIM := "res://Scripts/sim/match_sim.gd"
+const MAIN_SCENE_FRAMES := 30
+const SIM_TICKS := 600
+const TIME_LIMIT_MS := 90000
+
+var _failures := PackedStringArray()
+
+
+func _ready() -> void:
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	_watchdog()
+	_run()
+
+
+func _watchdog() -> void:
+	await get_tree().create_timer(TIME_LIMIT_MS / 1000.0, true, false, true).timeout
+	print("SMOKE FAIL: time limit reached")
+	get_tree().quit(1)
+
+
+func _run() -> void:
+	print("SMOKE start: version %s, %s %s, %s" % [
+		ProjectSettings.get_setting("application/config/version"), OS.get_name(),
+		Engine.get_architecture_name(), "release" if not OS.is_debug_build() else "debug"])
+	for _i in MAIN_SCENE_FRAMES:
+		await get_tree().process_frame
+	_check(get_tree().current_scene != null, "the main scene is running")
+	var content := get_node_or_null("/root/Content")
+	_check(content != null, "the Content autoload exists")
+	if content != null:
+		await _check_content(content)
+	_check_webrtc()
+	for name: String in ["game.txt", "godot.txt", "webrtc_libdatachannel.txt"]:
+		_check(FileAccess.file_exists("res://Licenses/" + name), "licence %s is packaged" % name)
+	if _failures.is_empty():
+		print("SMOKE PASS")
+	else:
+		print("SMOKE FAIL: %d problem(s)" % _failures.size())
+		for failure in _failures:
+			print("  - " + failure)
+	get_tree().quit(0 if _failures.is_empty() else 1)
+
+
+func _check(ok: bool, what: String) -> bool:
+	print("%s: %s" % ["ok" if ok else "FAILED", what])
+	if not ok:
+		_failures.append(what)
+	return ok
+
+
+func _check_content(content: Node) -> void:
+	var characters: PackedStringArray = content.call("character_ids")
+	var arenas: PackedStringArray = content.call("arena_ids")
+	var rarities: PackedStringArray = content.call("rarity_ids")
+	_check(not characters.is_empty(), "characters found: %s" % ", ".join(characters))
+	_check(not arenas.is_empty(), "arenas found: %s" % ", ".join(arenas))
+	_check(not rarities.is_empty(), "rarities found: %s" % ", ".join(rarities))
+	for id in characters:
+		var data: Dictionary = content.call("character", id)
+		_check(not data.is_empty() and data.has("moves"), "character %s loads" % id)
+		for rarity in rarities:
+			var loadout: Dictionary = content.call("loadout", id, rarity, false)
+			if loadout.is_empty():
+				_check(false, "loadout %s/%s compiles" % [id, rarity])
+		_check_art("res://Characters/%s" % str(data.get("name", id)))
+		await get_tree().process_frame
+	for id in arenas:
+		var data: Dictionary = content.call("arena", id)
+		_check(not data.is_empty() and data.has("solids"), "arena %s loads" % id)
+		await get_tree().process_frame
+	if characters.is_empty() or arenas.is_empty() or rarities.is_empty():
+		return
+	if not ResourceLoader.exists(MATCH_SIM):
+		_check(false, "the match simulation is packaged")
+		return
+	for i in characters.size():
+		var pair := [characters[i], characters[(i + 1) % characters.size()]]
+		_check_match(content, pair, arenas[i % arenas.size()], rarities[0])
+		await get_tree().process_frame
+
+
+func _check_art(folder: String) -> void:
+	var path := folder + "/sprites/sprites.json"
+	if not _check(FileAccess.file_exists(path), "%s is packaged" % path):
+		return
+	var sheet: Variant = JSON.parse_string(FileAccess.get_file_as_string(path))
+	if not _check(sheet is Dictionary and (sheet as Dictionary).get("anims") is Dictionary, "%s is readable" % path):
+		return
+	var last := 0
+	for frames: Array in ((sheet as Dictionary)["anims"] as Dictionary).values():
+		for frame: Dictionary in frames:
+			last = maxi(last, int(frame.get("atlas", 0)))
+	for i in last + 1:
+		var atlas := "%s/sprites/atlas_%d.webp" % [folder, i]
+		_check(ResourceLoader.exists(atlas) and load(atlas) is Texture2D, "%s loads" % atlas)
+
+
+## Plays the same scripted match twice. Both runs must end in the same state.
+func _check_match(content: Node, pair: Array, arena_id: String, rarity: String) -> void:
+	var sums: Array[int] = []
+	for _run_index in 2:
+		var loadouts: Array[Dictionary] = []
+		var players: Array[Dictionary] = []
+		for id: String in pair:
+			loadouts.append(content.call("loadout", id, rarity, false))
+			players.append({"name": id, "char": id, "rarity": rarity, "kind": "cpu", "local_slot": -1})
+		var sim: RefCounted = (load(MATCH_SIM) as GDScript).new()
+		sim.call("setup", {"seed": 7, "arena": arena_id, "stocks": 3, "time": 420, "balanced": false,
+			"mode": "local", "difficulty": "normal", "players": players}, loadouts, content.call("arena", arena_id))
+		var random := RandomNumberGenerator.new()
+		random.seed = 7
+		var inputs := PackedInt32Array([0, 0])
+		for tick in SIM_TICKS:
+			if tick % 6 == 0:
+				for slot in 2:
+					inputs[slot] = random.randi() & 2047
+			sim.call("step", inputs)
+		sums.append(int(sim.call("checksum")))
+	_check(sums[0] == sums[1], "%s vs %s in %s: %d ticks, checksum %d" % [pair[0], pair[1], arena_id, SIM_TICKS, sums[0]])
+
+
+func _check_webrtc() -> void:
+	# Without the native library this class still exists but cannot open a connection.
+	if not _check(ClassDB.class_exists("WebRTCLibPeerConnection"), "the WebRTC library is loaded"):
+		return
+	var peer := WebRTCPeerConnection.new()
+	_check(peer.initialize({}) == OK, "a WebRTC connection can be created")
+	_check(peer.create_data_channel("smoke", {"negotiated": true, "id": 1}) != null, "a WebRTC data channel can be created")
+	peer.close()

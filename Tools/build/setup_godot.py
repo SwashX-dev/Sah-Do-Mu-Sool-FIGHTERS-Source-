@@ -1,0 +1,87 @@
+#!/usr/bin/env python3
+"""Downloads the pinned Godot editor and the export templates this project needs, checks their SHA-512, installs them.
+
+    python Tools/build/setup_godot.py --dir <folder> [--templates]
+
+Prints the path of the editor binary on the last line. Works on Windows and macOS.
+"""
+import argparse
+import hashlib
+import os
+import stat
+import subprocess
+import sys
+import urllib.request
+import zipfile
+from pathlib import Path
+
+VERSION = "4.7.2"
+BASE = f"https://github.com/godotengine/godot/releases/download/{VERSION}-stable/"
+# From SHA512-SUMS.txt of the official release. Change these together with VERSION.
+SHA512 = {
+    f"Godot_v{VERSION}-stable_win64.exe.zip": "83decd58fdf67b9d657958a1ae6bf1929c20785315a81effe245874cdc57acb709bf868e00778a96984338c1b29dafdb453c6847747694621c6ecf5da2259993",
+    f"Godot_v{VERSION}-stable_macos.universal.zip": "38aa16e5bba2083941fc5b3e54be0089bd4cc35e32415f5b9fd9a8a6a7b9818255d44532ea8ef94b5aef56c4b407c2d634fa4f657e4ebe681ebbf59b7bac69ca",
+    f"Godot_v{VERSION}-stable_export_templates.tpz": "ca4d71c4d7b81dfc15d1a98baa07534aa95b03fdda78a0075b06672e1648d2e5f40980c9adc28d23e1b92e732ee7bf3461997aa804af74ec2fcd7a93ccb84079",
+}
+TEMPLATES = ["version.txt", "windows_release_x86_64.exe", "windows_release_x86_64_console.exe", "macos.zip"]
+
+
+def fetch(name: str, folder: Path) -> Path:
+    target = folder / name
+    if not target.exists():
+        print("downloading", name, flush=True)
+        urllib.request.urlretrieve(BASE + name, target)
+    digest = hashlib.sha512()
+    with open(target, "rb") as f:
+        for block in iter(lambda: f.read(1 << 20), b""):
+            digest.update(block)
+    actual = digest.hexdigest()
+    if actual != SHA512[name]:
+        target.unlink()
+        sys.exit(f"SHA-512 of {name} does not match. Got {actual}")
+    print("verified", name, flush=True)
+    return target
+
+
+def template_folder() -> Path:
+    if sys.platform == "win32":
+        base = Path(os.environ["APPDATA"]) / "Godot"
+    elif sys.platform == "darwin":
+        base = Path.home() / "Library" / "Application Support" / "Godot"
+    else:
+        sys.exit("Only Windows and macOS are supported.")
+    return base / "export_templates" / f"{VERSION}.stable"
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--dir", required=True)
+    parser.add_argument("--templates", action="store_true")
+    args = parser.parse_args()
+    folder = Path(args.dir).resolve()
+    folder.mkdir(parents=True, exist_ok=True)
+    if sys.platform == "darwin":
+        archive = fetch(f"Godot_v{VERSION}-stable_macos.universal.zip", folder)
+        subprocess.run(["ditto", "-x", "-k", str(archive), str(folder)], check=True)
+        godot = folder / "Godot.app" / "Contents" / "MacOS" / "Godot"
+        godot.chmod(godot.stat().st_mode | stat.S_IXUSR)
+    else:
+        archive = fetch(f"Godot_v{VERSION}-stable_win64.exe.zip", folder)
+        with zipfile.ZipFile(archive) as z:
+            z.extractall(folder)
+        godot = folder / f"Godot_v{VERSION}-stable_win64_console.exe"
+    archive.unlink()
+    if args.templates:
+        archive = fetch(f"Godot_v{VERSION}-stable_export_templates.tpz", folder)
+        target = template_folder()
+        target.mkdir(parents=True, exist_ok=True)
+        with zipfile.ZipFile(archive) as z:
+            for name in TEMPLATES:
+                (target / name).write_bytes(z.read("templates/" + name))
+        archive.unlink()
+        print("templates installed in", target)
+    print(godot.as_posix())
+
+
+if __name__ == "__main__":
+    main()

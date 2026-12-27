@@ -1,0 +1,134 @@
+extends "res://UI/widgets/screen.gd"
+## Main menu: a left-weighted list over the living scene, the equipped character on the right.
+
+const Lockup := preload("res://UI/widgets/title_lockup.gd")
+const Badge := preload("res://UI/widgets/player_badge.gd")
+const Art := preload("res://UI/widgets/character_art.gd")
+const UpdatePrompt := preload("res://UI/widgets/update_prompt.gd")
+
+var _list: VBoxContainer
+var _hint: Label
+var _badge: Badge
+var _art: Art
+var _update: Button
+
+
+func _ready() -> void:
+	bg = &"menu"
+	_art = Art.new()
+	_art.anchor_left = 0.5
+	_art.anchor_right = 0.98
+	_art.anchor_top = 0.04
+	_art.anchor_bottom = 0.98
+	add_child(_art)
+
+	var lock: Control = Lockup.make(104)
+	lock.position = Vector2(T.MARGIN_X, 44)
+	add_child(lock)
+
+	_list = T.vbox(0)
+	_list.custom_minimum_size.x = 700
+	_entry("Play Online", "Create a room or join a friend with a code.", func() -> void: App.goto(&"online"), true)
+	_entry("Single Player", "Fight the computer on five difficulty levels.", func() -> void: App.goto(&"select", {"mode": "solo", "slots": 1}))
+	_entry("Local Multiplayer", "Two players on this computer.", func() -> void: App.goto(&"select", {"mode": "local", "slots": 2}))
+	_entry("Character Collection", "View and equip the characters you own.", func() -> void: App.goto(&"collection"))
+	_entry("Character Crates", "Spend coins on characters and rarities.", func() -> void: App.goto(&"crates"))
+	_entry("Training", "Practice against a dummy with your own rules.", func() -> void: App.goto(&"training"))
+	_entry("Statistics", "Your matches, wins and best results.", func() -> void: App.goto(&"stats"))
+	_entry("Settings", "Video, audio, controls and accessibility.", func() -> void: App.goto(&"settings"))
+	_entry("Exit Game", "Close the game.", _exit)
+	var sc := T.scroll(_list)
+	sc.set_anchors_and_offsets_preset(Control.PRESET_LEFT_WIDE)
+	# The brush stroke starts left of the text, so the scroll area does too.
+	var pad := MarginContainer.new()
+	pad.add_theme_constant_override(&"margin_left", 28)
+	pad.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	sc.remove_child(_list)
+	pad.add_child(_list)
+	sc.add_child(pad)
+	sc.offset_left = T.MARGIN_X - 28
+	sc.offset_right = T.MARGIN_X + 760
+	sc.offset_top = 188
+	sc.offset_bottom = -(T.MARGIN_BOTTOM + 64)
+	add_child(sc)
+
+	_hint = T.label("", &"body", T.PAPER_DIM)
+	_hint.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT)
+	_hint.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	_hint.offset_left = T.MARGIN_X
+	_hint.offset_bottom = -(T.MARGIN_BOTTOM + 10)
+	add_child(_hint)
+
+	var top := T.hbox(28)
+	top.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
+	top.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	top.offset_right = -T.MARGIN_X
+	top.offset_top = 56
+	_update = Btn.make("Update available", &"primary", func() -> void: UpdatePrompt.open())
+	_update.visible = false
+	top.add_child(_update)
+	top.add_child(Coins.make())
+	add_child(top)
+
+	_badge = Badge.make()
+	var plate: PanelContainer = Panel2.make(_badge, &"top", Vector2(16, 14))
+	plate.add_theme_stylebox_override(&"panel", _plate_box())
+	plate.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	plate.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
+	plate.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	plate.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	plate.offset_right = -T.MARGIN_X
+	plate.offset_bottom = -(T.MARGIN_BOTTOM + 14)
+	add_child(plate)
+	footer([[&"nav", "Move"], [&"ui_accept", "Select"], [&"ui_cancel", "Title screen", App.back]])
+	Save.profile_changed.connect(_refresh)
+	Updater.state_changed.connect(func(_s: int) -> void: _refresh_update())
+
+
+func _entry(text: String, hint_text: String, action: Callable, big: bool = false) -> void:
+	var m := MenuItem.make(text, hint_text, action, big)
+	m.focus_entered.connect(func() -> void: _hint.text = hint_text)
+	if not big:
+		m.custom_minimum_size.y = 70
+	_list.add_child(m)
+
+
+func _plate_box() -> StyleBoxFlat:
+	var s := T.flat(T.INK_2, 16, 14)
+	s.content_margin_right = 36
+	return s
+
+
+func enter(_args: Dictionary) -> void:
+	App.clear_history()
+	AudioDirector.play_music(&"menu")
+	_refresh()
+	_refresh_update()
+	if not T.reduced_motion():
+		# The entries settle one after another.
+		for i in _list.get_child_count():
+			var c := _list.get_child(i) as Control
+			c.modulate.a = 0.0
+			create_tween().tween_property(c, "modulate:a", 1.0, 0.25).set_delay(0.12 + i * 0.03)
+
+
+func first_focus() -> Control:
+	return _list.get_child(0) as Control
+
+
+func _refresh() -> void:
+	var eq := Save.equipped()
+	var id := String(eq.get("char", ""))
+	_badge.show_player(Save.username(), id, String(eq.get("rarity", "standard")))
+	if _art.char_id != id:
+		_art.show_character(id)
+
+
+func _refresh_update() -> void:
+	_update.visible = Updater.state in [Updater.S.AVAILABLE, Updater.S.DOWNLOADING, Updater.S.READY]
+	_update.text = {Updater.S.DOWNLOADING: "Downloading update", Updater.S.READY: "Install update"}.get(Updater.state, "Update available")
+
+
+func _exit() -> void:
+	if await App.confirm("Exit the game?", "Your progress is saved.", "Exit", "Stay"):
+		App.quit_game()

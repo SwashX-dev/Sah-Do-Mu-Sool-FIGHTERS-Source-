@@ -1,0 +1,76 @@
+extends RefCounted
+## Plays headless CPU matches and counts what happened.
+const C = preload("res://Scripts/sim/sim_const.gd")
+const MatchSim = preload("res://Scripts/sim/match_sim.gd")
+const Brain = preload("res://Scripts/ai/ai_brain.gd")
+const F: int = C.F.SIZE
+const H: int = C.H.SIZE
+
+var content: Node
+## Level values to replace, by player slot. For measuring what one value is worth.
+var overrides: Dictionary = {}
+
+
+## Returns {"winner","ticks","done","sd":[..],"falls":[..],"kos":[..],"damage":[..],"hits","combo","stocks","think_us","think_max","checksum","moves"}.
+func play(chars: Array, levels: Array, arena: String, match_seed: int, stocks: int = 3, time: int = 180) -> Dictionary:
+	var players: Array = []
+	var loads: Array[Dictionary] = []
+	for i: int in chars.size():
+		players.append({"name": "CPU", "char": chars[i], "rarity": "standard", "kind": "cpu", "local_slot": i})
+		loads.append(content.call("loadout", chars[i], "standard", false))
+	var sim := MatchSim.new()
+	sim.setup({"seed": match_seed, "arena": arena, "stocks": stocks, "time": time, "balanced": false, "mode": "solo", "players": players}, loads, content.call("arena", arena))
+	var brains: Array[Brain] = []
+	for i: int in chars.size():
+		var brain := Brain.new()
+		brain.setup(i, levels[i], match_seed * 31 + i)
+		if overrides.has(i):
+			brain._k = brain._k.duplicate()
+			brain._k.merge(overrides[i], true)
+			brain._delay = brain._k["delay"]
+		brains.append(brain)
+	var inputs := PackedInt32Array()
+	inputs.resize(chars.size())
+	var sd: Array[int] = []
+	var moves: Array[Dictionary] = []
+	var sd_notes: Array[String] = []
+	for i: int in chars.size():
+		sd.append(0)
+		moves.append({})
+	var think_us := 0
+	var worst := 0
+	var thinks := 0
+	var blocked := 0
+	var limit := (time + 45) * 60 + 600
+	var ticks := 0
+	while ticks < limit and sim.S[C.H.PHASE] < C.Ph.GAME_SET:
+		for i: int in brains.size():
+			var start := Time.get_ticks_usec()
+			inputs[i] = brains[i].think(sim)
+			var cost := Time.get_ticks_usec() - start
+			think_us += cost
+			worst = maxi(worst, cost)
+			thinks += 1
+		sim.step(inputs)
+		ticks += 1
+		for e: Array in sim.events:
+			if e[0] == C.Ev.KO and e[5] < 0:
+				sd[e[1]] += 1
+				sd_notes.append("%s %s side %d t%d" % [chars[e[1]], levels[e[1]], e[4], ticks])
+			elif e[0] == C.Ev.SWING:
+				var id: String = loads[e[1]]["moves"][e[4]]["id"]
+				moves[e[1]][id] = int(moves[e[1]].get(id, 0)) + 1
+			elif e[0] == C.Ev.BLOCKED:
+				blocked += 1
+	var out := {"winner": sim.S[C.H.WINNER], "ticks": ticks, "done": sim.S[C.H.PHASE] >= C.Ph.GAME_SET, "sd": sd, "sd_notes": sd_notes, "moves": moves,
+		"blocked": blocked, "think_us": float(think_us) / maxf(1.0, thinks), "think_max": worst, "checksum": sim.checksum(),
+		"falls": [], "kos": [], "damage": [], "hits": [], "combo": [], "stocks": []}
+	for i: int in chars.size():
+		var b := H + i * F
+		out["falls"].append(sim.S[b + C.F.FALLS])
+		out["kos"].append(sim.S[b + C.F.KOS])
+		out["damage"].append(sim.S[b + C.F.DMG_DEALT] / 10)
+		out["hits"].append(sim.S[b + C.F.HITS])
+		out["combo"].append(sim.S[b + C.F.MAX_COMBO])
+		out["stocks"].append(sim.S[b + C.F.STOCKS])
+	return out

@@ -1,0 +1,239 @@
+extends Control
+@warning_ignore_start("integer_division")
+## In-match HUD. setup(match_view) reads the view's `sim`, `cfg`, `session` and `local_slot`, never writes to them.
+## Without those properties it can be driven with bind(sim, cfg, session, local_slot).
+
+const T = preload("res://UI/theme/ui_theme.gd")
+const Kit = preload("res://UI/Screens/select_kit.gd")
+const Plate = preload("res://UI/hud/hud_plate.gd")
+const C = preload("res://Scripts/sim/sim_const.gd")
+
+var sim: RefCounted
+var cfg: Dictionary = {}
+var session: RefCounted
+var local_slot := 0
+
+var _view: Node
+var _plates: Array[Plate] = []
+var _cd_max: Array[PackedInt32Array] = []
+var _count := -1
+var _count_t := 9.0
+var _set_t := -1.0
+var _time_left := -1
+var _phase := -1
+var _clock := 0.0
+var _last_t := 9.0
+var _last_text := ""
+var _last_col := T.PAPER
+var _stocks: PackedInt32Array = []
+var _ping := -1
+var _quality := 4
+var _stalled := false
+var _status_t := 0.0
+
+
+func _ready() -> void:
+	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	resized.connect(_layout)
+
+
+func setup(match_view: Node) -> void:
+	_view = match_view
+	var s: Variant = match_view.get("sim")
+	var c: Variant = match_view.get("cfg")
+	var ses: Variant = match_view.get("session")
+	var ls: Variant = match_view.get("local_slot")
+	bind(s if s is RefCounted else null, c if c is Dictionary else {}, ses if ses is RefCounted else null, int(ls) if ls is int else 0)
+
+
+func bind(new_sim: RefCounted, new_cfg: Dictionary, new_session: RefCounted = null, slot := 0) -> void:
+	sim = new_sim
+	cfg = new_cfg
+	session = new_session
+	local_slot = slot
+	for p in _plates:
+		p.queue_free()
+	_plates.clear()
+	_cd_max.clear()
+	_stocks = PackedInt32Array()
+	var list: Array = cfg.get("players", [])
+	for i in list.size():
+		var pl := Plate.new()
+		add_child(pl)
+		pl.setup(list[i], Kit.player_color(i), int(cfg.get("stocks", 3)))
+		_plates.append(pl)
+		_cd_max.append(PackedInt32Array([1, 1, 1, 1]))
+		_stocks.append(int(cfg.get("stocks", 3)))
+	_layout()
+
+
+func _layout() -> void:
+	var n := _plates.size()
+	if n == 0:
+		return
+	# Two plates stand apart from the centre, three or four share the width.
+	var pitch := Plate.SIZE.x + (280.0 if n == 2 else 40.0)
+	pitch = minf(pitch, (size.x - 40.0) / float(n))
+	var k := minf(1.0, pitch / (Plate.SIZE.x + 12.0))
+	var x := size.x * 0.5 - pitch * float(n) * 0.5
+	for i in n:
+		_plates[i].scale = Vector2(k, k)
+		_plates[i].position = Vector2(x + pitch * float(i) + (pitch - Plate.SIZE.x * k) * 0.5, size.y - Plate.SIZE.y * k - 22.0)
+
+
+func _process(delta: float) -> void:
+	_clock += delta
+	_count_t += delta
+	_last_t += delta
+	if _set_t >= 0.0:
+		_set_t += delta
+	_status_t -= delta
+	if _status_t <= 0.0:
+		_status_t = 0.25
+		_read_status()
+	if sim != null:
+		var s: Variant = sim.get("S")
+		if s is PackedInt64Array and (s as PackedInt64Array).size() >= C.H.SIZE:
+			_read(s)
+	queue_redraw()
+
+
+func _read_status() -> void:
+	if session == null or str(cfg.get("mode", "")) != "online" or not session.has_method("status"):
+		return
+	var st: Dictionary = session.call("status")
+	_ping = int(st.get("ping", -1))
+	_quality = _bars(st.get("quality", 4))
+	_stalled = bool(st.get("stalled", false))
+
+
+## 0 lost to 4 excellent, the scale of Session.status().
+static func _bars(q: Variant) -> int:
+	return clampi(int(q), 0, 4) if q is int or q is float else 2
+
+
+func _read(s: PackedInt64Array) -> void:
+	var phase := int(s[C.H.PHASE])
+	if phase == C.Ph.COUNTDOWN:
+		var n := 3 - maxi(0, int(s[C.H.PHASE_T]) - 1) / C.TICK_RATE
+		if n != _count and n > 0:
+			show_countdown(n)
+	if phase != _phase:
+		if _phase == C.Ph.COUNTDOWN and phase == C.Ph.FIGHT:
+			show_countdown(0)
+		_phase = phase
+		if phase == C.Ph.GAME_SET:
+			_set_t = 0.0
+		elif phase < C.Ph.GAME_SET:
+			_set_t = -1.0
+	_time_left = int(s[C.H.TIME_LEFT])
+	for i in _plates.size():
+		var o: int = C.H.SIZE + i * C.F.SIZE
+		if s.size() < o + C.F.SIZE:
+			return
+		var cd := PackedFloat32Array([0, 0, 0, 0])
+		for k in 4:
+			var v := int(s[o + C.F.CD_N + k])
+			if v <= 0:
+				_cd_max[i][k] = 1
+			else:
+				_cd_max[i][k] = maxi(_cd_max[i][k], v)
+				cd[k] = float(v) / float(_cd_max[i][k])
+		var stocks := int(s[o + C.F.STOCKS])
+		if stocks < _stocks[i] and stocks == 1 and _set_t < 0.0:
+			_last_t = 0.0
+			_last_text = "Last stock: %s" % _plates[i].player_name
+			_last_col = Kit.player_color(i)
+		_stocks[i] = stocks
+		_plates[i].set_values(int(s[o + C.F.DAMAGE]), stocks, float(s[o + C.F.STAMINA]) / _stamina_max(i), cd)
+
+
+func _stamina_max(i: int) -> float:
+	var l: Variant = sim.get("loadouts")
+	if l is Array and i < (l as Array).size():
+		var v: Variant = ((l as Array)[i] as Dictionary).get("stamina_max", 0)
+		if (v is int or v is float) and float(v) > 0.0:
+			return float(v)
+	return 1000.0
+
+
+func show_countdown(n: int) -> void:
+	_count = n
+	_count_t = 0.0
+
+
+func _big(text: String, y: float, px: int, k: float, col := T.PAPER) -> void:
+	var f := T.font(&"poster")
+	var w := f.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, px).x
+	draw_set_transform(Vector2(size.x * 0.5, y), 0.0, Vector2(k, k))
+	var at := Vector2(-w * 0.5, (f.get_ascent(px) - f.get_descent(px)) * 0.5)
+	draw_string_outline(f, at, text, HORIZONTAL_ALIGNMENT_LEFT, -1, px, 22, Color(T.INK, 0.9 * col.a))
+	draw_string(f, at, text, HORIZONTAL_ALIGNMENT_LEFT, -1, px, col)
+	draw_set_transform(Vector2.ZERO)
+
+
+func _band(y: float, h: float, k: float) -> void:
+	# A torn red stroke behind large words.
+	var w := size.x * k
+	var x := (size.x - w) * 0.5
+	draw_colored_polygon(PackedVector2Array([Vector2(x - 40, y - h * 0.5), Vector2(x + w + 90, y - h * 0.5), Vector2(x + w + 40, y + h * 0.5), Vector2(x - 90, y + h * 0.5)]), Color(T.RED_DEEP, 0.92))
+	T.draw_stitch(self, Vector2(x, y - h * 0.5 + 9), Vector2(x + w, y - h * 0.5 + 9), Color(T.PAPER, 0.5))
+	T.draw_stitch(self, Vector2(x, y + h * 0.5 - 9), Vector2(x + w, y + h * 0.5 - 9), Color(T.PAPER, 0.5))
+
+
+func _draw() -> void:
+	_draw_timer()
+	if str(cfg.get("mode", "")) == "online":
+		_draw_ping()
+	if _count_t < 0.95 and _count >= 0 and _set_t < 0.0:
+		var pop := 1.0 + 0.5 * pow(maxf(0.0, 1.0 - _count_t / 0.16), 2.0)
+		if Kit.reduced_motion():
+			pop = 1.0
+		var a := clampf((0.95 - _count_t) / 0.25, 0.0, 1.0)
+		_big("GO" if _count == 0 else str(_count), size.y * 0.36, 230 if _count > 0 else 260, pop, Color(T.PAPER, a))
+	if _last_t < 1.8 and _set_t < 0.0:
+		var a := clampf(minf(_last_t / 0.12, (1.8 - _last_t) / 0.4), 0.0, 1.0)
+		var f := T.font(&"display")
+		var w := f.get_string_size(_last_text, HORIZONTAL_ALIGNMENT_LEFT, -1, 40).x + 60.0
+		var r := Rect2(size.x * 0.5 - w * 0.5, 118, w, 58)
+		draw_rect(r, Color(T.INK, 0.8 * a))
+		draw_rect(Rect2(r.position, Vector2(8, r.size.y)), Color(_last_col, a))
+		Kit.text_c(self, f, r.get_center() + Vector2(4, 0), _last_text, 40, Color(T.PAPER, a))
+	if _set_t >= 0.0:
+		var k := 1.0 - pow(1.0 - clampf(_set_t / 0.28, 0.0, 1.0), 3.0)
+		if Kit.reduced_motion():
+			k = 1.0
+		_band(size.y * 0.36, 210.0, k)
+		_big("GAME SET", size.y * 0.36, 168, lerpf(1.35, 1.0, k), Color(T.PAPER, k))
+	if _stalled:
+		Kit.text_c(self, T.font(&"display"), Vector2(size.x * 0.5, size.y * 0.24), "Waiting for the other player", 40, T.PAPER)
+
+
+func _draw_timer() -> void:
+	if int(cfg.get("time", 0)) <= 0 or _time_left < 0:
+		return
+	var sec := ceili(float(_time_left) / float(C.TICK_RATE))
+	var hot := sec <= 30
+	var f := T.font(&"num")
+	var text := Kit.clock(sec)
+	var px := 50 if hot else 44
+	var w := f.get_string_size("0:00", HORIZONTAL_ALIGNMENT_LEFT, -1, px).x + 52.0
+	var r := Rect2(size.x * 0.5 - w * 0.5, 0, w, 62)
+	draw_colored_polygon(PackedVector2Array([r.position, Vector2(r.end.x, 0), Vector2(r.end.x - 14, r.end.y), Vector2(r.position.x + 14, r.end.y)]), Color(T.INK, 0.72))
+	T.draw_stitch(self, Vector2(r.position.x + 20, r.end.y - 6), Vector2(r.end.x - 18, r.end.y - 6), Color(T.PAPER, 0.35), 1.5)
+	Kit.text_c(self, f, r.get_center() - Vector2(0, 4), text, px, Color("ef5a4a") if hot and fmod(_clock, 1.0) < 0.5 else T.PAPER)
+
+
+func _draw_ping() -> void:
+	var x := size.x - 34.0
+	var col: Color = [T.RED_HOT, T.RED_HOT, Color("ef8f5a"), T.PAPER, T.PAPER][_quality]
+	for i in 4:
+		var h := 8.0 + 6.0 * float(i)
+		draw_rect(Rect2(x - float(3 - i) * 10.0 - 8.0, 46.0 - h, 7.0, h), col if i < _quality else Color(T.PAPER, 0.25))
+	if _ping >= 0:
+		var f := T.font(&"num")
+		var text := "%d ms" % _ping
+		var w := f.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 26).x
+		draw_string_outline(f, Vector2(x - 52.0 - w, 45), text, HORIZONTAL_ALIGNMENT_LEFT, -1, 26, 6, T.INK)
+		draw_string(f, Vector2(x - 52.0 - w, 45), text, HORIZONTAL_ALIGNMENT_LEFT, -1, 26, T.PAPER)

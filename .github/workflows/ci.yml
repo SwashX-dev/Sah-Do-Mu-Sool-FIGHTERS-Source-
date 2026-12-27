@@ -1,0 +1,36 @@
+name: Tests
+
+on:
+  push:
+    branches: ["**"]
+    paths-ignore: ["**/*.md", "Documentation/**"]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2025, macos-15]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install Godot (pinned, checked by SHA-512)
+        shell: bash
+        run: |
+          python3 --version
+          python3 Tools/build/setup_godot.py --dir "$RUNNER_TEMP/godot" | tee setup.log
+          echo "GODOT=$(tail -1 setup.log | tr -d '\r')" >> "$GITHUB_ENV"
+      - name: Run all headless tests
+        shell: bash
+        run: python3 Tools/build/run_tests.py --godot "$GODOT" --import

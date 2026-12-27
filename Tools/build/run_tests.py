@@ -1,0 +1,93 @@
+#!/usr/bin/env python3
+"""Runs every Source/Tests/**/test_*.gd headless and fails if one fails, prints a script error or hangs.
+
+    python Tools/build/run_tests.py --godot <editor binary> [--jobs 3] [--filter text] [--import]
+
+Tools/build/tests.json lists the tests that are not run here, with the reason, and the ones that need arguments or several
+runs in a row. --all runs the skipped ones too. Each test gets its own user data folder, so tests cannot disturb each other or a real save.
+"""
+import argparse
+import concurrent.futures as futures
+import json
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+from pathlib import Path
+
+PLAN = json.loads(Path(__file__).with_name("tests.json").read_text(encoding="utf-8"))
+SOURCE = Path(__file__).resolve().parents[2] / "Source"
+ERRORS = ("SCRIPT ERROR", "Parse Error", "Failed to load script")
+
+
+def run(godot: str, test: Path, limit: int) -> tuple:
+    name = test.relative_to(SOURCE).as_posix()
+    began = time.time()
+    home = tempfile.mkdtemp(prefix="sdms-test-")
+    try:
+        env = dict(os.environ, APPDATA=home, HOME=home)
+        output, ok, reason = "", True, ""
+        try:
+            for extra in PLAN["runs"].get(name, [[]]):
+                p = subprocess.run([godot, "--headless", "--path", str(SOURCE), "-s", "res://" + name, "--"] + extra, env=env,
+                                   timeout=limit, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
+                                   encoding="utf-8", errors="replace")
+                output += p.stdout
+                if p.returncode != 0:
+                    ok, reason = False, f"exit code {p.returncode}"
+                    break
+        except subprocess.TimeoutExpired as e:
+            output += e.stdout.decode("utf-8", "replace") if isinstance(e.stdout, bytes) else (e.stdout or "")
+            ok, reason = False, "time limit"
+    finally:
+        shutil.rmtree(home, ignore_errors=True)
+    if ok and any(e in output for e in ERRORS):
+        ok, reason = False, "script error in the log"
+    if ok and any(line.startswith("FAIL") for line in output.splitlines()):
+        ok, reason = False, "a check failed"
+    return name, ok, reason, output, time.time() - began
+
+
+def main() -> None:
+    sys.stdout.reconfigure(errors="replace")  # Windows consoles cannot show every character
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--godot", required=True)
+    parser.add_argument("--jobs", type=int, default=3)
+    parser.add_argument("--filter", default="")
+    parser.add_argument("--timeout", type=int, default=300)
+    parser.add_argument("--all", action="store_true")
+    parser.add_argument("--import", dest="do_import", action="store_true")
+    args = parser.parse_args()
+    if args.do_import:
+        # The first import of a clean checkout can end with an error code even though everything was imported.
+        for _ in range(2):
+            subprocess.run([args.godot, "--headless", "--path", str(SOURCE), "--import"], timeout=1500,
+                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    tests = [t for t in sorted((SOURCE / "Tests").rglob("test_*.gd")) if args.filter in t.as_posix()]
+    skipped = [] if args.all else [t for t in tests if t.relative_to(SOURCE).as_posix() in PLAN["skip"]]
+    tests = [t for t in tests if t not in skipped]
+    if not tests:
+        sys.exit("no tests found")
+    failed = 0
+    with futures.ThreadPoolExecutor(args.jobs) as pool:
+        for job in futures.as_completed([pool.submit(run, args.godot, t, args.timeout) for t in tests]):
+            name, ok, reason, output, seconds = job.result()
+            print(f"{'PASS' if ok else 'FAIL'} {name} ({seconds:.1f} s){'' if ok else ' - ' + reason}", flush=True)
+            if not ok:
+                failed += 1
+                print("    " + "\n    ".join(output.splitlines()[-60:]), flush=True)
+                if os.environ.get("GITHUB_ACTIONS"):  # shows the reason on the run's summary page
+                    lines = [x for x in output.splitlines() if x.startswith("FAIL") or any(e in x for e in ERRORS)]
+                    text = "\n".join([reason] + lines[:12] + (output.splitlines()[-6:] if not lines else []))
+                    print(f"::error title={name}::" + text.replace("%", "%25").replace("\r", "").replace("\n", "%0A"), flush=True)
+    for t in skipped:
+        name = t.relative_to(SOURCE).as_posix()
+        print(f"SKIP {name}: {PLAN['skip'][name]}")
+    print(f"{len(tests) - failed} of {len(tests)} test files passed, {len(skipped)} skipped")
+    sys.exit(1 if failed else 0)
+
+
+if __name__ == "__main__":
+    main()

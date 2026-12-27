@@ -1,0 +1,732 @@
+extends Node2D
+## One fighter on screen. In a match, match_view drives it with tick() and frame(). In menus it runs on its own:
+##   setup(char_id, rarity_id), play(anim, loop), play_move(move_id), set_player_color(color)
+## The node's origin is the feet centre. 1 unit = 1 world px, so scale the parent for larger previews.
+
+signal animation_finished(anim: String)
+
+const C = preload("res://Scripts/sim/sim_const.gd")
+const Bank = preload("res://Scripts/match/sprite_bank.gd")
+const Atlas = preload("res://Scripts/match/fx_atlas.gd")
+const Belt = preload("res://Scripts/match/belt.gd")
+const Fx = preload("res://Scripts/match/fx.gd")
+const BODY_SHADER = preload("res://Scripts/match/fighter.gdshader")
+const GHOST_SHADER = preload("res://Scripts/match/ghost.gdshader")
+const PAD := 8.0
+const GHOSTS := 7
+const SPIN_WORDS: PackedStringArray = ["spin", "round", "crescent", "sweep", "hook", "turn", "wheel", "spiral", "heel kick"]
+
+
+class Canvas:
+	extends Node2D
+	var host: Node2D
+	var part := &""
+
+	func _draw() -> void:
+		host.call(part, self)
+
+
+class Ghost:
+	extends RefCounted
+	var frame: Dictionary
+	var xf: Transform2D
+	var t := 9.0
+	var life := 0.2
+	var col: Color
+
+
+var char_id := ""
+var rarity_id := "standard"
+var def: Dictionary = {}
+var bank: Dictionary = {}
+var height := 170.0
+var slot := -1
+var player_color := Color(0.75, 0.8, 0.9)
+var trail_color := Color.WHITE
+## Shared effects node in a match. In menus one is created on demand when `preview_effects` is on.
+var fx: Fx
+var preview_effects := true
+var show_marker := false
+var show_shadow := true
+var reflection := 0.0
+var belt: Belt
+
+# state read by match_view and the overlay
+var anim := "idle"
+var frame_index := 0
+var facing := 1.0
+var state := 0
+var velocity := Vector2.ZERO
+var hidden_body := false
+var floor_y := INF
+var floor_l := -INF
+var floor_r := INF
+var stamina := 1.0
+
+var _mat: ShaderMaterial
+var _body: Canvas
+var _aura: Canvas
+var _shadow: Canvas
+var _ghost_node: Canvas
+var _front: Canvas
+var _ghosts: Array[Ghost] = []
+var _cur: Dictionary = {}
+var _xf := Transform2D.IDENTITY
+var _state_t := 0
+var _prev_state := -1
+var _move_t := 0
+var _move_id := ""
+var _smeared := {}
+var _run_phase := 0.0
+var _run_half := 0
+var _idle_t := 0.0
+var _air_anim := "jump"
+var _air_t := 0
+var _squash := 0.0
+var _squash_v := 0.0
+var _lean := 0.0
+var _flash := 0.0
+var _flash_col := Color.WHITE
+var _shake := 0.0
+var _shake_dir := Vector2.RIGHT
+var _time := 0.0
+var _ghost_t := 0.0
+var _mote_t := 0.0
+var _wisp_t := 0.0
+var _rar_a := Color.WHITE
+var _rar_b := Color.WHITE
+var _rar_level := 0
+var _fast := false
+var _smoke := false
+var _light := Color.WHITE
+var _rim := Color(1.0, 0.86, 0.62, 0.2)
+var _rim_dir := Vector2(-0.7, -0.7)
+var _line_px := 1.25
+var _line_strength := 0.55
+var _high_contrast := false
+var _reduce_flash := false
+var _reduce_motion := false
+var _hitlag := 0
+var _tick := 0
+var _invuln := 0
+var _charge := 0.0
+var _trail_on := false
+var _trail_box := Rect2()
+# standalone playback
+var _solo := false
+var _solo_anim := "idle"
+var _solo_loop := true
+var _solo_move: Dictionary = {}
+var _solo_t := 0.0
+var _own_fx := false
+var _speed_ratio := 1.0
+
+
+func _init() -> void:
+	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	_aura = _canvas(&"_draw_aura", 0)
+	_shadow = _canvas(&"_draw_shadow", 0)
+	_ghost_node = _canvas(&"_draw_ghosts", 1)
+	var gm := ShaderMaterial.new()
+	gm.shader = GHOST_SHADER
+	_ghost_node.material = gm
+	_body = _canvas(&"_draw_body", 3)
+	_mat = ShaderMaterial.new()
+	_mat.shader = BODY_SHADER
+	_body.material = _mat
+	belt = Belt.new()
+	belt.z_index = 4
+	add_child(belt)
+	_front = _canvas(&"_draw_front", 5)
+	for i in GHOSTS:
+		_ghosts.append(Ghost.new())
+
+
+func _canvas(part: StringName, z: int) -> Canvas:
+	var c := Canvas.new()
+	c.host = self
+	c.part = part
+	c.z_index = z
+	add_child(c)
+	return c
+
+
+func setup(p_char: String, p_rarity: String = "standard") -> void:
+	char_id = p_char
+	rarity_id = p_rarity
+	var content := get_node_or_null(^"/root/Content") if is_inside_tree() else (Engine.get_main_loop() as SceneTree).root.get_node_or_null(^"/root/Content")
+	var rar: Dictionary = {}
+	if content:
+		def = content.call(&"character", p_char)
+		rar = content.call(&"rarity", p_rarity)
+	bank = Bank.get_bank(p_char)
+	height = float(def.get("height_cm", 170))
+	var vfx: Dictionary = def.get("vfx", {})
+	var theme: Dictionary = def.get("theme", {})
+	trail_color = Color(str(vfx.get("trail", theme.get("accent", "#ffd98a"))))
+	var stats: Dictionary = def.get("stats", {})
+	_fast = bool(vfx.get("afterimage", int(stats.get("attack_speed", 3)) >= 6))
+	_smoke = bool(vfx.get("smoke", p_char == "noel"))
+	var bd: Dictionary = (def.get("belt", {}) as Dictionary).duplicate()
+	# Tail colours follow the painted belts: near-black with a slate edge, white for Noel.
+	bd["color"] = bd.get("tail", "#dcdce2" if _smoke else "#141418")
+	bd["edge"] = bd.get("tail_edge", "#ffffff" if _smoke else "#3a3c46")
+	belt.configure(bd, float(hash(p_char) % 100) * 0.07 + slot)
+	_rar_a = Color(str(rar.get("color", "#f2f2f2")))
+	_rar_b = Color(str(rar.get("color2", "#b9bcc2"))).lightened(0.25)
+	_rar_level = {"uncommon": 1, "rare": 1, "epic": 2, "legendary": 3, "mythical": 4, "cursed": -1}.get(p_rarity, 0)
+	var settings := (Engine.get_main_loop() as SceneTree).root.get_node_or_null(^"/root/Settings")
+	if settings:
+		_reduce_flash = bool(settings.call(&"get_value", "reduce_flashing", false))
+		_reduce_motion = bool(settings.call(&"get_value", "reduce_motion", false))
+		_high_contrast = bool(settings.call(&"get_value", "high_contrast_outlines", false))
+		_line_px = 2.4 if _high_contrast else 1.25
+	_update_line()
+	_solo = true
+	play("idle", true)
+
+
+## Hands the view to match_view: shared effects, and shadow, glow and afterimages behind every fighter.
+func enter_match(shared_fx: Fx) -> void:
+	_solo = false
+	fx = shared_fx
+	for pair: Array in [[_shadow, 4], [_aura, 5], [_ghost_node, 7]]:
+		(pair[0] as Canvas).z_as_relative = false
+		(pair[0] as Canvas).z_index = pair[1]
+
+
+func set_player_color(c: Color) -> void:
+	player_color = c
+	_update_line()
+
+
+func _update_line() -> void:
+	var lc := Color(0.72, 0.78, 0.87).lerp(player_color, 0.12)
+	lc.a = clampf(_line_strength * (1.6 if _high_contrast else 1.0), 0.0, 1.0)
+	_mat.set_shader_parameter(&"line_color", lc)
+	_mat.set_shader_parameter(&"line_px", _line_px)
+	_mat.set_shader_parameter(&"aura_a", Color(_rar_a, 1.0))
+	_mat.set_shader_parameter(&"aura_b", Color(_rar_b if _rar_level >= 4 else Color(1.0, 0.97, 0.8), 1.0))
+	_mat.set_shader_parameter(&"aura", 0.85 if _rar_level >= 3 else 0.0)
+
+
+## Stage light on this fighter: multiply tint, rim colour (alpha = strength) and the direction towards the key.
+## `outline` is the strength of the cool contour: high on dark stages, low on bright ones.
+func set_light(tint: Color, rim: Color, dir: Vector2, outline: float = 0.55) -> void:
+	if not is_equal_approx(outline, _line_strength):
+		_line_strength = outline
+		_update_line()
+	_light = tint
+	_rim = rim
+	_rim_dir = dir.normalized()
+
+
+# ---------------------------------------------------------------- standalone playback
+func play(p_anim: String, loop: bool = true) -> void:
+	_solo = true
+	_solo_anim = p_anim
+	_solo_loop = loop
+	_solo_move = {}
+	_solo_t = 0.0
+	_smeared.clear()
+
+
+func play_move(move_id: String) -> void:
+	var moves: Dictionary = def.get("moves", {})
+	if not moves.has(move_id):
+		push_warning("%s has no move '%s'" % [char_id, move_id])
+		return
+	_solo = true
+	_solo_move = moves[move_id]
+	_solo_anim = str(_solo_move.get("anim", move_id))
+	_move_id = move_id
+	_solo_loop = false
+	_solo_t = 0.0
+	_smeared.clear()
+
+
+func _process(delta: float) -> void:
+	if not _solo or bank.is_empty():
+		return
+	_time += delta
+	if preview_effects and fx == null:
+		fx = Fx.new()
+		_own_fx = true
+		for i in 4:
+			fx.layers[i].z_index = [0, 1, 6, 7][i]
+		add_child(fx)
+	_solo_t += delta
+	anim = _solo_anim
+	var ended := false
+	if not _solo_move.is_empty():
+		var t := int(_solo_t * 60.0)
+		_move_t = t
+		frame_index = _key_frame(_solo_move.get("keys", [[0, 0]]), t)
+		_strike(_solo_move, t, Vector2.ZERO if _own_fx else position)
+		ended = t >= int(_solo_move.get("total", 30))
+	else:
+		var info: Dictionary = Bank.catalog().get(anim, {})
+		var n := int(info.get("frames", 1))
+		var fps := float(info.get("fps", 11))
+		var f := int(_solo_t * fps)
+		frame_index = f % n if _solo_loop else mini(f, n - 1)
+		ended = not _solo_loop and f >= n + 2
+	if ended:
+		var done := anim
+		if anim != "victory" and anim != "defeat":
+			play("idle", true)
+		animation_finished.emit(done)
+	if floor_y == INF:
+		floor_y = position.y
+	_present(delta, position, Vector2.ZERO)
+
+
+# ---------------------------------------------------------------- match: once per simulated tick
+## S is the live state, b the index of this fighter's block, mv the current move definition or {}.
+func tick(S: PackedInt64Array, b: int, mv: Dictionary, loadout: Dictionary) -> void:
+	_solo = false
+	_tick += 1
+	state = S[b + C.F.STATE]
+	_state_t = S[b + C.F.STATE_T]
+	facing = 1.0 if S[b + C.F.FACING] >= 0 else -1.0
+	velocity = Vector2(S[b + C.F.VX] + S[b + C.F.KBX], S[b + C.F.VY] + S[b + C.F.KBY]) * (60.0 / C.SUB)
+	_hitlag = S[b + C.F.HITLAG]
+	_invuln = S[b + C.F.INVULN]
+	stamina = S[b + C.F.STAMINA] / 1000.0
+	_charge = S[b + C.F.CHARGE] / 1000.0
+	hidden_body = state == C.St.KO
+	var run_speed := maxf(float(loadout.get("run", 2400)) * 60.0 / C.SUB, 60.0)
+	_speed_ratio = clampf(absf(velocity.x) / run_speed, 0.0, 1.6)
+	var changed := state != _prev_state
+	if changed:
+		_enter(_prev_state)
+	var frames := 1
+	var dur := S[b + C.F.STATE_D]
+	match state:
+		C.St.IDLE, C.St.RESPAWN:
+			_idle_t += 1.0 / 60.0
+			anim = "idle"
+			frame_index = int(_idle_t * 8.0)
+		C.St.WALK:
+			_cycle("walk", 0.062)
+		C.St.RUN, C.St.SPRINT:
+			_cycle("run", 0.048 if state == C.St.RUN else 0.044)
+		C.St.CROUCH:
+			anim = "crouch"
+			frame_index = 0
+		C.St.JUMPSQUAT:
+			anim = "jump"
+			frame_index = 0
+		C.St.AIR, C.St.HELPLESS:
+			_air()
+		C.St.LAND:
+			anim = "land"
+			frame_index = 0 if _state_t < maxi(dur, 5) * 0.55 else 1
+		C.St.ATTACK, C.St.GRAB_TRY, C.St.THROW:
+			anim = str(mv.get("anim", "grab" if state == C.St.GRAB_TRY else "light1"))
+			_move_t = S[b + C.F.MOVE_T]
+			_move_id = str(mv.get("id", ""))
+			frame_index = _key_frame(mv.get("keys", [[0, 0]]), _move_t)
+		C.St.BLOCK:
+			anim = "block"
+			frame_index = 0 if _state_t < 3 else 1
+		C.St.BLOCKSTUN:
+			anim = "block"
+			frame_index = 1
+		C.St.GUARDBREAK:
+			anim = "hurt"
+			@warning_ignore("integer_division")
+			frame_index = (_state_t / 14) % 2
+		C.St.GRAB_HOLD:
+			anim = "hold"
+			frame_index = 0
+		C.St.GRABBED:
+			anim = "hurt"
+			frame_index = 0
+		C.St.HITSTUN:
+			anim = "hurt"
+			frame_index = 1 if S[b + C.F.HITSTUN] > 14 else 0
+		C.St.TUMBLE, C.St.THROWN, C.St.KO:
+			anim = "launch"
+			@warning_ignore("integer_division")
+			frame_index = _state_t / 6
+		C.St.DOWN:
+			anim = "down"
+			frame_index = 0
+		C.St.GETUP:
+			anim = "getup"
+			frame_index = 0 if _state_t < maxi(dur, 16) * 0.5 else 1
+		C.St.ROLL:
+			anim = "roll"
+			frames = dur if dur > 0 else int(loadout.get("roll_ticks", 27))
+			@warning_ignore("integer_division")
+			frame_index = mini(_state_t * 6 / maxi(frames, 1), 5)
+		C.St.SPOTDODGE, C.St.AIRDODGE:
+			anim = "spotdodge" if state == C.St.SPOTDODGE else "airdodge"
+			frames = dur if dur > 0 else int(loadout.get(anim + "_ticks", 26))
+			@warning_ignore("integer_division")
+			frame_index = 0 if _state_t < frames * 2 / 3 else 1
+		C.St.LEDGE:
+			anim = "ledge"
+			frame_index = 0
+		C.St.LEDGE_CLIMB:
+			anim = "ledge_climb"
+			frame_index = mini(int(_state_t * 3.0 / maxi(dur, 21)), 2)
+		C.St.VICTORY, C.St.DEFEAT:
+			anim = "victory" if state == C.St.VICTORY else "defeat"
+			frame_index = mini(int(_state_t / 11.0), 3 if state == C.St.VICTORY else 2)
+	_prev_state = state
+
+
+func _enter(from: int) -> void:
+	_trail_on = false
+	_smeared.clear()
+	match state:
+		C.St.JUMPSQUAT:
+			_squash_v = 0.0
+			_squash = 0.10
+		C.St.AIR:
+			if from == C.St.JUMPSQUAT:
+				_air_anim = "jump"
+				_air_t = 0
+				_squash = -0.17
+			elif from != C.St.AIR:
+				_air_anim = "fall" if velocity.y > -40.0 else "jump"
+				_air_t = 6
+		C.St.LAND:
+			_squash = clampf(absf(velocity.y) / 6000.0 + 0.10, 0.10, 0.2)
+		C.St.IDLE:
+			_idle_t = 0.0 if from != C.St.RUN else 0.2
+
+
+func on_double_jump() -> void:
+	_air_anim = "djump"
+	_air_t = 0
+	_squash = -0.13
+
+
+func on_swing() -> void:
+	_smeared.clear()
+
+
+func on_hit(dir: Vector2, k: float, col: Color) -> void:
+	_flash = 0.55 if _reduce_flash else 1.0
+	_flash_col = Color(1, 1, 1).lerp(col, 0.12)
+	_shake = lerpf(3.0, 13.0, k)
+	_shake_dir = dir
+	_squash = 0.06 + 0.12 * k
+	belt.add_gust(dir * lerpf(1500.0, 7500.0, k))
+
+
+func flash(col: Color, amount: float) -> void:
+	_flash_col = col
+	_flash = amount * (0.5 if _reduce_flash else 1.0)
+
+
+func _cycle(name_: String, per_px: float) -> void:
+	anim = name_
+	_run_phase += absf(velocity.x) / 60.0 * per_px * (165.0 / height)
+	frame_index = int(_run_phase)
+	var half := int(_run_phase / 3.0)
+	if half != _run_half:
+		_run_half = half
+		if fx and name_ == "run":
+			fx.dust_step(position, facing, clampf(_speed_ratio, 0.4, 1.4))
+		if absf(velocity.x) > 60.0:
+			_sfx(&"step", {"volume": 0.35 if name_ == "walk" else 0.6})
+
+
+func _sfx(sound: StringName, opts: Dictionary = {}) -> void:
+	var audio := get_node_or_null(^"/root/AudioDirector")
+	if audio:
+		opts["x"] = position.x
+		audio.call(&"play_sfx", sound, opts)
+
+
+func _air() -> void:
+	_air_t += 1
+	var vy := velocity.y
+	if _air_anim == "djump" and _air_t < 24:
+		anim = "djump"
+		@warning_ignore("integer_division")
+		frame_index = mini(_air_t / 6, 3)
+	elif vy > 130.0 or _air_anim == "fall":
+		anim = "fall"
+		@warning_ignore("integer_division")
+		frame_index = _air_t / 8
+		_air_anim = "fall"
+		if vy < -200.0:
+			_air_anim = "jump"
+	else:
+		anim = "jump"
+		frame_index = 1 if _air_t < 5 else (2 if vy < -210.0 else 3)
+
+
+func _key_frame(keys: Array, t: int) -> int:
+	var f := 0
+	for k: Array in keys:
+		if t >= int(k[0]):
+			f = int(k[1])
+		else:
+			break
+	return f
+
+
+# ---------------------------------------------------------------- match: once per rendered frame
+func frame(delta: float, pos: Vector2, mv: Dictionary, move_t: float) -> void:
+	_time += delta
+	position = pos
+	var jitter := Vector2.ZERO
+	if _hitlag > 0 and state in [C.St.HITSTUN, C.St.TUMBLE, C.St.BLOCKSTUN, C.St.GRABBED, C.St.THROWN, C.St.GUARDBREAK]:
+		var s := 1.0 if _tick % 2 == 0 else -1.0
+		jitter = Vector2(_shake_dir.x * s, _shake_dir.y * s * 0.5) * minf(_shake, _hitlag * 1.1) * (0.4 if _reduce_motion else 1.0)
+	if not mv.is_empty() and state in [C.St.ATTACK, C.St.THROW, C.St.GRAB_TRY]:
+		_strike(mv, int(move_t), pos)
+	else:
+		_trail_on = false
+	_ambient_effects(delta, mv)
+	_present(delta, pos, jitter)
+
+
+func _present(delta: float, pos: Vector2, jitter: Vector2) -> void:
+	var seq := Bank.resolve(bank, anim)
+	_cur = seq[posmod(frame_index, seq.size())]
+	# squash spring
+	_squash_v += (-_squash * 420.0 - _squash_v * 24.0) * minf(delta, 0.033)
+	_squash = clampf(_squash + _squash_v * minf(delta, 0.033), -0.25, 0.25)
+	if absf(_squash) < 0.001 and absf(_squash_v) < 0.01:
+		_squash = 0.0
+		_squash_v = 0.0
+	_flash = maxf(0.0, _flash - delta * 8.5)
+	# lean: into runs, with the arc in the air, along the path when launched
+	var want := 0.0
+	var grounded := state in [C.St.RUN, C.St.SPRINT, C.St.WALK]
+	if not _solo:
+		if grounded:
+			want = clampf(velocity.x / 9000.0, -0.09, 0.09)
+		elif state in [C.St.AIR, C.St.HELPLESS]:
+			want = clampf(velocity.x / 6500.0, -0.10, 0.10) * (1.0 if velocity.y < 0.0 else -0.4)
+		elif state == C.St.TUMBLE or state == C.St.THROWN:
+			want = clampf(velocity.x * signf(velocity.y + 1.0) / 3600.0, -0.35, 0.35)
+	_lean = lerpf(_lean, want, 1.0 - exp(-14.0 * delta))
+	var sx := 1.0 + _squash * 0.85
+	var sy := 1.0 - _squash
+	if state == C.St.ATTACK and _charge > 0.01 and _hitlag == 0:
+		jitter += Vector2(sin(_time * 71.0), cos(_time * 57.0)) * 1.3 * _charge
+	var ppu: float = bank["ppu"]
+	var hip := Vector2(0, -height * 0.5) if state in [C.St.AIR, C.St.TUMBLE, C.St.THROWN, C.St.AIRDODGE, C.St.HELPLESS] else Vector2.ZERO
+	# frame pixels -> fighter space
+	_xf = Transform2D(0.0, jitter + hip) * Transform2D(_lean, Vector2.ZERO) * Transform2D(0.0, Vector2(sx, sy), 0.0, Vector2.ZERO) \
+		* Transform2D(0.0, -hip) * Transform2D(0.0, Vector2(facing / ppu, 1.0 / ppu), 0.0, Vector2.ZERO) * Transform2D(0.0, -(_cur["pivot"] as Vector2))
+	var knot := _xf * (_cur["belt"] as Vector2)
+	var rot: float = float(_cur["belt_rot"]) * facing + _lean
+	belt.floor_y = floor_y if pos.x > floor_l - 10.0 and pos.x < floor_r + 10.0 and pos.y <= floor_y + 4.0 else INF
+	belt.z_index = 2 if _cur["back"] else 4
+	belt.visible = not hidden_body
+	belt.advance(delta, pos + knot, rot, facing, pos)
+	_body.visible = not hidden_body
+	_aura.visible = not hidden_body and _rar_level != 0
+	_shadow.visible = show_shadow and not hidden_body
+	var r: Rect2 = _cur["rect"]
+	var ts := (_cur["tex"] as Texture2D).get_size()
+	_mat.set_shader_parameter(&"region", Vector4(r.position.x / ts.x, r.position.y / ts.y, r.end.x / ts.x, r.end.y / ts.y))
+	_mat.set_shader_parameter(&"flash", Color(_flash_col, clampf(_flash, 0.0, 1.0) * 0.88))
+	_mat.set_shader_parameter(&"rim_color", _rim)
+	_mat.set_shader_parameter(&"rim_dir", Vector2(_rim_dir.x * facing, _rim_dir.y))
+	_mat.set_shader_parameter(&"stage_light", Vector3(_light.r, _light.g, _light.b))
+	# invulnerable after a respawn or during a dodge: a bright pulse, never see-through
+	if not _solo and _invuln > 0 and state not in [C.St.ROLL, C.St.LEDGE_CLIMB] and _flash < 0.3:
+		_mat.set_shader_parameter(&"flash", Color(0.92, 0.96, 1.0, 0.24 + 0.16 * sin(_time * (6.0 if _reduce_flash else 20.0))))
+	for g in _ghosts:
+		g.t += delta
+	_body.queue_redraw()
+	_shadow.queue_redraw()
+	_ghost_node.queue_redraw()
+	_front.queue_redraw()
+	if _aura.visible:
+		_aura.queue_redraw()
+
+
+func _ambient_effects(delta: float, mv: Dictionary) -> void:
+	if fx == null or hidden_body:
+		return
+	var dodge := state in [C.St.ROLL, C.St.SPOTDODGE, C.St.AIRDODGE]
+	var strike := _fast and state == C.St.ATTACK and _is_fast(mv)
+	_ghost_t -= delta
+	if (dodge or strike or (state == C.St.SPRINT and _fast)) and _hitlag == 0 and _ghost_t <= 0.0 and fx.density > 0.0:
+		_ghost_t = 0.045
+		add_ghost(player_color.lerp(trail_color, 0.6) if strike else player_color.lightened(0.25), 0.2)
+	if _smoke:
+		_wisp_t -= delta * (1.0 + _speed_ratio * 2.2 + (1.5 if state == C.St.ATTACK else 0.0))
+		if _wisp_t <= 0.0:
+			_wisp_t = 0.17
+			var p := position + Vector2(-facing * randf_range(4, 20), -height * randf_range(0.3, 1.0))
+			fx.wisp(p, velocity * 0.1 + Vector2(-facing * 14.0, 0), 0.8)
+	if _rar_level >= 3 or _rar_level == -1:
+		_mote_t -= delta
+		if _mote_t <= 0.0:
+			_mote_t = 0.11 if _rar_level == 4 else (0.18 if _rar_level == 3 else 0.35)
+			var q := position + Vector2(randf_range(-34, 34), -randf_range(0, height * 0.85))
+			fx.mote(q, _rar_a if randf() < 0.6 else _rar_b, randf_range(5, 11), randf() < 0.3)
+
+
+func _is_fast(mv: Dictionary) -> bool:
+	var hits: Array = mv.get("hits", [])
+	return not hits.is_empty() and int(hits[0]["from"]) <= 9
+
+
+func add_ghost(col: Color, life: float) -> void:
+	var best := _ghosts[0]
+	for g in _ghosts:
+		if g.t - g.life > best.t - best.life:
+			best = g
+	best.frame = _cur
+	best.xf = Transform2D(0.0, position) * _xf
+	best.t = 0.0
+	best.life = life
+	best.col = col
+
+
+## Smears and limb trails from the move data: hit boxes give reach and height, `kind` and the name give the path.
+func _strike(mv: Dictionary, t: int, origin: Vector2) -> void:
+	if fx == null:
+		return
+	var hits: Array = mv.get("hits", [])
+	_trail_on = false
+	for i in hits.size():
+		var h: Dictionary = hits[i]
+		var from := int(h["from"])
+		var to := int(h["to"])
+		var bx: Array = h["box"]
+		var ctr := Vector2(float(bx[0]) + float(bx[2]) * 0.5, float(bx[1]) + float(bx[3]) * 0.5)
+		if t >= from and t <= to and to - from >= 6 and velocity.length() > 260.0:
+			_trail_on = true
+			fx.trail_point(slot, origin + Vector2(ctr.x * facing, ctr.y), trail_color, clampf(float(bx[3]) * 0.42, 14.0, 34.0), 0.22)
+		if t < from or t > to + 2 or _smeared.has(from):
+			continue
+		_smeared[from] = true
+		if str(mv.get("trail", "foot")) == "none":
+			continue
+		_smear_for(mv, h, bx, ctr, origin)
+
+
+func _smear_for(mv: Dictionary, h: Dictionary, bx: Array, ctr: Vector2, origin: Vector2) -> void:
+	var kind := str(h.get("kind", "hand"))
+	var hand := str(mv.get("trail", kind)) == "hand" or kind == "hand"
+	var nm := str(mv.get("name", "")).to_lower()
+	var spin := false
+	for w in SPIN_WORDS:
+		if nm.contains(w):
+			spin = true
+	var from_pt := Vector2(0, -height * (0.70 if hand else 0.52))
+	if anim.begins_with("light_down") or ctr.y > -height * 0.28:
+		from_pt = Vector2(0, -height * 0.3)
+	var d := ctr - from_pt
+	var reach := d.length() + float(bx[2]) * 0.30
+	var th := d.angle()
+	var strong := kind == "heavy" or anim.begins_with("heavy") or anim == "light3"
+	var wd := (30.0 if hand else 44.0) * (1.25 if strong else 1.0)
+	var dur := 0.17 if hand else 0.23
+	if strong:
+		dur += 0.05
+	var mir := Vector2(facing, 1.0)
+	if hand and absf(d.x) > absf(d.y) * 1.1:
+		fx.smear_line(slot, origin, (from_pt + d * 0.92) * mir, d.normalized() * mir * reach * 1.15, wd * 0.62, dur, trail_color)
+	elif spin and absf(d.y) < reach * 0.8:
+		# a horizontal turn seen from the side: a flat ellipse passing in front of the body
+		var back := PI if d.x >= 0.0 else 0.0
+		var front := 0.0 if d.x >= 0.0 else PI
+		fx.smear_arc(slot, origin, from_pt * mir, Vector2(reach * facing, reach * 0.30), back + 0.5 * signf(back - 0.1), front - 0.06, wd, dur + 0.03, trail_color,
+			(th if d.x >= 0.0 else th - PI) * facing)
+	else:
+		var a0 := th + 1.75
+		if ctr.y > -height * 0.35 and d.y > 0.0 and not anim.begins_with("light_down"):
+			a0 = th - 1.9
+		if d.x < 0.0:
+			a0 = th - 1.6 if d.y <= 0.0 else th + 1.6
+		fx.smear_arc(slot, origin, from_pt * mir, Vector2(reach * facing, reach), a0, th - 0.05, wd, dur, trail_color)
+	_sfx(&"whoosh_heavy" if strong else &"whoosh_light")
+	if strong or _fast:
+		fx.whoosh_lines(origin + ctr * mir, (d.normalized() * mir), 4 if strong else 2, trail_color, 26.0)
+
+
+## Head position for markers and bubbles, in this node's parent space.
+func head_pos() -> Vector2:
+	return position + Vector2(0, -height - 18.0)
+
+
+func current_frame() -> Dictionary:
+	return _cur
+
+
+# ---------------------------------------------------------------- drawing
+func _draw_frame(ci: CanvasItem, f: Dictionary, xf: Transform2D, col: Color, pad: float) -> void:
+	var r: Rect2 = f["rect"]
+	var g := r.grow(pad)
+	ci.draw_set_transform_matrix(xf)
+	ci.draw_texture_rect_region(f["tex"], Rect2(Vector2(-pad, -pad), g.size), g, col, false, false)
+
+
+func _draw_body(ci: Canvas) -> void:
+	if _cur.is_empty():
+		return
+	if reflection > 0.0 and floor_y < INF and position.y > floor_y - 60.0:
+		var m := Transform2D(Vector2(1, 0), Vector2(0, -0.42), Vector2(0, (floor_y - position.y) * 1.42))
+		_draw_frame(ci, _cur, m * _xf, Color(1, 1, 1, reflection * 0.4), 0.0)
+	_draw_frame(ci, _cur, _xf, Color.WHITE, PAD)
+
+
+func _draw_ghosts(ci: Canvas) -> void:
+	var inv := Transform2D(0.0, -position)
+	for g in _ghosts:
+		if g.t < g.life and not g.frame.is_empty():
+			var a := 1.0 - g.t / g.life
+			_draw_frame(ci, g.frame, inv * g.xf, Color(g.col, 0.5 * a), 0.0)
+
+
+func _draw_aura(ci: Canvas) -> void:
+	var pulse := 0.5 + 0.5 * sin(_time * 2.4)
+	var lv := absi(_rar_level)
+	var a: float = [0.0, 0.10, 0.15, 0.24 + 0.08 * pulse, 0.28 + 0.12 * pulse][lv]
+	var s := height * (1.5 + 0.12 * pulse)
+	Atlas.draw(ci, "glow", Vector2(0, -height * 0.5), Vector2(s * 0.95, s * 1.25), Color(_rar_a, a))
+	if _rar_level == 4:
+		Atlas.draw(ci, "glow", Vector2(0, -height * 0.18), Vector2(s * 1.3, s * 0.6), Color(_rar_b, a * 0.8))
+
+
+func _draw_shadow(ci: Canvas) -> void:
+	if floor_y == INF:
+		return
+	var h := floor_y - position.y
+	if h < -6.0 or h > 620.0:
+		return
+	var k := 1.0 - clampf(h / 620.0, 0.0, 1.0)
+	var w := height * lerpf(0.42, 0.92, k)
+	var x0 := maxf(position.x - w * 0.5, floor_l)
+	var x1 := minf(position.x + w * 0.5, floor_r)
+	if x1 - x0 < 4.0:
+		return
+	var reg := Atlas.region("shadow")
+	var u0 := (x0 - position.x + w * 0.5) / w
+	var u1 := (x1 - position.x + w * 0.5) / w
+	# only the near half of the ellipse: the floor is seen edge-on, so nothing may fall on the wall behind it
+	var src := Rect2(reg.position.x + reg.size.x * u0, reg.position.y + reg.size.y * 0.46, reg.size.x * (u1 - u0), reg.size.y * 0.54)
+	ci.draw_texture_rect_region(Atlas.texture(), Rect2(x0 - position.x, h - 1.0, x1 - x0, 11.0 * (0.5 + 0.5 * k)), src, Color(1, 1, 1, 0.8 * k * k))
+
+
+func _draw_front(ci: Canvas) -> void:
+	if state == C.St.RESPAWN and not _solo:
+		var bob := sin(_time * 3.0) * 2.0
+		Atlas.draw(ci, "glow", Vector2(0, 14), Vector2(260, 90), Color(player_color, 0.45))
+		Atlas.draw(ci, "stand", Vector2(0, 20 + bob), Vector2(150, 52), player_color.lerp(Color(0.95, 0.9, 0.82), 0.55))
+	if (state == C.St.BLOCK or state == C.St.BLOCKSTUN) and not _solo:
+		var st := clampf(stamina, 0.0, 1.0)
+		var s := height * lerpf(0.80, 1.14, st) * (1.0 + 0.05 * sin(_time * 9.0) + (0.10 if state == C.St.BLOCKSTUN and _hitlag > 0 else 0.0))
+		var col := Color(1.0, 0.25, 0.18).lerp(player_color.lerp(Color(0.85, 0.95, 1.0), 0.45), smoothstep(0.12, 0.6, st))
+		var a := 0.85 if st > 0.3 else 0.6 + 0.3 * sin(_time * 24.0)
+		ci.draw_set_transform(Vector2(facing * 5.0, -height * 0.5), _time * 0.7, Vector2.ONE)
+		Atlas.draw(ci, "shield", Vector2.ZERO, Vector2(s, s), Color(col, a))
+		ci.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	if show_marker and not hidden_body:
+		var y := -height - 30.0 + sin(_time * 4.0) * 2.5
+		Atlas.draw(ci, "marker", Vector2(0, y), Vector2(27, 20), player_color)

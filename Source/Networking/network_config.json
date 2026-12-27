@@ -1,0 +1,16 @@
+{
+	"_about": "Networking endpoints. Never commit credentials here. A copy at user://network_config.json overrides any key.",
+	"signaling_url": "",
+	"mqtt_brokers": [
+		"wss://broker.emqx.io:8084/mqtt",
+		"wss://broker.hivemq.com:8884/mqtt",
+		"wss://test.mosquitto.org:8081/mqtt"
+	],
+	"stun": [
+		"stun:stun.l.google.com:19302",
+		"stun:stun1.l.google.com:19302",
+		"stun:stun.cloudflare.com:3478"
+	],
+	"turn": [],
+	"force_relay": false
+}
