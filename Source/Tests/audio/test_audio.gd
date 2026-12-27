@@ -71,7 +71,8 @@ func _run() -> void:
 	await _test_music()
 	_test_size()
 	_audio.call("stop_music", 0.01)
-	await _wait(0.1)
+	_audio.queue_free()
+	await _wait(0.25)
 	print("%s audio, %d failed" % ["PASS" if _fails == 0 else "FAIL", _fails])
 	quit(1 if _fails > 0 else 0)
 
@@ -114,16 +115,25 @@ func _test_rules() -> void:
 	for i: int in 5:
 		_audio.call("play_sfx", &"hit_heavy")
 	_check(_playing(voices, &"hit_heavy") == 1, "cooldown merges same-frame repeats")
-	var last := -1
+	var last: int = _audio._last_variation[&"hit_heavy"]
 	var repeats := 0
 	var most := 0
+	var played := 0
 	for i: int in 12:
-		await _wait(0.05)
+		# The mixer uses wall time. On a busy host a SceneTree timer can
+		# expire during the previous hit's 40 ms cooldown.
+		var previous: int = _audio._last_time[&"hit_heavy"]
+		while Time.get_ticks_msec() < previous + 50:
+			await process_frame
 		_audio.call("play_sfx", &"hit_heavy", {"pan": -1.0})
+		if _audio._last_time[&"hit_heavy"] <= previous:
+			continue
+		played += 1
 		var v: int = (_audio.get("_last_variation") as Dictionary)[&"hit_heavy"]
 		repeats += 1 if v == last else 0
 		last = v
 		most = maxi(most, _playing(voices, &"hit_heavy"))
+	_check(played == 12, "all 12 requests outside the cooldown played")
 	_check(repeats == 0, "no immediate repeat of a variation")
 	_check(most == 3, "voice limit holds (%d of 3)" % most)
 	var left := 0
