@@ -98,6 +98,10 @@ func _run() -> void:
 	await _crates()
 	await _collection()
 	await _results()
+	# Let the mixer release preview sounds before the test process exits.
+	n("AudioDirector").queue_free()
+	await process_frame
+	await create_timer(0.25).timeout
 	print("%s %d of %d checks" % ["PASS" if fails == 0 else "FAIL", checks - fails, checks])
 	quit(1 if fails > 0 else 0)
 

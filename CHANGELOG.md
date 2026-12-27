@@ -4,9 +4,10 @@ The newest version is at the top. The section of a version is also shown as its 
 
 ## 1.0.0
 
-First release for Windows and macOS.
+Start with Noel, then unlock Kyle’s fast combinations and Kaden’s high jumping kicks. Fight across four arenas with three stocks by default.
 
-- Three fighters: Kyle, Kaden and Noel.
-- Online matches with a room code, matches against the computer, local two-player matches and training.
-- Coins, crates and rarity variants.
-- The game checks for new versions when it starts and can update itself.
+- Play online with a six-character room code, share a keyboard or controllers locally, or take on five CPU difficulty levels.
+- Practice with hit areas and frame data in Training. Earn coins in solo and online matches. Choose Balanced stats to turn off rarity modifiers.
+- Windows and macOS check for updates on launch and keep your profile between releases.
+
+For Windows, download **SahDoMuSoolFighters-Setup.exe** or extract the portable Windows ZIP. On Mac, open **SahDoMuSoolFighters-macOS.dmg** and drag the game to Applications. The same app runs on Apple silicon and Intel. The Windows installer is unsigned and the Mac app is ad hoc signed without notarization. See the README for first-launch help.

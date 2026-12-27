@@ -1,6 +1,6 @@
 # macOS status
 
-Last changed: 27 December 2026. The project was developed on Windows, with no Mac at hand. This page separates what was checked from what was not.
+Last changed 27 December 2026. Development and interactive testing took place on Windows. GitHub Actions runs the automated Mac checks on native Mac hosts.
 
 ## Checked on Windows by inspecting the exported app
 
@@ -11,7 +11,7 @@ Last changed: 27 December 2026. The project was developed on Windows, with no Ma
 
 ## Checked by the Release workflow on Macs at GitHub
 
-These checks exist, and a release cannot be published unless they pass. They say nothing until the workflow has run, so look at the newest run in the Actions tab.
+The [packaging run](https://github.com/SwashX-dev/Sah-Do-Mu-Sool-FIGHTERS-Source-/actions/runs/52154892143) launched the candidate on both architectures. After fixing the updater test fixtures, [all 11 Mac updater scenarios passed](https://github.com/SwashX-dev/Sah-Do-Mu-Sool-FIGHTERS-Source-/actions/runs/52156132669/job/161278212053). The [Release workflow](https://github.com/SwashX-dev/Sah-Do-Mu-Sool-FIGHTERS-Source-/actions/workflows/release.yml) repeats the following checks on each release tag before publishing.
 
 - `codesign --verify --deep --strict`.
 - The self-check, headless, on Apple silicon (from the disk image) and on Intel (from the zip): all fighters and arenas load, the simulation gives the same result twice, the WebRTC library loads.
