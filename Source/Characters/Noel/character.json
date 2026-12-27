@@ -1,0 +1,119 @@
+{
+  "schema": 1,
+  "id": "noel",
+  "name": "Noel",
+  "order": 0,
+  "starter": true,
+  "height_cm": 173,
+  "authored_cm": 173,
+  "height_label": "5'8\" / 173 cm",
+  "description": "Plain punches and kicks. A simple starting point for learning the controls.",
+  "style": "Fundamentals",
+  "signature": {"name": "Fundamentals", "text": "Straightforward attacks with no special rules to learn."},
+  "stats": {"speed": 2, "power": 2, "jump": 2, "agility": 2, "weight": 2, "defense": 2, "attack_speed": 2, "recovery": 2, "knockback": 2, "stamina": 2, "reach": 2},
+  "theme": {"primary": "#8d9299", "accent": "#ffffff"},
+  "hurtboxes": {"stand": [[-16, -173, 33, 38], [-21, -137, 42, 73], [-22, -66, 44, 66]], "crouch": [[-25, -108, 50, 108]], "air": [[-19, -170, 38, 58], [-22, -113, 44, 90]], "down": [[-79, -33, 158, 33]]},
+  "movement": {"half_width": 21},
+  "moves": {
+    "light1": {"name": "Jab", "anim": "light1", "total": 24, "iasa": 22, "keys": [[0, 0], [5, 1], [9, 2]], "cancel": {"from": 11, "into": ["light2"]}, "trail": "hand",
+      "hits": [
+        {"from": 5, "to": 7, "box": [4, -146, 82, 32], "dmg": 34, "angle": 18, "base_kb": 200, "growth": 50, "hitstun": 16, "group": 0, "kind": "hand"}
+      ]},
+    "light2": {"name": "Cross", "anim": "light2", "total": 28, "iasa": 25, "keys": [[0, 0], [6, 1], [11, 2]], "motion": [{"at": 2, "vx": 140, "set": true}], "cancel": {"from": 13, "into": ["light3"]}, "trail": "hand",
+      "hits": [
+        {"from": 6, "to": 8, "box": [4, -142, 86, 34], "dmg": 42, "angle": 18, "base_kb": 220, "growth": 70, "hitstun": 21, "group": 0, "kind": "hand"}
+      ]},
+    "light3": {"name": "Heavy Punch", "anim": "light3", "total": 44, "iasa": 40, "keys": [[0, 0], [6, 1], [12, 2], [16, 3], [25, 4], [33, 5]], "motion": [{"at": 8, "vx": 240, "set": true}], "trail": "hand",
+      "hits": [
+        {"from": 12, "to": 15, "box": [4, -140, 92, 40], "dmg": 85, "angle": 38, "base_kb": 700, "growth": 1200, "hitstun": 12, "group": 0, "kind": "heavy"}
+      ]},
+    "light_side": {"name": "Front Kick", "anim": "light_side", "total": 36, "iasa": 32, "keys": [[0, 0], [9, 1], [13, 2], [22, 3]], "motion": [{"at": 4, "vx": 240, "set": true}], "trail": "foot",
+      "hits": [
+        {"from": 9, "to": 12, "box": [4, -122, 98, 40], "dmg": 76, "angle": 36, "base_kb": 500, "growth": 820, "hitstun": 11, "group": 0, "kind": "foot"}
+      ]},
+    "light_up": {"name": "Uppercut", "anim": "light_up", "total": 35, "iasa": 31, "keys": [[0, 0], [8, 1], [13, 2], [21, 3]], "trail": "hand",
+      "hits": [
+        {"from": 8, "to": 12, "box": [-6, -212, 66, 110], "dmg": 74, "angle": 84, "base_kb": 640, "growth": 640, "hitstun": 12, "group": 0, "kind": "hand"}
+      ]},
+    "light_down": {"name": "Low Kick", "anim": "light_down", "total": 31, "iasa": 27, "keys": [[0, 0], [7, 1], [11, 2], [19, 3]], "trail": "foot",
+      "hits": [
+        {"from": 7, "to": 10, "box": [0, -36, 92, 36], "dmg": 58, "angle": 68, "base_kb": 460, "growth": 400, "hitstun": 12, "group": 0, "kind": "foot"}
+      ]},
+    "heavy_side": {"name": "Charged Straight Punch", "anim": "heavy_side", "total": 58, "iasa": 52, "keys": [[0, 0], [15, 1], [19, 2], [23, 3], [34, 4]], "motion": [{"at": 15, "vx": 260, "set": true}], "charge": {"max": 60, "dmg": 35, "kb": 22}, "trail": "hand",
+      "hits": [
+        {"from": 19, "to": 22, "box": [4, -148, 100, 46], "dmg": 160, "angle": 40, "base_kb": 820, "growth": 1950, "hitstun": 15, "group": 0, "kind": "heavy"}
+      ]},
+    "heavy_up": {"name": "Charged Uppercut", "anim": "heavy_up", "total": 56, "iasa": 50, "keys": [[0, 0], [14, 1], [18, 2], [23, 3], [34, 4]], "charge": {"max": 60, "dmg": 35, "kb": 22}, "trail": "hand",
+      "hits": [
+        {"from": 18, "to": 22, "box": [-8, -224, 72, 130], "dmg": 150, "angle": 88, "base_kb": 820, "growth": 1880, "hitstun": 15, "group": 0, "kind": "heavy"}
+      ]},
+    "heavy_down": {"name": "Two-Fist Floor Strike", "anim": "heavy_down", "total": 58, "iasa": 52, "keys": [[0, 0], [14, 1], [19, 2], [24, 3], [36, 4]], "charge": {"max": 60, "dmg": 35, "kb": 22}, "trail": "hand",
+      "hits": [
+        {"from": 19, "to": 22, "box": [0, -100, 88, 100], "dmg": 146, "angle": 60, "base_kb": 760, "growth": 1760, "hitstun": 15, "group": 0, "kind": "heavy"}
+      ]},
+    "air_n": {"name": "Jumping Knee", "anim": "air_n", "total": 36, "iasa": 31, "keys": [[0, 0], [6, 1], [14, 2], [23, 3]], "landing_lag": 10, "trail": "none",
+      "hits": [
+        {"from": 6, "to": 9, "box": [-10, -118, 66, 64], "dmg": 78, "angle": 42, "base_kb": 480, "growth": 1000, "hitstun": 10, "group": 0, "kind": "foot"},
+        {"from": 10, "to": 13, "box": [-10, -114, 60, 58], "dmg": 52, "angle": 42, "base_kb": 420, "growth": 680, "hitstun": 9, "group": 0, "kind": "foot"}
+      ]},
+    "air_f": {"name": "Jumping Punch", "anim": "air_f", "total": 40, "iasa": 35, "keys": [[0, 0], [9, 1], [14, 2], [25, 3]], "landing_lag": 12, "trail": "hand",
+      "hits": [
+        {"from": 9, "to": 13, "box": [2, -138, 86, 44], "dmg": 94, "angle": 40, "base_kb": 560, "growth": 1260, "hitstun": 11, "group": 0, "kind": "heavy"}
+      ]},
+    "air_b": {"name": "Back Elbow", "anim": "air_b", "total": 38, "iasa": 33, "keys": [[0, 0], [8, 1], [13, 2], [23, 3]], "landing_lag": 12, "trail": "none",
+      "hits": [
+        {"from": 8, "to": 12, "box": [-78, -142, 74, 44], "dmg": 98, "angle": 140, "base_kb": 580, "growth": 1320, "hitstun": 11, "group": 0, "kind": "heavy"}
+      ]},
+    "air_u": {"name": "Upward Punch", "anim": "air_u", "total": 36, "iasa": 31, "keys": [[0, 0], [7, 1], [12, 2], [21, 3]], "landing_lag": 10, "trail": "hand",
+      "hits": [
+        {"from": 7, "to": 11, "box": [-26, -222, 62, 84], "dmg": 80, "angle": 86, "base_kb": 520, "growth": 980, "hitstun": 11, "group": 0, "kind": "hand"}
+      ]},
+    "air_d": {"name": "Stomp", "anim": "air_d", "total": 44, "iasa": 39, "keys": [[0, 0], [12, 1], [17, 2], [28, 3]], "landing_lag": 16, "trail": "foot", "extra": {"bounce": 360},
+      "hits": [
+        {"from": 12, "to": 16, "box": [-24, -44, 50, 62], "dmg": 104, "angle": 280, "base_kb": 480, "growth": 1080, "hitstun": 14, "group": 0, "kind": "heavy"}
+      ]},
+    "special_n": {"name": "Palm Push", "anim": "special_n", "total": 48, "iasa": 43, "keys": [[0, 0], [8, 1], [14, 2], [19, 3], [31, 4]], "motion": [{"at": 8, "vx": 340, "set": true}], "stamina": 130, "cooldown": 60, "trail": "hand", "extra": {"float": [0, 18, 50]},
+      "hits": [
+        {"from": 14, "to": 18, "box": [4, -146, 92, 54], "dmg": 96, "angle": 30, "base_kb": 820, "growth": 1100, "hitstun": 12, "group": 0, "kind": "heavy"}
+      ]},
+    "special_s": {"name": "Lunging Punch", "anim": "special_s", "total": 52, "iasa": 47, "keys": [[0, 0], [8, 1], [15, 2], [20, 3], [31, 4], [42, 5]], "motion": [{"at": 0, "vx": 0, "set": true}, {"at": 8, "vx": 760, "set": true}, {"at": 19, "vx": 280, "set": true}], "stamina": 130, "cooldown": 60, "trail": "hand", "extra": {"glide": [8, 19], "float": [0, 19, 45], "drift": 0},
+      "hits": [
+        {"from": 15, "to": 19, "box": [4, -142, 92, 44], "dmg": 104, "angle": 40, "base_kb": 680, "growth": 1250, "hitstun": 12, "group": 0, "kind": "heavy"}
+      ]},
+    "special_u": {"name": "Rising Uppercut", "anim": "special_u", "total": 46, "iasa": 46, "keys": [[0, 0], [6, 1], [9, 2], [18, 3], [29, 4]], "motion": [{"at": 0, "vx": 0, "vy": 0, "set": true}, {"at": 6, "vx": 200, "vy": -1480, "set": true}], "invuln": [5, 7], "stamina": 120, "cooldown": 0, "landing_lag": 18, "trail": "hand", "extra": {"recovery": true, "helpless": true, "drift": 50},
+      "hits": [
+        {"from": 9, "to": 12, "box": [-12, -214, 76, 130], "dmg": 84, "angle": 82, "base_kb": 660, "growth": 880, "hitstun": 11, "group": 0, "kind": "heavy"},
+        {"from": 13, "to": 17, "box": [-12, -210, 68, 110], "dmg": 50, "angle": 82, "base_kb": 540, "growth": 600, "hitstun": 9, "group": 0, "kind": "hand"}
+      ]},
+    "special_d": {"name": "Ground Punch", "anim": "special_d", "total": 54, "iasa": 48, "keys": [[0, 0], [11, 1], [16, 2], [21, 3], [34, 4], [45, 5]], "motion": [{"at": 0, "vx": 0, "set": true}], "stamina": 130, "cooldown": 70, "trail": "hand", "extra": {"impact": 420, "drift": 20},
+      "hits": [
+        {"from": 16, "to": 20, "box": [-60, -64, 146, 68], "dmg": 108, "angle": 70, "base_kb": 700, "growth": 1050, "hitstun": 13, "group": 0, "kind": "heavy"}
+      ]},
+    "grab": {"name": "Grab", "anim": "grab", "total": 36, "iasa": 36, "keys": [[0, 0], [7, 1], [11, 2]],
+      "hits": [
+        {"from": 7, "to": 9, "box": [6, -144, 62, 68], "dmg": 0, "angle": 0, "base_kb": 0, "growth": 0, "hitstun": 0, "group": 0, "kind": "hand"}
+      ]},
+    "throw_f": {"name": "Push Forward", "anim": "throw_f", "total": 32, "iasa": 29, "keys": [[0, 0], [7, 1], [12, 2]],
+      "hits": [
+        {"from": 12, "to": 12, "box": [62, -30, 10, 10], "dmg": 78, "angle": 38, "base_kb": 700, "growth": 800, "hitstun": 10, "group": 0, "kind": "heavy"}
+      ]},
+    "throw_b": {"name": "Turn and Push", "anim": "throw_f", "total": 34, "iasa": 31, "keys": [[0, 0], [8, 1], [14, 2]],
+      "hits": [
+        {"from": 14, "to": 14, "box": [62, -30, 10, 10], "dmg": 86, "angle": 40, "base_kb": 740, "growth": 900, "hitstun": 10, "group": 0, "kind": "heavy"}
+      ]},
+    "throw_u": {"name": "Lift Up", "anim": "throw_u", "total": 34, "iasa": 30, "keys": [[0, 0], [8, 1], [13, 2]],
+      "hits": [
+        {"from": 13, "to": 13, "box": [18, -120, 10, 10], "dmg": 70, "angle": 88, "base_kb": 760, "growth": 560, "hitstun": 12, "group": 0, "kind": "heavy"}
+      ]},
+    "throw_d": {"name": "Push Down", "anim": "heavy_down", "total": 34, "iasa": 30, "keys": [[0, 0], [7, 1], [12, 2], [18, 3], [25, 4]],
+      "hits": [
+        {"from": 12, "to": 12, "box": [44, -6, 10, 10], "dmg": 62, "angle": 70, "base_kb": 620, "growth": 420, "hitstun": 12, "group": 0, "kind": "heavy"}
+      ]}
+  },
+  "combo": ["light1", "light2", "light3"],
+  "ai": {"range": 92, "aggression": 55, "air": 35, "prefer": ["light1", "heavy_side", "special_n"]},
+  "sfx": {},
+  "vfx": {"trail": "#d9dde2", "hit": "hand"},
+  "belt": {"color": "#1b1b1b", "edge": "#6a6d72", "length_px": 48, "width_px": 7},
+  "ability_preview": ["special_n", "special_s", "special_u", "special_d"]
+}

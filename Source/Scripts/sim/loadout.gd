@@ -1,0 +1,234 @@
+extends RefCounted
+## Compiles character.json + rarity + balanced flag into the integer dictionary MatchSim reads. Integer maths only.
+##
+## Result: {
+##   id, name, rarity, balanced, height_cm, height_px, scale_pct,
+##   p: PackedInt32Array indexed by P (every entry is also available by its lower-case name, e.g. loadout.run),
+##   moves: Array[Dictionary]   compiled MOVE dictionaries, plus "id" and "index". Ticks are final, hit boxes are world px,
+##   move_index: {id: index}, combo: [move ids], hurt: {stand|crouch|air|down: [[x,y,w,h] px]}, ai: {}, stars: {stat: 1..6} }
+## Speeds are sub-units per tick, accelerations sub-units per tick squared, times are ticks, *_pct are percent.
+@warning_ignore_start("integer_division")
+
+const SUB := 256
+
+enum P {
+	WALK, RUN, SPRINT, ACCEL, FRICTION, AIR_SPEED, AIR_ACCEL, AIR_FRICTION, GRAVITY, FALL, FASTFALL,
+	JUMP_V, SHORT_V, DJUMP_V, JUMPS, JUMPSQUAT, LAND_LAG, MASS, DAMAGE_PCT, TAKEN_PCT, GUARD_PCT, LAUNCH_PCT,
+	RATE_PCT, REACH_PCT, SPECIAL_PCT, COST_PCT, STAMINA_MAX, SPRINT_DRAIN, BLOCK_DRAIN, BLOCK_HIT_PCT, REGEN,
+	ROLL_COST, SPOTDODGE_COST, AIRDODGE_COST, ROLL_TICKS, ROLL_V, SPOTDODGE_TICKS, AIRDODGE_TICKS, AIRDODGE_V,
+	LEDGE_REACH, LEDGE_INVULN, GUARDBREAK_TICKS, HEIGHT, HALF_W, LANDING_ROLL, JUMP_HEIGHT, COOLDOWN_PCT, SIZE
+}
+const MOVE_IDS: PackedStringArray = [
+	"light1", "light2", "light3", "light_side", "light_up", "light_down", "heavy_side", "heavy_up", "heavy_down",
+	"air_n", "air_f", "air_b", "air_u", "air_d", "special_n", "special_s", "special_u", "special_d",
+	"grab", "throw_f", "throw_b", "throw_u", "throw_d"]
+const STATS: PackedStringArray = [
+	"speed", "power", "jump", "agility", "weight", "defense", "attack_speed", "recovery", "knockback", "stamina", "reach"]
+
+
+static func ri(v: Variant) -> int:
+	return v if v is int else roundi(float(v))
+
+
+## Rarity effect on one stat in permille. 1000 = unchanged.
+static func rarity_permille(stat: String, rarity: Dictionary, damping: Dictionary, balanced: bool) -> int:
+	if balanced or rarity.is_empty():
+		return 1000
+	var mult := roundi(float(rarity.get("multiplier", 1.0)) * 1000.0)
+	return 1000 + (mult - 1000) * ri(damping.get(stat, 0)) / 100
+
+
+## Takeoff speed (sub-units per tick) whose apex is at least `height` px under gravity `g`.
+static func jump_velocity(height: int, g: int) -> int:
+	var target := height * SUB
+	var lo := 0
+	var hi := 20000
+	while lo < hi:
+		var mid := (lo + hi) / 2
+		if apex(mid, g) >= target:
+			hi = mid
+		else:
+			lo = mid + 1
+	return lo
+
+
+static func apex(v: int, g: int) -> int:
+	var n := v / g
+	return n * v - g * n * (n + 1) / 2
+
+
+static func compile(ch: Dictionary, rarity: Dictionary, damping: Dictionary, curves: Dictionary, balanced: bool) -> Dictionary:
+	var stars := {}
+	var r := {}
+	for s: String in STATS:
+		stars[s] = clampi(ri((ch["stats"] as Dictionary).get(s, 3)), 1, 6)
+		r[s] = rarity_permille(s, rarity, damping, balanced)
+	r["cooldown"] = rarity_permille("cooldown", rarity, damping, balanced)
+	var mv: Dictionary = ch.get("movement", {})
+	var base: Dictionary = curves["base"]
+	var c := func(stat: String, key: String) -> int: return ri((curves[stat][key] as Array)[int(stars[stat]) - 1])
+	var ov := func(key: String) -> int: return ri(mv.get(key, 100))
+	var up := func(v: int, stat: String) -> int: return v * int(r[stat]) / 1000
+	var down := func(v: int, stat: String) -> int: return (v * 1000 + int(r[stat]) / 2) / int(r[stat])
+
+	var p := PackedInt32Array()
+	p.resize(P.SIZE)
+	var run: int = up.call(c.call("speed", "run") * int(ov.call("run_pct")) * SUB / 6000, "speed")
+	p[P.RUN] = run
+	p[P.WALK] = run * ri(curves["speed"]["walk_pct"]) / 100
+	p[P.SPRINT] = run * ri(curves["speed"]["sprint_pct"]) / 100
+	p[P.AIR_SPEED] = run * ri(curves["speed"]["air_pct"]) * int(ov.call("air_speed_pct")) / 10000
+	p[P.ACCEL] = up.call(c.call("agility", "accel"), "agility")
+	p[P.FRICTION] = up.call(c.call("agility", "friction"), "agility")
+	p[P.AIR_ACCEL] = up.call(c.call("agility", "air_accel") * int(ov.call("air_accel_pct")) / 100, "agility")
+	p[P.AIR_FRICTION] = ri(base["air_friction"])
+	var g: int = ri(base["gravity"]) * int(c.call("weight", "gravity_pct")) * int(ov.call("gravity_pct")) / 10000
+	p[P.GRAVITY] = g
+	p[P.FALL] = ri(base["fall"]) * SUB / 60 * int(ov.call("fall_pct")) / 100
+	p[P.FASTFALL] = ri(base["fastfall"]) * SUB / 60 * int(ov.call("fall_pct")) / 100
+	var jh: int = up.call(c.call("jump", "height"), "jump")
+	p[P.JUMP_HEIGHT] = jh
+	p[P.JUMP_V] = jump_velocity(jh, g)
+	p[P.SHORT_V] = jump_velocity(jh * ri(curves["jump"]["short_pct"]) / 100, g)
+	p[P.DJUMP_V] = jump_velocity(jh * int(c.call("recovery", "double_jump_pct")) / 100, g)
+	p[P.JUMPS] = ri(mv.get("jumps", base["jumps"]))
+	p[P.JUMPSQUAT] = c.call("agility", "jumpsquat")
+	p[P.LAND_LAG] = c.call("agility", "land_lag")
+	p[P.MASS] = up.call(c.call("weight", "mass") * 10, "weight")
+	p[P.DAMAGE_PCT] = up.call(c.call("power", "damage_pct"), "power")
+	p[P.TAKEN_PCT] = down.call(c.call("defense", "taken_pct"), "defense")
+	p[P.GUARD_PCT] = down.call(c.call("defense", "guard_pct"), "defense")
+	p[P.LAUNCH_PCT] = up.call(c.call("knockback", "launch_pct"), "knockback")
+	p[P.RATE_PCT] = up.call(c.call("attack_speed", "rate_pct"), "attack_speed")
+	p[P.REACH_PCT] = up.call(c.call("reach", "pct"), "reach")
+	p[P.SPECIAL_PCT] = up.call(c.call("recovery", "special_pct"), "recovery")
+	var cost: int = down.call(c.call("stamina", "cost_pct"), "stamina")
+	p[P.COST_PCT] = cost
+	p[P.STAMINA_MAX] = 1000
+	p[P.SPRINT_DRAIN] = ri(base["sprint_drain"]) * cost / 100
+	p[P.BLOCK_DRAIN] = ri(base["block_drain"]) * cost / 100
+	p[P.BLOCK_HIT_PCT] = ri(base["block_hit_pct"]) * cost * p[P.GUARD_PCT] / 10000
+	p[P.REGEN] = up.call(ri(base["regen"]) * int(c.call("stamina", "regen_pct")) / 100, "stamina")
+	p[P.ROLL_COST] = ri(base["roll_cost"]) * cost / 100
+	p[P.SPOTDODGE_COST] = ri(base["spotdodge_cost"]) * cost / 100
+	p[P.AIRDODGE_COST] = ri(base["airdodge_cost"]) * cost / 100
+	p[P.ROLL_TICKS] = c.call("agility", "roll_ticks")
+	p[P.ROLL_V] = ri(base["roll_distance"]) * SUB * int(ov.call("roll_pct")) / 100 / (p[P.ROLL_TICKS] - 6)
+	p[P.SPOTDODGE_TICKS] = c.call("agility", "spotdodge_ticks")
+	p[P.AIRDODGE_TICKS] = ri(base["airdodge_ticks"])
+	p[P.AIRDODGE_V] = up.call(c.call("recovery", "airdodge") * SUB / 60, "recovery")
+	p[P.LEDGE_REACH] = int(c.call("recovery", "ledge_reach")) * SUB
+	p[P.LEDGE_INVULN] = up.call(c.call("recovery", "ledge_invuln"), "recovery")
+	p[P.GUARDBREAK_TICKS] = ri(base["guardbreak_ticks"])
+	p[P.COOLDOWN_PCT] = down.call(100, "cooldown")
+	var height := ri(ch["height_cm"])
+	var scale := height * 100 / ri(ch.get("authored_cm", height))
+	p[P.HEIGHT] = height * SUB
+	p[P.HALF_W] = ri(mv.get("half_width", 22)) * SUB * scale / 100
+	p[P.LANDING_ROLL] = 1 if mv.get("landing_roll", false) else 0
+
+	var out := {
+		"id": ch["id"], "name": ch["name"], "rarity": rarity.get("id", "standard"), "balanced": balanced,
+		"height_cm": height, "height_px": height, "scale_pct": scale, "p": p, "stars": stars,
+		"combo": ch["combo"], "ai": ch.get("ai", {}), "moves": [], "move_index": {}, "hurt": {}}
+	for k: String in P.keys():
+		if k != "SIZE":
+			out[k.to_lower()] = p[P[k]]
+	for pose: String in ch["hurtboxes"]:
+		var boxes: Array = []
+		for b: Array in ch["hurtboxes"][pose]:
+			boxes.append([ri(b[0]) * scale / 100, ri(b[1]) * scale / 100, ri(b[2]) * scale / 100, ri(b[3]) * scale / 100])
+		out["hurt"][pose] = boxes
+	var ids: Array = Array(MOVE_IDS)
+	var extra_ids: Array = (ch["moves"] as Dictionary).keys()
+	extra_ids.sort()
+	for id: String in extra_ids:
+		if not ids.has(id):
+			ids.append(id)
+	for id: String in ids:
+		out["move_index"][id] = (out["moves"] as Array).size()
+		out["moves"].append(_move(id, ch["moves"][id], p, scale))
+	return out
+
+
+static func _move(id: String, m: Dictionary, p: PackedInt32Array, scale: int) -> Dictionary:
+	# Contact windows keep their authored length. Only the ticks around them scale with attack speed.
+	var hits: Array = m.get("hits", [])
+	var contact: Dictionary = {}
+	for h: Dictionary in hits:
+		for t in range(ri(h["from"]), ri(h["to"]) + 1):
+			contact[t] = true
+	for k: String in ["invuln", "counter"]:
+		if m.has(k):
+			for t in range(ri(m[k][0]), ri(m[k][1]) + 1):
+				contact[t] = true
+	var ex: Dictionary = (m.get("extra", {}) as Dictionary).duplicate(true)
+	var last := ri(m["total"])
+	if ex.has("branch"):
+		last = maxi(last, ri(ex["branch"]["total"]))
+	var rate := p[P.RATE_PCT]
+	if ex.get("fixed_speed", false):
+		rate = 100
+	var tm := PackedInt32Array()
+	tm.resize(last + 2)
+	var held := 0
+	for t in range(last + 2):
+		tm[t] = held + ((t - held) * 100 + rate / 2) / rate
+		if contact.has(t):
+			held += 1
+	var at := func(t: Variant) -> int: return tm[clampi(ri(t), 0, last + 1)]
+
+	var o := {
+		"id": id, "name": m.get("name", id), "anim": m.get("anim", id), "total": at.call(m["total"]),
+		"iasa": at.call(m.get("iasa", m["total"])), "keys": [], "hits": [], "motion": [],
+		"land_cancel": bool(m.get("land_cancel", false)), "landing_lag": (ri(m.get("landing_lag", 0)) * 100 + rate / 2) / rate,
+		"cooldown": ri(m.get("cooldown", 0)) * p[P.COOLDOWN_PCT] / 100, "stamina": ri(m.get("stamina", 0)) * p[P.COST_PCT] / 100,
+		"trail": m.get("trail", "none"), "extra": ex}
+	for k: Array in m.get("keys", [[0, 0]]):
+		o["keys"].append([at.call(k[0]), ri(k[1])])
+	for h: Dictionary in hits:
+		var b: Array = h["box"]
+		var x := ri(b[0]) * scale / 100
+		var w := ri(b[2]) * scale / 100
+		var pct := p[P.REACH_PCT]
+		if x >= 0:
+			w = (x + w) * pct / 100 - x
+		elif x + w <= 0:
+			var nx := x * pct / 100
+			w += x - nx
+			x = nx
+		else:
+			var l := x * pct / 100
+			w = (x + w) * pct / 100 - l
+			x = l
+		var from: int = at.call(h["from"])
+		o["hits"].append({
+			"from": from, "to": maxi(from, int(at.call(ri(h["to"]) + 1)) - 1), "box": [x, ri(b[1]) * scale / 100, w, ri(b[3]) * scale / 100],
+			"dmg": ri(h["dmg"]), "angle": ri(h["angle"]), "base_kb": ri(h["base_kb"]), "growth": ri(h["growth"]),
+			"hitstun": ri(h.get("hitstun", 8)), "group": ri(h.get("group", 0)), "kind": h.get("kind", "hand")})
+	var sp := p[P.SPECIAL_PCT] if ex.get("recovery", false) else 100
+	for q: Dictionary in m.get("motion", []):
+		o["motion"].append({
+			"at": at.call(q["at"]), "vx": ri(q.get("vx", 0)) * sp / 100, "vy": ri(q.get("vy", 0)) * sp / 100,
+			"set": bool(q.get("set", true)), "keep_x": not q.has("vx"), "keep_y": not q.has("vy")})
+	if m.has("cancel"):
+		o["cancel"] = {"from": at.call(m["cancel"]["from"]), "into": m["cancel"].get("into", []),
+			"hit_from": at.call(m["cancel"].get("hit_from", m["cancel"]["from"])), "hit_into": m["cancel"].get("hit_into", [])}
+	if m.has("charge"):
+		o["charge"] = {"at": maxi(1, int(at.call(m["charge"].get("at", m["keys"][1][0]))) - 1), "max": ri(m["charge"]["max"]),
+			"dmg": ri(m["charge"]["dmg"]), "kb": ri(m["charge"]["kb"])}
+	for k: String in ["invuln", "counter"]:
+		if m.has(k):
+			o[k] = [at.call(m[k][0]), at.call(m[k][1])]
+	for k: String in ["hold_air"]:
+		if ex.has(k):
+			ex[k] = at.call(ex[k])
+	for k: String in ["float", "glide"]:
+		if ex.has(k):
+			ex[k][0] = at.call(ex[k][0])
+			ex[k][1] = at.call(ex[k][1])
+	if ex.has("branch"):
+		for k: String in ["at", "total", "iasa"]:
+			if (ex["branch"] as Dictionary).has(k):
+				ex["branch"][k] = at.call(ex["branch"][k])
+	return o

@@ -1,0 +1,19 @@
+# Godot
+.godot/
+*.tmp
+export_credentials.cfg
+# Local build output (published through GitHub Releases, never committed)
+/Windows/
+/macOS/
+/Linux/
+/Distribution/
+/build/
+# Never commit reference photos of real people
+/refs/
+# Misc
+node_modules/
+__pycache__/
+*.pyc
+.DS_Store
+Thumbs.db
+.env

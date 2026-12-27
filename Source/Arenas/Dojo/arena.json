@@ -1,0 +1,37 @@
+{
+  "schema": 1,
+  "id": "dojo",
+  "name": "Mountain Dojo",
+  "order": 0,
+  "description": "Two side platforms and one high beam.",
+  "solids": [[-640, 0, 1280, 150]],
+  "platforms": [[-450, -170, 240], [210, -170, 240], [-130, -345, 260]],
+  "ledges": [[-640, 0, -1], [640, 0, 1]],
+  "blast": [-1320, -1080, 1320, 620],
+  "camera": [-1120, -880, 1120, 420],
+  "spawns": [[-330, 0], [330, 0], [-330, -170], [330, -170]],
+  "respawn": [0, -480],
+  "music": "dojo",
+  "layers": [
+    {"file": "sky.webp", "parallax": 0.03, "z": -100, "sway": [16, 80]},
+    {"file": "far.webp", "parallax": 0.12, "z": -90},
+    {"file": "mid.webp", "parallax": 0.26, "z": -80},
+    {"file": "near.webp", "parallax": 0.45, "z": -60},
+    {"file": "foreground.webp", "parallax": 1.15, "z": 60, "optional": true}
+  ],
+  "stage_art": [
+    {"file": "stage.webp"},
+    {"file": "platform.webp"}
+  ],
+  "clouds": {"count": 5, "y": [-330, -60], "speed": 9, "color": "#fff3e070", "parallax": 0.14, "scale": [0.6, 1.1], "z": -85},
+  "shafts": [
+    {"pos": [-760, -820], "angle": -28, "size": [420, 1250], "color": "#ffdf9a3c", "parallax": 0.5, "speed": 0.3},
+    {"pos": [-330, -860], "angle": -26, "size": [260, 1150], "color": "#ffdf9a2e", "parallax": 0.5, "speed": 0.42}
+  ],
+  "ambient": [
+    {"kind": "petals", "rate": 34, "color": "#ffc3cf", "parallax": 1.0},
+    {"kind": "petals", "rate": 22, "color": "#eeb0bed0", "parallax": 0.5, "z": -50},
+    {"kind": "mist", "rate": 5, "color": "#fff0dc38", "parallax": 0.3, "z": -70, "area": [-1300, 60, 2600, 240]}
+  ],
+  "light": {"tint": "#fff6ea", "rim": "#ffdb9d", "rim_strength": 0.16, "outline": 0.3, "key": [-0.72, -0.69], "shadow": 0.7, "dust": "#e6d6bd", "reflection": 0.0}
+}

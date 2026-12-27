@@ -1,0 +1,18 @@
+{
+  "schema": 1,
+  "_doc": "multiplier is the headline value. damping (percent) is how much of it reaches each stat, so 1.35 with damping 25 becomes 1.0875. Body size never changes. balanced matches ignore all of it.",
+  "damping": {
+    "speed": 25, "power": 55, "jump": 25, "agility": 35, "weight": 25, "defense": 35, "attack_speed": 30,
+    "recovery": 30, "knockback": 30, "stamina": 70, "reach": 8, "cooldown": 45
+  },
+  "rarities": [
+    {"id": "cursed", "name": "Cursed", "order": 0, "multiplier": 0.70, "chance": 3.0, "color": "#8c1c22", "color2": "#3d0a0e", "animated": false},
+    {"id": "weakened", "name": "Weakened", "order": 1, "multiplier": 0.85, "chance": 7.0, "color": "#5b6068", "color2": "#33363b", "animated": false},
+    {"id": "standard", "name": "Standard", "order": 2, "multiplier": 1.00, "chance": 65.0, "color": "#f2f2f2", "color2": "#b9bcc2", "animated": false},
+    {"id": "uncommon", "name": "Uncommon", "order": 3, "multiplier": 1.05, "chance": 12.0, "color": "#3fbf5f", "color2": "#1f7a3a", "animated": false},
+    {"id": "rare", "name": "Rare", "order": 4, "multiplier": 1.10, "chance": 7.0, "color": "#3d8bff", "color2": "#1c4fae", "animated": false},
+    {"id": "epic", "name": "Epic", "order": 5, "multiplier": 1.15, "chance": 4.0, "color": "#a653ff", "color2": "#5f22a8", "animated": false},
+    {"id": "legendary", "name": "Legendary", "order": 6, "multiplier": 1.25, "chance": 1.7, "color": "#ffbe2e", "color2": "#b87400", "animated": false},
+    {"id": "mythical", "name": "Mythical", "order": 7, "multiplier": 1.35, "chance": 0.3, "color": "#ff3b2f", "color2": "#ffc837", "animated": true}
+  ]
+}

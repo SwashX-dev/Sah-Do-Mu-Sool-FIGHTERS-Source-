@@ -1,0 +1,35 @@
+{
+  "schema": 1,
+  "id": "temple",
+  "name": "Temple Courtyard",
+  "order": 2,
+  "description": "Compact floor with stacked platforms.",
+  "solids": [[-560, 0, 1120, 170]],
+  "platforms": [[-380, -165, 220], [160, -165, 220], [-420, -350, 190], [230, -350, 190]],
+  "ledges": [[-560, 0, -1], [560, 0, 1]],
+  "blast": [-1265, -1120, 1265, 620],
+  "camera": [-1060, -920, 1060, 420],
+  "spawns": [[-280, 0], [280, 0], [-270, -165], [270, -165]],
+  "respawn": [0, -500],
+  "music": "temple",
+  "layers": [
+    {"file": "sky.webp", "parallax": 0.02, "z": -100},
+    {"file": "far.webp", "parallax": 0.1, "z": -90},
+    {"file": "mid.webp", "parallax": 0.24, "z": -80},
+    {"file": "near.webp", "parallax": 0.42, "z": -60},
+    {"file": "foreground.webp", "parallax": 1.15, "z": 60, "optional": true}
+  ],
+  "stage_art": [
+    {"file": "stage.webp"},
+    {"file": "platform.webp"}
+  ],
+  "clouds": {"count": 6, "y": [-60, 300], "speed": 13, "color": "#ffd9c0a0", "parallax": 0.2, "scale": [0.6, 1.2], "z": -85},
+  "shafts": [
+    {"pos": [720, -840], "angle": 30, "size": [460, 1300], "color": "#ffb46a40", "parallax": 0.45, "speed": 0.26}
+  ],
+  "ambient": [
+    {"kind": "embers", "rate": 24, "color": "#ffb25ad0", "parallax": 1.0},
+    {"kind": "mist", "rate": 8, "color": "#ffe2cc50", "parallax": 0.55, "z": -40, "area": [-1300, 130, 2600, 260]}
+  ],
+  "light": {"tint": "#fff0e4", "rim": "#ffb36b", "rim_strength": 0.2, "outline": 0.45, "key": [0.75, -0.66], "shadow": 0.7, "dust": "#e3c3a6", "reflection": 0.0}
+}

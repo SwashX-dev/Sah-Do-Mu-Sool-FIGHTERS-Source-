@@ -1,0 +1,126 @@
+{
+  "schema": 1,
+  "id": "kyle",
+  "name": "Kyle",
+  "order": 1,
+  "starter": false,
+  "height_cm": 160,
+  "authored_cm": 160,
+  "height_label": "5'3\" / 160 cm",
+  "description": "Close-range pressure and the fastest hands in the game. Light, so he pays for mistakes.",
+  "style": "Speed and precision",
+  "signature": {"name": "Fastest strikes", "text": "Backfist, reverse punch and spinning kick land in under half a second."},
+  "stats": {"speed": 4, "power": 3, "jump": 4, "agility": 5, "weight": 2, "defense": 3, "attack_speed": 6, "recovery": 4, "knockback": 3, "stamina": 4, "reach": 2},
+  "theme": {"primary": "#2f6fd6", "accent": "#e8eef8"},
+  "hurtboxes": {"stand": [[-15, -160, 32, 36], [-20, -126, 40, 68], [-21, -60, 42, 60]], "crouch": [[-24, -100, 48, 100]], "air": [[-18, -157, 36, 55], [-21, -104, 42, 82]], "down": [[-72, -32, 144, 32]]},
+  "movement": {"run_pct": 104, "half_width": 20},
+  "moves": {
+    "light1": {"name": "Quick Backfist", "anim": "light1", "total": 16, "iasa": 15, "keys": [[0, 0], [4, 1], [7, 2]], "cancel": {"from": 8, "into": ["light2"], "hit_into": ["light_up", "light_down", "special_n", "special_s", "grab"], "hit_from": 8}, "trail": "hand",
+      "hits": [
+        {"from": 4, "to": 5, "box": [2, -152, 72, 36], "dmg": 26, "angle": 20, "base_kb": 170, "growth": 50, "hitstun": 11, "group": 0, "kind": "hand"}
+      ]},
+    "light2": {"name": "Reverse Punch", "anim": "light2", "total": 19, "iasa": 18, "keys": [[0, 0], [4, 1], [8, 2]], "motion": [{"at": 1, "vx": 140, "set": true}], "cancel": {"from": 10, "into": ["light3"], "hit_into": ["light_up", "heavy_up", "special_n", "special_s"], "hit_from": 10}, "trail": "hand",
+      "hits": [
+        {"from": 4, "to": 6, "box": [2, -132, 76, 34], "dmg": 32, "angle": 20, "base_kb": 200, "growth": 70, "hitstun": 14, "group": 0, "kind": "hand"}
+      ]},
+    "light3": {"name": "Spinning Kick", "anim": "light3", "total": 40, "iasa": 34, "keys": [[0, 0], [5, 1], [9, 2], [13, 3], [20, 4], [28, 5]], "motion": [{"at": 3, "vx": 230, "set": true}], "trail": "foot",
+      "hits": [
+        {"from": 9, "to": 12, "box": [0, -158, 98, 46], "dmg": 58, "angle": 40, "base_kb": 640, "growth": 1120, "hitstun": 12, "group": 0, "kind": "foot"}
+      ]},
+    "light_side": {"name": "Step-In Side Kick", "anim": "light_side", "total": 31, "iasa": 27, "keys": [[0, 0], [7, 1], [10, 2], [17, 3]], "motion": [{"at": 2, "vx": 420, "set": true}, {"at": 9, "vx": 160, "set": true}], "cancel": {"from": 99, "into": [], "hit_from": 13, "hit_into": ["special_s", "jump"]}, "trail": "foot",
+      "hits": [
+        {"from": 7, "to": 9, "box": [4, -118, 94, 38], "dmg": 62, "angle": 34, "base_kb": 420, "growth": 640, "hitstun": 12, "group": 0, "kind": "foot"}
+      ]},
+    "light_up": {"name": "Rising Knife-Hand", "anim": "light_up", "total": 28, "iasa": 24, "keys": [[0, 0], [5, 1], [9, 2], [16, 3]], "cancel": {"from": 99, "into": [], "hit_from": 12, "hit_into": ["jump", "special_u"]}, "trail": "hand",
+      "hits": [
+        {"from": 5, "to": 8, "box": [-8, -196, 58, 96], "dmg": 55, "angle": 84, "base_kb": 620, "growth": 420, "hitstun": 12, "group": 0, "kind": "hand"}
+      ]},
+    "light_down": {"name": "Low Sweep", "anim": "light_down", "total": 25, "iasa": 21, "keys": [[0, 0], [5, 1], [8, 2], [14, 3]], "cancel": {"from": 99, "into": [], "hit_from": 11, "hit_into": ["light_up", "jump", "special_n"]}, "trail": "foot",
+      "hits": [
+        {"from": 5, "to": 7, "box": [0, -34, 88, 34], "dmg": 45, "angle": 72, "base_kb": 430, "growth": 300, "hitstun": 13, "group": 0, "kind": "foot"}
+      ]},
+    "heavy_side": {"name": "Spinning Roundhouse", "anim": "heavy_side", "total": 50, "iasa": 45, "keys": [[0, 0], [12, 1], [16, 2], [20, 3], [30, 4]], "motion": [{"at": 12, "vx": 300, "set": true}], "charge": {"max": 60, "dmg": 35, "kb": 22}, "trail": "foot",
+      "hits": [
+        {"from": 16, "to": 19, "box": [0, -146, 104, 48], "dmg": 132, "angle": 40, "base_kb": 760, "growth": 1910, "hitstun": 14, "group": 0, "kind": "heavy"}
+      ]},
+    "heavy_up": {"name": "Vertical Front Snap Kick", "anim": "heavy_up", "total": 48, "iasa": 43, "keys": [[0, 0], [11, 1], [14, 2], [19, 3], [28, 4]], "charge": {"max": 60, "dmg": 35, "kb": 22}, "trail": "foot",
+      "hits": [
+        {"from": 14, "to": 18, "box": [-14, -218, 62, 140], "dmg": 120, "angle": 88, "base_kb": 760, "growth": 1880, "hitstun": 14, "group": 0, "kind": "heavy"}
+      ]},
+    "heavy_down": {"name": "Low Spinning Sweep", "anim": "heavy_down", "total": 47, "iasa": 42, "keys": [[0, 0], [10, 1], [13, 2], [18, 3], [27, 4]], "charge": {"max": 60, "dmg": 35, "kb": 22}, "trail": "foot",
+      "hits": [
+        {"from": 13, "to": 15, "box": [0, -38, 98, 38], "dmg": 112, "angle": 30, "base_kb": 700, "growth": 1700, "hitstun": 14, "group": 0, "kind": "heavy"},
+        {"from": 15, "to": 17, "box": [-98, -38, 98, 38], "dmg": 100, "angle": 150, "base_kb": 680, "growth": 1600, "hitstun": 14, "group": 0, "kind": "heavy"}
+      ]},
+    "air_n": {"name": "Tight Spin Kick", "anim": "air_n", "total": 30, "iasa": 26, "keys": [[0, 0], [4, 1], [11, 2], [18, 3]], "landing_lag": 8, "trail": "foot",
+      "hits": [
+        {"from": 4, "to": 6, "box": [-52, -116, 118, 50], "dmg": 62, "angle": 42, "base_kb": 440, "growth": 820, "hitstun": 10, "group": 0, "kind": "foot"},
+        {"from": 7, "to": 10, "box": [-48, -112, 108, 46], "dmg": 42, "angle": 42, "base_kb": 380, "growth": 560, "hitstun": 9, "group": 0, "kind": "foot"}
+      ]},
+    "air_f": {"name": "Double Snap Kick", "anim": "air_f", "total": 36, "iasa": 32, "keys": [[0, 0], [6, 1], [9, 2], [13, 1], [16, 2], [24, 3]], "landing_lag": 10, "trail": "foot",
+      "hits": [
+        {"from": 6, "to": 7, "box": [4, -116, 84, 44], "dmg": 30, "angle": 30, "base_kb": 200, "growth": 60, "hitstun": 12, "group": 0, "kind": "foot"},
+        {"from": 13, "to": 15, "box": [4, -122, 90, 48], "dmg": 58, "angle": 42, "base_kb": 500, "growth": 1020, "hitstun": 10, "group": 1, "kind": "foot"}
+      ]},
+    "air_b": {"name": "Back Kick", "anim": "air_b", "total": 34, "iasa": 29, "keys": [[0, 0], [7, 1], [11, 2], [19, 3]], "landing_lag": 11, "trail": "foot",
+      "hits": [
+        {"from": 7, "to": 10, "box": [-96, -116, 92, 42], "dmg": 88, "angle": 140, "base_kb": 560, "growth": 1300, "hitstun": 11, "group": 0, "kind": "foot"}
+      ]},
+    "air_u": {"name": "Overhead Flip Kick", "anim": "air_u", "total": 32, "iasa": 27, "keys": [[0, 0], [5, 1], [10, 2], [18, 3]], "landing_lag": 9, "trail": "foot",
+      "hits": [
+        {"from": 5, "to": 9, "box": [-44, -212, 92, 82], "dmg": 64, "angle": 82, "base_kb": 460, "growth": 860, "hitstun": 11, "group": 0, "kind": "foot"}
+      ]},
+    "air_d": {"name": "Heel Stomp", "anim": "air_d", "total": 40, "iasa": 35, "keys": [[0, 0], [10, 1], [15, 2], [24, 3]], "landing_lag": 14, "trail": "foot", "extra": {"bounce": 420},
+      "hits": [
+        {"from": 10, "to": 14, "box": [-22, -46, 46, 64], "dmg": 92, "angle": 280, "base_kb": 460, "growth": 1000, "hitstun": 14, "group": 0, "kind": "foot"}
+      ]},
+    "special_n": {"name": "Rapid Hand Strikes", "anim": "special_n", "total": 50, "iasa": 45, "keys": [[0, 0], [6, 1], [10, 2], [14, 3], [18, 2], [22, 1], [26, 0], [30, 4]], "motion": [{"at": 4, "vx": 110, "set": true}, {"at": 12, "vx": 110, "set": true}, {"at": 20, "vx": 110, "set": true}, {"at": 28, "vx": 300, "set": true}], "stamina": 150, "cooldown": 60, "trail": "hand", "extra": {"glide": [4, 24], "float": [0, 33, 45]},
+      "hits": [
+        {"from": 6, "to": 7, "box": [2, -146, 78, 50], "dmg": 12, "angle": 10, "base_kb": 60, "growth": 0, "hitstun": 13, "group": 0, "kind": "hand"},
+        {"from": 10, "to": 11, "box": [2, -146, 78, 50], "dmg": 12, "angle": 10, "base_kb": 60, "growth": 0, "hitstun": 13, "group": 1, "kind": "hand"},
+        {"from": 14, "to": 15, "box": [2, -146, 78, 50], "dmg": 12, "angle": 10, "base_kb": 60, "growth": 0, "hitstun": 13, "group": 2, "kind": "hand"},
+        {"from": 18, "to": 19, "box": [2, -146, 78, 50], "dmg": 12, "angle": 10, "base_kb": 60, "growth": 0, "hitstun": 13, "group": 3, "kind": "hand"},
+        {"from": 22, "to": 23, "box": [2, -146, 78, 50], "dmg": 12, "angle": 10, "base_kb": 60, "growth": 0, "hitstun": 15, "group": 4, "kind": "hand"},
+        {"from": 30, "to": 33, "box": [2, -144, 86, 56], "dmg": 48, "angle": 36, "base_kb": 620, "growth": 1050, "hitstun": 12, "group": 5, "kind": "heavy"}
+      ]},
+    "special_s": {"name": "Advancing Backfist", "anim": "special_s", "total": 46, "iasa": 41, "keys": [[0, 0], [6, 1], [16, 2], [21, 3], [29, 4], [37, 5]], "motion": [{"at": 0, "vx": 0, "set": true}, {"at": 6, "vx": 1020, "set": true}, {"at": 20, "vx": 420, "set": true}], "stamina": 130, "cooldown": 50, "cancel": {"from": 99, "into": [], "hit_from": 23, "hit_into": ["jump", "light_up", "special_u"]}, "trail": "hand", "extra": {"glide": [6, 20], "float": [0, 20, 35], "drift": 0},
+      "hits": [
+        {"from": 16, "to": 20, "box": [0, -150, 84, 52], "dmg": 78, "angle": 62, "base_kb": 560, "growth": 820, "hitstun": 13, "group": 0, "kind": "hand"}
+      ]},
+    "special_u": {"name": "Rising Spiral Kick", "anim": "special_u", "total": 44, "iasa": 44, "keys": [[0, 0], [5, 1], [8, 2], [17, 3], [27, 4]], "motion": [{"at": 0, "vx": 0, "vy": 0, "set": true}, {"at": 5, "vx": 250, "vy": -1500, "set": true}], "invuln": [4, 7], "stamina": 120, "cooldown": 0, "landing_lag": 16, "trail": "foot", "extra": {"recovery": true, "helpless": true, "drift": 55},
+      "hits": [
+        {"from": 8, "to": 10, "box": [-30, -190, 92, 120], "dmg": 70, "angle": 80, "base_kb": 620, "growth": 820, "hitstun": 10, "group": 0, "kind": "foot"},
+        {"from": 11, "to": 16, "box": [-30, -190, 80, 110], "dmg": 45, "angle": 80, "base_kb": 520, "growth": 560, "hitstun": 8, "group": 0, "kind": "foot"}
+      ]},
+    "special_d": {"name": "Slip Counter", "anim": "special_d", "total": 40, "iasa": 36, "keys": [[0, 0], [4, 1], [24, 5], [44, 2], [48, 3], [53, 4], [61, 5]], "motion": [{"at": 0, "vx": 0, "set": true}, {"at": 44, "vx": 520, "set": true}], "counter": [3, 17], "stamina": 150, "cooldown": 90, "trail": "hand", "extra": {"branch": {"on": "counter", "at": 44, "total": 70, "iasa": 64}, "float": [0, 20, 40], "drift": 0},
+      "hits": [
+        {"from": 48, "to": 52, "box": [-24, -142, 120, 56], "dmg": 95, "angle": 42, "base_kb": 720, "growth": 1330, "hitstun": 14, "group": 0, "kind": "heavy"}
+      ]},
+    "grab": {"name": "Collar Grab", "anim": "grab", "total": 32, "iasa": 32, "keys": [[0, 0], [6, 1], [10, 2]],
+      "hits": [
+        {"from": 6, "to": 8, "box": [6, -136, 58, 66], "dmg": 0, "angle": 0, "base_kb": 0, "growth": 0, "hitstun": 0, "group": 0, "kind": "hand"}
+      ]},
+    "throw_f": {"name": "Hip Throw", "anim": "throw_f", "total": 30, "iasa": 27, "keys": [[0, 0], [7, 1], [12, 2]],
+      "hits": [
+        {"from": 12, "to": 12, "box": [58, -40, 10, 10], "dmg": 75, "angle": 40, "base_kb": 680, "growth": 820, "hitstun": 10, "group": 0, "kind": "heavy"}
+      ]},
+    "throw_b": {"name": "Turning Hip Throw", "anim": "throw_f", "total": 32, "iasa": 29, "keys": [[0, 0], [8, 1], [14, 2]],
+      "hits": [
+        {"from": 14, "to": 14, "box": [58, -40, 10, 10], "dmg": 85, "angle": 42, "base_kb": 740, "growth": 950, "hitstun": 10, "group": 0, "kind": "heavy"}
+      ]},
+    "throw_u": {"name": "Lifting Throw", "anim": "throw_u", "total": 30, "iasa": 26, "keys": [[0, 0], [7, 1], [12, 2]],
+      "hits": [
+        {"from": 12, "to": 12, "box": [20, -110, 10, 10], "dmg": 65, "angle": 88, "base_kb": 720, "growth": 560, "hitstun": 12, "group": 0, "kind": "heavy"}
+      ]},
+    "throw_d": {"name": "Floor Throw", "anim": "heavy_down", "total": 30, "iasa": 26, "keys": [[0, 0], [6, 1], [11, 2], [17, 3], [23, 4]],
+      "hits": [
+        {"from": 11, "to": 11, "box": [42, -6, 10, 10], "dmg": 55, "angle": 76, "base_kb": 560, "growth": 330, "hitstun": 14, "group": 0, "kind": "heavy"}
+      ]}
+  },
+  "combo": ["light1", "light2", "light3"],
+  "ai": {"range": 78, "aggression": 80, "air": 45, "prefer": ["special_s", "special_n", "light1"]},
+  "sfx": {},
+  "vfx": {"trail": "#8fc2ff", "hit": "hand"},
+  "belt": {"color": "#141414", "edge": "#3a3a3a", "length_px": 44, "width_px": 7},
+  "ability_preview": ["special_n", "special_s", "special_u", "special_d"]
+}

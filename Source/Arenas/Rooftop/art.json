@@ -1,0 +1,28 @@
+{
+  "stage": {
+    "size": [
+      2416,
+      816
+    ],
+    "top_y": 8,
+    "left": 8,
+    "right": 2407
+  },
+  "platform": {
+    "size": [
+      1016,
+      216
+    ],
+    "top_y": 8,
+    "left": 8,
+    "right": 1007
+  },
+  "layers": [
+    "sky.webp",
+    "far.webp",
+    "mid.webp",
+    "near.webp"
+  ],
+  "light": "#FFAE89",
+  "notes": "Warm city haze under cool moonlight with cyan and red neon at the edges. Coordinates are zero-based and inclusive. Draw each layer at the same center, with overscan for camera movement."
+}
