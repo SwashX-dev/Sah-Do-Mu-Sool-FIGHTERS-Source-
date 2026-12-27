@@ -121,6 +121,7 @@
   "ai": {"range": 78, "aggression": 80, "air": 45, "prefer": ["special_s", "special_n", "light1"]},
   "sfx": {},
   "vfx": {"trail": "#8fc2ff", "hit": "hand"},
+  "presentation": {"ledge_grip_px": [182, 10], "high_hurt_frame": 0},
   "belt": {"color": "#141414", "edge": "#3a3a3a", "length_px": 44, "width_px": 7},
   "ability_preview": ["special_n", "special_s", "special_u", "special_d"]
 }

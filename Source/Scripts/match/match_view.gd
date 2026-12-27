@@ -319,7 +319,11 @@ func _process(delta: float) -> void:
 		var p0 := _raw_pos(_prev, i)
 		var p1 := _raw_pos(_cur, i)
 		var p := p1 if p0.distance_to(p1) > 130.0 else p0.lerp(p1, alpha)
-		if _smooth[i] != Vector2.ZERO:
+		if f.state == C.St.LEDGE:
+			# The hanging pose starts in contact with the ledge even on a corrected tick.
+			p = p1
+			_smooth[i] = Vector2.ZERO
+		elif _smooth[i] != Vector2.ZERO:
 			_smooth[i] *= exp(-16.0 * d)
 			if _smooth[i].length() < 0.2:
 				_smooth[i] = Vector2.ZERO
@@ -491,7 +495,7 @@ func _on_event(e: Array) -> void:
 			fx.dust_skid(at, -f.facing, 0.9)
 			_sfx(&"roll", at.x)
 		C.Ev.LEDGE_GRAB:
-			fx.spawn(Fx.L.ADD, Fx.Atlas.region("glint"), at + Vector2(f.facing * 16.0, -f.height * 0.95), Vector2(120, 120), 0.22, Color(1, 1, 1, 0.9), Fx.Cv.POP)
+			fx.spawn(Fx.L.ADD, Fx.Atlas.region("glint"), at + f.ledge_point, Vector2(120, 120), 0.22, Color(1, 1, 1, 0.9), Fx.Cv.POP)
 			_sfx(&"ledge", at.x)
 		C.Ev.GROUND_IMPACT:
 			var g := clampf(float(e[4]) / 1000.0, 0.1, 1.0)
@@ -544,7 +548,7 @@ func _on_hit(e: Array, i: int, f: FighterView, at: Vector2) -> void:
 			spot = f.position + Vector2(0, -f.height * 0.55)
 	var crit := k > 0.72
 	fx.impact(spot, dir, k, kind, col, crit)
-	f.on_hit(dir, k, col)
+	f.on_hit(dir, k, col, f.position.y - spot.y)
 	if att:
 		att.belt.add_gust(dir * lerpf(700.0, 4200.0, k))
 	fx.damage_number(f.position + Vector2(dir.x * 26.0, -f.height - 8.0), dmg, clampf(dmg / 180.0 + k * 0.4, 0.0, 1.0), Color.WHITE.lerp(Color("#ff5a35"), clampf(float(_cur[b + C.F.DAMAGE]) / 1500.0, 0.0, 0.9)))

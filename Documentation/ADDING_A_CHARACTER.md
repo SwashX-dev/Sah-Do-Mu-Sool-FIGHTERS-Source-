@@ -36,6 +36,14 @@ With `"lettering": true` in `art.json`, `Tools/art/find_patches.py` also marks t
 
 Do not draw the hanging ends of the belt. The game simulates them from the knot position.
 
+In `character.json`, set the optional `presentation` fields to match your finished sprites. For example, Kaden uses this block.
+
+```json
+"presentation": {"ledge_grip_px": [78, 14], "high_hurt_frame": 0}
+```
+
+Measure `ledge_grip_px` from the top left of the packed `ledge` frame to the hand that grips the platform, in sprite pixels. The game mirrors the grip when the fighter turns. Without this field, the normal feet pivot applies. Set `high_hurt_frame` to the index of the upper-body recoil pose in the two `hurt` frames (default 0). The other frame plays for lower hits. These settings only affect drawing.
+
 ## 3. Set the boxes and moves
 
 All boxes are `[x, y, width, height]` in world pixels, measured from the centre of the feet, facing right. Up is negative. One world pixel is about 1 cm of body height.

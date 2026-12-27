@@ -116,6 +116,7 @@
   "ai": {"range": 122, "aggression": 60, "air": 85, "prefer": ["special_d", "special_s", "air_f"]},
   "sfx": {},
   "vfx": {"trail": "#ffb27a", "hit": "foot"},
+  "presentation": {"ledge_grip_px": [78, 14], "high_hurt_frame": 0},
   "belt": {"color": "#141414", "edge": "#3a3a3a", "length_px": 54, "width_px": 8},
   "ability_preview": ["special_n", "special_s", "special_u", "special_d"]
 }

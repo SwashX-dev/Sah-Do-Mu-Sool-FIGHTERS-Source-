@@ -11,6 +11,7 @@ const Atlas = preload("res://Scripts/match/fx_atlas.gd")
 const Belt = preload("res://Scripts/match/belt.gd")
 const Fx = preload("res://Scripts/match/fx.gd")
 const BODY_SHADER = preload("res://Scripts/match/fighter.gdshader")
+const BELT_SHADER = preload("res://Scripts/match/belt.gdshader")
 const GHOST_SHADER = preload("res://Scripts/match/ghost.gdshader")
 const PAD := 8.0
 const GHOSTS := 7
@@ -62,8 +63,12 @@ var floor_y := INF
 var floor_l := -INF
 var floor_r := INF
 var stamina := 1.0
+var ledge_point := Vector2.ZERO
 
 var _mat: ShaderMaterial
+var _belt_mat: ShaderMaterial
+var _ledge_grip := Vector2.INF
+var _high_hurt_frame := 0
 var _body: Canvas
 var _aura: Canvas
 var _shadow: Canvas
@@ -135,6 +140,9 @@ func _init() -> void:
 	_mat.shader = BODY_SHADER
 	_body.material = _mat
 	belt = Belt.new()
+	_belt_mat = ShaderMaterial.new()
+	_belt_mat.shader = BELT_SHADER
+	belt.material = _belt_mat
 	belt.z_index = 4
 	add_child(belt)
 	_front = _canvas(&"_draw_front", 5)
@@ -161,6 +169,10 @@ func setup(p_char: String, p_rarity: String = "standard") -> void:
 		rar = content.call(&"rarity", p_rarity)
 	bank = Bank.get_bank(p_char)
 	height = float(def.get("height_cm", 170))
+	var presentation: Dictionary = def.get("presentation", {})
+	var grip: Array = presentation.get("ledge_grip_px", [])
+	_ledge_grip = Vector2(grip[0], grip[1]) if grip.size() == 2 else Vector2.INF
+	_high_hurt_frame = clampi(int(presentation.get("high_hurt_frame", 0)), 0, 1)
 	var vfx: Dictionary = def.get("vfx", {})
 	var theme: Dictionary = def.get("theme", {})
 	trail_color = Color(str(vfx.get("trail", theme.get("accent", "#ffd98a"))))
@@ -345,7 +357,9 @@ func tick(S: PackedInt64Array, b: int, mv: Dictionary, loadout: Dictionary) -> v
 			frame_index = 0
 		C.St.HITSTUN:
 			anim = "hurt"
-			frame_index = 1 if S[b + C.F.HITSTUN] > 14 else 0
+			# The hit event picks a pose once. Don't switch poses as stun counts down.
+			if changed:
+				frame_index = _high_hurt_frame
 		C.St.TUMBLE, C.St.THROWN, C.St.KO:
 			anim = "launch"
 			@warning_ignore("integer_division")
@@ -369,6 +383,7 @@ func tick(S: PackedInt64Array, b: int, mv: Dictionary, loadout: Dictionary) -> v
 		C.St.LEDGE:
 			anim = "ledge"
 			frame_index = 0
+			ledge_point = Vector2(facing * float(loadout.get("half_w", 0)) / C.SUB, -height)
 		C.St.LEDGE_CLIMB:
 			anim = "ledge_climb"
 			frame_index = mini(int(_state_t * 3.0 / maxi(dur, 21)), 2)
@@ -409,7 +424,9 @@ func on_swing() -> void:
 	_smeared.clear()
 
 
-func on_hit(dir: Vector2, k: float, col: Color) -> void:
+func on_hit(dir: Vector2, k: float, col: Color, impact_height: float) -> void:
+	if state == C.St.HITSTUN:
+		frame_index = _high_hurt_frame if impact_height >= height * 0.65 else 1 - _high_hurt_frame
 	_flash = 0.55 if _reduce_flash else 1.0
 	_flash_col = Color(1, 1, 1).lerp(col, 0.12)
 	_shake = lerpf(3.0, 13.0, k)
@@ -518,6 +535,9 @@ func _present(delta: float, pos: Vector2, jitter: Vector2) -> void:
 	# frame pixels -> fighter space
 	_xf = Transform2D(0.0, jitter + hip) * Transform2D(_lean, Vector2.ZERO) * Transform2D(0.0, Vector2(sx, sy), 0.0, Vector2.ZERO) \
 		* Transform2D(0.0, -hip) * Transform2D(0.0, Vector2(facing / ppu, 1.0 / ppu), 0.0, Vector2.ZERO) * Transform2D(0.0, -(_cur["pivot"] as Vector2))
+	if not _solo and state == C.St.LEDGE and _ledge_grip.is_finite():
+		# Anchor the painted hand after stretch, lean and facing, before solving the belt.
+		_xf.origin += ledge_point - _xf * _ledge_grip
 	var knot := _xf * (_cur["belt"] as Vector2)
 	var rot: float = float(_cur["belt_rot"]) * facing + _lean
 	belt.floor_y = floor_y if pos.x > floor_l - 10.0 and pos.x < floor_r + 10.0 and pos.y <= floor_y + 4.0 else INF
@@ -530,7 +550,6 @@ func _present(delta: float, pos: Vector2, jitter: Vector2) -> void:
 	var r: Rect2 = _cur["rect"]
 	var ts := (_cur["tex"] as Texture2D).get_size()
 	_mat.set_shader_parameter(&"region", Vector4(r.position.x / ts.x, r.position.y / ts.y, r.end.x / ts.x, r.end.y / ts.y))
-	_mat.set_shader_parameter(&"flash", Color(_flash_col, clampf(_flash, 0.0, 1.0) * 0.88))
 	var marks: Array = _cur.get("patches", [])
 	# Menu previews mirror the whole node instead of setting `facing`.
 	var mirrored := facing * global_transform.determinant() < 0.0
@@ -540,10 +559,15 @@ func _present(delta: float, pos: Vector2, jitter: Vector2) -> void:
 		_mat.set_shader_parameter(&"patch_b", marks[1])
 	_mat.set_shader_parameter(&"rim_color", _rim)
 	_mat.set_shader_parameter(&"rim_dir", Vector2(_rim_dir.x * facing, _rim_dir.y))
-	_mat.set_shader_parameter(&"stage_light", Vector3(_light.r, _light.g, _light.b))
+	var light := Vector3(_light.r, _light.g, _light.b)
+	var pulse := Color(_flash_col, clampf(_flash, 0.0, 1.0) * 0.88)
 	# invulnerable after a respawn or during a dodge: a bright pulse, never see-through
 	if not _solo and _invuln > 0 and state not in [C.St.ROLL, C.St.LEDGE_CLIMB] and _flash < 0.3:
-		_mat.set_shader_parameter(&"flash", Color(0.92, 0.96, 1.0, 0.24 + 0.16 * sin(_time * (6.0 if _reduce_flash else 20.0))))
+		pulse = Color(0.92, 0.96, 1.0, 0.24 + 0.16 * sin(_time * (6.0 if _reduce_flash else 20.0)))
+	_mat.set_shader_parameter(&"stage_light", light)
+	_mat.set_shader_parameter(&"flash", pulse)
+	_belt_mat.set_shader_parameter(&"stage_light", light)
+	_belt_mat.set_shader_parameter(&"flash", pulse)
 	for g in _ghosts:
 		g.t += delta
 	_body.queue_redraw()
