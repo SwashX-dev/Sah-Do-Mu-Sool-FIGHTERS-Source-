@@ -24,9 +24,7 @@
     {"file": "platform.webp"}
   ],
   "clouds": {"count": 6, "y": [-60, 300], "speed": 13, "color": "#ffd9c0a0", "parallax": 0.2, "scale": [0.6, 1.2], "z": -85},
-  "shafts": [
-    {"pos": [720, -840], "angle": 30, "size": [460, 1300], "color": "#ffb46a40", "parallax": 0.45, "speed": 0.26}
-  ],
+  "shafts": [],
   "ambient": [
     {"kind": "embers", "rate": 24, "color": "#ffb25ad0", "parallax": 1.0},
     {"kind": "mist", "rate": 8, "color": "#ffe2cc50", "parallax": 0.55, "z": -40, "area": [-1300, 130, 2600, 260]}
