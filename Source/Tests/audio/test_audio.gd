@@ -110,8 +110,12 @@ func _test_sounds() -> void:
 
 func _test_rules() -> void:
 	var voices: Array = _audio.get("_sfx_voices")
-	await _wait(1.3)
-	# Several requests in one frame are one sound.
+	# End the previous bank test explicitly. The headless audio mixer can
+	# still be playing those voices after a game-time delay on a busy Mac.
+	for voice: Object in voices:
+		(voice.get("player") as AudioStreamPlayer).stop()
+	await process_frame
+	# Several requests inside the same cooldown are one sound.
 	for i: int in 5:
 		_audio.call("play_sfx", &"hit_heavy")
 	_check(_playing(voices, &"hit_heavy") == 1, "cooldown merges same-frame repeats")
