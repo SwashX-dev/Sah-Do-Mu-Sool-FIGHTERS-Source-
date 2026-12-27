@@ -267,7 +267,11 @@ func on_state_packet(bytes: PackedByteArray) -> void:
 		return
 	var reference: PackedInt64Array = _sim.S
 	var d := Proto.decode_state(bytes, reference.size())
-	if d.is_empty() or d.mid != match_id or d.req != _resync_req or not Proto.state_ok(d.state, reference, _loadouts()):
+	if d.is_empty() or d.mid != match_id or d.req != _resync_req or d.state[C.H.TICK] != d.tick:
+		stats.bad_packets += 1
+		return
+	var arena: Variant = _sim.get("arena")
+	if not Proto.state_ok(d.state, reference, _loadouts(), arena if arena is Dictionary else {}):
 		stats.bad_packets += 1
 		return
 	var t: int = d.tick

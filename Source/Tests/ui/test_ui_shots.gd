@@ -48,8 +48,6 @@ func _run() -> void:
 	settings.set_process(false)
 	settings.get("_values")["ui_text_scale"] = text_scale
 	var save := root.get_node("/root/Save")
-	save.set("dir", OS.get_user_data_dir().path_join("ui_shots_%d/" % OS.get_process_id()))
-	DirAccess.make_dir_recursive_absolute(save.get("dir"))
 	root.mode = Window.MODE_WINDOWED
 	root.borderless = true
 	root.position = Vector2i(0, 0)

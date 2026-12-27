@@ -167,6 +167,7 @@ func create_room(opts: Dictionary = {}) -> void:
 
 func join_room(code: String) -> void:
 	leave_room()
+	_tries = 0
 	var clean := Proto.normalise_code(code)
 	if clean == "":
 		_fail("invalid_code")
@@ -291,7 +292,7 @@ func vote_rematch(yes: bool) -> void:
 func return_to_lobby() -> void:
 	if state != S.IN_MATCH and state != S.RESULTS:
 		return
-	if not _has_peer():
+	if not has_peer():
 		if _host:
 			_go_lobby()
 		else:
@@ -689,10 +690,12 @@ func _peer_gone(reason: String) -> void:
 	if not busy and not _host:
 		_fail("closed")
 	elif not _host:
+		# The guest may stay on the results screen indefinitely. Stop the reconnect timer.
+		_enter_phase("")
 		_close_signaling()
 
 
-func _has_peer() -> bool:
+func has_peer() -> bool:
 	return _welcomed and _link != null
 
 
@@ -722,7 +725,7 @@ func _poll() -> void:
 	_check_timers(now)
 	if _link != null and _link.is_open:
 		_check_line(now)
-	if state == S.IN_MATCH and _session != null and _session.failed and _has_peer():
+	if state == S.IN_MATCH and _session != null and _session.failed and has_peer():
 		_send({"t": "bye", "why": "desync"})
 		_peer_gone("desync")
 	if _session != null and _session.finished and now < _linger_until and now - _linger_at >= 40:
@@ -996,7 +999,7 @@ func _sync_lobby() -> void:
 
 
 func _check_all_ready() -> void:
-	if not _host or state != S.LOBBY or not _start.is_empty() or _interrupted or not _has_peer():
+	if not _host or state != S.LOBBY or not _start.is_empty() or _interrupted or not has_peer():
 		return
 	for p: Dictionary in lobby.players:
 		if not p.ready or not p.connected:
@@ -1137,7 +1140,7 @@ func _compare_results() -> void:
 
 
 func _check_rematch() -> void:
-	if _host and state == S.RESULTS and _start.is_empty() and not _interrupted and _has_peer() and _votes[0] == true and _votes[1] == true:
+	if _host and state == S.RESULTS and _start.is_empty() and not _interrupted and has_peer() and _votes[0] == true and _votes[1] == true:
 		_begin_match()
 
 
@@ -1148,7 +1151,7 @@ func _go_lobby() -> void:
 	_peer_in_lobby = false
 	for p: Dictionary in lobby.players:
 		p.ready = false
-	if _has_peer():
+	if has_peer():
 		_set_state(S.LOBBY)
 		if _host:
 			_sync_lobby()

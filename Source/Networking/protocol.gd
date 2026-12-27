@@ -309,7 +309,7 @@ static func decode_state(b: PackedByteArray, expected_ints: int) -> Dictionary:
 
 
 ## Range check for a state sent by the host before it is loaded into the local simulation.
-static func state_ok(s: PackedInt64Array, reference: PackedInt64Array, loadouts: Array) -> bool:
+static func state_ok(s: PackedInt64Array, reference: PackedInt64Array, loadouts: Array, arena: Dictionary = {}) -> bool:
 	if s.size() != reference.size():
 		return false
 	if s.size() < C.H.SIZE + C.F.SIZE:
@@ -319,8 +319,27 @@ static func state_ok(s: PackedInt64Array, reference: PackedInt64Array, loadouts:
 		return false
 	if s[C.H.WINNER] < -2 or s[C.H.WINNER] >= count or s.size() < C.H.SIZE + count * C.F.SIZE:
 		return false
+	var ticks := s[C.H.TICK]
+	if ticks < 0 or ticks > 10000000 or s[C.H.PHASE_T] < 0 or s[C.H.PHASE_T] > ticks:
+		return false
+	if s[C.H.TIME_LEFT] < 0 or s[C.H.TIME_LEFT] > 3600 * C.TICK_RATE or s[C.H.RNG] != reference[C.H.RNG]:
+		return false
 	for i in count:
 		var o: int = C.H.SIZE + i * C.F.SIZE
+		# These values can reach the permanent profile through the results screen.
+		for stat: int in [C.F.KOS, C.F.FALLS, C.F.HITS, C.F.MAX_COMBO, C.F.COMBO_HITS]:
+			if s[o + stat] < 0 or s[o + stat] > ticks * count:
+				return false
+		if s[o + C.F.DMG_DEALT] < 0 or s[o + C.F.DMG_DEALT] > s[o + C.F.HITS] * 100000:
+			return false
+		if s[o + C.F.TEAM] != reference[o + C.F.TEAM] or s[o + C.F.LEDGE_N] < 0 or s[o + C.F.COMBO] < 0:
+			return false
+		if s[o + C.F.STATE] in [C.St.LEDGE, C.St.LEDGE_CLIMB]:
+			var ledge := s[o + C.F.LEDGE_ID]
+			if ledge < 0 or ledge >= (arena.get("ledges", []) as Array).size():
+				return false
+			if s[o + C.F.STATE] == C.St.LEDGE_CLIMB and s[o + C.F.STATE_D] < 2:
+				return false
 		var moves := 256
 		if i < loadouts.size() and (loadouts[i] as Dictionary).get("moves") is Array:
 			moves = (loadouts[i].moves as Array).size()

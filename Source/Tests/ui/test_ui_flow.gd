@@ -63,10 +63,7 @@ func current() -> String:
 func _run() -> void:
 	await process_frame
 	app = root.get_node("/root/App")
-	var dir := OS.get_user_data_dir().path_join("ui_flow_%d/" % OS.get_process_id())
-	DirAccess.make_dir_recursive_absolute(dir)
-	for n: String in ["Save", "Settings", "Controls"]:
-		root.get_node("/root/" + n).set("dir", dir)
+	# The autoloads use the same disposable test_runs directory for this process.
 	var settings := root.get_node("/root/Settings")
 	var save := root.get_node("/root/Save")
 	save.set("load_status", "ok")
@@ -170,8 +167,45 @@ func _run() -> void:
 		await idle(4)
 		check(current() == "menu" and app.get("match_view") == null, "leaving a match returns to the menu (%s)" % current())
 		check(is_equal_approx(Engine.time_scale, 1.0) and not paused, "time runs normally afterwards")
-	for f in DirAccess.get_files_at(dir):
-		DirAccess.remove_absolute(dir.path_join(f))
-	DirAccess.remove_absolute(dir)
+		await interrupted_starts()
 	print("%s: ui flow, %d failed" % ["FAIL" if failed > 0 else "PASS", failed])
 	quit(1 if failed > 0 else 0)
+
+
+## Deliver a real Net event during the transition to a match, without needing the public brokers.
+func interrupted_starts() -> void:
+	var net := root.get_node("/root/Net")
+	var save := root.get_node("/root/Save")
+	var before: Dictionary = save.stats().online
+	for event: String in ["start_fail", "guest_left", "host_left", "select_closed", "rules_closed"]:
+		net._host = event in ["start_fail", "guest_left"]
+		net.lobby = {"code": "ABCDEF", "host_slot": 0, "settings": net.DEFAULT_SETTINGS.duplicate(), "players": [
+			{"slot": 0, "name": "Alpha", "char": "noel", "rarity": "standard", "ready": true, "connected": true},
+			{"slot": 1, "name": "Bravo", "char": "kyle", "rarity": "standard", "ready": true, "connected": true}]}
+		net._welcomed = true
+		net._set_state(net.S.LOBBY)
+		await app.goto(&"lobby")
+		if event.ends_with("_closed"):
+			if event == "select_closed":
+				await app.goto(&"select", {"mode": "online", "slots": 1})
+			else:
+				app.screen._open_rules()
+			net._on_message({"t": "bye", "why": "left"})
+			await idle()
+			check(current() == "online" and app._modals.is_empty(), "%s closes the room and its dialogs" % event)
+			await key(KEY_ESCAPE)
+			check(current() == "menu", "%s cannot reopen a closed room via Back" % event)
+			continue
+		net._enter_match(net._build_cfg(net.lobby, 7), 5)
+		check(app._busy and app.match_view == null, "%s arrives before the match scene exists" % event)
+		if event == "start_fail":
+			net._on_message({"t": "start_fail", "mid": 5, "why": "mismatch"})
+		else:
+			net._on_message({"t": "bye", "why": "left"})
+		await idle()
+		var target := "online" if event == "host_left" else "lobby"
+		check(current() == target and app.match_view == null and app._queued.is_empty(), "%s returns to %s without a stalled match" % [event, target])
+		net.leave_room()
+		if current() == "online":
+			await key(KEY_ESCAPE)
+	check(save.stats().online == before, "an interrupted start never records a win or loss")

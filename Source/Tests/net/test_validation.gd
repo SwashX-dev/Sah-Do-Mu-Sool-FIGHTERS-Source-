@@ -109,6 +109,20 @@ func _init() -> void:
 		if Proto.state_ok(t, ref, []):
 			leaked += 1
 	check(leaked == 0, "states with impossible values rejected")
+	var snapshot := ref.duplicate()
+	snapshot[C.H.TICK] = 300
+	snapshot[C.H.SIZE + C.F.HITS] = 2
+	snapshot[C.H.SIZE + C.F.DMG_DEALT] = 180
+	check(Proto.state_ok(snapshot, ref, []), "match counters within the elapsed time are accepted")
+	for field: int in [C.H.TICK, C.H.SIZE + C.F.KOS, C.H.SIZE + C.F.DMG_DEALT, C.H.SIZE + C.F.MAX_COMBO]:
+		var invalid := snapshot.duplicate()
+		invalid[field] = 1 << 60
+		check(not Proto.state_ok(invalid, ref, []), "out-of-range match counter rejected at %d" % field)
+	snapshot[C.H.SIZE + C.F.STATE] = C.St.LEDGE
+	var arena := {"ledges": [[0, 0, 1]]}
+	check(Proto.state_ok(snapshot, ref, [], arena), "ledge belongs to the selected arena")
+	snapshot[C.H.SIZE + C.F.LEDGE_ID] = 1
+	check(not Proto.state_ok(snapshot, ref, [], arena), "missing ledge rejected before resuming")
 
 	check(Proto.clean_name("  Al\u0007pha\n\u202Eevil  ") == "Alphaevil", "control and direction characters removed from names")
 	check(Proto.clean_name("x".repeat(500)).length() == Proto.NAME_MAX and Proto.clean_name(12) == "Player" and Proto.clean_name("\u200B ") == "Player", "name length and type bounded")

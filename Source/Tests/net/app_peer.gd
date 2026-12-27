@@ -1,6 +1,6 @@
 extends SceneTree
 ## One complete copy of the game for test_app_online.gd: real menus, lobby, match view, HUD and results, driven by key events.
-## Options after "--": role=host|guest dir=<folder> end=leave|crash shots=<folder, needs a window>
+## Options after "--": role=host|guest dir=<folder> end=leave|crash|host_leave|host_crash shots=<folder, needs a window>
 
 const Brain := preload("res://Scripts/ai/ai_brain.gd")
 const C := preload("res://Scripts/sim/sim_const.gd")
@@ -154,8 +154,9 @@ func _run() -> void:
 	await press("Rematch")
 	if not await _play(2, true):
 		return
-	if opt.role == "guest":
-		if opt.end == "crash":
+	var leaver := "host" if opt.end.begins_with("host_") else "guest"
+	if opt.role == leaver:
+		if opt.end.ends_with("crash"):
 			_write("json", JSON.stringify(out))
 			OS.kill(OS.get_process_id())
 			return
@@ -165,11 +166,22 @@ func _run() -> void:
 		out["coins_after"] = root.get_node("/root/Economy").call("coins")
 		_finish()
 		return
-	if not await until(on(&"results"), 45.0, "the match ended after the guest was gone"):
+	if not await until(on(&"results"), 45.0, "the match ended after the %s was gone" % leaver):
 		return
 	out.results.append(app.get("screen").get("result"))
 	await wait(1.0)
 	await shot("results_left")
+	if opt.role == "guest":
+		if opt.end == "host_crash":
+			# A failed reconnect must not time out a second time while looking at the results.
+			await wait(6.0)
+		if out.has("error"):
+			_fail(out.error)
+			return
+		await press("Play Online")
+		if await until(on(&"online"), 10.0, "guest is back on Play Online because the room closed"):
+			_finish()
+		return
 	await press("Back to lobby")
 	if await until(func() -> bool: return on(&"lobby").call() and net.get("lobby").players.size() == 1, 10.0, "host is back in the lobby alone"):
 		_finish()

@@ -97,6 +97,12 @@ func run() -> void:
 	t.check(await next(0) == C.IN_LIGHT and c.sample(1) == (C.IN_LEFT | C.IN_HEAVY) and c.sample(2) == 0, "two players share a keyboard")
 	c.release_all()
 	t.check(await next(1) == 0, "losing focus releases every key")
+	c.use_single_player_devices()
+	c.handle_event(key(KEY_J))
+	t.check(await next(0) == C.IN_LIGHT and c.assigned(1).is_empty(), "leaving shared keyboard play restores the solo layout")
+	c.release_all()
+	c.assign(0, ControlsScript.keyboard_device("kb1"))
+	c.assign(1, ControlsScript.keyboard_device("kb2"))
 	c.assign(2, ControlsScript.keyboard_device("kb_solo"))
 	t.check(c.slot_of(ControlsScript.keyboard_device("kb1")) == -1 and c.assigned(1)["profile"] == "kb2", "the one-player layout takes over from the left layout only")
 	c.assign(2, {})
@@ -126,6 +132,12 @@ func run() -> void:
 			c.assign(2, device)
 	c.remove_pad(40)
 	t.check(lost == [1] and c.assigned(1)["connected"] == false, "an unplugged gamepad is reported and keeps its slot")
+	var late := InputEventJoypadButton.new()
+	late.device = 40
+	late.button_index = JOY_BUTTON_A
+	late.pressed = true
+	c.handle_event(late)
+	t.check(not c.assigned(1)["connected"] and await next(1) == 0, "late input cannot restore an unplugged controller")
 	c.add_pad(44, "DualSense", "guid-a", 0x054c, 0x0ce6)
 	t.check(c.assigned(1)["id"] == 44 and c.assigned(1)["connected"] and c.assigned(2)["id"] == 41, "it returns to the same slot under a new id")
 	t.check(c.glyph_for_slot(1, "light") == "Square" and c.glyph_for_slot(2, "light") == "X", "prompts follow the slot")

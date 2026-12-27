@@ -1,7 +1,7 @@
 extends SceneTree
 ## The whole online flow with two complete copies of the game over the public brokers: create a room, join by typing the code,
 ## change fighter, ready up, fight, compare results, rematch, and one player leaving or crashing.
-## Options after "--": end=leave|crash window=1 (shows both games) shots=<folder>
+## Options after "--": end=leave|crash|host_leave|host_crash window=1 (shows both games) shots=<folder>
 
 var opt := {"end": "leave", "window": "", "shots": ""}
 var fails := 0
@@ -71,11 +71,13 @@ func judge(h: Dictionary, g: Dictionary) -> void:
 	check(int(hr[0]["local_slot"]) == 0 and int(gr[0]["local_slot"]) == 1, "each player sees their own side")
 	var pay := func(award: Dictionary) -> int: return int(award.get("base", -1))
 	check([pay.call(h.get("award", {})), pay.call(g.get("award", {}))] in [[150, 50], [50, 150], [50, 50]], "winner and loser are paid: %s %s" % [h.get("award"), g.get("award")])
-	if hr.size() > 1:
-		var want := "forfeit" if opt.end == "leave" else "disconnect"
-		check(hr[1]["reason"] == want and int(hr[1]["winner"]) == 0, "the player who stayed wins by %s (%s)" % [want, hr[1]["reason"]])
+	var host_left: bool = opt.end.begins_with("host_")
+	var survivor := gr if host_left else hr
+	if survivor.size() > 1:
+		var want := "forfeit" if opt.end.ends_with("leave") else "disconnect"
+		check(survivor[1]["reason"] == want and int(survivor[1]["winner"]) == (1 if host_left else 0), "the player who stayed wins by %s (%s)" % [want, survivor[1]["reason"]])
 	else:
-		check(false, "the host saw the guest go")
+		check(false, "the remaining player reached results after the opponent left")
 
 
 func spawn(role: String, dir: String) -> int:
@@ -87,6 +89,9 @@ func spawn(role: String, dir: String) -> int:
 
 
 func as_dict(text: String) -> Dictionary:
+	# A poll expires every half second until the peer finishes its match.
+	if text.is_empty():
+		return {}
 	var v: Variant = JSON.parse_string(text)
 	return v if v is Dictionary else {}
 

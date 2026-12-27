@@ -84,6 +84,9 @@ func enter(args: Dictionary) -> void:
 		add_child(b)
 	_votes_label = T.label("", &"label", T.PAPER_DIM)
 	add_child(_votes_label)
+	# The peer can leave during the transition, before this screen receives signals.
+	if online and not Kit.node("Net").call("has_peer"):
+		_on_peer_left("left")
 	footer([[&"nav_h", "Choose"], [&"ui_accept", "Select"]])
 	resized.connect(_layout)
 	_layout()
@@ -231,6 +234,9 @@ func _on_votes(votes: Array) -> void:
 func _on_peer_left(_reason: String) -> void:
 	_rematch.disabled = true
 	_votes_label.text = "Your opponent left"
+	if not Kit.node("Net").call("is_host"):
+		_buttons[1].text = "Play Online"
+		_layout()
 
 
 func _on_menu() -> void:

@@ -307,6 +307,10 @@ func _change(id: StringName, args: Dictionary, going_back: bool) -> void:
 		_wipe.visible = false
 	else:
 		await _reveal()
+	await _follow_queued_change()
+
+
+func _follow_queued_change() -> void:
 	if not _queued.is_empty():
 		var q := _queued
 		_queued = []
@@ -479,7 +483,8 @@ func push_modal(c: Control) -> void:
 	T.full(c)
 	_modals.append(c)
 	_modal_layer.add_child(c)
-	_focus_first.call_deferred(c)
+	# A room can close this dialog before the deferred call runs.
+	_restore_focus.call_deferred()
 
 
 func close_modal(c: Control) -> void:
@@ -522,7 +527,7 @@ func open_pause() -> void:
 	# An online match keeps running for both players. The menu owns Esc and Start while it is open.
 	_pause_match(true)
 	match_view.set_process_unhandled_input(false)
-	_focus_first.call_deferred(_pause)
+	_restore_focus.call_deferred()
 
 
 func close_pause() -> void:
@@ -567,13 +572,16 @@ func start_match(cfg: Dictionary, session: RefCounted = null) -> void:
 	_ensure()
 	while _busy:
 		await get_tree().process_frame
+	var online := String(cfg.get("mode", "")) == "online"
+	if online and (Net.state != Net.S.IN_MATCH or session != Net.create_session()):
+		return
 	if not ResourceLoader.exists(MATCH_SCENE):
 		toast("Matches are not available in this build.", &"error")
 		return
 	_busy = true
 	close_pause()
 	match_cfg = cfg.duplicate(true)
-	_match_online = String(cfg.get("mode", "")) == "online"
+	_match_online = online
 	_match_over = false
 	ResourceLoader.load_threaded_request(MATCH_SCENE)
 	if screen != null:
@@ -587,6 +595,11 @@ func start_match(cfg: Dictionary, session: RefCounted = null) -> void:
 	_set_backdrop(&"none")
 	current = &"match"
 	var packed: PackedScene = await _wait_load(MATCH_SCENE)
+	# The other player may have left or rejected the start while the screen was covered.
+	if online and (Net.state != Net.S.IN_MATCH or session != Net.create_session()):
+		_busy = false
+		await _follow_queued_change()
+		return
 	if packed == null:
 		_busy = false
 		await _reveal()
@@ -595,6 +608,8 @@ func start_match(cfg: Dictionary, session: RefCounted = null) -> void:
 		return
 	if session == null and ResourceLoader.exists(LOCAL_SESSION):
 		session = (load(LOCAL_SESSION) as GDScript).new()
+	if match_cfg.get("mode") != "local":
+		Controls.use_single_player_devices()
 	match_view = packed.instantiate()
 	match_view.process_mode = Node.PROCESS_MODE_PAUSABLE
 	if match_view.has_signal(&"finished"):
@@ -614,6 +629,7 @@ func start_match(cfg: Dictionary, session: RefCounted = null) -> void:
 	await get_tree().process_frame
 	_busy = false
 	await _reveal()
+	await _follow_queued_change()
 
 
 func _end_match_view() -> void:
@@ -686,18 +702,27 @@ func restart_match() -> void:
 
 # ---- Online flow ----
 
-func _on_match_starting(cfg: Dictionary, local_slot: int) -> void:
+func _close_room_dialogs() -> void:
 	while not _modals.is_empty():
 		var m := _modals[-1]
 		if m.has_method(&"cancel"):
 			m.call(&"cancel")
 		close_modal(m)
+
+
+func _on_match_starting(cfg: Dictionary, local_slot: int) -> void:
+	_close_room_dialogs()
 	var with_slot := cfg.duplicate(true)
 	with_slot["local_slot"] = local_slot
 	await start_match(with_slot, Net.create_session())
 
 
 func _on_peer_left(reason: String) -> void:
+	if Net.state == Net.S.IN_MATCH and not Net.create_session().has_begun():
+		# No shared tick was played. Unwind the pending start without recording a result.
+		toast("Your opponent left before the match started.")
+		Net.return_to_lobby()
+		return
 	if match_view == null or not _match_online or _match_over:
 		return
 	# A short pause, so a match that ends at the same moment keeps its real result.
@@ -718,15 +743,24 @@ func _on_peer_left(reason: String) -> void:
 		await goto(&"lobby" if not Net.lobby.is_empty() else &"online")
 
 
-func _on_room_error(_kind: String, message: String) -> void:
+func _on_room_error(kind: String, message: String) -> void:
+	if current == &"lobby" and Net.state == Net.S.OFFLINE:
+		_close_room_dialogs()
 	if current == &"online" or current == &"lobby":
 		return # Those screens show the message in place.
+	if current == &"select" and _args.get("mode") == "online" and Net.state == Net.S.OFFLINE:
+		clear_history()
+		await goto(&"online", {"error": message, "kind": kind})
+		return
 	if message != "":
 		toast(message, &"error")
 
 
 func _on_returned_to_lobby() -> void:
-	if current != &"lobby":
+	if Net.state == Net.S.OFFLINE:
+		clear_history()
+		await goto(&"online")
+	elif current != &"lobby" or _busy:
 		clear_history()
 		_history.append([&"online", {}])
 		await goto(&"lobby")

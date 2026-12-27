@@ -313,6 +313,9 @@ func _add_latch(slot: int, bits: int) -> void:
 func _note_pad(id: int) -> void:
 	if not _pads.has(id):
 		_add_pad(id)
+		if not _pads.has(id):
+			_note_kind(true)
+			return
 	_last_family = _pads[id]["family"]
 	var free := true
 	for device: Dictionary in _slots:
@@ -363,6 +366,14 @@ static func keyboard_device(profile: String) -> Dictionary:
 	}
 
 
+## A split keyboard or a second pad belongs only to the local versus match and its rematches.
+func use_single_player_devices() -> void:
+	# Free the other slots before slot 0 chooses its fallback controller.
+	for slot in range(MAX_SLOTS - 1, -1, -1):
+		if not _slots[slot].is_empty():
+			_set_slot(slot, {})
+
+
 ## Gives a device to a slot. An empty dictionary frees the slot. A device that another slot holds moves here.
 func assign(local_slot: int, device: Dictionary) -> void:
 	if local_slot < 0 or local_slot >= MAX_SLOTS:
@@ -371,6 +382,7 @@ func assign(local_slot: int, device: Dictionary) -> void:
 	if device.get("type", "") == "pad":
 		var id := int(device.get("id", -1))
 		next = (_pads[id] as Dictionary).duplicate() if _pads.has(id) else device.duplicate()
+		next.merge({"name": "Gamepad", "guid": "", "family": "generic"})
 		next["profile"] = "pad"
 		next["connected"] = _pads.has(id)
 	elif device.get("type", "") == "keyboard" and str(device.get("profile", "")) in ["kb_solo", "kb1", "kb2"]:
@@ -442,6 +454,8 @@ func slot_of(device: Dictionary) -> int:
 
 ## The slot a gamepad plays for, including the automatic slot 0. -1 when it is free.
 func slot_of_pad(id: int) -> int:
+	if not _pads.has(id):
+		return -1
 	for slot: int in MAX_SLOTS:
 		if not _slots[slot].is_empty() and _slots[slot]["type"] == "pad" and _slots[slot]["id"] == id:
 			return slot
@@ -464,6 +478,9 @@ func _first_free_pad() -> int:
 
 
 func _add_pad(id: int) -> void:
+	# Synthetic events and buffered input after an unplug have no live device to query.
+	if not Input.get_connected_joypads().has(id):
+		return
 	var info := Input.get_joy_info(id)
 	var pad_name := Input.get_joy_name(id)
 	add_pad(id, pad_name if pad_name != "" else "Gamepad", Input.get_joy_guid(id), int(info.get("vendor_id", 0)), int(info.get("product_id", 0)))

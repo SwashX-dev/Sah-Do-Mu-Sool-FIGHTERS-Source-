@@ -142,6 +142,9 @@ func _build_busy() -> Control:
 
 
 func enter(args: Dictionary) -> void:
+	# Back must not reopen a room or fighter select after the host closed it.
+	if Net.state == Net.S.OFFLINE:
+		App.clear_history()
 	if args.has("code"):
 		_show(Pane.JOIN)
 		_code.set_code(String(args["code"]))
