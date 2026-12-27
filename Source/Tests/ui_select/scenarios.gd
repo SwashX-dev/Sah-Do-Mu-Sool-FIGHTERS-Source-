@@ -137,8 +137,8 @@ func _collection(t: SceneTree) -> void:
 
 func _results(t: SceneTree) -> void:
 	var res := {"mode": "solo", "winner": 0, "local_slot": 0, "duration_ticks": 9120, "reason": "stocks", "difficulty": "hard", "players": [
-		{"name": "Player0042", "char": "kyle", "rarity": "epic", "kos": 3, "falls": 1, "damage": 3120, "hits": 58, "max_combo": 6, "stocks": 2},
-		{"name": "CPU", "char": "kaden", "rarity": "standard", "kos": 1, "falls": 3, "damage": 1840, "hits": 31, "max_combo": 4, "stocks": 0}]}
+		{"name": "Player0042", "char": "kyle", "rarity": "epic", "kos": 3, "falls": 1, "damage": 312, "hits": 58, "max_combo": 6, "stocks": 2},
+		{"name": "CPU", "char": "kaden", "rarity": "standard", "kos": 1, "falls": 3, "damage": 184, "hits": 31, "max_combo": 4, "stocks": 0}]}
 	await t.open("results", {"result": res, "award": {"coins": 300, "base": 100, "daily_bonus": 200, "won": true, "paid": true, "reason": "win", "balance": 1750}, "cfg": {"mode": "solo"}, "online": false})
 	await t.wait(2.2)
 	await t.shot("results_solo_win")

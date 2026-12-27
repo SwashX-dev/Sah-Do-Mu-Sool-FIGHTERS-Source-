@@ -84,7 +84,7 @@ func _i(d: Dictionary, key: String) -> int:
 func _fmt(key: String, g: Dictionary) -> String:
 	var v := _i(g, key)
 	match key:
-		"damage": return Coins.grouped(roundi(v / 10.0)) + "%"
+		"damage": return Coins.grouped(roundi(v)) + "%"
 		"playtime_seconds": return "%d h %02d m" % [v / 3600, (v / 60) % 60] if v >= 3600 else "%d m" % (v / 60)
 	return Coins.grouped(v)
 

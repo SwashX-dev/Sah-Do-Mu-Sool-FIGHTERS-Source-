@@ -113,7 +113,7 @@ Attack speed is already designed into each character's frames. The attack-speed 
 ## 5. Match presentation (`Scripts/match/`)
 
 - `match_view.tscn` / `match_view.gd` runs a match. `App.start_match(cfg, session)` instances it. It emits `finished(result: Dictionary)` and `quit_requested()`.
-- `result`: `{"mode","winner": slot or -1,"local_slot","duration_ticks","reason":"stocks|time|disconnect|forfeit","difficulty","players":[{"name","char","rarity","kos","falls","damage","hits","max_combo","stocks"}]}`.
+- `result`: `{"mode","winner": slot or -1,"local_slot","duration_ticks","reason":"stocks|time|disconnect|forfeit|no_contest","difficulty","players":[{"name","char","rarity","kos","falls","damage","hits","max_combo","stocks"}]}`. `damage` is whole percent. A `no_contest` (the two games stopped matching) has no winner, pays nothing and is not counted.
 - The view reads `sim.S` and `session.poll_events()`. It never writes to the simulation. It interpolates between ticks for high refresh rates.
 - `Scripts/match/fighter_view.gd` can also be used by the UI for live previews: `setup(char_id, rarity_id)`, `play(anim, loop)`, `play_move(move_id)`, `set_player_color(c)`.
 

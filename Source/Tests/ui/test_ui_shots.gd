@@ -85,7 +85,7 @@ func _fake_profile(save: Node) -> void:
 	p["username"] = "Tester"
 	p["coins"] = 1240
 	var stats: Dictionary = p["stats"]
-	var c := {"matches": 48, "wins": 29, "losses": 17, "draws": 2, "kos": 121, "falls": 96, "damage": 148230, "hits": 2210, "max_combo": 11, "streak": 2, "best_streak": 6, "playtime_ticks": 60 * 60 * 214}
+	var c := {"matches": 48, "wins": 29, "losses": 17, "draws": 2, "kos": 121, "falls": 96, "damage": 14823, "hits": 2210, "max_combo": 11, "streak": 2, "best_streak": 6, "playtime_ticks": 60 * 60 * 214}
 	stats["total"] = c.duplicate()
 	stats["online"] = c.duplicate()
 	stats["online"]["matches"] = 30

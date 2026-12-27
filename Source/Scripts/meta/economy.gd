@@ -66,7 +66,7 @@ func can_afford_crate() -> bool:
 
 ## Pays for a finished match, adds it to the statistics and saves. Call it once per match.
 ## Returns {"coins", "base", "daily_bonus", "won", "paid", "reason", "balance"}.
-## reason: "win", "loss", "draw", or why nothing was paid: "mode", "forfeit", "short", "left".
+## reason: "win", "loss", "draw", or why nothing was paid: "mode", "forfeit", "short", "left", "no_contest".
 func award_match(result: Dictionary) -> Dictionary:
 	var mode := str(result.get("mode", ""))
 	var slot := int(result.get("local_slot", 0))
@@ -77,7 +77,10 @@ func award_match(result: Dictionary) -> Dictionary:
 	if rewards.is_empty():
 		return out
 	var how := str(result.get("reason", "stocks"))
-	if how == "forfeit":
+	if how == "no_contest":
+		out["reason"] = how
+		return out
+	if how == "forfeit" and not won:
 		out["reason"] = "forfeit"
 	elif how == "disconnect" and not won:
 		out["reason"] = "left"

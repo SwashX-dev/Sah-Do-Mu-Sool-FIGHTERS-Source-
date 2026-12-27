@@ -6,8 +6,8 @@ const Portrait = preload("res://UI/Screens/select_portrait.gd")
 const Coin = preload("res://UI/widgets/coin_counter.gd")
 
 const ROWS: Array = [["kos", "KOs"], ["falls", "Falls"], ["damage", "Damage dealt"], ["hits", "Hits"], ["max_combo", "Longest combo"], ["stocks", "Stocks left"]]
-const REASONS := {"time": "Time limit", "disconnect": "Opponent disconnected", "forfeit": "Match forfeited"}
-const UNPAID := {"forfeit": "No coins for a forfeited match", "short": "No coins for a very short match", "left": "No coins for leaving the match"}
+const REASONS := {"time": "Time limit", "disconnect": "Opponent disconnected", "forfeit": "Match forfeited", "no_contest": "The two games no longer matched"}
+const UNPAID := {"forfeit": "No coins for a forfeited match", "short": "No coins for a very short match", "left": "No coins for leaving the match", "no_contest": "This match does not count"}
 
 var keep_history := true
 var result: Dictionary = {}
@@ -34,6 +34,7 @@ func _init() -> void:
 
 
 func enter(args: Dictionary) -> void:
+	Kit.node("AudioDirector").call("play_music", &"results")
 	result = args.get("result", {})
 	award = args.get("award", {})
 	cfg = args.get("cfg", {})
@@ -50,7 +51,7 @@ func enter(args: Dictionary) -> void:
 	T.full(slab)
 	slab.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(slab)
-	var head := "DRAW"
+	var head := "NO CONTEST" if str(result.get("reason", "")) == "no_contest" else "DRAW"
 	if winner >= 0:
 		head = "%s WINS" % str(star.get("name", "Player")).to_upper() if local else ("VICTORY" if winner == me else "DEFEAT")
 	_title = T.label(head, &"hero")
@@ -74,7 +75,7 @@ func enter(args: Dictionary) -> void:
 		_buttons.append(Btn.make("Back to lobby", &"secondary", func() -> void: Kit.node("Net").call("return_to_lobby")))
 		Kit.node("Net").connect("rematch_changed", _on_votes)
 		Kit.node("Net").connect("peer_left", _on_peer_left)
-		if str(result.get("reason", "")) == "disconnect":
+		if str(result.get("reason", "")) in ["disconnect", "forfeit", "no_contest"]:
 			_rematch.disabled = true
 	else:
 		_buttons.append(Btn.make("Change fighters", &"secondary", func() -> void: App.goto(&"select", {"mode": cfg.get("mode", "solo"), "slots": players.size(), "difficulty": cfg.get("difficulty", "normal"), "settings": cfg})))
@@ -197,7 +198,7 @@ func _draw_table() -> void:
 			best = maxf(best, float(p.get(ROWS[r][0], 0)))
 		for i in players.size():
 			var v := float((players[i] as Dictionary).get(ROWS[r][0], 0))
-			var text := "%d%%" % roundi(v * k / 10.0) if ROWS[r][0] == "damage" else str(roundi(v * k))
+			var text := "%d%%" % roundi(v * k) if ROWS[r][0] == "damage" else str(roundi(v * k))
 			var lead: bool = v == best and ROWS[r][0] != "falls" and best > 0.0
 			Kit.text_c(_table, nf, Vector2(lw + col * (float(i) + 0.5), y), text, 36, Color(T.PAPER if lead else T.PAPER_MUTE, k))
 

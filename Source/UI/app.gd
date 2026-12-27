@@ -697,15 +697,20 @@ func _on_match_starting(cfg: Dictionary, local_slot: int) -> void:
 	await start_match(with_slot, Net.create_session())
 
 
-func _on_peer_left(_reason: String) -> void:
+func _on_peer_left(reason: String) -> void:
 	if match_view == null or not _match_online or _match_over:
 		return
-	# The match view normally ends the match with reason "disconnect". This covers the case that it cannot.
+	# A short pause, so a match that ends at the same moment keeps its real result.
 	var view := match_view
+	var me := Net.local_slot()
 	await get_tree().create_timer(1.0).timeout
 	if match_view == view and not _match_over:
+		if reason in ["desync", "protocol"]:
+			# Nobody's fault, so nobody wins.
+			view.call(&"no_contest")
+			return
 		if view.has_method(&"forfeit"):
-			view.call(&"forfeit", 1 - Net.local_slot(), "disconnect")
+			view.call(&"forfeit", 1 - me, "forfeit" if reason == "forfeit" else "disconnect")
 			return
 		_match_over = true
 		toast("Your opponent disconnected.", &"error")

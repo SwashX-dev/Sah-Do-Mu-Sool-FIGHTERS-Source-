@@ -308,6 +308,9 @@ def run_scenario(name: str, work: Path, games: dict, packages: dict) -> list:
     print(f"{'PASS' if not problems else 'FAIL'} {name} ({time.time() - began:.0f} s)")
     for p in problems:
         print("   ", p)
+    if problems and os.environ.get("GITHUB_ACTIONS"):  # shows the reason on the run's summary page
+        text_ = "\n".join(problems + [f"requests: {server.requests}"] + text.splitlines()[-25:])
+        print(f"::error title=updater {name}::" + text_[:3500].replace("%", "%25").replace("\r", "").replace("\n", "%0A"), flush=True)
     if problems or os.environ.get("SDMS_VERBOSE"):
         print("    log:\n      " + text.replace("\n", "\n      "))
     shutil.rmtree(place, ignore_errors=True)

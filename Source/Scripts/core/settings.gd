@@ -243,7 +243,6 @@ func _apply_quality() -> void:
 		return
 	var root := get_tree().root
 	var quality: String = _values["graphics_quality"]
-	root.msaa_2d = Viewport.MSAA_4X if quality == "high" else (Viewport.MSAA_2X if quality == "medium" else Viewport.MSAA_DISABLED)
 	# Low draws at 1080p and scales up. That is a large saving on Retina and 4K screens.
 	root.content_scale_mode = Window.CONTENT_SCALE_MODE_VIEWPORT if quality == "low" else Window.CONTENT_SCALE_MODE_CANVAS_ITEMS
 

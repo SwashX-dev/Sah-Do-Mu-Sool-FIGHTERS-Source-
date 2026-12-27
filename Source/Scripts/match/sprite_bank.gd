@@ -47,11 +47,7 @@ static func load_texture(path: String) -> Texture2D:
 	if ResourceLoader.exists(path):
 		var t := load(path) as Texture2D
 		if t:
-			var src := t.get_image()
-			if src == null or src.has_mipmaps() or src.is_compressed():
-				return t
-			src.generate_mipmaps()
-			return ImageTexture.create_from_image(src)
+			return t # imported with mipmaps, see [importer_defaults] in project.godot
 	if FileAccess.file_exists(path):
 		var img := Image.load_from_file(ProjectSettings.globalize_path(path))
 		if img and not img.is_empty():

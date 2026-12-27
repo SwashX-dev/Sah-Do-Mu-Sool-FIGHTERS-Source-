@@ -2,6 +2,7 @@
   "skip": {
     "Tests/ui/test_ui_shots.gd": "takes screenshots in a window",
     "Tests/match/test_frames.gd": "draws every frame in a window",
+    "Tests/net/test_app_online.gd": "uses public servers on the internet, run it by hand before a release",
     "Tests/net/test_e2e.gd": "uses public servers on the internet",
     "Tests/net/test_rooms.gd": "uses public servers on the internet",
     "Tests/sim/test_perf.gd": "measures speed, which is not reliable on shared build machines",

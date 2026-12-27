@@ -41,8 +41,8 @@ func fresh(on_disk: bool = true) -> void:
 
 func result(mode: String, winner: int, why: String = "stocks", ticks: int = 5400) -> Dictionary:
 	return {"mode": mode, "winner": winner, "local_slot": 0, "duration_ticks": ticks, "reason": why, "difficulty": "hard", "players": [
-		{"name": "A", "char": "noel", "rarity": "standard", "kos": 3, "falls": 1, "damage": 2100, "hits": 40, "max_combo": 5, "stocks": 2},
-		{"name": "B", "char": "kyle", "rarity": "standard", "kos": 1, "falls": 3, "damage": 900, "hits": 20, "max_combo": 3, "stocks": 0}]}
+		{"name": "A", "char": "noel", "rarity": "standard", "kos": 3, "falls": 1, "damage": 210, "hits": 40, "max_combo": 5, "stocks": 2},
+		{"name": "B", "char": "kyle", "rarity": "standard", "kos": 1, "falls": 3, "damage": 90, "hits": 20, "max_combo": 3, "stocks": 0}]}
 
 
 func run() -> void:
@@ -63,7 +63,9 @@ func run() -> void:
 	var before := eco.coins()
 	t.check(before == 1200, "the balance adds up: %d" % before)
 	t.check(eco.award_match(result("training", 0))["coins"] == 0 and eco.award_match(result("local", 0))["coins"] == 0, "training and local pay nothing")
-	t.check(eco.award_match(result("online", 0, "forfeit"))["coins"] == 0 and eco.award_match(result("online", 1, "forfeit"))["coins"] == 0, "a forfeit pays nothing")
+	t.check(eco.award_match(result("online", 0, "forfeit"))["coins"] == 150, "the player who stayed after a forfeit is paid")
+	t.check(eco.award_match(result("online", 1, "forfeit"))["coins"] == 0, "the player who gives up gets nothing")
+	t.check(eco.award_match(result("online", -1, "no_contest"))["reason"] == "no_contest", "a no contest is neither paid nor counted")
 	t.check(eco.award_match(result("solo", 0, "stocks", 600))["reason"] == "short", "a very short match pays nothing")
 	t.check(eco.award_match(result("online", 1, "disconnect"))["coins"] == 0, "leaving pays nothing")
 	t.check(eco.award_match(result("online", 0, "disconnect"))["coins"] == 150, "the player who stayed is paid")

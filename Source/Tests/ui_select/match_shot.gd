@@ -38,8 +38,8 @@ func _run() -> void:
 	await RenderingServer.frame_post_draw
 	root.get_texture().get_image().save_png(out + "/match_hud.png")
 	view.emit_signal("finished", {"mode": "solo", "winner": 0, "local_slot": 0, "duration_ticks": 3000, "reason": "stocks", "difficulty": "normal", "players": [
-		{"name": "Player", "char": "noel", "rarity": "standard", "kos": 3, "falls": 0, "damage": 2210, "hits": 30, "max_combo": 5, "stocks": 3},
-		{"name": "CPU", "char": "kyle", "rarity": "standard", "kos": 0, "falls": 3, "damage": 300, "hits": 6, "max_combo": 2, "stocks": 0}]})
+		{"name": "Player", "char": "noel", "rarity": "standard", "kos": 3, "falls": 0, "damage": 221, "hits": 30, "max_combo": 5, "stocks": 3},
+		{"name": "CPU", "char": "kyle", "rarity": "standard", "kos": 0, "falls": 3, "damage": 30, "hits": 6, "max_combo": 2, "stocks": 0}]})
 	await create_timer(3.2).timeout
 	print("PASS results opened with %d coins" % int((app.get("screen").get("award") as Dictionary).get("coins", 0)) if app.get("current") == &"results" else "FAIL results: %s" % app.get("current"))
 	await RenderingServer.frame_post_draw

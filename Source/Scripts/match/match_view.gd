@@ -618,6 +618,12 @@ func forfeit(slot: int, reason: String = "forfeit") -> void:
 	_finish(reason, winner)
 
 
+## Ends the match without a winner, when the two games no longer agree.
+func no_contest() -> void:
+	if not _done and sim != null:
+		_finish("no_contest", -1)
+
+
 func _finish(reason: String, winner: int) -> void:
 	_done = true
 	Engine.time_scale = 1.0

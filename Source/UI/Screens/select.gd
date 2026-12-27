@@ -45,6 +45,7 @@ var _online_setup := false
 
 
 func enter(args: Dictionary) -> void:
+	Kit.node("AudioDirector").call("play_music", &"select")
 	mode = str(args.get("mode", "solo"))
 	_reader.split = mode == "local"
 	_ids = Kit.content().call("character_ids")
@@ -389,9 +390,10 @@ func _accept(slot: int) -> void:
 				Kit.ui_sound(&"error")
 				return
 			var more: bool = p["kind"] == "human" and _owned(p["char"]).size() > 1
+			# The room answers a loadout with the current ready flags, so it goes out before the state changes.
+			_loadout_changed(slot)
 			p["state"] = Pick.VARIANT if more else Pick.READY
 			Kit.ui_sound(&"confirm" if more else &"ready")
-			_loadout_changed(slot)
 		Pick.VARIANT:
 			p["state"] = Pick.READY
 			Kit.ui_sound(&"ready")
@@ -402,7 +404,6 @@ func _accept(slot: int) -> void:
 		if p["kind"] == "human" and slot == 0 and mode != "online":
 			Kit.node("Save").call("equip", p["char"], p["rarity"])
 		if mode == "online":
-			_send_loadout()
 			Kit.node("Net").call("set_ready", true)
 		elif slot == 0 and players[1]["kind"] == "cpu":
 			players[1]["state"] = Pick.BROWSE
@@ -586,8 +587,9 @@ func _on_lobby(lobby: Dictionary) -> void:
 		if i == me:
 			if p["state"] == Pick.JOIN:
 				p["state"] = Pick.BROWSE
-			if p["state"] == Pick.READY and row.has("ready") and not bool(row["ready"]):
-				p["state"] = Pick.BROWSE
+			# The room decides. A late answer can undo a choice for a moment, and the next one restores it.
+			if row.has("ready") and p["state"] in [Pick.READY, Pick.BROWSE]:
+				p["state"] = Pick.READY if bool(row["ready"]) else Pick.BROWSE
 			continue
 		if row.is_empty() or not bool(row.get("connected", true)):
 			p["state"] = Pick.JOIN
