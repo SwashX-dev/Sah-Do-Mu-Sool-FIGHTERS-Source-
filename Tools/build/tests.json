@@ -1,4 +1,5 @@
 {
+  "windowed": ["Tests/ui/test_ui_shots.gd", "Tests/match/test_frames.gd"],
   "skip": {
     "Tests/ui/test_ui_shots.gd": "takes screenshots in a window",
     "Tests/match/test_frames.gd": "draws every frame in a window",

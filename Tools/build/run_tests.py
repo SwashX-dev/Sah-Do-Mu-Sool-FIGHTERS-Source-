@@ -4,7 +4,7 @@
     python Tools/build/run_tests.py --godot <editor binary> [--jobs 3] [--filter text] [--import]
 
 Tools/build/tests.json lists the tests that are not run here, with the reason, and the ones that need arguments or several
-runs in a row. --all runs the skipped ones too. Each test gets its own user data folder, so tests cannot disturb each other or a real save.
+runs in a row. --all includes public networking tests and opens windows for the rendering tests.
 """
 import argparse
 import concurrent.futures as futures
@@ -31,7 +31,8 @@ def run(godot: str, test: Path, limit: int) -> tuple:
         output, ok, reason = "", True, ""
         try:
             for extra in PLAN["runs"].get(name, [[]]):
-                p = subprocess.run([godot, "--headless", "--path", str(SOURCE), "-s", "res://" + name, "--"] + extra, env=env,
+                display = ["--windowed"] if name in PLAN["windowed"] else ["--headless"]
+                p = subprocess.run([godot, *display, "--path", str(SOURCE), "-s", "res://" + name, "--"] + extra, env=env,
                                    timeout=limit, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
                                    encoding="utf-8", errors="replace")
                 output += p.stdout

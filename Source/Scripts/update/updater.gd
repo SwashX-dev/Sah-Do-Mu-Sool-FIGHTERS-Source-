@@ -42,6 +42,7 @@ var _run := 0
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	if _has_argument("--smoke-test"):
+		state = S.UNSUPPORTED # A package test must not offer or install a different release.
 		var smoke: Node = (load(SMOKE_TEST) as GDScript).new()
 		add_child(smoke)
 		return

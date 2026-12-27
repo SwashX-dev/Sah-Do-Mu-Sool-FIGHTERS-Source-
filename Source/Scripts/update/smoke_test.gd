@@ -81,6 +81,32 @@ func _check_content(content: Node) -> void:
 		var pair := [characters[i], characters[(i + 1) % characters.size()]]
 		_check_match(content, pair, arenas[i % arenas.size()], rarities[0])
 		await get_tree().process_frame
+	await _check_scene(characters, arenas[0])
+
+
+## Exercise the same resource paths and scene transitions the player uses in the exported PCK.
+func _check_scene(characters: PackedStringArray, arena_id: String) -> void:
+	var app := get_node("/root/App")
+	var until := Time.get_ticks_msec() + 15000
+	while (app.current != &"title" or app.is_blocked()) and Time.get_ticks_msec() < until:
+		await get_tree().process_frame
+	if not _check(app.current == &"title", "boot reaches the title screen"):
+		return
+	await app.goto(&"menu")
+	_check(app.current == &"menu", "main menu opens")
+	var players: Array[Dictionary] = []
+	for i in 2:
+		players.append({"name": "CPU %d" % i, "char": characters[i % characters.size()], "rarity": "standard", "kind": "cpu", "local_slot": i})
+	await app.start_match({"seed": 7, "arena": arena_id, "stocks": 3, "time": 420, "balanced": false,
+		"mode": "local", "difficulty": "normal", "players": players})
+	var view: Node = app.match_view
+	if not _check(is_instance_valid(view) and view.hud != null and view.fighters.size() == 2, "two fighters and the HUD appear"):
+		return
+	for i in 200:
+		await get_tree().physics_frame
+	_check(view.sim.S[0] >= 180, "match advances through the countdown")
+	await app.quit_match()
+	_check(app.current == &"menu" and app.match_view == null, "leaving the match restores the menu")
 
 
 func _check_art(folder: String) -> void:

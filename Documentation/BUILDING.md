@@ -2,7 +2,7 @@
 
 ## What you need
 
-- Python 3.9 or newer.
+- Python 3.10 or newer.
 - Godot 4.7.2 and its export templates. This downloads both, checks their SHA-512 and installs the templates (about 1.4 GB of downloads, 330 MB kept):
 
 ```
@@ -18,7 +18,7 @@ python Tools/build/run_tests.py --godot <godot> --import            # all headle
 python Tools/build/update_test/run.py --godot <godot>               # real update of an exported test game
 ```
 
-A test file is `Source/Tests/<area>/test_*.gd`. It prints `PASS` and `FAIL` lines and ends with `quit(1)` on failure. `Tools/build/tests.json` lists the tests the runner leaves out, with the reason, such as those that use public servers. `--all` runs them too.
+A test file is `Source/Tests/<area>/test_*.gd`. It prints `PASS` and `FAIL` lines and ends with `quit(1)` on failure. `Tools/build/tests.json` lists the tests the runner leaves out. Use `--all` on a computer with a display and internet access to include rendering, live multiplayer, performance and AI ladder tests.
 
 ## Build on Windows
 
@@ -40,7 +40,7 @@ bash Tools/build/make_dmg.sh build/macos/SahDoMuSoolFighters.app SahDoMuSoolFigh
 
 ## Self-check of a build
 
-Every build can test itself. It loads all fighters and arenas, plays 600 ticks of a scripted match twice, compares the results, and opens a WebRTC connection object:
+Every build can test itself. It loads all fighters and arenas, plays 600 ticks of a scripted match twice, compares the results, and opens a WebRTC connection object. It also boots to the title, opens a CPU match with the HUD and returns to the menu using a temporary profile.
 
 ```
 python Tools/build/package.py smoke --exe <path of the game binary>
