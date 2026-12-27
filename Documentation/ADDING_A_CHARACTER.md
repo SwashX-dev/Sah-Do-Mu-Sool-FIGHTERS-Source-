@@ -24,6 +24,14 @@ Animation names and frame counts are in `Source/Animations/catalog.json`. Put th
 | `portraits/bust.webp` | 512 x 512, transparent |
 | `portraits/icon.webp` | 256 x 256, head only, transparent |
 
+The first two rows can be built from drawn sheets. Put grids of poses on a flat green or magenta background in `ArtSource/Characters/<Name>/`, each with a small JSON file that names its cells, then run:
+
+```
+python Tools/art/build_sprites.py <Name>
+```
+
+It removes the background, finds the feet and the belt knot, scales every pose to `height_cm` and packs the atlases. The file formats are described at the top of the script. The three existing fighters in `ArtSource/Characters/` are complete examples. Contact sheets for checking appear in `build/art_preview/<Name>/`.
+
 Do not draw the hanging ends of the belt. The game simulates them from the knot position.
 
 ## 3. Set the boxes and moves
@@ -32,6 +40,7 @@ All boxes are `[x, y, width, height]` in world pixels, measured from the centre 
 
 - `hurtboxes`: `stand`, `crouch`, `air` and `down`.
 - `moves`: every move id listed in the contracts. Times are in ticks, 60 per second. `total` is the length, `hits` says when and where it connects, `keys` says which drawn frame shows from which tick. The contact frame should show on the first tick of the hit.
+- `extra.branch` in a move: a follow-up that plays after a landing or a successful counter. Its keyframes come after the move's `total`. Kaden's diving kick and Kyle's counter are examples.
 - `combo`: the order of the light attack chain.
 - `ai`: preferred distance and moves, used by computer opponents.
 

@@ -63,7 +63,7 @@ func current() -> String:
 func _run() -> void:
 	await process_frame
 	app = root.get_node("/root/App")
-	var dir := OS.get_user_data_dir().path_join("ui_flow_%d" % OS.get_process_id())
+	var dir := OS.get_user_data_dir().path_join("ui_flow_%d/" % OS.get_process_id())
 	DirAccess.make_dir_recursive_absolute(dir)
 	for n: String in ["Save", "Settings", "Controls"]:
 		root.get_node("/root/" + n).set("dir", dir)

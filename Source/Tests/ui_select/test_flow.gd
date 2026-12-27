@@ -86,6 +86,7 @@ func _run() -> void:
 	root.size = Vector2i(1920, 1080)
 	Fixtures.fill(n("Content"))
 	var save := n("Save")
+	await _first_match()
 	for item: Array in [["kyle", "standard"], ["kyle", "epic"], ["kaden", "standard"]]:
 		save.call("grant", item[0], item[1])
 	save.get("profile")["coins"] = 900
@@ -99,6 +100,25 @@ func _run() -> void:
 	await _results()
 	print("%s %d of %d checks" % ["PASS" if fails == 0 else "FAIL", checks - fails, checks])
 	quit(1 if fails > 0 else 0)
+
+
+## A new player owns only the starter fighter, which is the weakest one.
+func _first_match() -> void:
+	var s := await open("select", {"mode": "solo"})
+	var p: Array = s.get("players")
+	ok(p[0]["char"] == "noel" and p[1]["char"] == "noel", "first match: the starter fighter is suggested as the opponent")
+	ok(s.get("_setup").call("values")["difficulty"] == "easy", "first match: starts on Easy")
+	await close(s)
+	n("Save").call("grant", "kyle", "standard")
+	var mirrored := false
+	for i in 12:
+		s = await open("select", {"mode": "solo"})
+		p = s.get("players")
+		mirrored = mirrored or p[0]["char"] == p[1]["char"]
+		if i == 0:
+			ok(s.get("_setup").call("values")["difficulty"] == "normal", "later matches: start on Normal")
+		await close(s)
+	ok(not mirrored, "later matches: another fighter is suggested as the opponent")
 
 
 func _solo(ids: PackedStringArray) -> void:

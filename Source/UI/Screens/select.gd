@@ -55,6 +55,9 @@ func enter(args: Dictionary) -> void:
 		list.append(Roster.RANDOM)
 	_build()
 	_roster.set_ids(list)
+	if mode == "solo" and not args.has("difficulty"):
+		args = args.duplicate()
+		args["difficulty"] = "easy" if _is_starter() else str((Kit.node("Save").get("profile") as Dictionary).get("last_difficulty", "normal"))
 	_setup.setup(mode, args)
 	var eq: Dictionary = Kit.node("Save").call("equipped")
 	for i in 2:
@@ -72,7 +75,7 @@ func enter(args: Dictionary) -> void:
 			id = str(eq.get("char", FALLBACK))
 		p["index"] = maxi(0, _ids.find(id))
 		if i == 1 and mode != "online" and mode != "local":
-			p["index"] = (int(players[0]["index"]) + 1) % maxi(1, _ids.size())
+			p["index"] = _opponent_index(int(players[0]["index"]))
 		players.append(p)
 		_point(i, p["index"])
 	if mode == "online":
@@ -178,6 +181,18 @@ func _owned(id: String) -> PackedStringArray:
 
 func _can_use(slot: int, id: String) -> bool:
 	return players[slot]["kind"] == "cpu" or bool(Kit.node("Save").call("owns", id))
+
+
+## True until a crate has added a second fighter. The starter is weak by design, so the first matches suggest an even opponent.
+func _is_starter() -> bool:
+	return (Kit.node("Save").call("owned_characters") as PackedStringArray).size() <= 1
+
+
+## Suggested opponent: the starter against itself at first, later any other fighter.
+func _opponent_index(own: int) -> int:
+	if _is_starter() or _ids.size() < 2:
+		return own
+	return (own + randi_range(1, _ids.size() - 1)) % _ids.size()
 
 
 ## Moves a cursor and shows what it points at.
@@ -391,6 +406,8 @@ func _accept(slot: int) -> void:
 			Kit.node("Net").call("set_ready", true)
 		elif slot == 0 and players[1]["kind"] == "cpu":
 			players[1]["state"] = Pick.BROWSE
+			if players[1]["char"] == p["char"] and not _is_starter():
+				_point(1, _opponent_index(int(p["index"])))
 	_refresh()
 	if mode != "online" and players.all(func(q: Dictionary) -> bool: return q["state"] == Pick.READY):
 		await get_tree().create_timer(0.45).timeout
@@ -525,6 +542,9 @@ func _start() -> void:
 		return
 	step = Step.LEAVING
 	Kit.ui_sound(&"ready")
+	if mode == "solo" and not _is_starter():
+		Kit.node("Save").get("profile")["last_difficulty"] = _setup.values()["difficulty"]
+		Kit.node("Save").call("mark_dirty")
 	if mode == "local":
 		var controls := Kit.node("Controls")
 		for i in players.size():
