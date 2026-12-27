@@ -20,6 +20,8 @@ func _ready() -> void:
 	v.add_child(_prompt)
 	add_child(v)
 	var ver := T.label("Version " + Content.game_version(), &"small", T.PAPER_DIM)
+	if Content.game_version() == "1.1.0":
+		ver.text = "Character Expansion Pack & Ultimate Update   /   " + ver.text
 	ver.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
 	ver.grow_horizontal = Control.GROW_DIRECTION_BEGIN
 	ver.grow_vertical = Control.GROW_DIRECTION_BEGIN

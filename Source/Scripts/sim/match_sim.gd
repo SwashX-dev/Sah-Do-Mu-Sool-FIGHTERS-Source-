@@ -29,6 +29,15 @@ const SUDDEN_DAMAGE := 3000
 const SUDDEN_TICKS := 1800
 const CLANK_RANGE := 90
 
+# Durations and contact windows use fight ticks, including hitlag. Strike data is in
+# pixels relative to the feet. Heavenfall's circular hit uses distance instead.
+const ULT_DURATION := {"gavin": 20 * C.TICK_RATE, "logan": 30 * C.TICK_RATE,
+	"kyle": 44, "isaiah": 60, "noel": 47, "kaden": 80}
+const ULT_INTRO := {"gavin": 18, "logan": 36}
+const HEAVENFALL_RADIUS := 560 * SUB
+const HEAVENFALL_LAND := 56
+const ULT_HIT := 2
+
 const IN_LEFT: int = C.IN_LEFT
 const IN_RIGHT: int = C.IN_RIGHT
 const IN_UP: int = C.IN_UP
@@ -151,6 +160,10 @@ enum M {
 	DRIFT, RUN_OFF, BOUNCE, IMPACT, GLIDE0, GLIDE1, KIND, SLOT, FIRST, LAST, RECOVERY, SIZE
 }
 enum HB { FROM, TO, X, Y, W, H, DMG, ANGLE, BASE, GROWTH, STUN, GROUP }
+const ULT_BOXES := {
+	"kyle": [12, 19, -115, -179, 320, 150, 265, 32, 1060, 1380, 15, 0],
+	"isaiah": [24, 30, 0, -164, 210, 110, 340, 9, MAX_KB, 0, 26, 0],
+	"noel": [18, 24, 0, -151, 255, 138, 230, 37, 1040, 1570, 14, 0]}
 const K_GROUND := 0
 const K_AIR := 1
 const K_SPECIAL := 2
@@ -187,6 +200,10 @@ var _hits: Array = [] ## [fighter][move] -> Array[PackedInt64Array indexed by HB
 var _motion: Array = [] ## [fighter][move] -> PackedInt64Array of [at, flags, vx, vy]*
 var _idx: Array = [] ## [fighter] -> {move id: index}
 var _combo: Array = [] ## [fighter] -> PackedInt32Array of move indices
+var _armed: Array[PackedInt32Array] = [] ## [fighter][unarmed move] -> equipped move
+var _mobility: Array[Dictionary] = [] ## immutable movement variants, indexed by fighter and percent
+var _pickup_sites := PackedInt64Array() ## x, y pairs in arena order
+var _pickup_interval := 0
 var _hurt: Array = [] ## [fighter][pose 0..3] -> PackedInt64Array of [x, y, w, h]*
 var _solids: PackedInt64Array = PackedInt64Array() ## l, t, r, b
 var _plats: PackedInt64Array = PackedInt64Array() ## l, t, r
@@ -213,6 +230,8 @@ func setup(config: Dictionary, loads: Array[Dictionary], arena_def: Dictionary) 
 	_motion.clear()
 	_idx.clear()
 	_combo.clear()
+	_armed.clear()
+	_mobility.clear()
 	_hurt.clear()
 	for l in loads:
 		_compile_loadout(l)
@@ -224,6 +243,7 @@ func setup(config: Dictionary, loads: Array[Dictionary], arena_def: Dictionary) 
 	S[H_PHASE] = C.Ph.COUNTDOWN
 	S[H_TIME] = int(config.get("time", 0)) * C.TICK_RATE
 	_has_time = S[H_TIME] > 0
+	_setup_pickups()
 	var players: Array = config.get("players", [])
 	for i in n:
 		var b := HS + i * FS
@@ -232,6 +252,7 @@ func setup(config: Dictionary, loads: Array[Dictionary], arena_def: Dictionary) 
 		S[b + F_FACING] = 1 if _spawns[i * 2] <= 0 else -1
 		S[b + F_STOCKS] = maxi(1, int(config.get("stocks", 3)))
 		S[b + F_STAMINA] = 1000
+		S[b + C.F.ULT_METER] = C.ULT_MAX if _training else 0
 		S[b + F_MOVE] = -1
 		S[b + F_LAST_BY] = -1
 		S[b + F_GRAB_OTHER] = -1
@@ -274,13 +295,28 @@ func _mask(list: Array, index: Dictionary) -> int:
 			m |= TOK_BLOCK
 		elif index.has(id):
 			m |= 1 << int(index[id])
+			# Existing specials can cancel into the corresponding equipped attack.
+			if index.has("weapon_" + id):
+				m |= 1 << int(index["weapon_" + id])
 	return m
 
 
 func _compile_loadout(l: Dictionary) -> void:
 	_p.append(l["p"])
+	var profiles := {}
+	for pct: int in [15, 60, 130]:
+		var profile: PackedInt32Array = l["p"].duplicate()
+		for stat: int in [L.P.WALK, L.P.RUN, L.P.SPRINT, L.P.ACCEL, L.P.FRICTION, L.P.AIR_SPEED,
+				L.P.AIR_ACCEL, L.P.AIR_FRICTION, L.P.ROLL_V, L.P.AIRDODGE_V]:
+			profile[stat] = profile[stat] * pct / 100
+		profiles[pct] = profile
+	_mobility.append(profiles)
 	var index: Dictionary = l["move_index"]
 	_idx.append(index)
+	var armed := PackedInt32Array()
+	for m: Dictionary in l["moves"]:
+		armed.append(index.get("weapon_" + str(m["id"]), index[m["id"]]))
+	_armed.append(armed)
 	var chain := PackedInt32Array()
 	for id: String in l["combo"]:
 		chain.append(index[id])
@@ -356,7 +392,7 @@ func _compile_loadout(l: Dictionary) -> void:
 		h[M.IMPACT] = int(ex.get("impact", 0))
 		h[M.RECOVERY] = int(bool(ex.get("recovery", false)))
 		h[M.SLOT] = -1
-		if id.begins_with("air_"):
+		if id.begins_with("air_") or id.begins_with("weapon_air_"):
 			h[M.KIND] = K_AIR
 		elif id.begins_with("special_"):
 			h[M.KIND] = K_SPECIAL
@@ -422,6 +458,10 @@ func debug_boxes(i: int) -> Dictionary:
 			var l := x + hb[k] if f > 0 else x - hb[k] - hb[k + 2]
 			hurt.append([l / SUB, (y + hb[k + 1]) / SUB, hb[k + 2] / SUB, hb[k + 3] / SUB])
 	var st := S[b + F_STATE]
+	if S[b + C.F.ULT_STAGE] == 2 and ULT_BOXES.has(loadouts[i].id):
+		var box: Array = ULT_BOXES[loadouts[i].id]
+		var left: int = box[HB.X] if f > 0 else -box[HB.X] - box[HB.W]
+		hit.append([x / SUB + left, y / SUB + box[HB.Y], box[HB.W], box[HB.H]])
 	if S[b + F_MOVE] >= 0 and (st == ATTACK or st == GRAB_TRY):
 		for h: PackedInt64Array in _hits[i][S[b + F_MOVE]]:
 			if S[b + F_MOVE_T] >= h[HB.FROM] and S[b + F_MOVE_T] <= h[HB.TO]:
@@ -441,10 +481,20 @@ func step(inputs: PackedInt32Array) -> void:
 	if ph == C.Ph.COUNTDOWN:
 		_countdown(inputs)
 		return
+	# A kick confirmed before the bell must finish its flight. No new attacks
+	# or player actions can change the result after the timer reaches zero.
+	var settling := ph == C.Ph.FIGHT and not _training and _has_time and S[H_TIME] == 0
+	if ph == C.Ph.FIGHT and not settling:
+		_combat_inputs(inputs)
 	for i in n:
+		if settling and not S[HS + i * FS + F_FLAGS] & C.FL_ABSOLUTE:
+			continue
 		_fighter(i, inputs[i] & C.IN_MASK if ph == C.Ph.FIGHT and i < inputs.size() else 0)
-	_push_apart()
-	_resolve_hits()
+	if not settling:
+		_push_apart()
+		if ph == C.Ph.FIGHT:
+			_ultimate_contacts()
+		_resolve_hits()
 	_blast_check()
 	for i in n:
 		var hl := S[HS + i * FS + F_HITLAG]
@@ -479,20 +529,23 @@ func _match_flow() -> void:
 	var alive := 0
 	var last_team := -1
 	var last := -1
+	var pending := false
 	for i in n:
 		var b := HS + i * FS
+		if S[b + F_FLAGS] & C.FL_ABSOLUTE:
+			pending = true
 		if S[b + F_STOCKS] > 0:
 			if S[b + F_TEAM] != last_team:
 				alive += 1
 			last_team = S[b + F_TEAM]
 			last = i
-	if n > 1 and alive <= 1:
+	if n > 1 and alive <= 1 and not pending:
 		_end_match(last, 0)
 		return
 	if not _has_time:
 		return
-	S[H_TIME] -= 1
-	if S[H_TIME] > 0:
+	S[H_TIME] = maxi(0, S[H_TIME] - 1)
+	if S[H_TIME] > 0 or pending:
 		return
 	# Most stocks, then least damage. An exact tie goes to sudden death once.
 	var best := -1
@@ -526,6 +579,7 @@ func _match_flow() -> void:
 				S[b + F_STOCKS] = 1
 			else:
 				S[b + F_STOCKS] = 0
+				_clear_stock(i, b)
 				_enter(b, KO, 0)
 		events.append([C.Ev.SUDDEN_DEATH, -1, 0, 0, 0, 0, 0])
 	else:
@@ -533,6 +587,17 @@ func _match_flow() -> void:
 
 
 func _end_match(winner: int, reason: int) -> void:
+	S[C.H.PICKUP_T] = -1
+	S[C.H.OTHER_T] = -1
+	for i in n:
+		var b := HS + i * FS
+		if S[b + C.F.ULT_STAGE] and S[b + F_STATE] == AIR:
+			S[b + F_VY] = 0 # release Heavenfall without its scripted ascent velocity
+		_clear_ultimate(b)
+		S[b + C.F.DRAW_T] = 0
+		S[b + C.F.MARK] = 0
+		S[b + C.F.ULT_AUX2] = 0
+		S[b + C.F.RATE_ACCUM] = 0
 	S[H_WINNER] = winner
 	S[H_REASON] = reason
 	S[H_PHASE] = C.Ph.GAME_SET
@@ -581,6 +646,7 @@ func _ko(i: int, b: int, side: int) -> void:
 		S[HS + by * FS + F_KOS] += 1
 	events.append([C.Ev.KO, i, S[b + F_X], S[b + F_Y], side, by, S[b + F_STOCKS]])
 	_release_grab(i, b)
+	_clear_stock(i, b)
 	_enter(b, KO, KO_TICKS)
 	S[b + F_VX] = 0
 	S[b + F_VY] = 0
@@ -592,6 +658,292 @@ func _ko(i: int, b: int, side: int) -> void:
 	S[b + F_BUF_T] = 0
 
 
+# ---------------------------------------------------------------- arena pickups
+
+func _setup_pickups() -> void:
+	S[C.H.PICKUP_T] = -1
+	S[C.H.OTHER_T] = -1
+	var mixed := false
+	for i in n:
+		if (loadouts[i].id == "kaden") != (loadouts[0].id == "kaden"):
+			S[HS + i * FS + C.F.PICKUP_SLOT] = C.OTHER_SITE
+			mixed = true
+	_pickup_sites.clear()
+	if not bool(cfg.get("weapons", true)):
+		return
+	_pickup_interval = clampi(int(cfg.get("weapon_interval", 20)), 1, 600) * C.TICK_RATE
+	# Work from collision geometry. A split floor never spawns a weapon over its gap.
+	for k in range(0, _solids.size(), 4):
+		var left := _solids[k]
+		var width := _solids[k + 2] - left
+		var y := _solids[k + 1]
+		_pickup_sites.append_array([left + width / 2, y])
+		if width >= 900 * SUB:
+			_pickup_sites.append_array([left + width / 4, y, left + width * 3 / 4, y])
+	for k in range(0, _plats.size(), 3):
+		_pickup_sites.append_array([(_plats[k] + _plats[k + 2]) / 2, _plats[k + 1]])
+	if not _pickup_sites.is_empty():
+		# Prefer the central bridge to a side spawn on a split floor.
+		for k in range(0, _pickup_sites.size(), 2):
+			if _pickup_sites[k] == 0 and _pickup_sites[k + 1] == _pickup_sites[1]:
+				_pickup_sites[k] = _pickup_sites[0]
+				_pickup_sites[0] = 0
+				break
+		var delay := mini(_pickup_interval, 5 * C.TICK_RATE)
+		_schedule_pickup(delay, 0)
+		if mixed:
+			_schedule_pickup(delay, C.OTHER_SITE)
+
+
+func _schedule_pickup(delay: int, slot: int) -> void:
+	var other := C.OTHER_SITE - slot
+	var count := _pickup_sites.size() / 2
+	# Reserve both the spawned and the upcoming support points. Never put
+	# a sword pair inside a staff, even when one has been left uncollected.
+	var index := S[C.H.PICKUP_INDEX + slot] + (2 if slot else 0)
+	var site := 0
+	for k in count:
+		site = 2 * ((index + k) % count)
+		if S[C.H.PICKUP_T + other] < 0 or absi(S[C.H.PICKUP_X + other] - _pickup_sites[site]) > 2 * C.PICKUP_RADIUS * SUB \
+				or absi(S[C.H.PICKUP_Y + other] - _pickup_sites[site + 1]) > 2 * C.PICKUP_RADIUS * SUB:
+			break
+	S[C.H.PICKUP_X + slot] = _pickup_sites[site]
+	S[C.H.PICKUP_Y + slot] = _pickup_sites[site + 1]
+	S[C.H.PICKUP_T + slot] = delay
+
+
+func _equip(i: int, equipped: int) -> void:
+	var b := HS + i * FS
+	S[b + C.F.WEAPON] = equipped
+	var slot := S[b + C.F.PICKUP_SLOT]
+	S[b + C.F.DRAW_T] = C.DRAW_TICKS if equipped else 0
+	S[b + C.F.DRAW_X] = S[C.H.PICKUP_X + slot] if equipped else 0
+	S[b + C.F.DRAW_Y] = S[C.H.PICKUP_Y + slot] if equipped else 0
+	S[b + F_COMBO] = 0
+	S[b + F_COMBO_T] = 0
+	_ev(C.Ev.PICKUP if equipped == 1 else C.Ev.DISCARD, i, S[b + C.F.DRAW_X], S[b + C.F.DRAW_Y])
+
+
+func _attack_index(i: int, b: int, mi: int) -> int:
+	return _armed[i][mi] if S[b + C.F.WEAPON] else mi
+
+
+# ---------------------------------------------------------------- ultimate and weapon inputs
+
+## Resolve all presses before running any fighter. A field affects both slots on
+## the activation tick, including when the caster is the last fighter processed.
+func _combat_inputs(inputs: PackedInt32Array) -> void:
+	for slot in range(0, C.H.SIZE - C.H.PICKUP_X, C.OTHER_SITE):
+		if S[C.H.PICKUP_T + slot] > 0:
+			S[C.H.PICKUP_T + slot] -= 1
+			if S[C.H.PICKUP_T + slot] == 0:
+				events.append([C.Ev.WEAPON_SPAWN, -1, S[C.H.PICKUP_X + slot], S[C.H.PICKUP_Y + slot], slot, 0, 0])
+	var first := -1
+	var second := -1
+	var best := (C.PICKUP_RADIUS * SUB) * (C.PICKUP_RADIUS * SUB)
+	var other_best := best
+	for i in n:
+		var b := HS + i * FS
+		if S[b + C.F.DRAW_T] > 0:
+			S[b + C.F.DRAW_T] -= 1
+		if S[b + C.F.ULT_T] > 0:
+			_advance_ultimate(i, b)
+		if i >= inputs.size() or S[b + F_HITLAG] > 0 or S[b + C.F.ULT_STAGE] > 0:
+			continue
+		var press := inputs[i] & ~S[b + F_IN_PREV]
+		if not press & (C.IN_ULTIMATE | C.IN_WEAPON):
+			continue
+		var ground := S[b + F_STATE] <= CROUCH and S[b + F_GROUNDED] == 1
+		if ground and press & C.IN_ULTIMATE and S[b + C.F.ULT_METER] >= C.ULT_MAX and S[b + C.F.ULT_T] == 0:
+			if ULT_DURATION.has(loadouts[i].id):
+				_start_ultimate(i, b, inputs[i])
+				continue
+		var slot := S[b + C.F.PICKUP_SLOT]
+		if not press & C.IN_WEAPON or S[C.H.PICKUP_T + slot] < 0 or not (ground or S[b + F_STATE] == AIR):
+			continue
+		if S[b + C.F.WEAPON]:
+			_equip(i, 0)
+		elif S[C.H.PICKUP_T + slot] == 0:
+			var dx := S[b + F_X] - S[C.H.PICKUP_X + slot]
+			var dy := S[b + F_Y] - S[C.H.PICKUP_Y + slot]
+			var dist := dx * dx + dy * dy
+			# Nearest eligible player per weapon, then lowest slot on a tie.
+			if slot == 0 and (dist < best or (first < 0 and dist == best)):
+				best = dist
+				first = i
+			elif slot != 0 and (dist < other_best or (second < 0 and dist == other_best)):
+				other_best = dist
+				second = i
+	if first >= 0:
+		_collect(first, 0)
+	if second >= 0:
+		_collect(second, C.OTHER_SITE)
+
+
+func _collect(i: int, slot: int) -> void:
+	_equip(i, 1)
+	S[C.H.PICKUP_INDEX + slot] += 1
+	_schedule_pickup(_pickup_interval, slot)
+
+
+func _start_ultimate(i: int, b: int, inp: int) -> void:
+	var id: String = loadouts[i].id
+	_face(b, inp)
+	_enter(b, IDLE, 0)
+	S[b + C.F.ULT_METER] = 0
+	S[b + C.F.DRAW_T] = 0
+	S[b + C.F.ULT_T] = ULT_DURATION[id]
+	S[b + C.F.ULT_AGE] = 0
+	S[b + C.F.ULT_STAGE] = 1
+	S[b + C.F.ULT_AUX] = S[b + F_Y] if id == "kaden" else 0
+	S[b + F_VX] = 0
+	S[b + F_VY] = 0
+	S[b + F_FLAGS] &= C.FL_EXHAUSTED
+	S[b + F_HIT_MASK] = 0
+	S[b + F_BUF_T] = 0
+	S[b + F_COMBO] = 0
+	S[b + F_COMBO_T] = 0
+	_ev(C.Ev.ULTIMATE, i, S[b + C.F.ULT_T])
+
+
+func _clear_ultimate(b: int) -> void:
+	S[b + C.F.ULT_T] = 0
+	S[b + C.F.ULT_STAGE] = 0
+	S[b + C.F.ULT_AGE] = 0
+	S[b + C.F.ULT_AUX] = 0
+
+
+func _clear_stock(i: int, b: int) -> void:
+	S[b + C.F.WEAPON] = 0
+	S[b + C.F.DRAW_T] = 0
+	S[b + C.F.MARK] = 0
+	S[b + C.F.ULT_STAGE] = 0
+	S[b + C.F.RATE_ACCUM] = 0
+	# Field effects survive a respawn for the remainder of their original
+	# duration. Eliminating the caster entirely removes the effect.
+	if S[b + F_STOCKS] <= 0 or not ULT_INTRO.has(loadouts[i].id):
+		_clear_ultimate(b)
+	if S[b + F_STOCKS] <= 0:
+		for v in n:
+			var vb := HS + v * FS
+			if S[vb + C.F.MARK] == i + 1:
+				S[vb + C.F.MARK] = 0
+
+
+func _advance_ultimate(i: int, b: int) -> void:
+	S[b + C.F.ULT_T] -= 1
+	if S[b + C.F.ULT_T] <= 0:
+		_clear_ultimate(b)
+		return
+	S[b + C.F.ULT_AGE] += 1
+	if not S[b + C.F.ULT_STAGE]:
+		return
+	var age := S[b + C.F.ULT_AGE]
+	var id: String = loadouts[i].id
+	if ULT_INTRO.has(id):
+		if age >= int(ULT_INTRO[id]):
+			S[b + C.F.ULT_STAGE] = 0
+	elif id == "kaden":
+		_heavenfall(i, b, age)
+	else:
+		var box: Array = ULT_BOXES[id]
+		S[b + C.F.ULT_STAGE] = 1 if age < box[HB.FROM] else (2 if age <= box[HB.TO] else 3)
+
+
+func _heavenfall(i: int, b: int, age: int) -> void:
+	if age < 12 or age > HEAVENFALL_LAND:
+		return
+	var start := S[b + C.F.ULT_AUX]
+	# Travel back to the launch surface, passing through overhead platforms.
+	# Even the top of the sprite stays below the upper blast line.
+	var height := clampi(start - _blast[1] - _p[i][L.P.HEIGHT] - 24 * SUB, 0, 740 * SUB)
+	var y := start - height
+	if age < 34:
+		if age == 12:
+			_enter(b, AIR, 0)
+			S[b + F_GROUNDED] = 0
+			S[b + F_PLATFORM] = -1
+		var left := 33 - age
+		y += height * left * left / (22 * 22)
+	elif age < 44:
+		S[b + C.F.ULT_STAGE] = 2
+	elif age < HEAVENFALL_LAND:
+		S[b + C.F.ULT_STAGE] = 3
+		var dive := age - 43
+		y += height * dive * dive / (13 * 13)
+	else:
+		y = start
+		_enter(b, IDLE, 0)
+		S[b + C.F.ULT_STAGE] = 4
+		S[b + F_GROUNDED] = 1
+		S[b + F_PLATFORM] = -1 if _on_solid(S[b + F_X], y) else _platform_at(S[b + F_X], y)
+	S[b + F_VY] = 0 if age == HEAVENFALL_LAND else y - S[b + F_Y]
+	S[b + F_Y] = y
+
+
+# ---------------------------------------------------------------- timed fields
+
+func _gavin_active(i: int) -> bool:
+	return S[HS + i * FS + C.F.ULT_T] > 0 and loadouts[i].id == "gavin"
+
+
+func _opposing_field(i: int, id: String) -> bool:
+	var team := S[HS + i * FS + F_TEAM]
+	for j in n:
+		var b := HS + j * FS
+		if S[b + C.F.ULT_T] > 0 and S[b + F_TEAM] != team and loadouts[j].id == id:
+			return true
+	return false
+
+
+## Fields never compound. Reality Manipulation protects its caster, and the
+## strongest enemy slow wins until it expires. Teams do not debuff each other.
+func movement_pct(i: int) -> int:
+	if _gavin_active(i):
+		return 130
+	if _opposing_field(i, "logan"):
+		return 15
+	return 60 if _opposing_field(i, "gavin") else 100
+
+
+func attack_pct(i: int) -> int:
+	if _gavin_active(i):
+		return 120
+	return 75 if _opposing_field(i, "gavin") else 100
+
+
+func damage_pct(i: int) -> int:
+	if _gavin_active(i):
+		return 130
+	return 75 if _opposing_field(i, "gavin") else 100
+
+
+func _movement_profile(i: int, b: int) -> PackedInt32Array:
+	var pct := movement_pct(i)
+	# ULT_AUX2 stores the last applied locomotion rate (0 = base). Rebase
+	# existing run, drift and dodge momentum once as fields start or expire.
+	# Launch forces, gravity, jump heights and other physics stay independent.
+	var prev := S[b + C.F.ULT_AUX2]
+	var next := 0 if pct == 100 else pct
+	if prev != next:
+		var st := S[b + F_STATE]
+		if st <= AIR or st == ATTACK or st == ROLL or st == AIRDODGE or st == HELPLESS:
+			var old := 100 if prev == 0 else prev
+			# Residual launch momentum can be much faster than a slowed run.
+			# Releasing Logan's field must never multiply it by 100 / 15.
+			var cap := _p[i][L.P.SPRINT]
+			if st == ROLL:
+				cap = maxi(cap, _p[i][L.P.ROLL_V])
+			elif st == AIRDODGE:
+				cap = maxi(cap, _p[i][L.P.AIRDODGE_V])
+			if pct < old or absi(S[b + F_VX]) <= cap * old / 100:
+				S[b + F_VX] = S[b + F_VX] * pct / old
+			if st == AIRDODGE and S[b + F_STATE_T] <= S[b + F_DUR] / 2:
+				S[b + F_VY] = S[b + F_VY] * pct / old
+		S[b + C.F.ULT_AUX2] = next
+	return _p[i] if pct == 100 else _mobility[i][pct]
+
+
 # ---------------------------------------------------------------- helpers
 
 func _ev(type: int, i: int, a: int = 0, c: int = 0, d: int = 0) -> void:
@@ -600,12 +952,15 @@ func _ev(type: int, i: int, a: int = 0, c: int = 0, d: int = 0) -> void:
 
 
 func _enter(b: int, st: int, dur: int) -> void:
+	if st > CROUCH and st != AIR and st != LAND:
+		S[b + C.F.DRAW_T] = 0
 	S[b + F_STATE] = st
 	S[b + F_STATE_T] = 0
 	S[b + F_DUR] = dur
 	S[b + F_MOVE] = -1
 	S[b + F_MOVE_T] = 0
 	S[b + F_CHARGE] = 0
+	S[b + C.F.RATE_ACCUM] = 0
 
 
 func _platform_at(x: int, y: int) -> int:
@@ -661,7 +1016,7 @@ func _cos(a: int) -> int:
 
 func _fighter(i: int, inp: int) -> void:
 	var b := HS + i * FS
-	var p := _p[i]
+	var p := _movement_profile(i, b)
 	var prev := S[b + F_IN_PREV]
 	var pressed := inp & ~prev
 	S[b + F_IN_PREV] = inp
@@ -729,6 +1084,8 @@ func _fighter(i: int, inp: int) -> void:
 			S[b + F_FLAGS] &= ~C.FL_EXHAUSTED
 
 	S[b + F_STATE_T] += 1
+	if S[b + C.F.ULT_STAGE]:
+		return
 	var st := S[b + F_STATE]
 	if st <= CROUCH:
 		_st_ground(i, b, p, inp, double)
@@ -822,6 +1179,30 @@ func _st_air(i: int, b: int, p: PackedInt32Array, inp: int, pressed: int) -> voi
 	_try_ledge(i, b, p, inp)
 
 
+## Speed the move timeline up or down without changing physics tick frequency.
+## Defer an extra frame if it would skip a hit, counter, hold, or motion cue.
+func _move_increment(i: int, b: int, mi: int, h: PackedInt64Array, mt: int) -> int:
+	var pct := attack_pct(i)
+	if pct == 100:
+		S[b + C.F.RATE_ACCUM] = 0
+		return 1
+	var progress := S[b + C.F.RATE_ACCUM] + pct
+	var advance := mini(2, progress / 100)
+	if advance > 1:
+		var skip := mt + 1
+		if skip == h[M.CH_AT] or skip == h[M.HOLD] or skip == h[M.CTR0] or skip == h[M.INV0] or skip == h[M.BR_AT]:
+			advance = 1
+		for box: PackedInt64Array in _hits[i][mi]:
+			if skip == box[HB.FROM]:
+				advance = 1
+		var mo: PackedInt64Array = _motion[i][mi]
+		for k in range(0, mo.size(), 4):
+			if skip == mo[k]:
+				advance = 1
+	S[b + C.F.RATE_ACCUM] = progress - advance * 100
+	return advance
+
+
 func _st_move(i: int, b: int, p: PackedInt32Array, inp: int, pressed: int) -> void:
 	var mi := S[b + F_MOVE]
 	var h: PackedInt64Array = _mh[i][mi]
@@ -834,7 +1215,9 @@ func _st_move(i: int, b: int, p: PackedInt32Array, inp: int, pressed: int) -> vo
 	elif mt == h[M.HOLD] and not grounded and S[b + F_STATE_T] < 70:
 		holding = true
 	else:
-		mt += 1
+		var advance := _move_increment(i, b, mi, h, mt)
+		holding = advance == 0
+		mt += advance
 		S[b + F_MOVE_T] = mt
 	var branch := mt >= h[M.BR_AT]
 	if mt >= (h[M.BR_TOTAL] if branch else h[M.TOTAL]) or (h[M.BR_ON] != BR_NONE and not branch and mt >= h[M.TOTAL]):
@@ -962,7 +1345,7 @@ func _st_other(i: int, b: int, p: PackedInt32Array, inp: int, pressed: int) -> v
 						return
 				_ground_move(b, p, false)
 		LAND, GUARDBREAK, BLOCKSTUN:
-			_friction(b, p, 60 if st == LAND else 45)
+			_friction(b, p if st == LAND else _p[i], 60 if st == LAND else 45)
 			if not _ground_move(b, p, false):
 				_enter(b, AIR, 0)
 			elif t >= d:
@@ -1000,7 +1383,7 @@ func _st_other(i: int, b: int, p: PackedInt32Array, inp: int, pressed: int) -> v
 		HITSTUN, TUMBLE:
 			_st_launched(i, b, p, inp, pressed)
 		DOWN:
-			_friction(b, p, 80)
+			_friction(b, _p[i], 80)
 			_ground_move(b, p, false)
 			if t < 10:
 				return
@@ -1009,7 +1392,7 @@ func _st_other(i: int, b: int, p: PackedInt32Array, inp: int, pressed: int) -> v
 				_start_roll(i, b, p, 1 if inp & IN_RIGHT else -1)
 			elif pressed & (IN_LIGHT | IN_HEAVY) or (S[b + F_BUF_T] > 0 and S[b + F_BUF] & (IN_LIGHT | IN_HEAVY)):
 				S[b + F_BUF_T] = 0
-				_start_move(i, b, _idx[i]["light_down"])
+				_start_move(i, b, _attack_index(i, b, _idx[i]["light_down"]))
 				S[b + F_INVULN] = 10
 			elif inp & (IN_UP | IN_JUMP | IN_BLOCK | IN_DODGE) or t >= 55:
 				_enter(b, GETUP, 22)
@@ -1145,6 +1528,20 @@ func _ground_move(b: int, p: PackedInt32Array, fall_off: bool) -> bool:
 		return true
 	var x := S[b + F_X]
 	var y := S[b + F_Y]
+	if S[b + C.F.WEAPON] and S[b + F_STATE] == ATTACK and S[b + F_COMBO] and v * S[b + F_FACING] > 0:
+		# Hitstun bodies are normally excluded from push-apart. Stop an advancing
+		# sword/staff string at body contact so the next cut doesn't pass through
+		# the defender. Whiffs, finishers and cross-through attacks keep their travel.
+		var dir := S[b + F_FACING]
+		for j in n:
+			var o := HS + j * FS
+			if S[o + F_STATE] != HITSTUN or not S[o + F_GROUNDED] or S[o + F_Y] != y or S[o + F_LAST_BY] != (b - HS) / FS:
+				continue
+			var gap := (S[o + F_X] - x) * dir
+			var room := gap - (p[L.P.HALF_W] + _p[j][L.P.HALF_W]) * 4 / 5
+			if gap >= 0 and absi(v) > room:
+				v = dir * maxi(0, room)
+				S[b + F_VX] = 0
 	var nx := x + v
 	var l := 0
 	var r := 0
@@ -1278,12 +1675,18 @@ func _st_roll(i: int, b: int, p: PackedInt32Array, inp: int) -> void:
 
 
 func _st_launched(i: int, b: int, p: PackedInt32Array, inp: int, pressed: int) -> void:
+	if S[b + F_FLAGS] & C.FL_ABSOLUTE:
+		# No terrain collision, tech, control or ledge grab can intercept this flight.
+		# _blast_check remains the only path to changing stocks and KO totals.
+		S[b + F_X] += S[b + F_VX]
+		S[b + F_Y] += S[b + F_VY]
+		return
 	if S[b + F_HITSTUN] > 0:
 		S[b + F_HITSTUN] -= 1
 	var free := S[b + F_HITSTUN] <= 0
 	var tumble := S[b + F_STATE] == TUMBLE
 	if S[b + F_GROUNDED] == 1:
-		_friction(b, p, 55)
+		_friction(b, p if free else _p[i], 55)
 		if not _ground_move(b, p, true):
 			return
 		if free:
@@ -1458,7 +1861,7 @@ func _st_climb(i: int, b: int, p: PackedInt32Array, t: int, d: int) -> void:
 	S[b + F_VY] = 0
 	_enter(b, IDLE, 0)
 	if S[b + F_FLAGS] & C.FL_LEDGE_ATTACK:
-		_start_move(i, b, _idx[i]["light_side"])
+		_start_move(i, b, _attack_index(i, b, _idx[i]["light_side"]))
 	S[b + F_FLAGS] &= ~(C.FL_LEDGE_ROLL | C.FL_LEDGE_ATTACK)
 
 
@@ -1509,6 +1912,7 @@ func _ground_action(i: int, b: int, p: PackedInt32Array, inp: int, mask: int) ->
 			return true
 	if buf & IN_HEAVY:
 		var mi: int = idx["heavy_up"] if dirs & IN_UP else (idx["heavy_down"] if dirs & IN_DOWN else idx["heavy_side"])
+		mi = _attack_index(i, b, mi)
 		if mask & (1 << mi):
 			_face(b, dirs)
 			_start_move(i, b, mi)
@@ -1527,10 +1931,12 @@ func _ground_action(i: int, b: int, p: PackedInt32Array, inp: int, mask: int) ->
 			mi = idx["light_side"]
 		else:
 			mi = chain[0]
+		var combo_link := link < chain.size() and mi == chain[link]
+		mi = _attack_index(i, b, mi)
 		if mask & (1 << mi):
 			_face(b, dirs)
 			_start_move(i, b, mi)
-			if link < chain.size() and mi == chain[link]:
+			if combo_link:
 				S[b + F_COMBO] = link + 1 if link + 1 < chain.size() else 0
 				S[b + F_COMBO_T] = 0 if S[b + F_COMBO] == 0 else _mh[i][mi][M.TOTAL] + 14
 			return true
@@ -1595,8 +2001,9 @@ func _air_action(i: int, b: int, p: PackedInt32Array, inp: int, mask: int) -> bo
 			id = "air_f" if (dirs & IN_RIGHT != 0) == (S[b + F_FACING] > 0) else "air_b"
 		elif buf & IN_HEAVY:
 			id = "air_f"
-		if mask & (1 << int(idx[id])):
-			_start_move(i, b, idx[id])
+		var mi := _attack_index(i, b, idx[id])
+		if mask & (1 << mi):
+			_start_move(i, b, mi)
 			return true
 	return false
 
@@ -1655,7 +2062,7 @@ func _run_motion(i: int, b: int, mi: int, mt: int) -> void:
 			continue
 		var fl := mo[k + 1]
 		if not fl & 2:
-			var vx := mo[k + 2] * S[b + F_FACING]
+			var vx := mo[k + 2] * S[b + F_FACING] * movement_pct(i) / 100
 			S[b + F_VX] = vx if fl & 1 else S[b + F_VX] + vx
 		if not fl & 4:
 			S[b + F_VY] = mo[k + 3] if fl & 1 else S[b + F_VY] + mo[k + 3]
@@ -1671,6 +2078,8 @@ func _run_motion(i: int, b: int, mi: int, mt: int) -> void:
 func _grab_start(a: int, v: int) -> void:
 	var ab := HS + a * FS
 	var vb := HS + v * FS
+	if S[vb + C.F.ULT_STAGE]:
+		_clear_ultimate(vb)
 	_release_grab(v, vb)
 	_enter(ab, GRAB_HOLD, 0)
 	_enter(vb, GRABBED, 0)
@@ -1791,8 +2200,101 @@ func _push_apart() -> void:
 
 
 func _solid_body(b: int) -> bool:
+	if S[b + C.F.ULT_STAGE]:
+		return false
 	var st := S[b + F_STATE]
 	return st <= CROUCH or st == LAND or st == ATTACK or st == BLOCK or st == BLOCKSTUN or st == GUARDBREAK
+
+
+## An ultimate's intro and strike are protected. Recovery can be punished.
+## A victim already flying from Absolute Impact cannot be re-hit or grabbed.
+func _can_hit(ab: int, v: int, vb: int) -> bool:
+	if S[vb + F_TEAM] == S[ab + F_TEAM] or S[vb + F_INVULN] > 0 or S[vb + F_FLAGS] & C.FL_ABSOLUTE:
+		return false
+	var st := S[vb + F_STATE]
+	if st == KO or st == RESPAWN or st == THROWN or st >= VICTORY:
+		return false
+	if S[vb + C.F.ULT_STAGE]:
+		if loadouts[v].id == "kaden":
+			return S[vb + C.F.ULT_AGE] > HEAVENFALL_LAND
+		return S[vb + C.F.ULT_STAGE] == 3
+	return true
+
+
+func _ultimate_contacts() -> void:
+	for a in n:
+		var ab := HS + a * FS
+		if S[ab + C.F.ULT_STAGE] < 2:
+			continue
+		var id: String = loadouts[a].id
+		if id == "kaden":
+			if S[ab + C.F.ULT_AGE] == HEAVENFALL_LAND:
+				_shockwave(a, ab)
+			continue
+		if S[ab + C.F.ULT_STAGE] != 2 or (id == "isaiah" and S[ab + F_HIT_MASK] != 0):
+			continue
+		var h := PackedInt64Array(ULT_BOXES[id])
+		for k in range(HB.X, HB.H + 1):
+			h[k] *= SUB
+		var l := S[ab + F_X] + (h[HB.X] if S[ab + F_FACING] > 0 else -h[HB.X] - h[HB.W])
+		var t := S[ab + F_Y] + h[HB.Y]
+		var nearest := -1
+		var distance := 1 << 40
+		for v in n:
+			var vb := HS + v * FS
+			if S[ab + F_HIT_MASK] & (1 << v) or not _can_hit(ab, v, vb):
+				continue
+			var dx := (S[vb + F_X] - S[ab + F_X]) * S[ab + F_FACING]
+			if id == "isaiah" and (dx < 0 or dx >= distance):
+				continue
+			if not _overlaps_hurt(v, vb, l, t, l + h[HB.W], t + h[HB.H]):
+				continue
+			if id == "isaiah":
+				nearest = v
+				distance = dx
+				continue
+			S[ab + F_HIT_MASK] |= 1 << v
+			if _damage(a, v, h, 1000, ULT_HIT):
+				if id == "kyle":
+					S[vb + C.F.MARK] = a + 1
+					_ev(C.Ev.MARK, v, a)
+				_ev(C.Ev.ULT_IMPACT, a, v)
+		if nearest >= 0:
+			# One defender per kick, even when the nearest opponent blocks.
+			S[ab + F_HIT_MASK] |= 1 << nearest
+			if _damage(a, nearest, h, 1000, ULT_HIT):
+				_ev(C.Ev.ULT_IMPACT, a, nearest)
+
+
+func _shockwave(a: int, ab: int) -> void:
+	_ev(C.Ev.ULT_IMPACT, a, -1)
+	for v in n:
+		var vb := HS + v * FS
+		if not _can_hit(ab, v, vb):
+			continue
+		var dx := S[vb + F_X] - S[ab + F_X]
+		var dy := S[vb + F_Y] - S[ab + F_Y]
+		var d2 := dx * dx + dy * dy
+		if d2 > HEAVENFALL_RADIUS * HEAVENFALL_RADIUS:
+			continue
+		var d := _isqrt(d2)
+		var power := (HEAVENFALL_RADIUS - d) * 1000 / HEAVENFALL_RADIUS
+		var h := PackedInt64Array([0, 0, 0, 0, 0, 0, 140 + 225 * power / 1000, 42 + 24 * power / 1000,
+			720 + 870 * power / 1000, 1200 + 700 * power / 1000, 18, 0])
+		_damage(a, v, h, 1000, ULT_HIT)
+
+
+func _overlaps_hurt(v: int, vb: int, l: int, t: int, r: int, d: int) -> bool:
+	var hb: PackedInt64Array = _hurt[v][_pose(vb)]
+	var vx := S[vb + F_X]
+	var vy := S[vb + F_Y]
+	var vf := S[vb + F_FACING]
+	for k in range(0, hb.size(), 4):
+		var hl := vx + hb[k] if vf > 0 else vx - hb[k] - hb[k + 2]
+		var ht := vy + hb[k + 1]
+		if hl < r and hl + hb[k + 2] > l and ht < d and ht + hb[k + 3] > t:
+			return true
+	return false
 
 
 func _resolve_hits() -> void:
@@ -1834,17 +2336,11 @@ func _find_hits(a: int, found: Array[PackedInt64Array]) -> void:
 	var hits: Array = _hits[a][mi]
 	for v in n:
 		var vb := HS + v * FS
-		if v == a or S[vb + F_TEAM] == S[ab + F_TEAM] or S[vb + F_INVULN] > 0:
+		if not _can_hit(ab, v, vb):
 			continue
 		var vst := S[vb + F_STATE]
-		if vst == KO or vst == RESPAWN or vst == THROWN or vst >= VICTORY:
-			continue
 		if grab and (S[vb + F_GRAB_IMM] > 0 or vst == GRABBED or vst == HITSTUN or vst == TUMBLE or vst == DOWN or vst == LEDGE):
 			continue
-		var hb: PackedInt64Array = _hurt[v][_pose(vb)]
-		var vx := S[vb + F_X]
-		var vy := S[vb + F_Y]
-		var vf := S[vb + F_FACING]
 		var used := 0
 		for hk in hits.size():
 			var h: PackedInt64Array = hits[hk]
@@ -1857,13 +2353,9 @@ func _find_hits(a: int, found: Array[PackedInt64Array]) -> void:
 			var r := l + h[HB.W]
 			var t := ay + h[HB.Y]
 			var d := t + h[HB.H]
-			for k in range(0, hb.size(), 4):
-				var hl := vx + hb[k] if vf > 0 else vx - hb[k] - hb[k + 2]
-				var ht := vy + hb[k + 1]
-				if hl < r and hl + hb[k + 2] > l and ht < d and ht + hb[k + 3] > t:
-					used |= bit
-					found.append(PackedInt64Array([a, v, mi, 1 if grab else 0, hk]))
-					break
+			if _overlaps_hurt(v, vb, l, t, r, d):
+				used |= bit
+				found.append(PackedInt64Array([a, v, mi, 1 if grab else 0, hk]))
 		S[ab + F_HIT_MASK] |= used
 
 
@@ -1926,8 +2418,13 @@ func _guard_break(i: int, b: int, p: PackedInt32Array) -> void:
 	_ev(C.Ev.GUARDBREAK, i)
 
 
-## Applies one hit. `charge` is 1000..2000. `mode` 1 = strike, 0 = throw (cannot be blocked or countered).
-func _damage(a: int, v: int, h: PackedInt64Array, charge: int, mode: int) -> void:
+func _charge_meter(b: int, gain: int) -> void:
+	if S[b + C.F.ULT_T] == 0 and S[H_PHASE] == C.Ph.FIGHT:
+		S[b + C.F.ULT_METER] = mini(C.ULT_MAX, S[b + C.F.ULT_METER] + maxi(1, gain))
+
+
+## Returns true only for a damaging hit. Mode 0 = throw, 1 = strike, 2 = ultimate.
+func _damage(a: int, v: int, h: PackedInt64Array, charge: int, mode: int) -> bool:
 	var ab := HS + a * FS
 	var vb := HS + v * FS
 	var ap := _p[a]
@@ -1935,11 +2432,16 @@ func _damage(a: int, v: int, h: PackedInt64Array, charge: int, mode: int) -> voi
 	var mh: PackedInt64Array = _mh[a][maxi(0, S[ab + F_MOVE])]
 	var ch := charge - 1000
 	var dmg := maxi(1, h[HB.DMG] * ap[L.P.DAMAGE_PCT] * (100000 + mh[M.CH_DMG] * ch) / 10000000)
-	var lag := clampi(2 + dmg / 18, 3, 13)
+	var pct := damage_pct(a)
+	var pressure := maxi(1, dmg * pct / 100)
+	var lag := clampi(2 + pressure / 18, 3, 13)
 	var side := S[ab + F_FACING]
 	var st := S[vb + F_STATE]
+	var absolute: bool = mode == ULT_HIT and loadouts[a].id == "isaiah"
+	if mode == ULT_HIT and (loadouts[a].id == "kaden" or loadouts[a].id == "kyle"):
+		side = -1 if S[vb + F_X] < S[ab + F_X] else 1
 
-	if mode == 1:
+	if mode != 0:
 		S[ab + F_FLAGS] |= C.FL_HIT
 		if st == ATTACK and S[vb + F_MOVE] >= 0:
 			var vm: PackedInt64Array = _mh[v][S[vb + F_MOVE]]
@@ -1951,34 +2453,45 @@ func _damage(a: int, v: int, h: PackedInt64Array, charge: int, mode: int) -> voi
 				S[vb + F_HIT_MASK] = 0
 				S[ab + F_HITLAG] = 16
 				_ev(C.Ev.COUNTER, v, a)
-				return
+				return false
 		if (st == BLOCK or st == BLOCKSTUN) and S[vb + F_GROUNDED] == 1:
 			var perfect := st == BLOCK and S[vb + F_STATE_T] < 4
-			var stun := 5 + dmg / 11
+			var stun := 5 + pressure / 11
 			if not perfect:
-				_spend(vb, dmg * vp[L.P.BLOCK_HIT_PCT] / 100)
+				_spend(vb, pressure * vp[L.P.BLOCK_HIT_PCT] / 100)
 			S[vb + F_FACING] = 1 if S[ab + F_X] >= S[vb + F_X] else -1
 			S[ab + F_HITLAG] = lag
 			S[vb + F_HITLAG] = lag
-			var shove := (3 * SUB + dmg * SUB / 26) * 100 / (vp[L.P.MASS] / 10)
+			var shove := (3 * SUB + pressure * SUB / 26) * 100 / (vp[L.P.MASS] / 10)
 			var away := -S[vb + F_FACING]
 			S[vb + F_VX] = away * (shove / 2 if perfect else shove)
-			if S[ab + F_GROUNDED] == 1:
+			if S[ab + F_GROUNDED] == 1 and mode == 1:
 				S[ab + F_VX] -= away * shove / 2
-			_ev(C.Ev.BLOCKED, v, a, dmg, 1 if perfect else 0)
+			_ev(C.Ev.BLOCKED, v, a, pressure, 1 if perfect else 0)
 			if S[vb + F_STAMINA] <= 0:
 				_guard_break(v, vb, vp)
 			else:
 				_enter(vb, BLOCKSTUN, stun / 2 if perfect else stun)
-			return
+			return false
 
 	dmg = maxi(1, dmg * vp[L.P.TAKEN_PCT] / 100)
+	dmg = maxi(1, dmg * pct / 100)
+	# Only an existing mark can be spent. Holy Spin applies its new mark
+	# after damage, so the kick never consumes the mark it just granted.
+	if S[vb + C.F.MARK] == a + 1:
+		dmg = dmg * 3 / 2
+		S[vb + C.F.MARK] = 0
+		_ev(C.Ev.MARK_USED, v, a)
+	if S[vb + C.F.ULT_STAGE]:
+		_clear_ultimate(vb)
+	_charge_meter(ab, dmg * 2 / 5)
+	_charge_meter(vb, dmg * 3 / 10)
 	S[vb + F_DAMAGE] = mini(9990, S[vb + F_DAMAGE] + dmg)
 	var kb := h[HB.BASE] + h[HB.GROWTH] * S[vb + F_DAMAGE] / 1000
 	kb = kb * ap[L.P.LAUNCH_PCT] / 100 * (100000 + mh[M.CH_KB] * ch) / 100000 * 1000 / vp[L.P.MASS]
 	if S[vb + F_STATE] == CROUCH:
 		kb = kb * 85 / 100
-	kb = mini(kb, MAX_KB)
+	kb = MAX_KB if absolute else mini(kb, MAX_KB)
 
 	# Combo bookkeeping: a hit counts on if the victim never regained control.
 	var stunned := S[vb + F_HITSTUN] > 0 or st == GRABBED or st == THROWN or (st == TUMBLE and S[vb + F_STATE_T] < 4)
@@ -1996,6 +2509,12 @@ func _damage(a: int, v: int, h: PackedInt64Array, charge: int, mode: int) -> voi
 	var speed := kb * SUB / 60
 	var kx := _cos(ang) * speed / 4096 * side
 	var ky := -_sin(ang) * speed / 4096
+	if absolute:
+		# Fly visibly past the actual side boundary, even on a wide custom stage.
+		var boundary := _blast[2] if side > 0 else _blast[0]
+		kx = side * maxi(112 * SUB, absi(boundary - S[vb + F_X]) / 20 + 1)
+		ky = -13 * SUB
+		lag = 13
 	var stay := S[vb + F_GROUNDED] == 1 and mode == 1 and (kb < LIFT_KB or ky >= 0) and not tumble
 	if ky > 0 and S[vb + F_GROUNDED] == 1:
 		ky = -ky * 3 / 4 # spiked into the floor: bounce
@@ -2020,15 +2539,18 @@ func _damage(a: int, v: int, h: PackedInt64Array, charge: int, mode: int) -> voi
 	S[vb + F_AIRDODGE] = 0
 	S[vb + F_FACING] = -side
 	S[vb + F_FLAGS] = C.FL_LAUNCH | (C.FL_TUMBLE if tumble else 0) | (S[vb + F_FLAGS] & C.FL_EXHAUSTED)
+	if absolute:
+		S[vb + F_FLAGS] |= C.FL_ABSOLUTE
 	if not stay:
 		S[vb + F_GROUNDED] = 0
 		S[vb + F_PLATFORM] = -1
 	S[vb + F_HITLAG] = lag
-	S[ab + F_HITLAG] = lag if mode == 1 else 0
+	S[ab + F_HITLAG] = lag if mode != 0 else 0
 	_ev(C.Ev.HIT, v, a, dmg, mini(1000, kb / 3))
 	if S[ab + F_MOVE] >= 0 and mh[M.BR_ON] == BR_HIT and S[ab + F_MOVE_T] < mh[M.BR_AT] and mode == 1:
 		S[ab + F_MOVE_T] = mh[M.BR_AT]
 		S[ab + F_HIT_MASK] = 0
+	return true
 
 
 ## End of hitlag: directional influence bends the launch by up to 16 degrees, then the victim flies.
@@ -2038,7 +2560,7 @@ func _apply_launch(b: int, inp: int) -> void:
 	var ky := S[b + F_KBY]
 	var ix := (1 if inp & IN_RIGHT else 0) - (1 if inp & IN_LEFT else 0)
 	var iy := (1 if inp & IN_DOWN else 0) - (1 if inp & IN_UP else 0)
-	if (ix != 0 or iy != 0) and ky != 0:
+	if (ix != 0 or iy != 0) and ky != 0 and not S[b + F_FLAGS] & C.FL_ABSOLUTE:
 		var mag := _isqrt(kx * kx + ky * ky)
 		var cross := (kx * iy - ky * ix) * 16
 		if ix != 0 and iy != 0:

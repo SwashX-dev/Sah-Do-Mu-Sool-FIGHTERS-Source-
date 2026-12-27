@@ -5,7 +5,10 @@ extends RefCounted
 const C := preload("res://Scripts/sim/sim_const.gd")
 
 ## Raise when any message, packet or signaling format changes.
-const PROTOCOL := 1
+const PROTOCOL := 2 # Weapon rules, two new input bits and expanded rollback snapshots.
+const DEFAULT_SETTINGS := {"stocks": 3, "time": 420, "arena": "dojo", "balanced": false, "weapons": true, "weapon_interval": 20}
+const WEAPON_INTERVALS := [10, 20, 30]
+const MAX_POSITION := 1 << 24
 const ALPHABET := "ABCDEFGHJKMNPQRSTUVWXYZ23456789"
 const CODE_LENGTH := 6
 const NAME_MAX := 16
@@ -24,7 +27,7 @@ const PK_PONG := 3
 ## First byte on the reliable channel. JSON messages start with "{".
 const PK_STATE := 4
 const INPUT_HEADER := 30
-const STATE_HEADER := 14
+const STATE_HEADER := 15
 const MAX_INPUTS_PER_PACKET := 64
 
 ## Reliable messages. ["s", max length], ["i", min, max], ["b"], ["h", hex length], ["id", max length],
@@ -202,7 +205,10 @@ static func is_id(v: Variant, max_length: int) -> bool:
 
 ## Settings keep their previous value for every field that is missing or out of range.
 static func clean_settings(raw: Variant, base: Dictionary, arenas: PackedStringArray) -> Dictionary:
-	var out := {"stocks": base.get("stocks", 3), "time": base.get("time", 420), "arena": base.get("arena", "dojo"), "balanced": base.get("balanced", false)}
+	var out := DEFAULT_SETTINGS.duplicate()
+	for k: String in DEFAULT_SETTINGS:
+		if base.has(k):
+			out[k] = base[k]
 	if raw is Dictionary:
 		var d := raw as Dictionary
 		if is_int(d.get("stocks"), 1, 10):
@@ -213,7 +219,15 @@ static func clean_settings(raw: Variant, base: Dictionary, arenas: PackedStringA
 			out.arena = d.arena
 		if d.get("balanced") is bool:
 			out.balanced = d.balanced
+		if d.get("weapons") is bool:
+			out.weapons = d.weapons
+		if _valid_interval(d.get("weapon_interval")):
+			out.weapon_interval = int(d.weapon_interval)
 	return out
+
+
+static func _valid_interval(v: Variant) -> bool:
+	return is_int(v, 10, 30) and int(v) in WEAPON_INTERVALS
 
 
 ## Shape check only. Net checks the ids against Content.
@@ -226,6 +240,8 @@ static func clean_lobby(raw: Variant) -> Dictionary:
 	if not (st is Dictionary) or not (pl is Array) or (pl as Array).is_empty() or (pl as Array).size() > MAX_PLAYERS:
 		return {}
 	if not is_int(st.get("stocks"), 1, 10) or not is_int(st.get("time"), 0, 3600) or not is_id(st.get("arena"), 32) or not (st.get("balanced") is bool):
+		return {}
+	if not (st.get("weapons") is bool) or not _valid_interval(st.get("weapon_interval")):
 		return {}
 	var players := []
 	for p: Variant in pl:
@@ -290,7 +306,7 @@ static func encode_state(match_id: int, req: int, tick: int, state: PackedInt64A
 	b.encode_u16(3, req)
 	b.encode_s32(5, tick)
 	b.encode_u32(9, body.size())
-	b[13] = 0
+	b.encode_u16(13, packed.size())
 	b.append_array(packed)
 	return b
 
@@ -298,6 +314,8 @@ static func encode_state(match_id: int, req: int, tick: int, state: PackedInt64A
 ## `expected_ints` is the size of the local state. Nothing is unpacked unless the sender claims exactly that.
 static func decode_state(b: PackedByteArray, expected_ints: int) -> Dictionary:
 	if b.size() <= STATE_HEADER or b.size() > STATE_MAX or b[0] != PK_STATE:
+		return {}
+	if b.decode_u16(13) != b.size() - STATE_HEADER:
 		return {}
 	var tick := b.decode_s32(5)
 	if tick < 0 or tick > 10000000 or b.decode_u32(9) != expected_ints * 8:
@@ -309,7 +327,7 @@ static func decode_state(b: PackedByteArray, expected_ints: int) -> Dictionary:
 
 
 ## Range check for a state sent by the host before it is loaded into the local simulation.
-static func state_ok(s: PackedInt64Array, reference: PackedInt64Array, loadouts: Array, arena: Dictionary = {}) -> bool:
+static func state_ok(s: PackedInt64Array, reference: PackedInt64Array, loadouts: Array, arena: Dictionary = {}, rules: Dictionary = {}) -> bool:
 	if s.size() != reference.size():
 		return false
 	if s.size() < C.H.SIZE + C.F.SIZE:
@@ -324,8 +342,48 @@ static func state_ok(s: PackedInt64Array, reference: PackedInt64Array, loadouts:
 		return false
 	if s[C.H.TIME_LEFT] < 0 or s[C.H.TIME_LEFT] > 3600 * C.TICK_RATE or s[C.H.RNG] != reference[C.H.RNG]:
 		return false
+	var weapons: bool = rules.get("weapons", DEFAULT_SETTINGS.weapons)
+	var interval: int = rules.get("weapon_interval", DEFAULT_SETTINGS.weapon_interval)
+	var ended := s[C.H.PHASE] >= C.Ph.GAME_SET
+	var mixed := false
 	for i in count:
 		var o: int = C.H.SIZE + i * C.F.SIZE
+		var slot := reference[o + C.F.PICKUP_SLOT]
+		if s[o + C.F.PICKUP_SLOT] != slot or slot not in [0, C.OTHER_SITE]:
+			return false
+		mixed = mixed or slot == C.OTHER_SITE
+		if not is_int(s[o + C.F.DRAW_T], 0, C.DRAW_TICKS) or (s[o + C.F.DRAW_T] > 0 and (ended or not s[o + C.F.WEAPON])):
+			return false
+		if not is_int(s[o + C.F.DRAW_X], -MAX_POSITION, MAX_POSITION) or not is_int(s[o + C.F.DRAW_Y], -MAX_POSITION, MAX_POSITION):
+			return false
+	for slot: int in [0, C.OTHER_SITE]:
+		if weapons and not ended and (slot == 0 or mixed):
+			if not is_int(s[C.H.PICKUP_T + slot], 0, interval * C.TICK_RATE):
+				return false
+		elif s[C.H.PICKUP_T + slot] != -1:
+			return false
+		if not is_int(s[C.H.PICKUP_INDEX + slot], 0, ticks) or not is_int(s[C.H.PICKUP_X + slot], -MAX_POSITION, MAX_POSITION) or not is_int(s[C.H.PICKUP_Y + slot], -MAX_POSITION, MAX_POSITION):
+			return false
+	for i in count:
+		var o: int = C.H.SIZE + i * C.F.SIZE
+		if not is_int(s[o + C.F.WEAPON], 0, int(weapons)) or not is_int(s[o + C.F.ULT_METER], 0, C.ULT_MAX):
+			return false
+		if not is_int(s[o + C.F.IN_PREV], 0, C.IN_MASK) or not is_int(s[o + C.F.BUF_BTN], 0, C.IN_MASK):
+			return false
+		var remaining := s[o + C.F.ULT_T]
+		var age := s[o + C.F.ULT_AGE]
+		var stage := s[o + C.F.ULT_STAGE]
+		if not is_int(remaining, 0, 30 * C.TICK_RATE) or not is_int(age, 0, 30 * C.TICK_RATE - remaining) or not is_int(stage, 0, 4):
+			return false
+		if (remaining == 0 and (age != 0 or stage != 0)) or (ended and remaining != 0):
+			return false
+		if not is_int(s[o + C.F.ULT_AUX], -MAX_POSITION, MAX_POSITION) or not is_int(s[o + C.F.ULT_AUX2], 0, 200) or not is_int(s[o + C.F.RATE_ACCUM], 0, 1000):
+			return false
+		var mark := s[o + C.F.MARK] # Kyle's slot plus one, zero when unmarked.
+		if mark < 0 or mark > count or mark == i + 1 or (ended and mark != 0):
+			return false
+		if mark > 0 and mark <= loadouts.size() and loadouts[mark - 1].get("id", "kyle") != "kyle":
+			return false
 		# These values can reach the permanent profile through the results screen.
 		for stat: int in [C.F.KOS, C.F.FALLS, C.F.HITS, C.F.MAX_COMBO, C.F.COMBO_HITS]:
 			if s[o + stat] < 0 or s[o + stat] > ticks * count:
@@ -343,7 +401,7 @@ static func state_ok(s: PackedInt64Array, reference: PackedInt64Array, loadouts:
 		var moves := 256
 		if i < loadouts.size() and (loadouts[i] as Dictionary).get("moves") is Array:
 			moves = (loadouts[i].moves as Array).size()
-		if absi(s[o + C.F.X]) > 1 << 24 or absi(s[o + C.F.Y]) > 1 << 24 or absi(s[o + C.F.VX]) > 1 << 20 or absi(s[o + C.F.VY]) > 1 << 20:
+		if not is_int(s[o + C.F.X], -MAX_POSITION, MAX_POSITION) or not is_int(s[o + C.F.Y], -MAX_POSITION, MAX_POSITION) or absi(s[o + C.F.VX]) > 1 << 20 or absi(s[o + C.F.VY]) > 1 << 20:
 			return false
 		if absi(s[o + C.F.FACING]) != 1 or s[o + C.F.STATE] < 0 or s[o + C.F.STATE] > C.St.DEFEAT:
 			return false

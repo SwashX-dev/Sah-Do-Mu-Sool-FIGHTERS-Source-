@@ -23,7 +23,14 @@ const FALLBACK_TABLE: Array[Dictionary] = [
 	{"id": "legendary", "name": "Legendary", "color": "#f0b83a", "multiplier": 1.25, "chance": 1.7},
 	{"id": "mythical", "name": "Mythical", "color": "#ff4a2a", "multiplier": 1.35, "chance": 0.3},
 ]
-const FALLBACK_CHARACTERS: Array[String] = ["kyle", "kaden", "noel"]
+## Eight equally likely tickets. Noel stays in the starter inventory, never in a crate.
+const CHARACTER_WEIGHTS: Array[Dictionary] = [
+	{"id": "gavin", "weight": 2},
+	{"id": "isaiah", "weight": 2},
+	{"id": "logan", "weight": 2},
+	{"id": "kyle", "weight": 1},
+	{"id": "kaden", "weight": 1},
+]
 
 ## Tests can set another Save instance. Null means the autoload.
 var save: SaveScript = null
@@ -32,6 +39,7 @@ var today_override := ""
 
 var _config: Dictionary = {}
 var _table: Array[Dictionary] = []
+var _characters: Array[Dictionary] = []
 var _crypto := Crypto.new()
 var _pool := PackedByteArray()
 var _pool_at := 0
@@ -43,6 +51,7 @@ func _init() -> void:
 	if parsed is Dictionary:
 		_config = parsed
 	_table = _load_table()
+	_characters = _normalise(CHARACTER_WEIGHTS.duplicate(true))
 
 
 func _ready() -> void:
@@ -143,6 +152,29 @@ func next_crate_table() -> Array[Dictionary]:
 	return _first_table() if is_first_crate() else drop_table()
 
 
+## Both first and subsequent crates use the same fighter odds. If the installation
+## is incomplete, refuse the purchase instead of changing the odds or awarding missing content.
+func character_table() -> Array[Dictionary]:
+	var content := get_node_or_null("/root/Content") if is_inside_tree() else null
+	if content != null:
+		var installed: PackedStringArray = content.call("character_ids")
+		for row: Dictionary in _characters:
+			if not installed.has(row["id"]):
+				return []
+	return _characters.duplicate(true)
+
+
+## The idle reel and its labels use the same two distributions as a paid spin.
+func crate_preview(length: int) -> Dictionary:
+	var characters := character_table()
+	var rarities := next_crate_table()
+	var cards: Array[Dictionary] = []
+	if not characters.is_empty() and not rarities.is_empty():
+		for i: int in length:
+			cards.append(_roll(characters, rarities))
+	return {"characters": characters, "rarities": rarities, "cards": cards}
+
+
 func is_first_crate() -> bool:
 	return save.profile["first_crate_opened"] != true
 
@@ -153,18 +185,20 @@ func duplicate_refund(rarity_id: String) -> int:
 
 ## Pays, rolls, stores and saves, in that order, then returns what the roulette needs:
 ## {"ok": true, "result": {"char","rarity","duplicate","refund"}, "strip": [{"char","rarity"}..], "stop_index",
-##  "first", "price", "balance"} or {"ok": false, "error": "coins"|"save"}.
+##  "first", "price", "balance"} or {"ok": false, "error": "coins"|"content"|"save"}.
 ## Each strip entry is an independent roll from the same table. strip[stop_index] is the result.
 ## A duplicate's refund is already saved. Call finish_crate() at the reveal so coin counters show it.
 func open_crate() -> Dictionary:
 	finish_crate()
 	if not can_afford_crate():
 		return {"ok": false, "error": "coins"}
+	var characters := character_table()
+	var rarities := next_crate_table()
+	if characters.is_empty() or rarities.is_empty():
+		return {"ok": false, "error": "content"}
 	var before: Dictionary = save.profile.duplicate(true)
 	var first := is_first_crate()
-	var table := _first_table() if first else _table
-	var characters := _crate_characters(first)
-	var result := _roll(table, characters)
+	var result := _roll(characters, rarities)
 	var is_new := save.grant(result["char"], result["rarity"])
 	var refund := 0 if is_new else duplicate_refund(result["rarity"])
 	result["duplicate"] = not is_new
@@ -185,7 +219,7 @@ func open_crate() -> Dictionary:
 	var stop := low + _random_below(high - low + 1)
 	var strip: Array[Dictionary] = []
 	for i: int in length:
-		strip.append({"char": result["char"], "rarity": result["rarity"]} if i == stop else _roll(table, characters))
+		strip.append({"char": result["char"], "rarity": result["rarity"]} if i == stop else _roll(characters, rarities))
 	return {
 		"ok": true, "result": result, "strip": strip, "stop_index": stop,
 		"first": first, "price": crate_price(), "balance": coins(),
@@ -200,23 +234,6 @@ func finish_crate() -> void:
 		coins_changed.emit(coins(), refund)
 
 
-func _crate_characters(first: bool) -> PackedStringArray:
-	var ids := PackedStringArray()
-	var content := get_node_or_null("/root/Content") if is_inside_tree() else null
-	if content != null:
-		ids = content.call("character_ids")
-	if ids.is_empty():
-		ids = PackedStringArray(FALLBACK_CHARACTERS)
-	if first:
-		var others := PackedStringArray()
-		for id: String in ids:
-			if id != str(SaveScript.STARTER["char"]):
-				others.append(id)
-		if not others.is_empty():
-			return others
-	return ids
-
-
 func _first_table() -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
 	for row: Dictionary in _table:
@@ -225,11 +242,13 @@ func _first_table() -> Array[Dictionary]:
 	return _normalise(out)
 
 
-func _roll(table: Array[Dictionary], characters: PackedStringArray) -> Dictionary:
-	return {"char": characters[_random_below(characters.size())], "rarity": _roll_rarity(table)}
+func _roll(characters: Array[Dictionary], rarities: Array[Dictionary]) -> Dictionary:
+	var fighter := _roll_id(characters)
+	var rarity := _roll_id(rarities)
+	return {"char": fighter, "rarity": rarity}
 
 
-func _roll_rarity(table: Array[Dictionary]) -> String:
+func _roll_id(table: Array[Dictionary]) -> String:
 	var total := 0
 	for row: Dictionary in table:
 		total += int(row["weight"])
@@ -238,7 +257,7 @@ func _roll_rarity(table: Array[Dictionary]) -> String:
 		pick -= int(row["weight"])
 		if pick < 0:
 			return str(row["id"])
-	return "standard"
+	return str(table.back()["id"])
 
 
 ## An even secure random number from 0 to n - 1.
@@ -287,12 +306,24 @@ static func _load_table() -> Array[Dictionary]:
 	return _normalise(out)
 
 
-## Whole-number weights, so the odds are exact. "chance" always adds up to 100.
+## Only integer weights enter a draw. For repeating first-crate fractions, distribute
+## leftover hundredths of a percent by largest remainder so the labels sum to 100%.
 static func _normalise(rows: Array[Dictionary]) -> Array[Dictionary]:
 	var total := 0
 	for row: Dictionary in rows:
 		row["weight"] = int(row["weight"]) if row.has("weight") else maxi(0, roundi(float(row["chance"]) * 10000.0))
 		total += int(row["weight"])
+	if total <= 0:
+		return []
+	var remaining := 10000
 	for row: Dictionary in rows:
-		row["chance"] = 100.0 * float(row["weight"]) / float(maxi(1, total))
+		row["chance"] = 100.0 * float(row["weight"]) / float(total)
+		row["basis_points"] = floori(10000.0 * float(row["weight"]) / float(total))
+		remaining -= int(row["basis_points"])
+	if remaining > 0:
+		var ranked := rows.duplicate()
+		ranked.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+			return (int(a["weight"]) * 10000) % total > (int(b["weight"]) * 10000) % total)
+		for i: int in remaining:
+			ranked[i]["basis_points"] += 1
 	return rows

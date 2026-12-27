@@ -10,11 +10,13 @@ signal start_pressed()
 const STOCKS: Array = [1, 2, 3, 4, 5]
 const TIMES: Array = [0, 180, 300, 420, 480, 600]
 const LEVELS: Array = ["easy", "normal", "hard", "expert", "nightmare"]
+const WEAPON_INTERVALS := [0, 10, 20, 30] # Off is a switch, not a zero-second respawn.
 
 var mode := "solo"
 var focus := 0
 var _arenas: PackedStringArray = []
-var _v := {"arena": "dojo", "stocks": 3, "time": 420, "balanced": false, "difficulty": "normal"}
+var _v := {"arena": "dojo", "stocks": 3, "time": 420, "balanced": false, "difficulty": "normal",
+	"weapons": true, "weapon_interval": 20}
 var _rows: Array[String] = []
 var _hover := -1
 
@@ -34,7 +36,8 @@ func setup(m: String, args: Dictionary) -> void:
 	else:
 		_v["time"] = 0
 	_rows.append("balanced")
-	_rows.append("start")
+	if mode != "online":
+		_rows.append_array(["weapons", "start"])
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	mouse_default_cursor_shape = Control.CURSOR_ARROW
 	focus = _rows.size() - 1 if mode != "online" else 0
@@ -45,9 +48,9 @@ func values() -> Dictionary:
 
 
 func apply(s: Dictionary) -> void:
-	for k: String in ["arena", "stocks", "time", "balanced", "difficulty"]:
+	for k: String in _v:
 		if s.has(k):
-			_v[k] = int(s[k]) if k in ["stocks", "time"] else s[k]
+			_v[k] = int(s[k]) if k in ["stocks", "time", "weapon_interval"] else s[k]
 	queue_redraw()
 
 
@@ -60,6 +63,7 @@ func summary() -> String:
 		parts.append(_text("time"))
 	if _v["balanced"]:
 		parts.append("Balanced")
+	parts.append("Weapons " + _text("weapons"))
 	return "   ".join(parts)
 
 
@@ -69,6 +73,7 @@ func _text(k: String) -> String:
 		"stocks": return str(_v["stocks"])
 		"time": return "No time limit" if int(_v["time"]) == 0 else Kit.clock(int(_v["time"]))
 		"balanced": return "On" if _v["balanced"] else "Off"
+		"weapons": return "%d s" % _v["weapon_interval"] if _v["weapons"] else "Off"
 		"difficulty": return str(_v["difficulty"]).capitalize()
 	return ""
 
@@ -93,6 +98,12 @@ func _change(k: String, dir: int) -> void:
 		"time": _v[k] = TIMES[posmod(maxi(0, TIMES.find(_v[k])) + dir, TIMES.size())]
 		"difficulty": _v[k] = LEVELS[posmod(LEVELS.find(_v[k]) + dir, LEVELS.size())]
 		"balanced": _v[k] = not _v[k]
+		"weapons":
+			var current := int(_v["weapon_interval"]) if _v["weapons"] else 0
+			var seconds := int(WEAPON_INTERVALS[posmod(WEAPON_INTERVALS.find(current) + dir, WEAPON_INTERVALS.size())])
+			_v["weapons"] = seconds > 0
+			if seconds > 0:
+				_v["weapon_interval"] = seconds
 		_: return
 	Kit.ui_sound(&"move")
 	changed.emit()
@@ -106,8 +117,8 @@ func _list_rect() -> Rect2:
 
 func _row_rect(i: int) -> Rect2:
 	var l := _list_rect()
-	var n := _rows.size() - 1 # the start button is taller
-	var bh := 84.0 if mode != "online" else 0.0
+	var n := _rows.size() - int(_rows.has("start"))
+	var bh := (72.0 if n >= 6 else 84.0) if mode != "online" else 0.0
 	var h := minf(58.0, (l.size.y - bh - 12.0) / float(n))
 	if _rows[i] == "start":
 		return Rect2(l.position.x, l.end.y - bh, l.size.x, bh)
@@ -162,7 +173,7 @@ func _draw() -> void:
 	T.draw_double(self, Vector2(0, 2), Vector2(size.x, 2), Color(T.PAPER, 0.35), -8.0)
 	for i in _arenas.size():
 		_draw_arena(i)
-	var labels := {"arena": "Arena", "difficulty": "Difficulty", "stocks": "Stocks", "time": "Time", "balanced": "Balanced stats"}
+	var labels := {"arena": "Arena", "difficulty": "Difficulty", "stocks": "Stocks", "time": "Time", "balanced": "Balanced stats", "weapons": "Weapon spawns"}
 	for i in _rows.size():
 		var r := _row_rect(i)
 		var on := i == focus
@@ -180,7 +191,8 @@ func _draw() -> void:
 			draw_rect(Rect2(r.position, Vector2(6, r.size.y)), T.RED)
 		draw_line(Vector2(r.position.x, r.end.y + 1.0), Vector2(r.end.x, r.end.y + 1.0), T.LINE_SOFT, 1.0)
 		var f := T.style_font(&"label")
-		var px := mini(T.fs(&"label"), int(r.size.y * 0.6))
+		var px := mini(T.fs(&"label"), int(r.size.y * 0.65))
+		px = Kit.fit_px(f, labels[_rows[i]], px, r.size.x * 0.42 - 28.0)
 		var ty := r.get_center().y + (f.get_ascent(px) - f.get_descent(px)) * 0.5
 		draw_string(f, Vector2(r.position.x + 22.0, ty), labels[_rows[i]], HORIZONTAL_ALIGNMENT_LEFT, -1, px, T.PAPER if on else T.PAPER_DIM)
 		var vx := r.position.x + r.size.x * 0.42
@@ -192,23 +204,32 @@ func _draw() -> void:
 			draw_polyline(PackedVector2Array([c + Vector2(-4.0 * d, -9), c + Vector2(5.0 * d, 0), c + Vector2(-4.0 * d, 9)]), T.PAPER if on else T.PAPER_MUTE, 3.0, true)
 
 
+func _draw_art(tex: Texture2D, r: Rect2, on: bool) -> void:
+	var ts := tex.get_size()
+	var k := maxf(r.size.x / ts.x, r.size.y / ts.y)
+	var src := r.size / k
+	draw_texture_rect_region(tex, r, Rect2((ts - src) * 0.5, src), Color.WHITE if on else Color(0.45, 0.42, 0.42))
+
+
 func _draw_arena(i: int) -> void:
 	var r := _arena_rect(i)
 	var id := _arenas[i]
 	var on: bool = id == _v["arena"]
 	var a: Dictionary = Kit.content().call("arena", id)
 	draw_rect(r, Color("1a1216"))
-	var drew := false
-	var dir := str(Kit.content().call("arena_dir", id)) if Kit.content().has_method("arena_dir") else ""
-	for l: Dictionary in a.get("layers", []):
-		var tex := T.art(dir + "/" + str(l.get("file", "")))
-		if tex == null or str(l.get("blend", "mix")) != "mix":
-			continue
-		var ts := tex.get_size()
-		var k := maxf(r.size.x / ts.x, r.size.y / ts.y)
-		var src := r.size / k
-		draw_texture_rect_region(tex, r, Rect2((ts - src) * 0.5, src), Color.WHITE if on else Color(0.45, 0.42, 0.42))
-		drew = true
+	var dir := str(Kit.content().call("arena_dir", id))
+	var thumbnail := T.art(dir.path_join(str(a["thumbnail"]))) if a.has("thumbnail") else null
+	var drew := thumbnail != null
+	if drew:
+		_draw_art(thumbnail, r, on)
+	else:
+		for l: Dictionary in a.get("layers", []):
+			if str(l.get("blend", "mix")) != "mix":
+				continue
+			var tex := T.art(dir.path_join(str(l.get("file", ""))))
+			if tex != null:
+				_draw_art(tex, r, on)
+				drew = true
 	# The platform layout, to scale. Useful with artwork too, so it always shows for the chosen arena.
 	if on or not drew:
 		var blast: Array = a.get("camera", [-1100, -800, 1100, 400])

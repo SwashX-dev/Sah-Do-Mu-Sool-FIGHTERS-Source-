@@ -63,14 +63,19 @@ func enter(_args: Dictionary) -> void:
 	right.add_child(T.label("Characters", &"h2"))
 	var chars: Dictionary = s.get("chars", {})
 	if chars.is_empty():
-		right.add_child(T.label("Finish an online or single-player match to see results here.", &"body", T.PAPER_DIM))
-		return
+		right.add_child(T.label("Play online or in single player to record results.", &"body", T.PAPER_DIM))
 	_line(right, ["", "Matches", "Wins", "Win rate"], &"body", T.PAPER_MUTE)
-	var ids: Array = chars.keys()
-	ids.sort_custom(func(a: String, b: String) -> bool: return _i(chars[a], "matches") > _i(chars[b], "matches"))
-	for id: String in ids:
-		var c: Dictionary = chars[id]
-		_line(right, [String(Content.character(id).get("name", id.capitalize())), str(_i(c, "matches")), str(_i(c, "wins")), "%d%%" % roundi(float(c.get("win_rate", 0.0)) * 100.0)], &"num", T.PAPER)
+	# Keep historical results, then show unplayed fighters in roster order.
+	var played: Array = chars.keys()
+	played.sort_custom(func(a: String, b: String) -> bool: return _i(chars[a], "matches") > _i(chars[b], "matches"))
+	for id in Content.character_ids():
+		if not chars.has(id):
+			played.append(id)
+	for id: String in played:
+		var c: Dictionary = chars.get(id, {})
+		var matches := _i(c, "matches")
+		var rate := "%d%%" % roundi(float(c.get("win_rate", 0.0)) * 100.0) if matches > 0 else "—"
+		_line(right, [String(Content.character(id).get("name", id.capitalize())), str(matches), str(_i(c, "wins")), rate], &"num", T.PAPER if matches > 0 else T.PAPER_MUTE)
 
 
 func first_focus() -> Control:

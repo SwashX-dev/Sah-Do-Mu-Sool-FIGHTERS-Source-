@@ -29,7 +29,7 @@ const Signaling := preload("res://Networking/signaling.gd")
 const PeerLink := preload("res://Networking/peer_link.gd")
 const Rollback := preload("res://Networking/rollback_session.gd")
 
-const DEFAULT_SETTINGS := {"stocks": 3, "time": 420, "arena": "dojo", "balanced": false}
+const DEFAULT_SETTINGS := Proto.DEFAULT_SETTINGS
 const ROUTE_TIMEOUT_MS := 16000
 const PROBE_MS := 900
 const FIND_TIMEOUT_MS := 14000
@@ -203,7 +203,7 @@ func leave_room() -> void:
 
 
 func set_loadout(char_id: String, rarity_id: String) -> void:
-	if not Proto.is_id(char_id, 32) or not Proto.is_id(rarity_id, 24):
+	if state in [S.IN_MATCH, S.RESULTS] or not Proto.is_id(char_id, 32) or not Proto.is_id(rarity_id, 24):
 		return
 	_me.char = char_id
 	_me.rarity = rarity_id
@@ -229,13 +229,17 @@ func set_ready(ready: bool) -> void:
 		lobby_changed.emit(lobby)
 
 
-## Host only. Takes any subset of stocks, time, arena, balanced. Clears both ready flags when something changes.
+## Host only. Takes any subset of DEFAULT_SETTINGS and clears both ready flags on change.
 func set_match_settings(settings: Dictionary) -> void:
 	if not _host or lobby.is_empty() or (state != S.LOBBY and state != S.WAITING):
 		return
 	var next := Proto.clean_settings(settings, _settings, _content_ids("arena_ids"))
 	if next == _settings:
 		return
+	# A late start acknowledgement must never launch the previous rules.
+	if not _start.is_empty():
+		_send({"t": "start_fail", "mid": _start.mid, "why": "rules"})
+		_start = {}
 	_settings = next
 	lobby.settings = next.duplicate()
 	for p: Dictionary in lobby.players:
@@ -435,6 +439,15 @@ func _on_signal(m: Dictionary) -> void:
 				_add_candidates(_attempt.box.open_json(Marshalls.base64_to_raw(m.box), "sh" if _host else "sj"))
 
 
+## The discovery, reconnect and direct-link handshakes must agree on compatibility.
+func _mismatch(m: Dictionary) -> String:
+	if m.proto != Proto.PROTOCOL:
+		return "protocol"
+	if m.ver != _version():
+		return "version"
+	return "content" if m.hash != _content_hash() else ""
+
+
 func _on_find(m: Dictionary) -> void:
 	var now := Time.get_ticks_msec()
 	if now - _find_window > 1000:
@@ -443,25 +456,18 @@ func _on_find(m: Dictionary) -> void:
 	_finds += 1
 	if _finds > 8:
 		return
-	var why := ""
-	var info := ""
+	var why := _mismatch(m)
 	var resume: bool = _token != "" and m.token == _token
-	if m.proto != Proto.PROTOCOL:
-		why = "protocol"
-	elif m.ver != _version():
-		why = "version"
-		info = _version()
-	elif m.hash != _content_hash():
-		why = "content"
-	elif not resume and (lobby.players.size() > 1 or state != S.WAITING):
-		why = "full"
-	elif _attempt.get("nj") == m.nj:
-		_send_offer(true)
-		return
-	elif not _attempt.is_empty() and _attempt.cid != m.cid and now - int(_attempt.at) < LINK_TIMEOUT_MS:
-		why = "full"
+	if why == "":
+		if not resume and (lobby.players.size() > 1 or state != S.WAITING):
+			why = "full"
+		elif _attempt.get("nj") == m.nj:
+			_send_offer(true)
+			return
+		elif not _attempt.is_empty() and _attempt.cid != m.cid and now - int(_attempt.at) < LINK_TIMEOUT_MS:
+			why = "full"
 	if why != "":
-		_sig.send("j", {"t": "no", "nj": m.nj, "why": why, "info": info})
+		_sig.send("j", {"t": "no", "nj": m.nj, "why": why, "info": _version() if why == "version" else ""})
 		return
 	if not (m.pub as String).begins_with("-----BEGIN PUBLIC KEY-----"):
 		return
@@ -643,11 +649,10 @@ func _restored() -> void:
 	if _host:
 		_sync_lobby()
 		_check_rematch()
-	elif not lobby.is_empty():
+	elif state == S.LOBBY and not lobby.is_empty():
 		# Anything the host may have missed while the line was down.
 		_send({"t": "loadout", "char": _me.char, "rarity": _me.rarity, "name": _me.name})
-		if state == S.LOBBY:
-			_send({"t": "ready", "on": lobby.players[1].ready})
+		_send({"t": "ready", "on": lobby.players[1].ready})
 	if state == S.RESULTS:
 		if not _my_result.is_empty():
 			_send(_my_result)
@@ -867,7 +872,7 @@ func _on_ctl_channel(link: RefCounted, b: PackedByteArray) -> void:
 
 
 func _on_hello(m: Dictionary) -> void:
-	var why := "protocol" if m.proto != Proto.PROTOCOL else "version" if m.ver != _version() else "content" if m.hash != _content_hash() else ""
+	var why := _mismatch(m)
 	if why != "":
 		_send({"t": "deny", "why": why, "info": _version()})
 		_retire(_link)
@@ -912,7 +917,7 @@ func _on_message(m: Dictionary) -> void:
 					pass # the host changed a setting, so ready up again
 				lobby_changed.emit(lobby)
 		"loadout":
-			if _host:
+			if _host and state == S.LOBBY:
 				_apply_loadout(1, m.name, m.char, m.rarity)
 				_sync_lobby()
 		"ready":
@@ -1024,6 +1029,9 @@ func _on_start(m: Dictionary) -> void:
 		_send({"t": "start_fail", "mid": m.mid, "why": "not_ready"})
 		return
 	var l: Dictionary = m.lobby
+	if l.settings != lobby.settings:
+		_send({"t": "start_fail", "mid": m.mid, "why": "rules"})
+		return
 	var mine := {"char": _me.char, "rarity": _me.rarity}
 	_check_ids(mine)
 	if l.players[1].char != mine.char or l.players[1].rarity != mine.rarity:
@@ -1082,13 +1090,14 @@ func _build_cfg(l: Dictionary, rng_seed: int) -> Dictionary:
 	for p: Dictionary in l.players:
 		players.append({"name": p.name, "char": p.char, "rarity": p.rarity, "kind": "human" if p.slot == local_slot() else "remote", "local_slot": 0})
 	return {"seed": rng_seed, "arena": arena, "stocks": l.settings.stocks, "time": l.settings.time, "balanced": l.settings.balanced,
+			"weapons": l.settings.get("weapons", DEFAULT_SETTINGS.weapons), "weapon_interval": l.settings.get("weapon_interval", DEFAULT_SETTINGS.weapon_interval),
 			"mode": "online", "difficulty": "normal", "players": players}
 
 
 ## Covers the config and both compiled loadouts, so different numbers are caught before the first tick.
 func _cfg_check(cfg: Dictionary) -> String:
 	var content := get_node_or_null("/root/Content")
-	var parts := [cfg.seed, cfg.arena, cfg.stocks, cfg.time, cfg.balanced]
+	var parts := [cfg.seed, cfg.arena, cfg.stocks, cfg.time, cfg.balanced, cfg.weapons, cfg.weapon_interval]
 	for p: Dictionary in cfg.players:
 		parts.append([p.name, p.char, p.rarity])
 		if content != null:

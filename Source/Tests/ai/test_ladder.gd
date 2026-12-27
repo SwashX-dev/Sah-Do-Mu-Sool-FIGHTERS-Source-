@@ -1,6 +1,6 @@
 extends SceneTree
-## Does a higher level beat the one below it? Plays every pairing of characters on every arena, so character strength
-## cancels out: characters^2 * arenas games for each pair of levels.
+## Does a higher level beat the one below it? Play both sides of each matchup.
+## This costs characters * arenas games per level pair.
 ## Args: nothing for all pairs, or <lower> <higher> to run one pair (so pairs can run side by side), then [first seed].
 const Runner = preload("res://Tests/ai/arena_runner.gd")
 const ORDER: Array[String] = ["easy", "normal", "hard", "expert", "nightmare"]
@@ -48,33 +48,32 @@ func _ladder(low: String, high: String, first_seed: int) -> int:
 	var blocked := 0
 	var games := 0
 	var game_seed := first_seed * 1000
-	for a: String in runner.content.call("character_ids"):
-		for b: String in runner.content.call("character_ids"):
-			for arena: String in runner.content.call("arena_ids"):
-				game_seed += 1
-				# `a` always plays the higher level. The side changes every game.
-				var swap := games % 2 == 1
-				var r := runner.play([b, a] if swap else [a, b], [low, high] if swap else [high, low], arena, game_seed, 2, 120)
-				var high_slot := 1 if swap else 0
-				games += 1
-				if r["winner"] == high_slot:
-					wins += 1
-					by_char[a] = int(by_char.get(a, 0)) + 1
-				elif r["winner"] >= 0:
-					losses += 1
-				else:
-					draws += 1
-				unfinished += 0 if r["done"] else 1
-				falls[high] += r["falls"][high_slot]
-				falls[low] += r["falls"][1 - high_slot]
-				sds[high] += r["sd"][high_slot]
-				sds[low] += r["sd"][1 - high_slot]
-				notes.append_array(r["sd_notes"])
-				ticks += r["ticks"]
-				think += r["think_us"]
-				blocked += r["blocked"]
+	for game: Array in runner.schedule(first_seed):
+		game_seed += 1
+		var a: String = game[0]
+		var b: String = game[1]
+		var swap: bool = game[3]
+		var r := runner.play([b, a] if swap else [a, b], [low, high] if swap else [high, low], game[2], game_seed, 2, 120)
+		var high_slot := 1 if swap else 0
+		games += 1
+		if r["winner"] == high_slot:
+			wins += 1
+			by_char[a] = int(by_char.get(a, 0)) + 1
+		elif r["winner"] >= 0:
+			losses += 1
+		else:
+			draws += 1
+		unfinished += 0 if r["done"] else 1
+		falls[high] += r["falls"][high_slot]
+		falls[low] += r["falls"][1 - high_slot]
+		sds[high] += r["sd"][high_slot]
+		sds[low] += r["sd"][1 - high_slot]
+		notes.append_array(r["sd_notes"])
+		ticks += r["ticks"]
+		think += r["think_us"]
+		blocked += r["blocked"]
 	var share := float(wins) / maxf(1.0, wins + losses)
-	print("%s beats %s: %d-%d (%d draws), %.0f%%. Wins by character %s. Average game %d s, %.1f blocks. Unforced falls: %s %d/%d, %s %d/%d. think %.0f us" % [
+	print("%s beats %s: %d-%d (%d draws), %.1f%%. Wins by character %s. Average game %d s, %.1f blocks. Unforced falls: %s %d/%d, %s %d/%d. think %.0f us" % [
 		high, low, wins, losses, draws, share * 100.0, by_char, ticks / games / 60, float(blocked) / games, high, sds[high], falls[high], low, sds[low], falls[low], think / games])
 	if args_verbose():
 		print("  ", notes)

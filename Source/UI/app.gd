@@ -33,6 +33,7 @@ var match_cfg: Dictionary = {}
 ## Keys of match_view.set_training(), plus "difficulty" for a computer opponent (applies from the next match).
 var training_options: Dictionary = {
 	"dummy": "stand", "difficulty": "normal", "infinite_health": false, "hitboxes": false, "frame_data": false,
+	"refill_ultimate": true,
 }
 
 var _host: Control = null

@@ -1,0 +1,171 @@
+#!/usr/bin/env python3
+"""Exercise the published portable client on a fresh GitHub-hosted runner.
+
+    python3 Tools/build/previous_client/run.py --previous 1.0.0 --expected 1.1.0
+
+Use windows-2025 or macos-15-intel after publication. No editor, token, local
+install path or alternate release feed is needed. Only the OLD zip is fetched
+here. The old client's boot screen, updater and installer do the rest.
+"""
+import argparse
+import hashlib
+import os
+from pathlib import Path
+import platform
+import subprocess
+import sys
+import tempfile
+import time
+import urllib.request
+import zipfile
+
+
+REPO = "SwashX-dev/Sah-Do-Mu-Sool-FIGHTERS-Source-"
+GAME = "SahDoMuSoolFighters"
+MAC = sys.platform == "darwin"
+SYSTEM = "macOS" if MAC else "Windows"
+ARCHIVE = f"{GAME}-{SYSTEM}.zip"
+# Pin the original binaries independently of the new release and its manifest.
+PREVIOUS = {
+    "1.0.0": {
+        "Windows": "5ae9b569259f749a933df89b1ef05028fd1d2b3278c4c40ffa130163eca5fe6a",
+        "macOS": "35603a68f2043cb3203e97f68779d71e79a161c3e5b8040d0ac208394801e29c",
+    },
+}
+
+
+def runner_temp() -> Path:
+    env = os.environ
+    supported = ((MAC and platform.mac_ver()[0].startswith("15.")) or
+                 (sys.platform == "win32" and sys.getwindowsversion().build == 26100))
+    if not (supported and env.get("GITHUB_ACTIONS") == "true"
+            and env.get("RUNNER_ENVIRONMENT") == "github-hosted"
+            and env.get("RUNNER_ARCH") == "X64" and env.get("RUNNER_OS") == SYSTEM
+            and env.get("GITHUB_REPOSITORY", "").lower() == REPO.lower()
+            and env.get("RUNNER_TEMP") and Path(env["RUNNER_TEMP"]).is_absolute()):
+        sys.exit("Only available in this repository's GitHub-hosted windows-2025 or macos-15-intel jobs.")
+    return Path(env["RUNNER_TEMP"]).resolve(strict=True)
+
+
+def verify_mac(install: Path) -> None:
+    if MAC:
+        subprocess.run(["/usr/bin/codesign", "--verify", "--deep", "--strict", install / f"{GAME}.app"],
+                       check=True, timeout=60)
+
+
+def fetch_previous(work: Path, version: str) -> Path:
+    url = f"https://github.com/{REPO}/releases/download/v{version}/{ARCHIVE}"
+    print("Downloading", url, flush=True)
+    archive = work / ARCHIVE
+    digest = hashlib.sha256()
+    with urllib.request.urlopen(url, timeout=90) as response, archive.open("xb") as output:
+        for block in iter(lambda: response.read(1024 * 1024), b""):
+            digest.update(block)
+            output.write(block)
+    if digest.hexdigest() != PREVIOUS[version][SYSTEM]:
+        sys.exit(f"Refusing to run {ARCHIVE} with unexpected SHA-256 {digest.hexdigest()}")
+    print("Verified v" + version, digest.hexdigest(), flush=True)
+    if MAC:
+        install = work / "Applications"
+        subprocess.run(["/usr/bin/ditto", "-x", "-k", archive, install], check=True, timeout=90)
+        verify_mac(install)
+        exe, = (install / f"{GAME}.app/Contents/MacOS").iterdir()
+        return exe
+    with zipfile.ZipFile(archive) as package:
+        package.extractall(work)
+    return work / GAME / f"{GAME}.exe"
+
+
+def read(path: Path) -> str:
+    return path.read_text(encoding="utf-8", errors="replace") if path.exists() else ""
+
+
+def exercise(exe: Path, install: Path, work: Path, previous: str, expected: str) -> bool:
+    # The 1.0.0 installer passes only the handshake to the new process. Give
+    # both processes the same empty home instead of passing --profile to one.
+    home = work / "home"
+    home.mkdir()
+    # Godot may use OS profile APIs rather than APPDATA or HOME. Give both
+    # processes a fresh application directory as well, including each retry.
+    profile = f"{install.parent.name}-{work.name}"
+    data = (home / "Library/Application Support" if MAC else home) / profile
+    driver = Path(__file__).resolve().with_name("driver.gd")
+    exe.with_name("override.cfg").write_text(
+        f'[application]\nconfig/custom_user_dir_name="{profile}"\n'
+        f'[autoload]\nPreviousClientProbe="{driver.as_posix()}"\n', encoding="utf-8")
+    events = work / "events.txt"
+    env = dict(os.environ, HOME=str(home), USERPROFILE=str(home), APPDATA=str(home),
+               LOCALAPPDATA=str(home), TEMP=str(home), TMP=str(home), TMPDIR=str(home),
+               SDMS_PROFILE=profile, SDMS_EVENTS=events.as_posix(),
+               SDMS_INSTALL=install.as_posix(), SDMS_PREVIOUS=previous, SDMS_EXPECTED=expected)
+    env.pop("SDMS_UPDATE_BASE", None)
+    log = work / "previous.log"
+    child_log = data / "logs/godot.log"
+    try:
+        with (work / "console.log").open("wb") as console:
+            result = subprocess.run([exe, "--headless", "--log-file", log], cwd=work,
+                                    env=env, timeout=480, stdout=console, stderr=subprocess.STDOUT)
+            if result.returncode == 2 and "RETRY " in read(events) and "SCRIPT ERROR" not in read(log):
+                return False
+            if result.returncode:
+                sys.exit(f"Previous client exited with code {result.returncode}")
+            # The updater itself starts a second, independent process.
+            until = time.monotonic() + 80
+            while time.monotonic() < until:
+                trace = read(events)
+                if "FAIL " in trace or "RELAUNCH PASS" in trace:
+                    break
+                time.sleep(0.25)
+        trace = read(events)
+        if ("FAIL " in trace or "RELAUNCH PASS" not in trace or "INSTALLING" not in trace
+                or "SCRIPT ERROR" in read(log) + read(child_log) + read(work / "console.log")
+                or (install / ".sdms-update").exists() or exe.with_name("override.cfg").exists()):
+            sys.exit("The previous client did not complete a clean upgrade and profile reload")
+    finally:
+        print(read(events), flush=True)
+        print(read(log)[-2500:], read(child_log)[-2500:], read(work / "console.log")[-2500:], flush=True)
+
+    verify_mac(install)
+    smoke = work / "smoke.log"
+    code = subprocess.run([exe, "--headless", "--log-file", smoke, "--", "--smoke-test"],
+                          env=env, cwd=work, timeout=120, stdout=subprocess.DEVNULL,
+                          stderr=subprocess.STDOUT).returncode
+    output = read(smoke)
+    print(output, flush=True)
+    if (code or f"SMOKE start: version {expected}, {SYSTEM} " not in output
+            or "SMOKE PASS" not in output or "SCRIPT ERROR" in output):
+        sys.exit(f"The upgraded game failed the v{expected} smoke check, exit code {code}")
+    print(f"PASS {SYSTEM} portable v{previous} -> v{expected}, live update, relaunch, profile and smoke")
+    return True
+
+
+def verify(work: Path, previous: str, expected: str) -> None:
+    exe = fetch_previous(work, previous)
+    install = exe.parents[3] if MAC else exe.parent
+    # Release templates disable -s. Load an observer alongside the packaged
+    # autoloads without replacing the main scene, updater, executable or PCK.
+    if exe.with_name("override.cfg").exists():
+        sys.exit("Unexpected configuration override in release archive")
+    # GitHub's latest redirect may still be catching up. Only retry an initial
+    # feed check, never a failed download, installation or profile assertion.
+    for attempt, delay in enumerate((0, 10, 20, 40)):
+        time.sleep(delay)
+        trial = work / f"trial-{attempt}"
+        trial.mkdir()
+        if exercise(exe, install, trial, previous, expected):
+            return
+    sys.exit(f"The previous client could not discover v{expected} after four launches")
+
+
+def main() -> None:
+    sys.stdout.reconfigure(errors="replace")
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--previous", required=True, choices=PREVIOUS)
+    parser.add_argument("--expected", required=True, choices=["1.1.0"])
+    args = parser.parse_args()
+    with tempfile.TemporaryDirectory(dir=runner_temp(), prefix="sdms-previous-") as folder:
+        verify(Path(folder), args.previous, args.expected)
+
+
+if __name__ == "__main__":
+    main()

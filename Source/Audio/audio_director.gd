@@ -20,6 +20,7 @@ const SILENT_DB := -80.0
 
 ## name: [max voices, cooldown ms, random pitch +-, gain dB, priority 0..3]
 const RULES: Dictionary = {
+	&"bamboo": [3, 45, 0.09, 0.0, 1], &"swords": [3, 65, 0.06, 0.0, 1], &"burst": [2, 100, 0.03, 0.0, 3],
 	&"whoosh_light": [4, 30, 0.06, 0.0, 0], &"whoosh_heavy": [3, 40, 0.05, 0.0, 1],
 	&"hit_light": [4, 25, 0.05, 0.0, 2], &"hit_medium": [4, 25, 0.045, 0.0, 2], &"hit_heavy": [3, 40, 0.04, 0.0, 3], &"hit_crit": [2, 60, 0.03, 0.0, 3],
 	&"block": [3, 30, 0.05, 0.0, 2], &"guard_break": [2, 80, 0.03, 0.0, 3], &"grab": [2, 60, 0.05, 0.0, 1], &"throw": [2, 60, 0.05, 0.0, 1],

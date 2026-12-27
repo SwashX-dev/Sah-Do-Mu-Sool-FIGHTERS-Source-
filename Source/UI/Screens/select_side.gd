@@ -4,7 +4,7 @@ extends Control
 
 const T = preload("res://UI/theme/ui_theme.gd")
 const Kit = preload("res://UI/Screens/select_kit.gd")
-const Stars = preload("res://UI/widgets/stars.gd")
+const Stars = preload("res://UI/Screens/select_stats.gd")
 const Picker = preload("res://UI/widgets/rarity_picker.gd")
 const Portrait = preload("res://UI/Screens/select_portrait.gd")
 const Preview = preload("res://UI/Screens/select_preview.gd")
@@ -23,10 +23,14 @@ var _shade: Control
 var _sheet: Control
 var _name: Label
 var _meta: Label
+var _rank: Label
 var _style: Label
 var _desc: Label
-var _sig_title: Label
-var _sig_text: Label
+var _weapon_label: Label
+var _weapon: Label
+var _ultimate_label: Label
+var _ultimate: Label
+var _effect: Label
 var _tag: Label
 var _empty: Label
 var _move: Label
@@ -60,12 +64,17 @@ func _ready() -> void:
 	picker.mouse_filter = Control.MOUSE_FILTER_STOP
 	_sheet.add_child(picker)
 	var align := HORIZONTAL_ALIGNMENT_RIGHT if mirrored else HORIZONTAL_ALIGNMENT_LEFT
-	_sig_title = _label(_sheet, &"h3", T.PAPER, align)
-	_sig_text = _label(_sheet, &"small", T.PAPER_DIM, align, true)
+	_weapon_label = _label(_sheet, &"num", T.PAPER_MUTE, align)
+	_weapon_label.text = "WEAPON"
+	_weapon = _label(_sheet, &"h3", T.PAPER, align)
+	_ultimate_label = _label(_sheet, &"num", T.PAPER_MUTE, align)
+	_ultimate = _label(_sheet, &"h3", T.PAPER, align)
+	_effect = _label(_sheet, &"small", T.PAPER_DIM, align, true)
 	_lock_text = _label(_sheet, &"body", T.PAPER_DIM, align, true)
 	var outer := HORIZONTAL_ALIGNMENT_RIGHT if mirrored else HORIZONTAL_ALIGNMENT_LEFT
 	_name = _label(self, &"hero", T.PAPER, outer)
 	_meta = _label(self, &"num", T.PAPER, outer)
+	_rank = _label(self, &"num", T.PAPER, outer)
 	_style = _label(self, &"small", T.PAPER_DIM, outer, true)
 	_desc = _label(self, &"small", T.PAPER_DIM, outer, true)
 	_tag = _label(self, &"h3", T.PAPER, HORIZONTAL_ALIGNMENT_CENTER)
@@ -107,6 +116,8 @@ func show_state(d: Dictionary) -> void:
 	_sheet.visible = on
 	for l: Label in [_name, _meta, _style, _desc]:
 		l.visible = on
+	if id != _char or not on:
+		Kit.set_rank(_rank, c)
 	if on:
 		var changed := id != _char
 		picker.visible = not is_locked
@@ -120,9 +131,12 @@ func show_state(d: Dictionary) -> void:
 			_style.text = str(c.get("style", ""))
 			_desc.text = str(c.get("description", ""))
 			var sig: Dictionary = c.get("signature", {})
-			_sig_title.text = str(sig.get("name", ""))
-			_sig_text.text = str(sig.get("text", ""))
-			stars.set_rows(Kit.star_rows(c))
+			_weapon.text = str(c.get("weapon", ""))
+			_weapon_label.visible = _weapon.text != ""
+			_ultimate_label.text = "ULTIMATE" if c.has("ultimate") else "SIGNATURE"
+			_ultimate.text = str(c.get("ultimate", sig.get("name", "")))
+			_effect.text = str(c.get("ultimate_description", sig.get("text", "")))
+			stars.set_fighter(c)
 			if not Kit.reduced_motion():
 				if _tween != null:
 					_tween.kill()
@@ -183,10 +197,14 @@ func layout() -> void:
 			l.position = Vector2(_mx(margin, tw), y)
 			l.size = Vector2(tw, lh)
 			y -= 8.0
-	var mh := _meta.get_combined_minimum_size().y
+	var rank_w := _rank.size.x + 12.0 if _rank.visible else 0.0
+	Kit.fit(_meta, _meta.text, &"num", tw - rank_w)
+	var mh := maxf(_meta.get_combined_minimum_size().y, _rank.size.y)
 	y -= mh + 4.0
-	_meta.size = Vector2(tw, mh)
-	_meta.position = Vector2(_mx(margin, tw), y)
+	_meta.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_meta.size = Vector2(tw - rank_w, mh)
+	_meta.position = Vector2(_mx(margin, tw - rank_w), y)
+	_rank.position = Vector2(_mx(margin + tw - _rank.size.x, _rank.size.x), y + (mh - _rank.size.y) * 0.5)
 	Kit.fit(_name, str(Kit.character(_char).get("name", _char)).to_upper() if _char != "" else "", &"hero", tw)
 	_name.size = Vector2(tw, 0)
 	var nh := float(_name.get_theme_font_size(&"font_size")) * 1.16
@@ -212,24 +230,36 @@ func layout() -> void:
 	picker.position = Vector2(0, 14)
 	picker.size = Vector2(sw, 74)
 	_lock_text.position = Vector2(0, 14)
+	_shrink(_lock_text, sw, 80.0)
 	_lock_text.size = Vector2(sw, 74)
 	stars.font = T.font(&"num")
-	stars.font_size = mini(T.scaled(24), 28)
+	stars.font_size = Kit.fit_px(stars.font, "Attack speed", mini(T.scaled(24), 28), 138.0)
 	stars.star_radius = 10.0
 	stars.label_width = 142.0
-	Kit.fit(_sig_title, _sig_title.text, &"h3", sw)
-	var title_h := float(_sig_title.get_theme_font_size(&"font_size")) * 1.3
-	_shrink(_sig_text, sw, h - 104.0 - 27.0 * 11.0 - title_h - 40.0)
-	var sig_h := title_h + _text_height(_sig_text, sw)
-	var room := h - 104.0 - sig_h - 30.0
-	stars.row_height = clampf(room / 11.0, 26.0, 40.0)
+	# Align the eleven base ratings across both players, even when Gavin has an extra line.
+	stars.row_height = clampf((h - 350.0) / float(Kit.STATS.size() + 1), 26.0, 40.0)
+	stars.update_minimum_size()
 	stars.position = Vector2(0, 104)
-	stars.size = Vector2(sw, stars.row_height * 11.0)
-	var sy := 104.0 + stars.size.y + 16.0
-	_sig_title.position = Vector2(0, sy)
-	_sig_title.size = Vector2(sw, title_h)
-	_sig_text.position = Vector2(0, sy + title_h)
-	_sig_text.size = Vector2(sw, sig_h - title_h)
+	stars.size = Vector2(sw, stars.row_height * stars.row_count())
+	var sy := stars.position.y + stars.size.y
+	# Leave space for the back foot of a wide stance near the floor.
+	var inset := lerpf(34.0, 0.0, wide)
+	var detail_w := sw - inset
+	var detail_x := inset if mirrored else 0.0
+	for l: Label in [_weapon_label, _weapon, _ultimate_label, _ultimate]:
+		if not l.visible or l.text.is_empty():
+			continue
+		var caption := l == _weapon_label or l == _ultimate_label
+		if caption:
+			sy += 9.0
+		var px := mini(T.scaled(19), 21) if caption else mini(T.scaled(30), 32)
+		l.add_theme_font_size_override(&"font_size", Kit.fit_px(l.get_theme_font(&"font"), l.text, px, detail_w))
+		l.position = Vector2(detail_x, sy)
+		l.size = Vector2(detail_w, l.get_combined_minimum_size().y)
+		sy += l.size.y
+	_shrink(_effect, detail_w, h - sy - 12.0)
+	_effect.position = Vector2(detail_x, sy)
+	_effect.size = Vector2(detail_w, _text_height(_effect, detail_w))
 	# Living fighter. Both halves use the same zoom, so the height difference is real.
 	var cx := w - lerpf(132.0, 230.0, maxf(wide * 0.8, compact))
 	preview.size = Vector2(300, h - 64.0)
@@ -240,7 +270,9 @@ func layout() -> void:
 
 
 func preview_zoom() -> float:
-	return clampf((size.y - 190.0) / 190.0, 1.0, 3.4)
+	# A taller canvas gives more headroom without widening the gap between the sheets.
+	var max_zoom := clampf(2.8 + (size.x - 960.0) / 140.0, 2.8, 3.4)
+	return clampf((size.y - 190.0) / 190.0, 1.0, max_zoom)
 
 
 func fighter_x() -> float:

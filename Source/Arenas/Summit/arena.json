@@ -1,0 +1,39 @@
+{
+  "schema": 1,
+  "id": "summit",
+  "name": "Golden Summit",
+  "order": 6,
+  "description": "An uninterrupted stone terrace with open skies.",
+  "thumbnail": "thumbnail.webp",
+  "solids": [[-660, 0, 1320, 180]],
+  "platforms": [],
+  "ledges": [[-660, 0, -1], [660, 0, 1]],
+  "blast": [-1270, -1010, 1270, 590],
+  "camera": [-1110, -820, 1110, 410],
+  "spawns": [[-320, 0], [320, 0], [-530, 0], [530, 0]],
+  "respawn": [0, -430],
+  "music": "temple",
+  "layers": [
+    {"file": "sky.webp", "parallax": 0.025, "z": -100},
+    {"file": "far.webp", "parallax": 0.11, "z": -90},
+    {"file": "mid.webp", "parallax": 0.21, "z": -80},
+    {"file": "near.webp", "parallax": 0.33, "z": -60, "props": [
+      {"kind": "banner", "file": "banner.webp", "pos": [424, 322], "width": 142, "len": 570},
+      {"kind": "banner", "file": "banner.webp", "pos": [2136, 322], "width": 142, "len": 570, "flip": true}
+    ]}
+  ],
+  "stage_art": [{"file": "stage.webp"}, {"file": "platform.webp"}],
+  "clouds": {"count": 8, "y": [0, 340], "speed": 18, "color": "#fff1d4bc", "parallax": 0.16, "scale": [0.6, 1.15], "z": -85},
+  "shafts": [
+    {"pos": [305, -292], "angle": 40, "size": [520, 1150], "color": "#ffdd853a", "parallax": 0.06, "speed": 0.25},
+    {"pos": [340, -305], "angle": 25, "size": [170, 970], "color": "#fff7c327", "parallax": 0.06, "speed": 0.34}
+  ],
+  "ambient": [
+    {"kind": "embers", "rate": 36, "color": "#ffe29bdd", "parallax": 1.0},
+    {"kind": "mist", "rate": 6, "color": "#ffe3b068", "parallax": 0.28, "z": -70, "area": [-1400, 240, 2800, 340]}
+  ],
+  "light": {
+    "tint": "#fff0db", "rim": "#ffcf69", "rim_strength": 0.24, "outline": 0.48,
+    "key": [0.76, -0.65], "shadow": 0.68, "dust": "#ebc38f", "reflection": 0.0
+  }
+}

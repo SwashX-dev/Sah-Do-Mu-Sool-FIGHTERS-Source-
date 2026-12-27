@@ -78,6 +78,54 @@ func _check_presentation(f: Fighter) -> void:
 	check(f.frame_index != high, "%s responds differently to a lower hit" % f.char_id)
 
 
+func _check_weapon_poses(f: Fighter) -> void:
+	var kit: Dictionary = root.get_node(^"Content").call(&"loadout", f.char_id, f.rarity_id, false)
+	var s := PackedInt64Array()
+	s.resize(C.F.SIZE)
+	s[C.F.WEAPON] = 1
+	s[C.F.GROUNDED] = 1
+	s[C.F.FACING] = 1
+	s[C.F.DRAW_X] = 60 * C.SUB
+	var clips: Dictionary = f.bank.anims
+	if not clips.has_all(["draw", "armed", "armed_run"]):
+		check(false, "%s missing painted weapon poses" % f.char_id)
+		return
+	var seen := {}
+	var clean := true
+	for i in 90:
+		s[C.F.DRAW_T] = maxi(C.DRAW_TICKS - i, 0)
+		f.tick(s, 0, {}, kit)
+		f.frame(1.0 / 60, Vector2.ZERO, {}, 0.0)
+		if i >= 3:
+			clean = clean and not f.weapon.visible and f.anim in ["draw", "armed"]
+			seen[f.anim + str(f.frame_index)] = true
+	check(clean and seen.size() == clips.draw.size() + clips.armed.size(), "%s draws and holds a single painted weapon set" % f.char_id)
+	s[C.F.STATE] = C.St.RUN
+	var carried := {}
+	for i in 90:
+		s[C.F.X] += 7 * C.SUB
+		s[C.F.VX] = 7 * C.SUB
+		if i == 45:
+			s[C.F.FACING] = -1
+		f.tick(s, 0, {}, kit)
+		f.frame(1.0 / 60, Vector2(s[C.F.X] / float(C.SUB), 0), {}, 0.0)
+		clean = clean and not f.weapon.visible and f.anim == "armed_run"
+		carried[f.frame_index] = true
+	check(clean and carried.size() == clips.armed_run.size(), "%s carries through every running pose and a turn" % f.char_id)
+	s[C.F.STATE] = C.St.ATTACK
+	var attack: Dictionary = kit.moves[kit.move_index.weapon_light1]
+	s[C.F.MOVE] = kit.move_index.weapon_light1
+	s[C.F.MOVE_T] = int(attack.hits[0].from)
+	f.tick(s, 0, attack, kit)
+	f.frame(1.0 / 60, Vector2.ZERO, attack, s[C.F.MOVE_T])
+	check(f.weapon.visible and f.weapon.grip_transform().is_finite() and f.anim != "armed_run", "%s takes the weapon into a live strike" % f.char_id)
+	s[C.F.STATE] = C.St.IDLE
+	s[C.F.WEAPON] = 0
+	f.tick(s, 0, {}, kit)
+	f.frame(1.0 / 60, Vector2.ZERO, {}, 0.0)
+	check(not f.weapon.visible and f.anim == "idle", "%s returns to the unarmed guard after discard" % f.char_id)
+
+
 func _run() -> void:
 	await process_frame
 	var mv := start("solo", ["cpu", "cpu"])
@@ -127,7 +175,20 @@ func _run() -> void:
 	mv.get(&"sim").load_state(s)
 	run(mv, 3)
 	check(mv.get(&"sim").S[b + C.F.DAMAGE] == 0, "infinite health resets the percentage")
+	var practice: RefCounted = mv.get(&"sim")
+	practice.S[C.H.SIZE + C.F.ULT_METER] = 0
+	run(mv, 1)
+	check(practice.S[C.H.SIZE + C.F.ULT_METER] == C.ULT_MAX, "training refills the human ultimate")
+	practice.S[b + C.F.MARK] = 1
+	practice.S[C.H.SIZE + C.F.ULT_T] = 900
+	practice.S[C.H.SIZE + C.F.ULT_STAGE] = 1
+	practice.S[C.H.SIZE + C.F.ULT_METER] = 0
 	mv.call(&"reset_positions")
+	check(practice.S[b + C.F.MARK] == 0 and practice.S[C.H.SIZE + C.F.ULT_T] == 0 and practice.S[C.H.SIZE + C.F.ULT_STAGE] == 0, "training reset clears active effects")
+	mv.call(&"set_training", "refill_ultimate", false)
+	mv.call(&"reset_positions")
+	run(mv, 1)
+	check(practice.S[C.H.SIZE + C.F.ULT_METER] == 0, "training can return to normal meter gain")
 	var sp: Array = mv.get(&"sim").arena["spawns"][1]
 	check(mv.get(&"sim").S[b + C.F.X] == int(sp[0]) * C.SUB, "position reset")
 	mv.free()
@@ -148,6 +209,7 @@ func _run() -> void:
 				if ended.size() == played:
 					break
 		_check_presentation(fv)
+		_check_weapon_poses(fv)
 		fv.free()
 	check(played >= 69 and ended.size() == played, "preview plays all moves to the end: %d of %d" % [ended.size(), played])
 	# The accelerated previews can enqueue many sounds in one frame. Let the mixer drain before teardown.

@@ -9,12 +9,22 @@ const C = preload("res://Scripts/sim/sim_const.gd")
 const Bank = preload("res://Scripts/match/sprite_bank.gd")
 const Atlas = preload("res://Scripts/match/fx_atlas.gd")
 const Belt = preload("res://Scripts/match/belt.gd")
+const Weapon = preload("res://Scripts/match/equipped_weapon.gd")
 const Fx = preload("res://Scripts/match/fx.gd")
 const BODY_SHADER = preload("res://Scripts/match/fighter.gdshader")
 const BELT_SHADER = preload("res://Scripts/match/belt.gdshader")
 const GHOST_SHADER = preload("res://Scripts/match/ghost.gdshader")
 const PAD := 8.0
 const GHOSTS := 7
+# Distance between successive contacts of the same foot in body heights,
+# forward lean at race pace (radians), and vertical hip travel in world px.
+const GAIT := {
+	"kyle": Vector3(1.53, 0.041, 4.0), "kaden": Vector3(1.68, 0.034, 5.0),
+	"gavin": Vector3(1.44, 0.026, 3.2), "isaiah": Vector3(1.55, 0.042, 2.4),
+	"logan": Vector3(1.57, 0.032, 4.2), "noel": Vector3(1.49, 0.023, 3.4),
+}
+const RUN_ROWS := 16
+const RUN_COLS := 15
 const SPIN_WORDS: PackedStringArray = ["spin", "round", "crescent", "sweep", "hook", "turn", "wheel", "spiral", "heel kick"]
 
 
@@ -51,6 +61,10 @@ var show_marker := false
 var show_shadow := true
 var reflection := 0.0
 var belt: Belt
+var weapon: Weapon
+var _draw_left := 0
+var _floor_catch := false
+var _draw_origin := Vector2.ZERO
 
 # state read by match_view and the overlay
 var anim := "idle"
@@ -84,6 +98,23 @@ var _move_id := ""
 var _smeared := {}
 var _run_phase := 0.0
 var _run_half := 0
+var _last_x := 0
+var _run_prev := 0.0
+var _run_weight := 0.0
+var _stride := 0.0
+var _step_px := 0.0
+var _hip_offset := Vector2.ZERO
+var _arm_swing := Vector2.ZERO
+var _running_mesh := false
+var _run_indices := PackedInt32Array()
+var _run_vertices := PackedVector2Array()
+var _run_uv := PackedVector2Array()
+var _run_colors := PackedColorArray([Color.WHITE])
+var _gait := Vector3.ZERO
+var _ult_age := 0
+var _ult_stage := 0
+var _pose_angle := 0.0
+var _pose_shift := Vector2.ZERO
 var _idle_t := 0.0
 var _air_anim := "jump"
 var _air_t := 0
@@ -145,6 +176,9 @@ func _init() -> void:
 	belt.material = _belt_mat
 	belt.z_index = 4
 	add_child(belt)
+	weapon = Weapon.new()
+	weapon.material = _belt_mat
+	add_child(weapon)
 	_front = _canvas(&"_draw_front", 5)
 	for i in GHOSTS:
 		_ghosts.append(Ghost.new())
@@ -169,6 +203,8 @@ func setup(p_char: String, p_rarity: String = "standard") -> void:
 		rar = content.call(&"rarity", p_rarity)
 	bank = Bank.get_bank(p_char)
 	height = float(def.get("height_cm", 170))
+	_gait = GAIT.get(char_id, GAIT.noel)
+	weapon.configure(char_id, height)
 	var presentation: Dictionary = def.get("presentation", {})
 	var grip: Array = presentation.get("ledge_grip_px", [])
 	_ledge_grip = Vector2(grip[0], grip[1]) if grip.size() == 2 else Vector2.INF
@@ -183,6 +219,7 @@ func setup(p_char: String, p_rarity: String = "standard") -> void:
 	# Tail colours follow the painted belts: near-black with a slate edge, white for Noel.
 	bd["color"] = bd.get("tail", "#dcdce2" if _smoke else "#141418")
 	bd["edge"] = bd.get("tail_edge", "#ffffff" if _smoke else "#3a3c46")
+	bd["donbow_nim"] = char_id in ["gavin", "isaiah"]
 	belt.configure(bd, float(hash(p_char) % 100) * 0.07 + slot)
 	_rar_a = Color(str(rar.get("color", "#f2f2f2")))
 	_rar_b = Color(str(rar.get("color2", "#b9bcc2"))).lightened(0.25)
@@ -236,6 +273,11 @@ func set_light(tint: Color, rim: Color, dir: Vector2, outline: float = 0.55) -> 
 # ---------------------------------------------------------------- standalone playback
 func play(p_anim: String, loop: bool = true) -> void:
 	_solo = true
+	weapon.visible = false
+	_draw_left = 0
+	_floor_catch = false
+	_ult_stage = 0
+	_run_weight = 0.0
 	_solo_anim = p_anim
 	_solo_loop = loop
 	_solo_move = {}
@@ -282,6 +324,10 @@ func _process(delta: float) -> void:
 		var fps := float(info.get("fps", 11))
 		var f := int(_solo_t * fps)
 		frame_index = f % n if _solo_loop else mini(f, n - 1)
+		if anim == "run":
+			_run_weight = 1.0
+			_stride = _solo_t * fps
+			frame_index = roundi(_stride) % n
 		ended = not _solo_loop and f >= n + 2
 	if ended:
 		var done := anim
@@ -306,7 +352,15 @@ func tick(S: PackedInt64Array, b: int, mv: Dictionary, loadout: Dictionary) -> v
 	_invuln = S[b + C.F.INVULN]
 	stamina = S[b + C.F.STAMINA] / 1000.0
 	_charge = S[b + C.F.CHARGE] / 1000.0
+	_ult_age = S[b + C.F.ULT_AGE]
+	_ult_stage = S[b + C.F.ULT_STAGE] if S[b + C.F.ULT_T] > 0 else 0
 	hidden_body = state == C.St.KO
+	# Stow the weapon during a signature pose. As soon as normal attacks
+	# are available the held weapon returns, including during timed fields.
+	weapon.visible = S[b + C.F.WEAPON] != 0 and not hidden_body and _ult_stage == 0
+	_draw_left = S[b + C.F.DRAW_T] if weapon.visible else 0
+	if _draw_left:
+		_draw_origin = Vector2(S[b + C.F.DRAW_X], S[b + C.F.DRAW_Y]) / C.SUB
 	var run_speed := maxf(float(loadout.get("run", 2400)) * 60.0 / C.SUB, 60.0)
 	_speed_ratio = clampf(absf(velocity.x) / run_speed, 0.0, 1.6)
 	var changed := state != _prev_state
@@ -314,15 +368,31 @@ func tick(S: PackedInt64Array, b: int, mv: Dictionary, loadout: Dictionary) -> v
 		_enter(_prev_state)
 	var frames := 1
 	var dur := S[b + C.F.STATE_D]
+	# Measure travel in simulation space. Slow fields, sprint and friction
+	# all change it. Camera interpolation and rollback smoothing do not.
+	var travel := minf(absf(float(S[b + C.F.X] - _last_x)) / C.SUB, 24.0)
+	_last_x = S[b + C.F.X]
+	_run_prev = _run_phase
+	if _ult_stage > 0:
+		_ultimate_pose()
+		_prev_state = state
+		return
 	match state:
 		C.St.IDLE, C.St.RESPAWN:
-			_idle_t += 1.0 / 60.0
-			anim = "idle"
-			frame_index = int(_idle_t * 8.0)
+			if state == C.St.IDLE and _run_weight > 0.15 and travel > 1.0:
+				_cycle("run", travel)
+			else:
+				_idle_t += 1.0 / 60.0
+				anim = "idle"
+				frame_index = int(_idle_t * 8.0)
+				if weapon.visible:
+					# Breathe through the high guard. The unarmed low guard
+					# would drag the butt of a long weapon through the floor.
+					frame_index = [0, 1, 2, 2, 1, 0][int(_idle_t * 6.0) % 6]
 		C.St.WALK:
-			_cycle("walk", 0.062)
+			_cycle("walk", travel)
 		C.St.RUN, C.St.SPRINT:
-			_cycle("run", 0.048 if state == C.St.RUN else 0.044)
+			_cycle("run", travel)
 		C.St.CROUCH:
 			anim = "crouch"
 			frame_index = 0
@@ -390,7 +460,42 @@ func tick(S: PackedInt64Array, b: int, mv: Dictionary, loadout: Dictionary) -> v
 		C.St.VICTORY, C.St.DEFEAT:
 			anim = "victory" if state == C.St.VICTORY else "defeat"
 			frame_index = mini(int(_state_t / 11.0), 3 if state == C.St.VICTORY else 2)
+	_floor_catch = false
+	if weapon.visible:
+		_weapon_pose(S[b + C.F.GROUNDED] != 0)
 	_prev_state = state
+
+
+# Each full-body drawing already includes the weapon. During these clips
+# the two hands, shaft or blades and costume are one indivisible pose.
+func _weapon_pose(grounded: bool) -> void:
+	var clips: Dictionary = bank.anims
+	if _draw_left > 2 and grounded and (state <= C.St.CROUCH or state == C.St.LAND):
+		var age := C.DRAW_TICKS - _draw_left
+		if age < 3:
+			anim = "crouch"
+			frame_index = 0
+			_floor_catch = clips.has("draw")
+		elif clips.has("draw"):
+			anim = "draw"
+			frame_index = floori((age - 3) * clips.draw.size() / float(C.DRAW_TICKS - 5))
+			weapon.visible = false
+		else:
+			# Characters without a weapon sheet still use their own hand sockets.
+			anim = "throw_u" if age < 7 and char_id in ["kyle", "noel"] else "land"
+			frame_index = 0 if age < 7 else 1
+		return
+	if anim == "idle" and state == C.St.IDLE and clips.has("armed"):
+		anim = "armed"
+		var last: int = clips.armed.size() - 1
+		var phase := posmod(int(_idle_t * 5.0), maxi(2 * last, 1))
+		frame_index = last - absi(phase - last)
+		weapon.visible = false
+	elif anim in ["run", "walk"] and clips.has("armed_run"):
+		anim = "armed_run"
+		var count: int = clips.armed_run.size()
+		frame_index = roundi(_run_phase * count / 6.0) % count
+		weapon.visible = false
 
 
 func _enter(from: int) -> void:
@@ -440,15 +545,25 @@ func flash(col: Color, amount: float) -> void:
 	_flash = amount * (0.5 if _reduce_flash else 1.0)
 
 
-func _cycle(name_: String, per_px: float) -> void:
+func _cycle(name_: String, travel: float) -> void:
 	anim = name_
-	_run_phase += absf(velocity.x) / 60.0 * per_px * (165.0 / height)
-	frame_index = int(_run_phase)
-	var half := int(_run_phase / 3.0)
+	var running := name_ == "run"
+	if _prev_state not in [C.St.RUN, C.St.SPRINT, C.St.WALK, C.St.IDLE] or (_prev_state == C.St.IDLE and _run_weight < 0.1):
+		# Step out from a planted foot, never from the airborne split pose.
+		_run_phase = 1.0 if running else 0.0
+		_run_prev = _run_phase
+		_run_half = 0
+	var length_px := height * (_gait.x if running else 0.81)
+	if running:
+		length_px *= 0.85 + 0.15 * smoothstep(0.15, 1.0, _speed_ratio) + 0.16 * smoothstep(1.0, 1.45, _speed_ratio)
+	_step_px = length_px / 6.0
+	_run_phase += minf(6.0 * travel / length_px, 0.30)
+	frame_index = roundi(_run_phase) % 6
+	var half := floori((_run_phase + (2.0 if running else 0.0)) / 3.0)
 	if half != _run_half:
 		_run_half = half
-		if fx and name_ == "run":
-			fx.dust_step(position, facing, clampf(_speed_ratio, 0.4, 1.4))
+		if fx and running and travel > 2.0:
+			fx.dust_step(position + Vector2(facing * height * 0.19, 0.0), facing, clampf(_speed_ratio, 0.4, 1.4))
 		if absf(velocity.x) > 60.0:
 			_sfx(&"step", {"volume": 0.35 if name_ == "walk" else 0.6})
 
@@ -489,6 +604,61 @@ func _key_frame(keys: Array, t: int) -> int:
 	return f
 
 
+# Locked ultimates use IDLE/AIR in the simulation. Sample the cast age
+# directly so a corrected prediction can jump to any pose in the sequence.
+func _ultimate_pose() -> void:
+	var t := _ult_age
+	match char_id:
+		"kyle":
+			anim = "light3"
+			frame_index = _key_frame([[0, 0], [7, 1], [12, 2], [20, 3], [27, 4], [36, 5]], t)
+		"kaden":
+			if t < 34:
+				anim = "jump"
+				frame_index = _key_frame([[0, 0], [12, 1], [22, 2]], t)
+			elif t < 44:
+				anim = "special_d"
+				frame_index = 0 # fists overhead at the apex
+			elif t < 56:
+				anim = "special_d"
+				frame_index = 1 if t < 47 else 2
+			else:
+				anim = "special_d"
+				frame_index = _key_frame([[56, 3], [68, 4], [75, 5]], t)
+		"isaiah":
+			anim = "heavy_side"
+			frame_index = _key_frame([[0, 0], [9, 1], [24, 2], [36, 3], [48, 4]], t)
+		"noel":
+			anim = "heavy_side"
+			frame_index = _key_frame([[0, 0], [11, 1], [18, 2], [24, 3], [35, 4]], t)
+		"gavin":
+			anim = "block" if t < 9 else "idle"
+			frame_index = _key_frame([[0, 0], [4, 1], [9, 3], [14, 2]], t)
+		"logan":
+			anim = "procrastinate" if bank["anims"].has("procrastinate") else "idle"
+			frame_index = mini(floori(t / 6.0), 5)
+
+
+# Follow the heel plant, recoil and return with small shifts around the
+# supporting foot. Keep the extension intact for the whole impact freeze.
+func _cast_motion() -> void:
+	var t := float(_ult_age)
+	match char_id:
+		"kaden":
+			_pose_shift.y = 4.0 * smoothstep(0.0, 11.0, t) * (1.0 - smoothstep(11.0, 13.0, t))
+			_pose_angle = 0.23 * smoothstep(44.0, 50.0, t) * (1.0 - smoothstep(54.0, 56.0, t))
+		"isaiah", "kyle", "noel":
+			var at := 24.0 if char_id == "isaiah" else (12.0 if char_id == "kyle" else 18.0)
+			var turn := smoothstep(0.0, at - 3.0, t) * (1.0 - smoothstep(at - 3.0, at, t))
+			var strike := smoothstep(at - 3.0, at, t) * (1.0 - smoothstep(at + 7.0, at + 18.0, t))
+			_pose_angle = -0.05 * turn + (0.085 if char_id == "noel" else -0.035) * strike
+			_pose_shift.x = -4.0 * turn + 8.0 * strike
+		"logan":
+			_pose_angle = 0.019 * sin(t * 0.28)
+		"gavin":
+			_pose_angle = 0.055 * sin(t * PI / 17.0)
+
+
 # ---------------------------------------------------------------- match: once per rendered frame
 func frame(delta: float, pos: Vector2, mv: Dictionary, move_t: float) -> void:
 	_time += delta
@@ -501,6 +671,33 @@ func frame(delta: float, pos: Vector2, mv: Dictionary, move_t: float) -> void:
 		_strike(mv, int(move_t), pos)
 	else:
 		_trail_on = false
+	_pose_angle = 0.0
+	_pose_shift = Vector2.ZERO
+	if _ult_stage > 0:
+		_cast_motion()
+	elif anim == "run" or anim == "walk":
+		_stride = lerpf(_run_prev, _run_phase, clampf(Engine.get_physics_interpolation_fraction(), 0.0, 1.0))
+		frame_index = roundi(_stride) % 6
+	elif anim == "armed_run":
+		var stride := lerpf(_run_prev, _run_phase, clampf(Engine.get_physics_interpolation_fraction(), 0.0, 1.0))
+		var count: int = bank.anims.armed_run.size()
+		frame_index = roundi(stride * count / 6.0) % count
+	if weapon.visible:
+		if char_id == "kaden" and frame_index == 1 and state == C.St.ATTACK:
+			# Present both hands ahead for the crossed finish. The turning
+			# off-hand cut instead reaches across with the other wrist.
+			match _move_id:
+				"weapon_light3", "weapon_heavy_side":
+					anim = "special_s"
+					frame_index = 4
+				"weapon_light2":
+					anim = "hold"
+					frame_index = 0
+		weapon.sample(mv if state == C.St.ATTACK else {}, move_t, anim, frame_index, _ult_stage, _time, _draw_left > 0)
+		_pose_angle += weapon.lean
+		_pose_shift.x += weapon.drive
+	else:
+		weapon.clear_trails()
 	_ambient_effects(delta, mv)
 	_present(delta, pos, jitter)
 
@@ -517,33 +714,62 @@ func _present(delta: float, pos: Vector2, jitter: Vector2) -> void:
 	_flash = maxf(0.0, _flash - delta * 8.5)
 	# lean: into runs, with the arc in the air, along the path when launched
 	var want := 0.0
-	var grounded := state in [C.St.RUN, C.St.SPRINT, C.St.WALK]
+	var running := anim in ["run", "armed_run"] and _ult_stage == 0
 	if not _solo:
-		if grounded:
-			want = clampf(velocity.x / 9000.0, -0.09, 0.09)
+		_run_weight = move_toward(_run_weight, smoothstep(0.0, 0.88, _speed_ratio) if running else 0.0, delta * 9.0)
+		if running and anim != "armed_run":
+			want = _gait.y * _run_weight * facing
+		elif anim == "walk":
+			want = clampf(velocity.x / 16000.0, -0.02, 0.02)
 		elif state in [C.St.AIR, C.St.HELPLESS]:
 			want = clampf(velocity.x / 6500.0, -0.10, 0.10) * (1.0 if velocity.y < 0.0 else -0.4)
 		elif state == C.St.TUMBLE or state == C.St.THROWN:
 			want = clampf(velocity.x * signf(velocity.y + 1.0) / 3600.0, -0.35, 0.35)
 	_lean = lerpf(_lean, want, 1.0 - exp(-14.0 * delta))
+	var angle := _lean + _pose_angle * facing
+	jitter += _pose_shift * Vector2(facing, 1.0)
 	var sx := 1.0 + _squash * 0.85
 	var sy := 1.0 - _squash
 	if state == C.St.ATTACK and _charge > 0.01 and _hitlag == 0:
 		jitter += Vector2(sin(_time * 71.0), cos(_time * 57.0)) * 1.3 * _charge
 	var ppu: float = bank["ppu"]
+	_running_mesh = anim == "run" and running and (_run_weight > 0.001 or not _solo) and seq.size() == 6
+	if _running_mesh:
+		# Keep a continuous centre of mass across the six drawings. At
+		# contact the pelvis sinks, then the weight rolls over the foot.
+		var knot_px: Vector2 = (_cur["belt"] - _cur["pivot"]) / ppu
+		var step := (_stride - 1.1) * TAU / 3.0
+		var high := (0.475 if char_id != "kyle" else 0.50) * height
+		var pelvis := Vector2(height * 0.045 - 2.2 * sin(step), -high + cos(step) * _gait.z)
+		_hip_offset = (pelvis - knot_px).clampf(-12.0, 12.0)
+		_arm_swing = Vector2(2.0 * cos(step), 3.4 * sin(step)) * _run_weight
+		# Rotate about the hips instead of tipping a planted foot below the stage.
+		jitter += _hip_offset * Vector2(facing, 1.0)
+		jitter.y -= angle * knot_px.x * facing
 	var hip := Vector2(0, -height * 0.5) if state in [C.St.AIR, C.St.TUMBLE, C.St.THROWN, C.St.AIRDODGE, C.St.HELPLESS] else Vector2.ZERO
 	# frame pixels -> fighter space
-	_xf = Transform2D(0.0, jitter + hip) * Transform2D(_lean, Vector2.ZERO) * Transform2D(0.0, Vector2(sx, sy), 0.0, Vector2.ZERO) \
+	_xf = Transform2D(0.0, jitter + hip) * Transform2D(angle, Vector2.ZERO) * Transform2D(0.0, Vector2(sx, sy), 0.0, Vector2.ZERO) \
 		* Transform2D(0.0, -hip) * Transform2D(0.0, Vector2(facing / ppu, 1.0 / ppu), 0.0, Vector2.ZERO) * Transform2D(0.0, -(_cur["pivot"] as Vector2))
 	if not _solo and state == C.St.LEDGE and _ledge_grip.is_finite():
 		# Anchor the painted hand after stretch, lean and facing, before solving the belt.
 		_xf.origin += ledge_point - _xf * _ledge_grip
 	var knot := _xf * (_cur["belt"] as Vector2)
-	var rot: float = float(_cur["belt_rot"]) * facing + _lean
+	var rot: float = float(_cur["belt_rot"]) * facing + angle
+	belt.stride_speed = velocity.x if running and not _solo else 0.0
 	belt.floor_y = floor_y if pos.x > floor_l - 10.0 and pos.x < floor_r + 10.0 and pos.y <= floor_y + 4.0 else INF
 	belt.z_index = 2 if _cur["back"] else 4
 	belt.visible = not hidden_body
 	belt.advance(delta, pos + knot, rot, facing, pos)
+	if weapon.visible:
+		if _running_mesh:
+			weapon.pump_arms(_arm_swing)
+		weapon.present(_xf, _cur, ppu, pos, facing, delta, _reduce_motion or (fx != null and fx.density <= 0.0))
+		if _floor_catch:
+			# Keep the weapon horizontal / embedded right up to contact.
+			var catch := float(C.DRAW_TICKS - _draw_left) / 3.0
+			weapon.pickup_from((_draw_origin - pos).lerp(Vector2(12.0 * facing, 0), catch * catch), 0.0)
+		elif _draw_left > 0:
+			weapon.pickup_from(_draw_origin - pos, float(C.DRAW_TICKS - _draw_left) / (C.DRAW_TICKS - 1))
 	_body.visible = not hidden_body
 	_aura.visible = not hidden_body and _rar_level != 0
 	_shadow.visible = show_shadow and not hidden_body
@@ -620,7 +846,7 @@ func add_ghost(col: Color, life: float) -> void:
 
 ## Smears and limb trails from the move data: hit boxes give reach and height, `kind` and the name give the path.
 func _strike(mv: Dictionary, t: int, origin: Vector2) -> void:
-	if fx == null:
+	if fx == null or str(mv.get("id", "")).begins_with("weapon_"):
 		return
 	var hits: Array = mv.get("hits", [])
 	_trail_on = false
@@ -703,8 +929,81 @@ func _draw_body(ci: Canvas) -> void:
 		return
 	if reflection > 0.0 and floor_y < INF and position.y > floor_y - 60.0:
 		var m := Transform2D(Vector2(1, 0), Vector2(0, -0.42), Vector2(0, (floor_y - position.y) * 1.42))
-		_draw_frame(ci, _cur, m * _xf, Color(1, 1, 1, reflection * 0.4), 0.0)
-	_draw_frame(ci, _cur, _xf, Color.WHITE, PAD)
+		if _running_mesh:
+			_draw_stride(ci, m * _xf, reflection * 0.4)
+		else:
+			_draw_frame(ci, _cur, m * _xf, Color(1, 1, 1, reflection * 0.4), 0.0)
+	if _running_mesh:
+		_draw_stride(ci, _xf, 1.0)
+	else:
+		_draw_frame(ci, _cur, _xf, Color.WHITE, PAD)
+
+
+# Piecewise leg rig for the hand-painted run. Work in the current drawing's
+# local space. The torso and fists follow one rigid transform, each ankle
+# travels independently and the knee takes up the remaining bend.
+func _draw_stride(ci: Canvas, xf: Transform2D, alpha: float) -> void:
+	if _run_indices.is_empty():
+		_run_vertices.resize(RUN_COLS * RUN_ROWS)
+		_run_uv.resize(RUN_COLS * RUN_ROWS)
+		for row in RUN_ROWS - 1:
+			for column in RUN_COLS - 1:
+				var a := row * RUN_COLS + column
+				var b := a + RUN_COLS
+				_run_indices.append_array(PackedInt32Array([a, b, a+1, a+1, b, b+1]))
+	var tex := _cur["tex"] as Texture2D
+	var rect: Rect2 = _cur["rect"]
+	var pivot: Vector2 = _cur["pivot"]
+	var ppu := float(bank["ppu"])
+	var waist := float((_cur["belt"] as Vector2).y - pivot.y) / ppu
+	var f := _stride - roundf(_stride)
+	var px := (_gait.x * height / 6.0 if _solo else _step_px)
+	var plant := -clampf(px * f, -14.0, 14.0)
+	var front := Vector2.ZERO
+	var rear := Vector2.ZERO
+	var knee := 0.0
+	match frame_index % 3:
+		0: # Suspended split. Reach out, then sweep down into contact.
+			var clearance := maxf((pivot.y - rect.size.y) / ppu, 0.0)
+			front = Vector2(-absf(f) * 20.0, minf(f * 20.0, clearance))
+			rear = Vector2(-8.0 * f, minf(-f * 12.0, clearance))
+			knee = f * 13.0
+		1: # Plant. Counter the actual distance covered over the floor.
+			front = Vector2(plant, 0.0)
+			rear = Vector2(f * 22.0, minf(0.0, -f * 19.0))
+			knee = -5.0 * cos(f * PI)
+		2: # Toe-off. The raised knee leads the extending shin.
+			front = Vector2(f * 35.0, f * 12.0)
+			rear = Vector2(plant, -maxf(f, 0.0) * 14.0)
+			knee = -8.0 * sin((f + 0.5) * PI)
+	var region := rect.grow(PAD)
+	var tex_size := tex.get_size()
+	for row in RUN_ROWS:
+		var y := -PAD + region.size.y * row / (RUN_ROWS - 1)
+		var py := (y - pivot.y) / ppu
+		var shin := smoothstep(waist + 3.0, -13.0, py)
+		var bend := sin(PI * shin)
+		for column in RUN_COLS:
+			var x := -PAD + region.size.x * column / (RUN_COLS - 1)
+			var px_local := (x - pivot.x) / ppu
+			# Move the blend away from the supporting leg (even the centered
+			# plant in Isaiah's fourth frame). The widest opposing displacements
+			# are 31.5 px over a 104 px blend, so the slope stays below 0.46.
+			var center := 0.0 if frame_index % 3 == 0 else (-52.0 if frame_index % 3 == 1 else 52.0)
+			var lead := smoothstep(center - 52.0, center + 52.0, px_local)
+			var offset := (rear.lerp(front, lead) - _hip_offset) * shin
+			if py < waist + 5.0:
+				offset += Weapon.arm_offset(_arm_swing, Vector2(px_local, py), height)
+			offset.y -= _lean * facing * px_local * shin
+			offset.x += bend * (3.5 + 0.42 * knee) * _run_weight
+			offset.y += bend * knee * lead
+			var index := row * RUN_COLS + column
+			_run_vertices[index] = Vector2(x,y) + offset * ppu
+			_run_uv[index] = (rect.position + Vector2(x,y)) / tex_size
+	_run_colors[0] = Color(1, 1, 1, alpha)
+	ci.draw_set_transform_matrix(xf)
+	RenderingServer.canvas_item_add_triangle_array(ci.get_canvas_item(), _run_indices, _run_vertices, _run_colors, _run_uv,
+		PackedInt32Array(), PackedFloat32Array(), tex.get_rid())
 
 
 func _draw_ghosts(ci: Canvas) -> void:

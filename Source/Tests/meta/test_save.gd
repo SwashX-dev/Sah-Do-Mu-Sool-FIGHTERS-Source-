@@ -29,6 +29,9 @@ func scribble(path: String, text: String) -> void:
 func run() -> void:
 	await process_frame
 	t.check(Files.is_temporary(), "tests use a throwaway directory: " + Files.base())
+	if not Files.is_temporary():
+		t.finish(self)
+		return
 	dir = Files.base() + "save/"
 	DirAccess.make_dir_recursive_absolute(dir)
 	var path := dir + SaveScript.FILE
@@ -113,6 +116,7 @@ func run() -> void:
 	t.check(int(s.stats()["total"]["wins"]) == 3 and int(s.stats()["total"]["losses"]) == 0, "bad counters are cleaned")
 	t.check(s.profile.has("future_key") and s.profile["coins"] is int, "unknown keys are kept and numbers are whole")
 	s.free()
+	_previous_release(path)
 
 	# Settings file.
 	var a := SettingsScript.new()
@@ -155,3 +159,41 @@ func run() -> void:
 	t.check(AudioServer.is_bus_mute(AudioServer.get_bus_index("Music")), "volume applies at once")
 	Files.remove_dir(dir)
 	t.finish(self)
+
+
+## Synthetic 1.0 save. Noel variants earned under the old crate rules stay playable.
+func _previous_release(path: String) -> void:
+	var legacy := {
+		"schema": 2, "revision": 41, "username": "Fixture_1", "coins": 4321,
+		"inventory": {"noel": ["standard", "legendary"], "kyle": ["cursed", "epic"], "kaden": ["rare", "mythical"]},
+		"equipped": {"char": "noel", "rarity": "legendary"},
+		"first_crate_opened": true, "crates_opened": 17, "daily_win_date": "2026-03-09",
+		"last_crate": {"char": "noel", "rarity": "legendary", "duplicate": false, "refund": 0},
+		"stats": {"total": {"matches": 24, "wins": 15}, "online": {"matches": 10, "wins": 6},
+			"solo": {"matches": 14, "wins": 9}, "chars": {"kyle": {"kos": 21}}, "difficulty_wins": {"hard": 5}},
+	}
+	var data := JSON.stringify(legacy, "", true, true)
+	scribble(path, JSON.stringify({"format": "sdms-profile", "schema": 2, "sha256": SaveScript._digest(data), "data": data}))
+	var s := boot()
+	t.check(s.load_status == "ok" and s.profile["inventory"] == legacy["inventory"] and s.equipped() == legacy["equipped"],
+		"pre-expansion rarities and equipped Legendary Noel load intact")
+	var last: Dictionary = s.profile["last_crate"]
+	t.check(s.username() == legacy["username"] and s.profile["coins"] == legacy["coins"]
+		and s.profile["first_crate_opened"] and s.profile["crates_opened"] == 17
+		and s.profile["daily_win_date"] == legacy["daily_win_date"] and last["char"] == "noel"
+		and last["rarity"] == "legendary" and not last["duplicate"] and int(last["refund"]) == 0,
+		"pre-expansion account, balance, daily bonus and crate history survive")
+	var stats := s.stats()
+	t.check(stats["total"]["wins"] == 15 and stats["online"]["wins"] == 6 and stats["solo"]["wins"] == 9
+		and stats["chars"]["kyle"]["kos"] == 21 and stats["difficulty_wins"]["hard"] == 5, "legacy match statistics survive")
+	var expected := s.profile.duplicate(true)
+	for id: String in ["gavin", "isaiah", "logan"]:
+		s.grant(id, "epic")
+		expected["inventory"][id] = ["epic"]
+	expected["revision"] += 1
+	t.check(s.commit(), "the expanded inventory saves")
+	s.free()
+	s = boot()
+	t.check(s.load_status == "ok" and s.profile == expected and s.owns("noel", "legendary"),
+		"all six fighters persist after restart without changing existing progress")
+	s.free()

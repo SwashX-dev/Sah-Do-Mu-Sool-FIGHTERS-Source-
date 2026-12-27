@@ -5,10 +5,12 @@ extends RefCounted
 ##   id, name, rarity, balanced, height_cm, height_px, scale_pct,
 ##   p: PackedInt32Array indexed by P (every entry is also available by its lower-case name, e.g. loadout.run),
 ##   moves: Array[Dictionary]   compiled MOVE dictionaries, plus "id" and "index". Ticks are final, hit boxes are world px,
-##   move_index: {id: index}, combo: [move ids], hurt: {stand|crouch|air|down: [[x,y,w,h] px]}, ai: {}, stars: {stat: 1..6} }
+##   move_index: {id: index}, combo: [move ids], weapon_combo: [armed move ids],
+##   hurt: {stand|crouch|air|down: [[x,y,w,h] px]}, ai: {}, stars: {stat: 1..6} }
 ## Speeds are sub-units per tick, accelerations sub-units per tick squared, times are ticks, *_pct are percent.
 @warning_ignore_start("integer_division")
 
+const WeaponMoves = preload("res://Scripts/sim/weapon_moves.gd")
 const SUB := 256
 
 enum P {
@@ -148,6 +150,14 @@ static func compile(ch: Dictionary, rarity: Dictionary, damping: Dictionary, cur
 	for id: String in ids:
 		out["move_index"][id] = (out["moves"] as Array).size()
 		out["moves"].append(_move(id, ch["moves"][id], p, scale))
+	# Append in a fixed order. Existing move indices and references (including throws)
+	# stay stable, and the same compiler applies rarity, size and contact timing.
+	var weapons := WeaponMoves.for_fighter(ch["id"], ch["moves"])
+	out["weapon_combo"] = WeaponMoves.COMBO.duplicate()
+	for id: String in WeaponMoves.ATTACKS:
+		var armed_id := "weapon_" + id
+		out["move_index"][armed_id] = (out["moves"] as Array).size()
+		out["moves"].append(_move(armed_id, weapons[id], p, scale))
 	return out
 
 

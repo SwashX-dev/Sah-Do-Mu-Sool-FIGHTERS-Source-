@@ -2,7 +2,7 @@ extends "res://UI/widgets/screen.gd"
 ## Online play: create a room, join with a code, or set the rules first and then open the room.
 
 const CodeEntry := preload("res://UI/widgets/code_entry.gd")
-const Rules := preload("res://UI/widgets/rules_form.gd")
+const RoomRules := preload("res://UI/Screens/lobby.gd").RoomRules
 const Bar := preload("res://UI/widgets/progress_bar.gd")
 const UpdatePrompt := preload("res://UI/widgets/update_prompt.gd")
 
@@ -13,7 +13,7 @@ var _panes: Array[Control] = []
 var _pane := Pane.CREATE
 var _before_busy := Pane.CREATE
 var _code: CodeEntry
-var _rules: Rules
+var _rules: RoomRules
 var _error: Label
 var _busy_text: Label
 var _join_btn: Button
@@ -76,7 +76,7 @@ func _build_create() -> Control:
 	v.add_child(T.paragraph("You get a six-character code. Send it to a friend, and they join you from Windows or macOS.", 640))
 	v.add_child(T.spacer(0, 12))
 	v.add_child(T.label("Rules", &"h3"))
-	v.add_child(T.label(Rules.summary(Rules.DEFAULTS), &"body", T.PAPER_DIM))
+	v.add_child(T.paragraph(RoomRules.room_summary(Net.DEFAULT_SETTINGS), 640, &"body", T.PAPER_DIM))
 	v.add_child(T.paragraph("The host can change the rules in the room.", 640, &"small", T.PAPER_MUTE))
 	v.add_child(T.spacer(0, 12))
 	var b := Btn.make("Create room", &"primary", func() -> void: _create({}))
@@ -114,10 +114,10 @@ func _build_join() -> Control:
 
 
 func _build_private() -> Control:
-	var v := T.vbox(20)
+	var v := T.vbox(12)
 	v.add_child(T.label("Private match", &"h1"))
 	v.add_child(T.paragraph("Set the rules first, then open the room for one friend.", 640))
-	_rules = Rules.new()
+	_rules = RoomRules.new()
 	_rules.load_rules({})
 	v.add_child(_rules)
 	v.add_child(T.spacer(0, 8))

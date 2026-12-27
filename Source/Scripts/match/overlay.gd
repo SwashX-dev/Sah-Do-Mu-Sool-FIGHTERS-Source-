@@ -5,6 +5,7 @@ const Atlas = preload("res://Scripts/match/fx_atlas.gd")
 const Bank = preload("res://Scripts/match/sprite_bank.gd")
 
 var fighters: Array = []
+var hud_plates: Array = []
 var cam: Camera2D
 var flash_scale := 1.0
 var _flash := 0.0
@@ -65,10 +66,22 @@ func _draw() -> void:
 			_bubble(f, p)
 
 
+func _bubble_center(p: Vector2, m: float) -> Vector2:
+	var q := Vector2(clampf(p.x, m, size.x - m), clampf(p.y, m, size.y - m))
+	# The HUD draws above this layer. Keep the fighter and arrow clear of the
+	# actual scaled plates, leaving the gaps between players available.
+	for plate: Control in hud_plates:
+		if not is_instance_valid(plate) or not plate.is_visible_in_tree():
+			continue
+		var bounds := plate.get_global_rect().grow(m)
+		if bounds.has_point(q):
+			q.y = maxf(m, bounds.position.y)
+	return q
+
+
 func _bubble(f: Node2D, p: Vector2) -> void:
 	const R := 58.0
-	var m := R + 26.0
-	var q := Vector2(clampf(p.x, m, size.x - m), clampf(p.y, m, size.y - m))
+	var q := _bubble_center(p, R + 26.0)
 	var far := clampf(p.distance_to(q) / 700.0, 0.0, 1.0)
 	var s := lerpf(1.0, 0.72, far)
 	var col: Color = f.get(&"player_color")

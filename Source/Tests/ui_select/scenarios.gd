@@ -6,7 +6,7 @@ const Fixtures = preload("res://Tests/ui_select/fixtures.gd")
 
 
 func run(t: SceneTree) -> void:
-	for id: String in ["select_solo", "select_local", "select_big", "hud", "crates", "collection", "results"]:
+	for id: String in ["select_solo", "select_local", "select_expansion", "select_big", "hud", "crates", "collection", "results"]:
 		if t.wants(id):
 			await call("_" + id, t)
 
@@ -46,8 +46,31 @@ func _select_local(t: SceneTree) -> void:
 	await t.shot("select_local_locked")
 
 
+func _select_expansion(t: SceneTree) -> void:
+	var s: Control = await t.open("select", {"mode": "solo"})
+	var ids: PackedStringArray = t.n("Content").call("character_ids")
+	s.call("_point", 0, ids.find("gavin"))
+	s.call("_point", 1, ids.find("isaiah"))
+	s.call("_refresh")
+	await t.wait(1.7)
+	await t.shot("select_expansion_gavin_isaiah")
+	s.call("_point", 0, ids.find("logan"))
+	s.call("_point", 1, ids.find("gavin"))
+	s.call("_refresh")
+	await t.wait(1.7)
+	await t.shot("select_expansion_logan_gavin")
+	s.call("_command", 0, "accept")
+	s.call("_command", 1, "accept")
+	await t.wait(1.3)
+	for arena: String in ["courtyard", "falls", "summit"]:
+		s.get("_setup").call("apply", {"arena": arena})
+		s.call("_on_settings_changed")
+		await t.shot("select_expansion_" + arena)
+
+
 func _select_big(t: SceneTree) -> void:
-	Fixtures.fill(t.n("Content"), 21)
+	var ids: PackedStringArray = t.n("Content").call("character_ids")
+	Fixtures.fill(t.n("Content"), maxi(0, 24 - ids.size()))
 	var s: Control = await t.open("select", {"mode": "solo"})
 	await t.wait(0.4)
 	s.call("_command", 0, "down")
@@ -133,6 +156,14 @@ func _collection(t: SceneTree) -> void:
 	s.get("_tabs").call("select", 0)
 	await t.wait(1.5)
 	await t.shot("collection_locked")
+	s.call("_pick", "gavin")
+	s.call("_pick_variant", "mythical")
+	await t.wait(1.5)
+	await t.shot("collection_gavin")
+	s.call("_pick", "isaiah")
+	s.get("_tabs").call("select", 2)
+	await t.wait(0.6)
+	await t.shot("collection_isaiah_skills")
 
 
 func _results(t: SceneTree) -> void:

@@ -11,6 +11,20 @@ var content: Node
 var overrides: Dictionary = {}
 
 
+## Each level plays every fighter once per arena, with the same matchups in
+## both directions. Rotate opponents between arenas and between seed sets.
+func schedule(first_seed: int) -> Array[Array]:
+	var ids: PackedStringArray = content.call("character_ids")
+	var arenas: PackedStringArray = content.call("arena_ids")
+	var games: Array[Array] = []
+	for k: int in arenas.size():
+		for i: int in ids.size():
+			var j := posmod(k + first_seed - i, ids.size())
+			var swap := i > j if i != j else (games.size() % 2 == 1)
+			games.append([ids[i], ids[j], arenas[k], swap])
+	return games
+
+
 ## Returns {"winner","ticks","done","sd":[..],"falls":[..],"kos":[..],"damage":[..],"hits","combo","stocks","think_us","think_max","checksum","moves"}.
 func play(chars: Array, levels: Array, arena: String, match_seed: int, stocks: int = 3, time: int = 180) -> Dictionary:
 	var players: Array = []
@@ -41,6 +55,8 @@ func play(chars: Array, levels: Array, arena: String, match_seed: int, stocks: i
 	var worst := 0
 	var thinks := 0
 	var blocked := 0
+	var pickups := 0
+	var ultimates := 0
 	var limit := (time + 45) * 60 + 600
 	var ticks := 0
 	while ticks < limit and sim.S[C.H.PHASE] < C.Ph.GAME_SET:
@@ -62,8 +78,13 @@ func play(chars: Array, levels: Array, arena: String, match_seed: int, stocks: i
 				moves[e[1]][id] = int(moves[e[1]].get(id, 0)) + 1
 			elif e[0] == C.Ev.BLOCKED:
 				blocked += 1
+			elif e[0] == C.Ev.PICKUP:
+				pickups += 1
+			elif e[0] == C.Ev.ULTIMATE:
+				ultimates += 1
 	var out := {"winner": sim.S[C.H.WINNER], "ticks": ticks, "done": sim.S[C.H.PHASE] >= C.Ph.GAME_SET, "sd": sd, "sd_notes": sd_notes, "moves": moves,
-		"blocked": blocked, "think_us": float(think_us) / maxf(1.0, thinks), "think_max": worst, "checksum": sim.checksum(),
+		"blocked": blocked, "pickups": pickups, "ultimates": ultimates,
+		"think_us": float(think_us) / maxf(1.0, thinks), "think_max": worst, "checksum": sim.checksum(),
 		"falls": [], "kos": [], "damage": [], "hits": [], "combo": [], "stocks": []}
 	for i: int in chars.size():
 		var b := H + i * F

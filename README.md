@@ -1,7 +1,7 @@
 <h1 align="center">Sah Do Mu Sool: FIGHTERS</h1>
 
 <p align="center">
-  A free 1v1 platform fighter with four arenas and three martial artists.<br>
+  A free 1v1 platform fighter with six martial artists and seven arenas.<br>
   Take on the computer, share a keyboard, or invite a friend online.
 </p>
 
@@ -26,13 +26,36 @@
   <a href="https://github.com/SwashX-dev/Sah-Do-Mu-Sool-FIGHTERS-Source-/releases/latest">Release notes</a>
 </p>
 
-![Kyle launches Kaden across Mountain Dojo in a three-stock match](Documentation/screenshots/fight.png)
+![Kyle lands Holy Spin Kick against Kaden in Moonlit Courtyard](Documentation/screenshots/fight.png)
 
 <p align="center">
   <a href="Documentation/screenshots/title.png"><img src="Documentation/screenshots/title.png" width="32%" alt="Title screen with Kyle and Kaden"></a>
-  <a href="Documentation/screenshots/select.png"><img src="Documentation/screenshots/select.png" width="32%" alt="Fighter selection comparing Kyle’s speed and Kaden’s jumping ability"></a>
-  <a href="Documentation/screenshots/crates.png"><img src="Documentation/screenshots/crates.png" width="32%" alt="Legendary Noel and his stat changes after opening a crate"></a>
+  <a href="Documentation/screenshots/select.png"><img src="Documentation/screenshots/select.png" width="32%" alt="Gavin’s agility and Isaiah’s six-star knockback in fighter selection"></a>
+  <a href="Documentation/screenshots/crates.png"><img src="Documentation/screenshots/crates.png" width="32%" alt="Crate odds for each fighter and rarity"></a>
 </p>
+
+## Character Expansion Pack & Ultimate Update
+
+Fight under the lanterns of **Moonlit Courtyard**, climb the platforms at **Temple of the Falls**, or duel above the clouds on **Golden Summit**.
+
+| Fighter | Weapon | Ultimate |
+| :--- | :--- | :--- |
+| **Gavin** · Donbow Nim | Bamboo staff | **Reality Manipulation** gives Gavin 20 seconds of extra speed and power while slowing his opponent. |
+| **Isaiah** · Donbow Nim | Bamboo staff | **Absolute Impact** takes one stock on a direct hit. Fight unarmed for stronger knockback, or use the staff for reach. |
+| **Logan** · Black Belt | Bamboo staff | **Procrastinate** slows the opponent’s movement by 85% for 30 seconds. |
+| **Kyle** · SWAT Instructor | Extended bamboo staff | **Holy Spin Kick** marks the opponent. Kyle’s next hit on that stock deals 50% extra damage. |
+| **Kaden** · SWAT Instructor | Dual short swords | **Heavenfall** sends a shockwave across the stage. The closer the opponent is to the landing, the harder it hits. |
+| **Noel** · Starter | Training staff | **Charged Punch** sends a short shockwave straight ahead. |
+
+<p align="center">
+  <a href="Documentation/screenshots/weapons.png"><img src="Documentation/screenshots/weapons.png" width="32%" alt="Kaden faces Kyle’s extended staff with his short swords in Moonlit Courtyard"></a>
+  <a href="Documentation/screenshots/summit.png"><img src="Documentation/screenshots/summit.png" width="32%" alt="Gavin and Isaiah charge with bamboo staffs on Golden Summit"></a>
+  <a href="Documentation/screenshots/falls.png"><img src="Documentation/screenshots/falls.png" width="32%" alt="Logan uses Procrastinate at Temple of the Falls"></a>
+</p>
+
+**Look for your weapon on the stage.** Kaden draws two short swords planted in the ground. Everyone else picks up a staff lying flat on a platform. Press **Q** nearby to equip it, then press **Q** again to discard it. Losing a stock disarms you. Hosts can set the respawn interval to 10, 20 or 30 seconds, or turn weapons off.
+
+Deal or take damage to fill your meter. When it’s full, press **U** while grounded to activate your ultimate. In **Training**, you can refill the meter after each use.
 
 ## Installation
 
@@ -58,7 +81,9 @@ Choose **Single Player** to start as **Noel** against another Noel on Easy. Each
 
 **Off the edge?** Jump back toward the stage, then use **Up + Special** (`W` + `L` on the keyboard) to gain height. In **Training**, turn on **Show hit areas** and **Show frame data** to practice timing.
 
-Finish a solo or online match of at least 20 seconds to earn coins, even if you lose. Your first win of the day adds 200 coins, enough for one **Character Crate**. Crates can unlock **Kyle** for fast, close-range strikes, **Kaden** for long kicks and high jumps, or a new rarity for a fighter you own. Turn on **Balanced stats** to play without rarity bonuses or penalties.
+Finish a solo or online match of at least 20 seconds to earn coins, even if you lose. Your first win of the day adds 200 coins, enough for one **Character Crate**. Turn on **Balanced stats** to play without rarity bonuses or penalties.
+
+Crates roll a fighter first, then a rarity. **Gavin, Isaiah and Logan** each have a **25%** chance. **Kyle and Kaden** each have a **12.5%** chance. Noel is yours from the start. Previously unlocked versions of Noel stay in your collection.
 
 ### Play with a friend
 
@@ -78,6 +103,8 @@ Hold a direction while attacking to change the move. You can remap each layout u
 | Light attack | J | X | Square |
 | Heavy attack | K | Y | Triangle |
 | Special | L | B | Circle |
+| Pick up / discard | Q | Press right stick | R3 |
+| Ultimate | U | View | Share / Create |
 | Block | Left Shift | LT | L2 |
 | Grab | I | RB | R1 |
 | Dodge | O | RT | R2 |
@@ -95,6 +122,8 @@ Hold a direction while attacking to change the move. You can remap each layout u
 | Light attack | F | Num 1 | Comma |
 | Heavy attack | G | Num 2 | Period |
 | Special | H | Num 3 | Slash |
+| Pick up / discard | Q | Num 9 | Enter |
+| Ultimate | Y | Num + | P |
 | Block | Left Shift | Num 4 | Semicolon |
 | Grab | R | Num 5 | Apostrophe |
 | Dodge | T | Num 6 | Left bracket |

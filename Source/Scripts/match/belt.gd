@@ -5,6 +5,9 @@ extends Node2D
 const N := 7
 const ROWS := (N - 1) * 2 + 1 + 2 ## smoothed rows, plus ink and feather rows at the cut end
 const COLS := 9
+# Paired vertices on each side of a colour boundary keep all five woven
+# bands crisp as the cloth twists. Positions are fractions of half-width.
+const BAND_EDGES := [-1.0, -0.61, -0.59, -0.21, -0.19, 0.19, 0.21, 0.59, 0.61, 1.0]
 const SUBSTEP := 1.0 / 120.0
 const GRAVITY := 1500.0
 const MAX_SPEED := 2600.0
@@ -14,14 +17,16 @@ const INK := Color(0.022, 0.02, 0.026)
 var base := Color("#17171a")
 var edge := Color("#4a4b55")
 var length := 46.0
-var width := 7.0
-var outline := 0.8
+var width := 3.4
+var outline := 0.4
 var floor_y := INF
+var stride_speed := 0.0
 ## Extra wind acceleration, px/s2. Decays on its own.
 var gust := Vector2.ZERO
 var wind := Vector2.ZERO
 var owner_pos := Vector2.ZERO
 var asleep := false
+var striped := false
 
 var _p: Array[PackedVector2Array] = [PackedVector2Array(), PackedVector2Array()]
 var _q: Array[PackedVector2Array] = [PackedVector2Array(), PackedVector2Array()]
@@ -47,7 +52,14 @@ func configure(def: Dictionary, seed_value: float = 0.0) -> void:
 	base = Color(str(def.get("color", "#17171a")))
 	edge = Color(str(def.get("edge", "#4a4b55")))
 	length = clampf(float(def.get("length_px", 44)), 38.0, 46.0)
-	width = clampf(float(def.get("width_px", 6)), 5.0, 6.0) - 1.2 # the ink contour adds the rest
+	# At the fighter's world scale, the entire ribbon including its contour
+	# should match the width of the painted wrap, even when the tails overlap.
+	width = clampf(float(def.get("width_px", 6)) * 0.56, 3.0, 3.5)
+	striped = bool(def.get("donbow_nim", false))
+	if striped:
+		base = Color("#a15b31")
+		edge = Color("#cb8248")
+		width = 4.5
 	_seed = seed_value
 	_ready_once = false
 	_bake()
@@ -96,8 +108,10 @@ func advance(delta: float, anchor: Vector2, angle: float, facing: float, origin:
 	# would crack them like a whip. Real body travel still acts in full.
 	var local := anchor - origin
 	var jump := local - _local
-	if jump.length() > 9.0:
-		jump *= 0.4 # kicks and spins keep their follow-through
+	# A crouching drawing can move the knot by half a body in one frame.
+	# Limit the resulting impulse without damping actual fighter movement.
+	if jump.length_squared() > 81.0:
+		jump -= jump.limit_length(3.0)
 	_local = local
 	if jump.length() > 0.01:
 		for k in 2:
@@ -210,12 +224,26 @@ func _solve(anchor: Vector2, angle: float, facing: float) -> void:
 			if i > 1:
 				p[i - 1] += c
 			p[i] -= c
+		# On a grounded run the broad face of the cotton streams behind
+		# the hip. A joint cannot fold all the way back through the knot
+		# or the shaft held at the waist, even on the first quick stride.
+		var streaming := smoothstep(95.0, 400.0, absf(stride_speed))
+		var flow := Vector2(-signf(stride_speed), 0.44 + 0.29 * k).normalized()
 		# exact lengths from the knot down, so the strip can never stretch
 		for i in range(1, N):
 			var e := p[i] - p[i - 1]
 			var l := e.length()
-			if l > seg:
+			if streaming > 0.0:
+				var bend := clampf(flow.angle_to(e), -0.62, 0.62)
+				var wanted := flow.rotated(bend) * seg
+				var correction := (wanted - e) * streaming
+				p[i] += correction
+				q[i] += correction
+			elif l > seg:
 				p[i] = p[i - 1] + e * (seg / l)
+			if streaming > 0.0:
+				var delta := p[i] - p[i - 1]
+				p[i] = p[i - 1] + delta.limit_length(seg)
 			if p[i].y > floor_y - 1.5:
 				p[i].y = floor_y - 1.5
 				q[i] = Vector2(lerpf(q[i].x, p[i].x, 0.35), p[i].y)
@@ -235,25 +263,31 @@ func _bake() -> void:
 	var mid := base.lerp(edge, 0.16)
 	var dark := base.darkened(0.28)
 	var stitch := edge.lerp(Color.WHITE, 0.25) if base.get_luminance() < 0.5 else Color("#7d7f8a")
+	var columns := BAND_EDGES.size() + 4 if striped else COLS
 	for i in ROWS:
 		var end_row := i - (ROWS - 3)
 		var c := [clear, INK, INK, edge, mid, dark, INK, INK, clear]
-		if end_row == -1 or end_row == -3:
+		if striped:
+			var black := Color("#111015")
+			c = [clear, INK, edge, base, black, INK, edge, base, black, INK, base, dark, INK, clear]
+		elif end_row == -1 or end_row == -3:
 			c[3] = stitch
 			c[4] = stitch
 			c[5] = stitch.darkened(0.2)
 		if end_row == 1:
-			c = [clear, INK, INK, INK, INK, INK, INK, INK, clear]
+			c.fill(INK)
+			c[0] = clear
+			c[-1] = clear
 		elif end_row == 2:
-			c = [clear, clear, clear, clear, clear, clear, clear, clear, clear]
+			c.fill(clear)
 		for q: Color in c:
 			_cols.append(q)
 		if i > 0:
-			for j in COLS - 1:
-				var b0 := (i - 1) * COLS + j
-				var b1 := b0 + COLS
+			for j in columns - 1:
+				var b0 := (i - 1) * columns + j
+				var b1 := b0 + columns
 				_idx.append_array(PackedInt32Array([b0, b1, b0 + 1, b0 + 1, b1, b1 + 1]))
-	_verts.resize(ROWS * COLS)
+	_verts.resize(ROWS * columns)
 	_line.resize(ROWS - 2)
 
 
@@ -289,7 +323,17 @@ func _ribbon(k: int) -> void:
 		var w := width * 0.5 * (1.0 - 0.42 * absf(tw) * (1.0 - u * u)) * (0.72 + 0.28 * minf(u * 3.0, 1.0))
 		var nn := Vector2(-t.y, t.x) * _facing
 		var ridge := tw * w * 0.5
-		_verts[n] = pos - nn * (w + o + 0.8)
+		if striped:
+			w = width * 0.5 * (1.0 - 0.17 * absf(tw))
+			_verts[n] = pos - nn * (w + o + 0.45)
+			_verts[n + 1] = pos - nn * (w + o)
+			for j in BAND_EDGES.size():
+				_verts[n + 2 + j] = pos + nn * (float(BAND_EDGES[j]) * w)
+			n += BAND_EDGES.size() + 4
+			_verts[n - 2] = pos + nn * (w + o)
+			_verts[n - 1] = pos + nn * (w + o + 0.45)
+			continue
+		_verts[n] = pos - nn * (w + o + 0.45)
 		_verts[n + 1] = pos - nn * (w + o)
 		_verts[n + 2] = pos - nn * w
 		_verts[n + 3] = pos - nn * (w - 0.5)
@@ -297,7 +341,7 @@ func _ribbon(k: int) -> void:
 		_verts[n + 5] = pos + nn * (w - 0.5)
 		_verts[n + 6] = pos + nn * w
 		_verts[n + 7] = pos + nn * (w + o)
-		_verts[n + 8] = pos + nn * (w + o + 0.8)
+		_verts[n + 8] = pos + nn * (w + o + 0.45)
 		n += COLS
 	RenderingServer.canvas_item_add_triangle_array(get_canvas_item(), _idx, _verts, _cols)
 

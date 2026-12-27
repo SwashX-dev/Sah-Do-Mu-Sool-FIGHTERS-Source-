@@ -17,7 +17,7 @@ The fixed interfaces between systems. If a contract has to change, change it her
 
 Pure, deterministic, integer-only. No Nodes, floats, `randf`, dictionaries iterated in unspecified order, or wall-clock time inside `step()`. Constants and the state layout are in `Scripts/sim/sim_const.gd`.
 
-- 1 world px = 256 sub-units, about 1 cm of character height. Kyle is 160 px tall, Noel 173, Kaden 186. +Y is down. Position is the feet centre.
+- 1 world px = 256 sub-units, about 1 cm of character height. Kyle is 160 px tall, Noel 173, Kaden 186, Gavin 175, Isaiah 165 and Logan 168. +Y is down. Position is the feet centre.
 - 60 ticks per second.
 
 `Scripts/sim/match_sim.gd` (`extends RefCounted`):
@@ -39,11 +39,14 @@ func debug_boxes(i: int) -> Dictionary              # {hurt:[[x,y,w,h]], hit:[[x
 
 ```
 { "seed": int, "arena": "dojo", "stocks": 3, "time": 420 (seconds, 0 = none), "balanced": false,
+  "weapons": true, "weapon_interval": 20,
   "mode": "online|solo|local|training", "difficulty": "easy|normal|hard|expert|nightmare",
   "players": [ {"name": "..", "char": "kyle", "rarity": "standard", "kind": "human|cpu|remote", "local_slot": 0} ] }
 ```
 
 `step()` must average under 0.25 ms with two fighters. A rollback of 8 ticks has to fit in one frame.
+
+Weapon spawns use arena solids and platforms. The first fighter’s weapon class uses the primary site. In mixed matches, the other class has its own location and clock. Staff users compete for a staff. Kaden can pick up only the paired swords. Each site grants one pickup to the nearest eligible claimant, breaking ties by slot. Combat inputs can interrupt the 14-tick pickup animation. Both locations, both timers, the weapon class offset and each draw origin travel with the rollback snapshot.
 
 ## 2. Character definition (`Characters/<Name>/character.json`)
 
@@ -85,6 +88,7 @@ Attack speed is already designed into each character's frames. The attack-speed 
 
 ## 3. Sprites (`Characters/<Name>/sprites/`)
 
+- A separate `weapon.webp` and `weapon.json` hold the painted `draw`, `armed` and `armed_run` poses at the same scale. See [weapon poses](ADDING_A_CHARACTER.md#weapon-poses).
 - `atlas_0.webp`, `atlas_1.webp`.. plus `sprites.json`. Animation names and frame counts are in `Animations/catalog.json`.
 - `sprites.json`:
 
@@ -137,7 +141,7 @@ func finish() -> void
 
 Room code: 6 characters from `ABCDEFGHJKMNPQRSTUVWXYZ23456789`. WebRTC data channels, peer to peer. Signaling needs no server of ours: encrypted messages over public MQTT brokers, with a self-hosted WebSocket server (`Multiplayer Server/`) as an option. TURN credentials are optional configuration in `Networking/network_config.json`. Handshake checks game version, protocol version and `Content.content_hash()`.
 
-`Net.lobby`: `{"code","host_slot":0,"settings":{"stocks","time","arena","balanced"},"players":[{"slot","name","char","rarity","ready","connected"}]}`.
+`Net.lobby`: `{"code","host_slot":0,"settings":{"stocks","time","arena","balanced","weapons","weapon_interval"},"players":[{"slot","name","char","rarity","ready","connected"}]}`.
 
 ## 8. UI (`UI/`)
 

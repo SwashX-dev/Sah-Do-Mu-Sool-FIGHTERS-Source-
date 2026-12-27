@@ -35,7 +35,8 @@ func _run() -> void:
 			continue
 		var raw: Array[Image] = []
 		for i in (bank["tex"] as Array).size():
-			raw.append(Image.load_from_file(ProjectSettings.globalize_path("%s/sprites/atlas_%d.webp" % [Bank.directory(id), i])))
+			var tex: Texture2D = bank["tex"][i]
+			raw.append(Image.load_from_file(ProjectSettings.globalize_path(tex.resource_path)))
 		var views: Array = []
 		for vp in lanes:
 			var v := View.new()

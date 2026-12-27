@@ -21,9 +21,52 @@ func key(code: int, pressed: bool = true, location: int = 0) -> InputEventKey:
 	return e
 
 
+func button(index: JoyButton, device: int = 0) -> InputEventJoypadButton:
+	var e := InputEventJoypadButton.new()
+	e.device = device
+	e.button_index = index
+	e.pressed = true
+	return e
+
+
 func next(slot: int) -> int:
 	await physics_frame
 	return c.sample(slot)
+
+
+func check_legacy_layouts(again: ControlsScript) -> void:
+	var old := {}
+	for profile: String in c.profiles():
+		old[profile] = ControlsScript.default_bindings(profile)
+		old[profile].erase("weapon")
+		old[profile].erase("ultimate")
+	# A player already used the new defaults, including keys on the other half of the keyboard.
+	old["kb_solo"]["light"] = [ControlsScript.event_from_input(key(KEY_Q)), ControlsScript.event_from_input(key(KEY_U))]
+	old["kb1"]["grab"] = [ControlsScript.event_from_input(key(KEY_P))]
+	old["kb2"]["sprint"] = [ControlsScript.event_from_input(key(KEY_Y))]
+	old["pad"]["heavy"] = [ControlsScript.event_from_input(button(JOY_BUTTON_RIGHT_STICK))]
+	old["pad"]["dodge"] = [ControlsScript.event_from_input(button(JOY_BUTTON_BACK))]
+	for action: String in ["left", "right", "up", "down"]:
+		var stick: Dictionary = old["pad"][action][0].duplicate()
+		stick["a"] = JOY_AXIS_RIGHT_X if action in ["left", "right"] else JOY_AXIS_RIGHT_Y
+		old["pad"][action].append(stick)
+	var saved := JSON.stringify({"schema": 1, "profiles": old})
+	var path := again.dir + ControlsScript.FILE
+	t.check(Files.write_atomic(path, saved), "write a pre-expansion layout")
+	again.load_bindings()
+	var preserved := true
+	var distinct := true
+	for profile: String in c.profiles():
+		for action: String in old[profile]:
+			preserved = preserved and again.binding(profile, action) == old[profile][action]
+		for action: String in ["weapon", "ultimate"]:
+			distinct = distinct and not again.binding(profile, action).is_empty()
+			for event: Dictionary in again.binding(profile, action):
+				distinct = distinct and again.conflicts(profile, action, event).is_empty()
+	t.check(preserved and Files.read_text(path) == saved, "adding actions preserves every old binding and leaves the file untouched")
+	t.check(distinct and again.shared_keyboard_conflicts().is_empty(), "new actions use free inputs across both keyboard halves and on gamepads")
+	again.handle_event(key(KEY_Q))
+	t.check(again._read_raw(0) == C.IN_LIGHT, "a custom Q still triggers only its original action")
 
 
 func run() -> void:
@@ -62,6 +105,18 @@ func run() -> void:
 	t.check(await next(0) == 0, "right Shift is a different key")
 	c.handle_event(key(KEY_SHIFT, false, 2))
 
+	var paused: Array = []
+	c.pause_pressed.connect(func(slot: int) -> void: paused.append(slot))
+	c.handle_event(key(KEY_Q))
+	c.handle_event(key(KEY_Q, false))
+	t.check(await next(0) == C.IN_WEAPON and paused.is_empty(), "a quick pickup or discard tap does not pause")
+	c.handle_event(key(KEY_U))
+	t.check(await next(0) == C.IN_ULTIMATE and paused.is_empty(), "ultimate has its own match input")
+	c.handle_event(key(KEY_U, false))
+	c.handle_event(key(KEY_ESCAPE))
+	t.check(await next(0) == 0 and paused == [0], "pause stays out of match inputs")
+	c.handle_event(key(KEY_ESCAPE, false))
+
 	# Double tap.
 	c.handle_event(key(KEY_D))
 	await next(0)
@@ -87,6 +142,12 @@ func run() -> void:
 	t.check(await next(0) == 0, "a second press releases it")
 	c.handle_event(key(KEY_K, false))
 	settings.call("set_value", "toggle_charge", false)
+	settings.call("set_value", "toggle_block", true)
+	for action: String in ["weapon", "ultimate"]:
+		var bit: int = ControlsScript.BITS[action]
+		c._shape(0, C.IN_BLOCK)
+		t.check(c._shape(0, 0) == C.IN_BLOCK and c._shape(0, bit) == bit, "pressing %s releases a toggled block" % action)
+	settings.call("set_value", "toggle_block", false)
 
 	# Two on one keyboard.
 	c.assign(0, ControlsScript.keyboard_device("kb1"))
@@ -97,6 +158,18 @@ func run() -> void:
 	t.check(await next(0) == C.IN_LIGHT and c.sample(1) == (C.IN_LEFT | C.IN_HEAVY) and c.sample(2) == 0, "two players share a keyboard")
 	c.release_all()
 	t.check(await next(1) == 0, "losing focus releases every key")
+	c.handle_event(key(KEY_Y))
+	c.handle_event(key(KEY_KP_9))
+	t.check(await next(0) == C.IN_ULTIMATE and c.sample(1) == C.IN_WEAPON, "split keyboard ultimate and pickup stay on separate slots")
+	c.release_all()
+	c.handle_event(key(KEY_Q))
+	c.handle_event(key(KEY_KP_ADD))
+	t.check(await next(0) == C.IN_WEAPON and c.sample(1) == C.IN_ULTIMATE and c.glyph_for_slot(1, "ultimate") == "Num +", "split keyboard pickup and ultimate also work in reverse")
+	c.release_all()
+	c.handle_event(key(KEY_ENTER))
+	c.handle_event(key(KEY_P))
+	t.check(await next(0) == 0 and c.sample(1) == (C.IN_WEAPON | C.IN_ULTIMATE), "the right player can use both actions without a number pad")
+	c.release_all()
 	c.use_single_player_devices()
 	c.handle_event(key(KEY_J))
 	t.check(await next(0) == C.IN_LIGHT and c.assigned(1).is_empty(), "leaving shared keyboard play restores the solo layout")
@@ -141,6 +214,10 @@ func run() -> void:
 	c.add_pad(44, "DualSense", "guid-a", 0x054c, 0x0ce6)
 	t.check(c.assigned(1)["id"] == 44 and c.assigned(1)["connected"] and c.assigned(2)["id"] == 41, "it returns to the same slot under a new id")
 	t.check(c.glyph_for_slot(1, "light") == "Square" and c.glyph_for_slot(2, "light") == "X", "prompts follow the slot")
+	c.handle_event(button(JOY_BUTTON_RIGHT_STICK, 44))
+	c.handle_event(button(JOY_BUTTON_BACK, 41))
+	t.check(await next(1) == C.IN_WEAPON and c.sample(2) == C.IN_ULTIMATE and paused == [0], "gamepad pickup and ultimate reach the correct players without pausing")
+	t.check(c.glyph_for_slot(1, "weapon") == "R3" and c.glyph_for_slot(2, "ultimate") == "View" and c.glyph("pad:ps4", "ultimate") == "Share" and c.glyph("pad:switch", "ultimate") == "Minus", "new action prompts match the controller family")
 	c.assign(3, c.assigned(2))
 	t.check(c.assigned(2).is_empty() and c.assigned(3)["id"] == 41, "a gamepad cannot hold two slots")
 	c.remove_pad(41)
@@ -164,6 +241,10 @@ func run() -> void:
 	t.check(c.glyph("pad:ps5", "jump") == "Circle" and c.glyph("pad:ps5", "special") == "Cross", "gamepad buttons remap")
 	c.set_binding("kb_solo", "jump", [])
 	t.check(not c.binding("kb_solo", "jump").is_empty() and changes[0] == 4, "an action cannot be left without a key")
+	c.rebind("kb_solo", "weapon", 0, key(KEY_U))
+	c.rebind("pad", "ultimate", 0, button(JOY_BUTTON_RIGHT_STICK))
+	t.check(c.glyph("kb_solo", "weapon") == "U" and c.glyph("kb_solo", "ultimate") == "Q", "keyboard pickup and ultimate can be swapped")
+	t.check(c.glyph("pad:ps5", "weapon") == "Create" and c.glyph("pad:ps5", "ultimate") == "R3", "gamepad pickup and ultimate can be swapped")
 	var again := ControlsScript.new()
 	again.dir = c.dir
 	again.load_bindings()
@@ -172,12 +253,15 @@ func run() -> void:
 		for action: String in c.actions():
 			same = same and again.binding(profile, action) == c.binding(profile, action)
 	t.check(same, "bindings survive a restart")
+	check_legacy_layouts(again)
 	var f := FileAccess.open(c.dir + ControlsScript.FILE, FileAccess.WRITE)
 	f.store_string("{\"profiles\":{\"pad\":{\"jump\":[{\"t\":\"btn\",\"b\":900},7]},\"kb1\":4}}")
 	f.close()
 	again.load_bindings()
 	t.check(again.binding("pad", "jump") == ControlsScript.default_bindings("pad")["jump"], "bad bindings fall back to the defaults")
 	again.free()
+	c.reset_bindings("kb_solo")
+	t.check(c.glyph("kb_solo", "weapon") == "Q" and c.glyph("kb_solo", "ultimate") == "U" and c.glyph("pad:ps5", "ultimate") == "R3", "resetting the keyboard leaves the controller remap alone")
 	c.reset_bindings("")
 	t.check(c.glyph("kb_solo", "light") == "J" and c.glyph("pad:ps5", "jump") == "Cross", "reset restores the defaults")
 

@@ -1,0 +1,10 @@
+{
+  "chroma": "green",
+  "mono": false,
+  "lettering": true,
+  "animations": {
+    "procrastinate": {
+      "frames": 6
+    }
+  }
+}

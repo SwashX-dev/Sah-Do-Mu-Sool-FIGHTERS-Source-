@@ -20,14 +20,13 @@ func run() -> void:
 		var won := 0
 		var games := 0
 		var game_seed := int(args[1]) * 1000
-		for a: String in runner.content.call("character_ids"):
-			for b: String in runner.content.call("character_ids"):
-				for arena: String in runner.content.call("arena_ids"):
-					game_seed += 1
-					var side := games % 2
-					runner.overrides = {side: change}
-					var r := runner.play([a, b] if side == 0 else [b, a], [args[0], args[0]], arena, game_seed, 2, 120)
-					games += 1
-					won += 1 if r["winner"] == side else 0
+		for game: Array in runner.schedule(int(args[1])):
+			game_seed += 1
+			var side := 1 if game[3] else 0
+			runner.overrides = {side: change}
+			var chars := [game[0], game[1]] if side == 0 else [game[1], game[0]]
+			var r := runner.play(chars, [args[0], args[0]], game[2], game_seed, 2, 120)
+			games += 1
+			won += 1 if r["winner"] == side else 0
 		print("%-40s %d/%d" % [spec, won, games])
 	quit()

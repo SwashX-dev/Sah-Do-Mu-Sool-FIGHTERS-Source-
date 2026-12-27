@@ -10,7 +10,7 @@ func inputs(seed_value: int, ticks: int) -> Array[PackedInt32Array]:
 		cur = cur.duplicate()
 		for i in 4:
 			if rng.randi() % 5 == 0:
-				cur[i] = rng.randi() & 8191
+				cur[i] = rng.randi() & C.IN_MASK
 				if rng.randi() % 3 != 0:
 					cur[i] &= ~(C.IN_BLOCK | C.IN_WALK)
 		out.append(cur)

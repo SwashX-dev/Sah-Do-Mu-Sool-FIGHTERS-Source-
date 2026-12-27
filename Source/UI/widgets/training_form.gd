@@ -15,6 +15,7 @@ func _ready() -> void:
 	_cycle("dummy", "Opponent", [["stand", "Stands still"], ["jump", "Jumps"], ["block", "Blocks"], ["cpu", "Fights back"]], o)
 	_cycle("difficulty", "Opponent level", [["easy", "Easy"], ["normal", "Normal"], ["hard", "Hard"], ["expert", "Expert"], ["nightmare", "Nightmare"]], o)
 	_toggle("infinite_health", "Damage resets to 0%", o)
+	_toggle("refill_ultimate", "Refill your ultimate after use", o)
 	_toggle("hitboxes", "Show hit areas", o)
 	_toggle("frame_data", "Show frame data", o)
 

@@ -30,17 +30,19 @@ const CHARGE_TOGGLE_TICKS := 70
 const PROFILES: Array[String] = ["kb_solo", "kb1", "kb2", "pad"]
 const PROFILE_NAMES := {"kb_solo": "Keyboard", "kb1": "Keyboard left", "kb2": "Keyboard right", "pad": "Gamepad"}
 const ACTIONS: Array[String] = [
-	"left", "right", "up", "down", "jump", "light", "heavy", "special", "block", "grab", "dodge", "walk", "sprint", "pause",
+	"left", "right", "up", "down", "jump", "light", "heavy", "special", "block", "grab", "dodge", "weapon", "ultimate",
+	"walk", "sprint", "pause",
 ]
 const ACTION_NAMES := {
 	"left": "Move left", "right": "Move right", "up": "Up", "down": "Down", "jump": "Jump", "light": "Light attack",
-	"heavy": "Heavy attack", "special": "Special", "block": "Block", "grab": "Grab", "dodge": "Dodge", "walk": "Walk (hold)",
-	"sprint": "Sprint (hold)", "pause": "Pause",
+	"heavy": "Heavy attack", "special": "Special", "block": "Block", "grab": "Grab", "dodge": "Dodge",
+	"weapon": "Pick up / discard weapon", "ultimate": "Ultimate", "walk": "Walk (hold)", "sprint": "Sprint (hold)", "pause": "Pause",
 }
-const BIT_PAUSE := 8192
+const BIT_PAUSE := 1 << 16 ## Local only, outside the 16-bit match input.
 const BITS := {
 	"left": C.IN_LEFT, "right": C.IN_RIGHT, "up": C.IN_UP, "down": C.IN_DOWN, "jump": C.IN_JUMP, "light": C.IN_LIGHT,
 	"heavy": C.IN_HEAVY, "special": C.IN_SPECIAL, "block": C.IN_BLOCK, "grab": C.IN_GRAB, "dodge": C.IN_DODGE,
+	"weapon": C.IN_WEAPON, "ultimate": C.IN_ULTIMATE,
 	"walk": C.IN_WALK, "sprint": C.IN_SPRINT, "pause": BIT_PAUSE,
 }
 const LOCATED_KEYS: Array[int] = [KEY_SHIFT, KEY_CTRL, KEY_ALT, KEY_META]
@@ -258,7 +260,7 @@ func _shape(slot: int, raw: int) -> int:
 	if _toggle_block:
 		if pressed & C.IN_BLOCK:
 			_block_held[slot] = 1 - _block_held[slot]
-		elif pressed & (C.IN_JUMP | C.IN_LIGHT | C.IN_HEAVY | C.IN_SPECIAL):
+		elif pressed & (C.IN_JUMP | C.IN_LIGHT | C.IN_HEAVY | C.IN_SPECIAL | C.IN_WEAPON | C.IN_ULTIMATE):
 			_block_held[slot] = 0
 		out &= ~C.IN_BLOCK
 		if _block_held[slot] == 1:
@@ -560,13 +562,15 @@ static func default_bindings(profile: String) -> Dictionary:
 			return {
 				"left": [_k(KEY_A)], "right": [_k(KEY_D)], "up": [_k(KEY_W)], "down": [_k(KEY_S)], "jump": [_k(KEY_SPACE)],
 				"light": [_k(KEY_J)], "heavy": [_k(KEY_K)], "special": [_k(KEY_L)], "block": [_k(KEY_SHIFT, 1)],
-				"grab": [_k(KEY_I)], "dodge": [_k(KEY_O)], "walk": [_k(KEY_CTRL, 1)], "sprint": [_k(KEY_E)], "pause": [_k(KEY_ESCAPE)],
+				"grab": [_k(KEY_I)], "dodge": [_k(KEY_O)], "weapon": [_k(KEY_Q)], "ultimate": [_k(KEY_U)],
+				"walk": [_k(KEY_CTRL, 1)], "sprint": [_k(KEY_E)], "pause": [_k(KEY_ESCAPE)],
 			}
 		"kb1":
 			return {
 				"left": [_k(KEY_A)], "right": [_k(KEY_D)], "up": [_k(KEY_W)], "down": [_k(KEY_S)], "jump": [_k(KEY_SPACE)],
 				"light": [_k(KEY_F)], "heavy": [_k(KEY_G)], "special": [_k(KEY_H)], "block": [_k(KEY_SHIFT, 1)],
-				"grab": [_k(KEY_R)], "dodge": [_k(KEY_T)], "walk": [_k(KEY_CTRL, 1)], "sprint": [_k(KEY_E)], "pause": [_k(KEY_ESCAPE)],
+				"grab": [_k(KEY_R)], "dodge": [_k(KEY_T)], "weapon": [_k(KEY_Q)], "ultimate": [_k(KEY_Y)],
+				"walk": [_k(KEY_CTRL, 1)], "sprint": [_k(KEY_E)], "pause": [_k(KEY_ESCAPE)],
 			}
 		"kb2":
 			# The second key of each pair is for keyboards without a number pad.
@@ -575,6 +579,7 @@ static func default_bindings(profile: String) -> Dictionary:
 				"jump": [_k(KEY_KP_0), _k(KEY_SHIFT, 2)], "light": [_k(KEY_KP_1), _k(KEY_COMMA)], "heavy": [_k(KEY_KP_2), _k(KEY_PERIOD)],
 				"special": [_k(KEY_KP_3), _k(KEY_SLASH)], "block": [_k(KEY_KP_4), _k(KEY_SEMICOLON)],
 				"grab": [_k(KEY_KP_5), _k(KEY_APOSTROPHE)], "dodge": [_k(KEY_KP_6), _k(KEY_BRACKETLEFT)],
+				"weapon": [_k(KEY_KP_9), _k(KEY_ENTER)], "ultimate": [_k(KEY_KP_ADD), _k(KEY_P)],
 				"walk": [_k(KEY_KP_7), _k(KEY_CTRL, 2)], "sprint": [_k(KEY_KP_8), _k(KEY_BRACKETRIGHT)], "pause": [_k(KEY_KP_ENTER), _k(KEY_BACKSPACE)],
 			}
 	return {
@@ -582,6 +587,7 @@ static func default_bindings(profile: String) -> Dictionary:
 		"up": [_a(JOY_AXIS_LEFT_Y, -1), _b(JOY_BUTTON_DPAD_UP)], "down": [_a(JOY_AXIS_LEFT_Y, 1), _b(JOY_BUTTON_DPAD_DOWN)],
 		"jump": [_b(JOY_BUTTON_A)], "light": [_b(JOY_BUTTON_X)], "heavy": [_b(JOY_BUTTON_Y)], "special": [_b(JOY_BUTTON_B)],
 		"block": [_a(JOY_AXIS_TRIGGER_LEFT, 1)], "grab": [_b(JOY_BUTTON_RIGHT_SHOULDER)], "dodge": [_a(JOY_AXIS_TRIGGER_RIGHT, 1)],
+		"weapon": [_b(JOY_BUTTON_RIGHT_STICK)], "ultimate": [_b(JOY_BUTTON_BACK)],
 		"walk": [_b(JOY_BUTTON_LEFT_STICK)], "sprint": [_b(JOY_BUTTON_LEFT_SHOULDER)], "pause": [_b(JOY_BUTTON_START)],
 	}
 
@@ -791,7 +797,12 @@ func load_bindings() -> void:
 		_bindings[profile] = default_bindings(profile)
 	var data: Variant = Files.parse(Files.read_text(dir + FILE))
 	if data is Dictionary and (data as Dictionary).get("profiles") is Dictionary:
+		# Restore every saved layout before choosing keys for actions missing from older saves.
+		var pending: Array[Array] = []
 		for profile: String in PROFILES:
+			for action: String in ["weapon", "ultimate"]:
+				pending.append([profile, action, _bindings[profile][action]])
+				_bindings[profile][action] = []
 			var saved: Variant = data["profiles"].get(profile)
 			if not saved is Dictionary:
 				continue
@@ -805,7 +816,48 @@ func load_bindings() -> void:
 						events.append(clean)
 				if not events.is_empty():
 					_bindings[profile][action] = events
+		for item: Array in pending:
+			var events: Array = _bindings[item[0]][item[1]]
+			if events.is_empty():
+				for preferred: Dictionary in item[2]:
+					var free := _free_default(item[0], preferred)
+					if not free.is_empty():
+						events.append(free)
 	_compile()
+
+
+## A custom layout may already use the new key, even on the other half of a shared keyboard.
+## Never swap away an existing binding during migration.
+func _free_default(profile: String, preferred: Dictionary) -> Dictionary:
+	var layouts := [profile]
+	var choices := [preferred]
+	match profile:
+		"pad":
+			choices.append_array([_a(JOY_AXIS_RIGHT_Y, -1), _a(JOY_AXIS_RIGHT_Y, 1), _a(JOY_AXIS_RIGHT_X, 1), _a(JOY_AXIS_RIGHT_X, -1)])
+		"kb2":
+			layouts.append_array(["kb1", "kb_solo"])
+			if preferred["c"] in [KEY_KP_9, KEY_KP_ADD]:
+				choices.append_array([_k(KEY_KP_SUBTRACT), _k(KEY_KP_MULTIPLY), _k(KEY_KP_DIVIDE)])
+			else:
+				choices.append_array([_k(KEY_BACKSLASH), _k(KEY_EQUAL), _k(KEY_MINUS), _k(KEY_0), _k(KEY_9)])
+		_:
+			layouts.append("kb2")
+			choices.append_array([_k(KEY_V), _k(KEY_B), _k(KEY_C), _k(KEY_X), _k(KEY_Z), _k(KEY_2), _k(KEY_3)])
+	# A player may have assigned the entire right stick or the usual spare keys.
+	# Consider original controls they freed up, except the always-active menu pause button.
+	var defaults := default_bindings(profile)
+	for action: String in ACTIONS:
+		if action not in ["weapon", "ultimate", "pause"]:
+			choices.append_array(defaults[action])
+	for candidate: Dictionary in choices:
+		var taken := false
+		for layout: String in layouts:
+			if not conflicts(layout, "", candidate).is_empty():
+				taken = true
+				break
+		if not taken:
+			return candidate
+	return {}
 
 
 func save_bindings() -> bool:
@@ -869,6 +921,8 @@ static func _key_label(code: int, location: int) -> String:
 		return "Num %d" % (code - KEY_KP_0)
 	if code == KEY_KP_ENTER:
 		return "Num Enter"
+	if code == KEY_KP_ADD:
+		return "Num +"
 	if code in LOCATED_KEYS:
 		var key_name := OS.get_keycode_string(code)
 		if code == KEY_META and OS.get_name() == "macOS":

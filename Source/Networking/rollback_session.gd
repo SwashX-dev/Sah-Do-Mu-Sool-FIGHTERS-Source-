@@ -21,9 +21,11 @@ const EVENT_SLACK := 8
 const MAX_RESYNCS := 6
 const RESYNC_GAP_MS := 700
 const FINISH_TAIL := 90
-const BUTTONS := C.IN_JUMP | C.IN_LIGHT | C.IN_HEAVY | C.IN_SPECIAL | C.IN_GRAB | C.IN_DODGE
-## Shown only once the outcome can no longer be rolled back.
-const HELD_EVENTS: Array[int] = [C.Ev.KO, C.Ev.GAME_SET]
+const BUTTONS := C.IN_JUMP | C.IN_LIGHT | C.IN_HEAVY | C.IN_SPECIAL | C.IN_GRAB | C.IN_DODGE | C.IN_WEAPON | C.IN_ULTIMATE
+## Confirm one-shot cues before presentation. The live HUD and timed effects read
+## the predicted state directly, so they can also rewind and resume mid-effect.
+const HELD_EVENTS: Array[int] = [C.Ev.KO, C.Ev.GAME_SET, C.Ev.WEAPON_SPAWN, C.Ev.PICKUP, C.Ev.DISCARD,
+	C.Ev.ULTIMATE, C.Ev.ULT_IMPACT, C.Ev.MARK, C.Ev.MARK_USED]
 
 enum Peer { WAITING, OK, INTERRUPTED, LOST, LEFT, FORFEIT }
 
@@ -55,6 +57,7 @@ var failed := false ## recovery gave up, the match cannot go on
 var stats := {"rollbacks": 0, "resim_ticks": 0, "max_rollback": 0, "stalls": 0, "skips": 0, "extra": 0, "resyncs": 0, "desyncs": 0, "checks": 0, "bad_packets": 0, "delay_changes": 0}
 
 var _sim: RefCounted
+var _rules: Dictionary
 var _inputs: Array[PackedInt32Array] = [] ## [player][tick % RING], real inputs
 var _used: Array[PackedInt32Array] = [] ## what the simulation was given
 var _last := PackedInt32Array() ## newest tick with a real input, per player
@@ -96,8 +99,9 @@ func configure(p_match_id: int, p_local_slot: int, p_players: int, p_is_host: bo
 
 # ---- Session interface ----
 
-func start(sim: RefCounted, _cfg: Dictionary) -> void:
+func start(sim: RefCounted, cfg: Dictionary) -> void:
 	_sim = sim
+	_rules = Proto.clean_settings(cfg, {}, PackedStringArray())
 	tick = 0
 	_inputs.clear()
 	_used.clear()
@@ -156,7 +160,6 @@ func advance(local_inputs: PackedInt32Array) -> int:
 	if _should_wait():
 		_send_inputs()
 		return 0
-	_carry = 0
 	_push_local(bits)
 	_simulate(tick)
 	_collect(tick)
@@ -271,7 +274,7 @@ func on_state_packet(bytes: PackedByteArray) -> void:
 		stats.bad_packets += 1
 		return
 	var arena: Variant = _sim.get("arena")
-	if not Proto.state_ok(d.state, reference, _loadouts(), arena if arena is Dictionary else {}):
+	if not Proto.state_ok(d.state, reference, _loadouts(), arena if arena is Dictionary else {}, _rules):
 		stats.bad_packets += 1
 		return
 	var t: int = d.tick
@@ -281,9 +284,17 @@ func on_state_packet(bytes: PackedByteArray) -> void:
 	stats.resyncs += 1
 	for p in players:
 		# The host had real inputs up to here, so any gap below it no longer matters.
+		# Preserve the last button levels across the gap to predict held actions correctly.
+		if _last[p] < t - 1 and reference.size() >= C.H.SIZE + players * C.F.SIZE:
+			_store(p, t - 1, d.state[C.H.SIZE + p * C.F.SIZE + C.F.IN_PREV])
 		_last[p] = maxi(_last[p], t - 1)
 	var until := maxi(tick, t)
 	_sim.load_state(d.state)
+	# Discard speculative events from the replaced timeline. Rebuild the rest
+	# just like a normal rollback, matching cues that were already presented.
+	_held.clear()
+	_held_done = maxi(_held_done, t - 1)
+	_rewind_events(t)
 	_checks.clear()
 	_remote_checks.clear()
 	_checked_to = t - 1
@@ -292,6 +303,7 @@ func on_state_packet(bytes: PackedByteArray) -> void:
 	tick = t
 	while tick < until:
 		_simulate(tick)
+		_collect(tick)
 		tick += 1
 	desynced = false
 
@@ -341,6 +353,11 @@ func _store(p: int, t: int, bits: int) -> void:
 func _push_local(bits: int) -> void:
 	bits &= C.IN_MASK
 	var target := tick + delay
+	# A shorter adaptive delay can leave this tick already scheduled. In that
+	# case keep this frame's taps for the next genuinely new input.
+	if _last[local_slot] >= target:
+		return
+	_carry = 0
 	while _last[local_slot] < target:
 		# The gap at the start of a match is empty. Later gaps come from a longer delay and repeat the input.
 		_store(local_slot, _last[local_slot] + 1, bits if _last[local_slot] >= delay - 1 or tick > 0 else 0)
@@ -394,12 +411,16 @@ func _correct() -> void:
 		_recent_rollback = depth
 		_recent_at = now
 	_sim.load_state(s)
-	for e: Array in _log:
-		if e[0] >= from:
-			e[2] = false
+	_rewind_events(from)
 	for t in range(from, tick):
 		_simulate(t)
 		_collect(t)
+
+
+func _rewind_events(from: int) -> void:
+	for e: Array in _log:
+		if e[0] >= from:
+			e[2] = false
 
 
 ## Hands out the events of tick t. After a rollback, an event that was already shown (same type, fighter

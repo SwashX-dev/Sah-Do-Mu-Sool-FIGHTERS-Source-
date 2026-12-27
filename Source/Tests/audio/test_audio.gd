@@ -3,6 +3,7 @@ extends SceneTree
 ## Tools/gd.sh test res://Tests/audio/test_audio.gd
 
 const SFX: Array[StringName] = [
+	&"bamboo", &"swords", &"burst",
 	&"whoosh_light", &"whoosh_heavy", &"hit_light", &"hit_medium", &"hit_heavy", &"hit_crit", &"block", &"guard_break", &"grab", &"throw", &"jump", &"djump",
 	&"land", &"land_heavy", &"dodge", &"roll", &"dive", &"ground_impact", &"ko", &"respawn", &"ledge", &"count_tick", &"count_fight", &"game_set", &"step",
 ]

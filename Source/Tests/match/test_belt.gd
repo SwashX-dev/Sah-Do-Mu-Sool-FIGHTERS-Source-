@@ -28,6 +28,22 @@ func run(b: Belt, seconds: float, fps: float, path: Callable) -> void:
 
 
 func _initialize() -> void:
+	var ribbon := make()
+	check(ribbon.width + 2 * ribbon.outline <= 4.5, "solid tails stay within the painted belt width")
+	ribbon.configure({"donbow_nim": true})
+	check(ribbon.width + 2 * ribbon.outline <= 5.5 and ribbon.BAND_EDGES.size() == 10, "narrow striped tails retain five bands")
+	ribbon.free()
+	for dir: float in [1.0, -1.0]:
+		var carry := make()
+		carry.stride_speed = dir * 515.0
+		var clear := true
+		for tick in 60:
+			var hip := Vector2(tick * dir * 515.0 / 60.0, -88.0 + 8.0 * sin(tick * 1.2))
+			carry.advance(1.0 / 60.0, hip, 0.17, dir, Vector2(hip.x, 0.0))
+			for k in 2:
+				clear = clear and (carry.tip(k) - hip).x * dir < -11.0 and carry.stretch() < 1.01
+		check(clear, "both tails clear the waist during a run facing %d" % int(dir))
+		carry.free()
 	var knot := Vector2(4, -88)
 	var still := func(_t: float) -> Array: return [Vector2.ZERO, knot, 0.0, 1.0]
 	var b := make()

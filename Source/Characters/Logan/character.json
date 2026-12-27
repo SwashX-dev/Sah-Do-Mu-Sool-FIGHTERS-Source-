@@ -1,0 +1,124 @@
+{
+  "schema": 1,
+  "id": "logan",
+  "name": "Logan",
+  "order": 5,
+  "starter": false,
+  "rank": "Black Belt",
+  "weapon": "Traditional bamboo staff",
+  "ultimate": "Procrastinate",
+  "ultimate_description": "Mumble to slow opponents by 85% for 30s. Move at full speed after the opening pose.",
+  "height_cm": 168,
+  "authored_cm": 168,
+  "height_label": "5'6\" / 168 cm",
+  "description": "Hop into a side kick, cartwheel past a strike or bounce off an opponent with a dive kick.",
+  "style": "Acrobatic Sah Do Mu Sool",
+  "signature": {"name": "Evasive cartwheel", "text": "Slip through an attack and choose an aerial kick mid-cartwheel or a low sweep on landing."},
+  "stats": {"speed": 3, "power": 3, "jump": 4, "agility": 4, "weight": 3, "defense": 3, "attack_speed": 3, "recovery": 4, "knockback": 3, "stamina": 3, "reach": 3},
+  "theme": {"primary": "#57418d", "accent": "#e1d9ff"},
+  "hurtboxes": {"stand": [[-15, -168, 32, 37], [-20, -133, 41, 71], [-21, -64, 43, 64]], "crouch": [[-24, -105, 49, 105]], "air": [[-19, -165, 38, 57], [-21, -110, 43, 88]], "down": [[-77, -32, 154, 32]]},
+  "movement": {"air_accel_pct": 108, "half_width": 20},
+  "moves": {
+    "light1": {"name": "Lead Palm Heel", "anim": "light1", "total": 22, "iasa": 20, "keys": [[0, 0], [5, 1], [9, 2]], "motion": [{"at": 2, "vx": 180, "set": true}], "cancel": {"from": 11, "into": ["light2"], "hit_from": 11, "hit_into": ["light_up", "special_s"]}, "trail": "hand",
+      "hits": [
+        {"from": 5, "to": 8, "box": [2, -143, 80, 42], "dmg": 35, "angle": 19, "base_kb": 172, "growth": 48, "hitstun": 15, "group": 0, "kind": "hand"}
+      ]},
+    "light2": {"name": "Roundhouse Kick", "anim": "light2", "total": 29, "iasa": 26, "keys": [[0, 0], [7, 1], [12, 2]], "motion": [{"at": 2, "vx": 230, "set": true}], "cancel": {"from": 14, "into": ["light3"], "hit_from": 14, "hit_into": ["jump", "special_n", "light_down"]}, "trail": "foot",
+      "hits": [
+        {"from": 7, "to": 11, "box": [1, -133, 102, 46], "dmg": 48, "angle": 24, "base_kb": 216, "growth": 66, "hitstun": 19, "group": 0, "kind": "foot"}
+      ]},
+    "light3": {"name": "Jumping Side Kick", "anim": "light3", "total": 35, "iasa": 35, "keys": [[0, 0], [5, 1], [10, 2], [15, 3], [38, 4], [44, 5]], "motion": [{"at": 0, "vx": 120, "set": true}, {"at": 5, "vx": 360, "vy": -450, "set": true}], "extra": {"branch": {"on": "land", "at": 38, "total": 52, "iasa": 48}, "impact": 210, "drift": 56}, "trail": "foot",
+      "hits": [
+        {"from": 10, "to": 14, "box": [0, -127, 112, 53], "dmg": 67, "angle": 37, "base_kb": 680, "growth": 1120, "hitstun": 12, "group": 0, "kind": "foot"}
+      ]},
+    "light_side": {"name": "Sliding Side Kick", "anim": "light_side", "total": 34, "iasa": 30, "keys": [[0, 0], [8, 1], [13, 2], [21, 3]], "motion": [{"at": 3, "vx": 360, "set": true}, {"at": 12, "vx": 100, "set": true}], "cancel": {"from": 99, "into": [], "hit_from": 16, "hit_into": ["special_s", "jump"]}, "trail": "foot",
+      "hits": [
+        {"from": 8, "to": 12, "box": [2, -116, 106, 42], "dmg": 67, "angle": 36, "base_kb": 480, "growth": 710, "hitstun": 12, "group": 0, "kind": "foot"}
+      ]},
+    "light_up": {"name": "Inside Crescent", "anim": "light_up", "total": 31, "iasa": 27, "keys": [[0, 0], [7, 1], [12, 2], [20, 3]], "cancel": {"from": 99, "into": [], "hit_from": 14, "hit_into": ["jump", "special_n"]}, "trail": "foot",
+      "hits": [
+        {"from": 7, "to": 11, "box": [-18, -212, 96, 111], "dmg": 61, "angle": 82, "base_kb": 585, "growth": 455, "hitstun": 14, "group": 0, "kind": "foot"}
+      ]},
+    "light_down": {"name": "Ankle Sweep", "anim": "light_down", "total": 29, "iasa": 25, "keys": [[0, 0], [7, 1], [11, 2], [18, 3]], "cancel": {"from": 99, "into": [], "hit_from": 13, "hit_into": ["light_up", "jump", "special_s"]}, "trail": "foot",
+      "hits": [
+        {"from": 7, "to": 10, "box": [0, -39, 98, 39], "dmg": 52, "angle": 77, "base_kb": 455, "growth": 314, "hitstun": 14, "group": 0, "kind": "foot"}
+      ]},
+    "heavy_side": {"name": "Turning Heel Kick", "anim": "heavy_side", "total": 54, "iasa": 48, "keys": [[0, 0], [12, 1], [17, 2], [23, 3], [34, 4]], "motion": [{"at": 12, "vx": 285, "set": true}], "charge": {"max": 60, "dmg": 35, "kb": 22}, "trail": "foot",
+      "hits": [
+        {"from": 17, "to": 22, "box": [0, -148, 117, 48], "dmg": 135, "angle": 41, "base_kb": 760, "growth": 1710, "hitstun": 14, "group": 0, "kind": "heavy"}
+      ]},
+    "heavy_up": {"name": "Scissor Kick", "anim": "heavy_up", "total": 53, "iasa": 48, "keys": [[0, 0], [11, 1], [16, 2], [22, 3], [34, 4]], "motion": [{"at": 11, "vx": 128, "vy": -469, "set": true}], "charge": {"max": 60, "dmg": 35, "kb": 22}, "extra": {"drift": 41}, "trail": "foot",
+      "hits": [
+        {"from": 16, "to": 21, "box": [-24, -219, 98, 136], "dmg": 126, "angle": 84, "base_kb": 734, "growth": 1580, "hitstun": 14, "group": 0, "kind": "heavy"}
+      ]},
+    "heavy_down": {"name": "Hopping Axe Kick", "anim": "heavy_down", "total": 50, "iasa": 50, "keys": [[0, 0], [10, 1], [18, 2], [54, 3], [61, 4]], "motion": [{"at": 10, "vx": 235, "vy": -470, "set": true}, {"at": 18, "vx": 120, "vy": 355, "set": true}], "charge": {"max": 60, "dmg": 35, "kb": 22}, "extra": {"branch": {"on": "land", "at": 54, "total": 71, "iasa": 66}, "impact": 490, "drift": 38}, "trail": "foot",
+      "hits": [
+        {"from": 18, "to": 23, "box": [0, -136, 98, 147], "dmg": 127, "angle": 60, "base_kb": 701, "growth": 1540, "hitstun": 14, "group": 0, "kind": "heavy"}
+      ]},
+    "air_n": {"name": "Aerial Wheel Kick", "anim": "air_n", "total": 35, "iasa": 30, "keys": [[0, 0], [6, 1], [14, 2], [22, 3]], "landing_lag": 10, "trail": "foot",
+      "hits": [
+        {"from": 6, "to": 9, "box": [-55, -128, 145, 52], "dmg": 74, "angle": 49, "base_kb": 492, "growth": 921, "hitstun": 11, "group": 0, "kind": "foot"},
+        {"from": 10, "to": 13, "box": [-47, -119, 127, 47], "dmg": 52, "angle": 49, "base_kb": 390, "growth": 668, "hitstun": 9, "group": 0, "kind": "foot"}
+      ]},
+    "air_f": {"name": "Double Side Kick", "anim": "air_f", "total": 40, "iasa": 36, "keys": [[0, 0], [7, 1], [10, 2], [14, 1], [18, 2], [26, 3]], "motion": [{"at": 5, "vx": 94, "set": false}, {"at": 11, "vx": 95, "set": false}], "landing_lag": 12, "extra": {"float": [6, 16, 75]}, "trail": "foot",
+      "hits": [
+        {"from": 7, "to": 9, "box": [4, -114, 96, 47], "dmg": 34, "angle": 26, "base_kb": 166, "growth": 52, "hitstun": 12, "group": 0, "kind": "foot"},
+        {"from": 14, "to": 17, "box": [4, -122, 106, 51], "dmg": 62, "angle": 40, "base_kb": 534, "growth": 1050, "hitstun": 11, "group": 1, "kind": "heavy"}
+      ]},
+    "air_b": {"name": "Reverse Heel Kick", "anim": "air_b", "total": 37, "iasa": 32, "keys": [[0, 0], [8, 1], [13, 2], [23, 3]], "landing_lag": 12, "trail": "foot",
+      "hits": [
+        {"from": 8, "to": 12, "box": [-107, -125, 106, 50], "dmg": 98, "angle": 141, "base_kb": 596, "growth": 1290, "hitstun": 12, "group": 0, "kind": "heavy"}
+      ]},
+    "air_u": {"name": "Flip Kick", "anim": "air_u", "total": 33, "iasa": 29, "keys": [[0, 0], [6, 1], [12, 2], [20, 3]], "landing_lag": 9, "cancel": {"from": 99, "into": [], "hit_from": 17, "hit_into": ["jump"]}, "trail": "foot",
+      "hits": [
+        {"from": 6, "to": 11, "box": [-44, -223, 105, 96], "dmg": 77, "angle": 83, "base_kb": 501, "growth": 920, "hitstun": 12, "group": 0, "kind": "foot"}
+      ]},
+    "air_d": {"name": "Heel Bounce", "anim": "air_d", "total": 43, "iasa": 38, "keys": [[0, 0], [11, 1], [17, 2], [27, 3]], "landing_lag": 15, "extra": {"bounce": 465, "impact": 390}, "trail": "foot",
+      "hits": [
+        {"from": 11, "to": 16, "box": [-14, -87, 83, 100], "dmg": 104, "angle": 281, "base_kb": 505, "growth": 1156, "hitstun": 14, "group": 0, "kind": "heavy"}
+      ]},
+    "special_n": {"name": "Jumping Crescent", "anim": "special_n", "total": 41, "iasa": 41, "keys": [[0, 0], [6, 1], [11, 2], [18, 3], [45, 4]], "motion": [{"at": 0, "vx": 85, "set": true}, {"at": 6, "vx": 265, "vy": -655, "set": true}], "stamina": 135, "cooldown": 55, "cancel": {"from": 99, "into": [], "hit_from": 18, "hit_into": ["air_u", "air_f", "jump"]}, "extra": {"branch": {"on": "land", "at": 45, "total": 57, "iasa": 54}, "impact": 245, "drift": 65}, "trail": "foot",
+      "hits": [
+        {"from": 11, "to": 14, "box": [-8, -169, 117, 100], "dmg": 98, "angle": 67, "base_kb": 592, "growth": 1110, "hitstun": 13, "group": 0, "kind": "heavy"},
+        {"from": 15, "to": 17, "box": [-33, -192, 119, 102], "dmg": 76, "angle": 79, "base_kb": 520, "growth": 954, "hitstun": 11, "group": 0, "kind": "foot"}
+      ]},
+    "special_s": {"name": "Evasive Cartwheel", "anim": "special_s", "total": 34, "iasa": 30, "keys": [[0, 0], [4, 1], [9, 2], [14, 3], [20, 4], [26, 5]], "motion": [{"at": 0, "vx": 255, "set": true}, {"at": 4, "vx": 615, "vy": -680, "set": true}, {"at": 17, "vx": 365, "set": true}], "invuln": [5, 13], "stamina": 120, "cooldown": 48, "cancel": {"from": 14, "into": ["air_n", "air_f", "air_b", "air_u", "air_d", "light_down", "light_up", "jump"]}, "extra": {"drift": 28},
+      "hits": []},
+    "special_u": {"name": "Rising Kick", "anim": "special_u", "total": 46, "iasa": 46, "keys": [[0, 0], [5, 1], [9, 2], [20, 3], [30, 4]], "motion": [{"at": 0, "vx": 0, "vy": 0, "set": true}, {"at": 5, "vx": 254, "vy": -1600, "set": true}], "invuln": [4, 7], "stamina": 120, "cooldown": 0, "landing_lag": 16, "extra": {"recovery": true, "helpless": true, "drift": 65}, "trail": "foot",
+      "hits": [
+        {"from": 9, "to": 12, "box": [-18, -218, 88, 150], "dmg": 80, "angle": 81, "base_kb": 648, "growth": 859, "hitstun": 11, "group": 0, "kind": "foot"},
+        {"from": 13, "to": 19, "box": [-16, -206, 74, 129], "dmg": 49, "angle": 81, "base_kb": 526, "growth": 601, "hitstun": 9, "group": 0, "kind": "foot"}
+      ]},
+    "special_d": {"name": "Rebounding Dive Kick", "anim": "special_d", "total": 34, "iasa": 34, "keys": [[0, 0], [5, 1], [11, 2], [17, 3], [38, 3], [44, 4], [50, 5]], "motion": [{"at": 0, "vx": -106, "vy": -539, "set": true}, {"at": 11, "vx": 636, "vy": 1000, "set": true}], "stamina": 135, "cooldown": 58, "cancel": {"from": 99, "into": [], "hit_from": 17, "hit_into": ["air_n", "air_f", "air_u", "jump"]}, "extra": {"hold_air": 14, "branch": {"on": "land", "at": 38, "total": 58, "iasa": 53}, "impact": 505, "bounce": 719, "drift": 16}, "trail": "foot",
+      "hits": [
+        {"from": 11, "to": 16, "box": [0, -78, 86, 96], "dmg": 99, "angle": 54, "base_kb": 583, "growth": 1110, "hitstun": 12, "group": 0, "kind": "heavy"}
+      ]},
+    "grab": {"name": "Wrist Grab", "anim": "grab", "total": 35, "iasa": 35, "keys": [[0, 0], [7, 1], [11, 2]],
+      "hits": [
+        {"from": 7, "to": 9, "box": [6, -147, 65, 69], "dmg": 0, "angle": 0, "base_kb": 0, "growth": 0, "hitstun": 0, "group": 0, "kind": "hand"}
+      ]},
+    "throw_f": {"name": "Step-Through Throw", "anim": "throw_f", "total": 31, "iasa": 28, "keys": [[0, 0], [7, 1], [12, 2]],
+      "hits": [
+        {"from": 12, "to": 12, "box": [57, -39, 10, 10], "dmg": 77, "angle": 45, "base_kb": 675, "growth": 810, "hitstun": 11, "group": 0, "kind": "heavy"}
+      ]},
+    "throw_b": {"name": "Turning Throw", "anim": "throw_f", "total": 34, "iasa": 30, "keys": [[0, 0], [8, 1], [14, 2]],
+      "hits": [
+        {"from": 14, "to": 14, "box": [57, -39, 10, 10], "dmg": 85, "angle": 42, "base_kb": 722, "growth": 894, "hitstun": 11, "group": 0, "kind": "heavy"}
+      ]},
+    "throw_u": {"name": "Vault Throw", "anim": "throw_u", "total": 31, "iasa": 26, "keys": [[0, 0], [7, 1], [12, 2]],
+      "hits": [
+        {"from": 12, "to": 12, "box": [20, -115, 10, 10], "dmg": 67, "angle": 85, "base_kb": 748, "growth": 465, "hitstun": 15, "group": 0, "kind": "heavy"}
+      ]},
+    "throw_d": {"name": "Trip Throw", "anim": "heavy_down", "total": 33, "iasa": 29, "keys": [[0, 0], [7, 1], [12, 2], [18, 3], [25, 4]],
+      "hits": [
+        {"from": 12, "to": 12, "box": [43, -6, 10, 10], "dmg": 61, "angle": 74, "base_kb": 565, "growth": 339, "hitstun": 14, "group": 0, "kind": "heavy"}
+      ]}
+  },
+  "combo": ["light1", "light2", "light3"],
+  "ai": {"range": 96, "aggression": 63, "air": 71, "prefer": ["light_up", "air_f", "special_n", "special_d"]},
+  "sfx": {},
+  "vfx": {"trail": "#c6b4ff", "hit": "foot"},
+  "presentation": {"ledge_grip_px": [105, 13], "high_hurt_frame": 0},
+  "belt": {"color": "#141414", "edge": "#3a3a3a", "length_px": 45, "width_px": 7},
+  "ability_preview": ["special_n", "special_s", "special_u", "special_d"]
+}

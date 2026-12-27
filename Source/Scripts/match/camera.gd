@@ -18,6 +18,10 @@ var _focus_w := 0.0
 var _focus_goal := 0.0
 var _focus_zoom := 1.9
 var _ready_once := false
+var _action_point := Vector2.ZERO
+var _action_weight := 0.0
+var _action_zoom := 1.0
+var _headroom := 0.0
 
 
 func setup(limits: Array) -> void:
@@ -51,6 +55,14 @@ func release() -> void:
 	_focus_goal = 0.0
 
 
+## Set each frame from the simulation envelope. Never take control away from the final KO.
+func frame_action(point: Vector2, weight: float, magnification: float, headroom: float) -> void:
+	_action_point = point
+	_action_weight = 0.0 if reduce_motion else weight
+	_action_zoom = magnification
+	_headroom = headroom
+
+
 func update(delta: float, points: Array[Vector2], vels: Array[Vector2], heights: Array[float]) -> void:
 	var view := get_viewport_rect().size
 	var zmin := zoom_min(view)
@@ -64,7 +76,7 @@ func update(delta: float, points: Array[Vector2], vels: Array[Vector2], heights:
 			var p := points[i] + lead.limit_length(170.0)
 			lo = lo.min(p + Vector2(-130, -heights[i] - 80.0))
 			hi = hi.max(p + Vector2(130, 90))
-		lo = lo.max(bounds.position)
+		lo = lo.max(bounds.position - Vector2(0, _headroom))
 		hi = hi.min(bounds.end)
 		if hi.x < lo.x:
 			lo.x = clampf(lo.x, bounds.position.x, bounds.end.x - 300.0)
@@ -77,6 +89,12 @@ func update(delta: float, points: Array[Vector2], vels: Array[Vector2], heights:
 		# keep the floor in the lower third so jumps have room
 		goal.y -= 24.0
 		gz = clampf(minf(view.x / (span.x + 190.0), view.y / (span.y + 130.0)), zmin, zoom_max)
+		if _action_weight > 0.0 and _focus_goal == 0.0:
+			# Keep the entire playable group in the shot, even with simultaneous supers.
+			var safe_zoom := minf(view.x / maxf(span.x, 1.0), view.y / maxf(span.y, 1.0))
+			gz = lerpf(gz, clampf(gz * _action_zoom, zmin, maxf(zmin, minf(1.95, safe_zoom))), _action_weight)
+			var slack := (view / gz - span).max(Vector2.ZERO) * 0.5
+			goal = goal.lerp(_action_point, _action_weight).clamp((lo + hi) * 0.5 - slack, (lo + hi) * 0.5 + slack)
 	if _focus_w > 0.001 or _focus_goal > 0.0:
 		_focus_w = move_toward(_focus_w, _focus_goal, delta * (1.1 if _focus_goal > 0.0 else 1.8))
 		var w := smoothstep(0.0, 1.0, _focus_w)
@@ -88,13 +106,14 @@ func update(delta: float, points: Array[Vector2], vels: Array[Vector2], heights:
 		_zoom = maxf(gz * 0.82, zmin)
 	# open up quickly, close in gently
 	var kz := 6.5 if gz < _zoom else 2.8
+	kz += 10.0 * _action_weight
 	_zoom = lerpf(_zoom, gz, 1.0 - exp(-kz * delta))
 	_zoom = maxf(_zoom, zmin)
 	var far := clampf(_center.distance_to(goal) / 260.0, 0.0, 1.0)
-	_center = _center.lerp(goal, 1.0 - exp(-(4.2 + 4.0 * far + 3.0 * _focus_w) * delta))
+	_center = _center.lerp(goal, 1.0 - exp(-(4.2 + 4.0 * far + 3.0 * _focus_w + 10.0 * _action_weight) * delta))
 	var half := view * 0.5 / _zoom
 	_center.x = _fit(_center.x, half.x, bounds.position.x, bounds.end.x)
-	_center.y = _fit(_center.y, half.y, bounds.position.y, bounds.end.y)
+	_center.y = _fit(_center.y, half.y, bounds.position.y - _headroom, bounds.end.y)
 	# shake
 	_t += delta
 	_trauma = maxf(0.0, _trauma - delta * 1.9)

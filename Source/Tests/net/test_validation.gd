@@ -32,10 +32,23 @@ func ctl(d: Variant) -> Dictionary:
 
 func _init() -> void:
 	rng.seed = 5
-	var lob := {"settings": {"stocks": 3, "time": 420, "arena": "dojo", "balanced": false},
+	var lob := {"settings": Proto.DEFAULT_SETTINGS.duplicate(),
 			"players": [{"slot": 0, "name": "Alpha", "char": "noel", "rarity": "standard", "ready": true, "connected": true},
 			{"slot": 1, "name": "Bravo", "char": "kyle", "rarity": "standard", "ready": false, "connected": true}]}
 	check(ctl({"t": "lobby", "lobby": lob}).lobby.players[1].name == "Bravo", "valid lobby accepted")
+	var defaults := Proto.clean_settings({}, {}, PackedStringArray())
+	check(defaults.weapons and defaults.weapon_interval == 20, "default room spawns weapons every 20 s")
+	var custom := Proto.clean_settings({"weapons": false, "weapon_interval": 30}, defaults, PackedStringArray())
+	check(not custom.weapons and custom.weapon_interval == 30, "weapon rule can be disabled")
+	check(Proto.clean_settings({"weapons": 1, "weapon_interval": 5}, custom, PackedStringArray()) == custom, "invalid local changes keep previous rules")
+	for key: String in ["weapons", "weapon_interval"]:
+		var invalid := lob.duplicate(true)
+		invalid.settings.erase(key)
+		check(ctl({"t": "lobby", "lobby": invalid}).is_empty(), "missing %s rejected on the wire" % key)
+	for change: Dictionary in [{"weapons": 1}, {"weapons": "false"}, {"weapon_interval": 0}, {"weapon_interval": 15}, {"weapon_interval": 20.5}, {"weapon_interval": "30"}]:
+		var invalid := lob.duplicate(true)
+		invalid.settings.merge(change, true)
+		check(ctl({"t": "lobby", "lobby": invalid}).is_empty(), "invalid weapon rule rejected %s" % [change])
 	check(ctl({"t": "ready", "on": true}) == {"t": "ready", "on": true}, "valid ready accepted")
 	check(not ctl({"t": "ready", "on": true, "evil": [1]}).has("evil"), "unknown fields dropped")
 	var bad: Array = [null, 5, [], "x", {}, {"t": 5}, {"t": "nope"}, {"t": "ready"}, {"t": "ready", "on": 1}, {"t": "ready", "on": "true"},
@@ -63,9 +76,11 @@ func _init() -> void:
 	check(leaked == 0, "20000 random packets rejected on the reliable channel")
 	check(ctl({"t": "ready", "on": true, "pad": "x".repeat(9000)}).is_empty(), "oversized message rejected")
 
-	var good := Proto.encode_input(77, 1, 50, 3, 40, 30, 0xDEADBEEF, 41, PackedInt32Array([1, 2, 0xFFFFFF]))
+	var good := Proto.encode_input(77, 1, 50, 3, 40, 30, 0xDEADBEEF, 41, PackedInt32Array([C.IN_WEAPON, C.IN_ULTIMATE, 0xFFFFFF]))
 	var d := Proto.decode_input(good)
 	check(d.mid == 77 and d.tick == 50 and d.cs == 0xDEADBEEF and d.inputs[2] == C.IN_MASK, "input packet round trip, bits masked")
+	check(d.inputs[0] == C.IN_WEAPON and d.inputs[1] == C.IN_ULTIMATE, "both new inputs survive the 16-bit packet")
+	_test_taps()
 	leaked = 0
 	for n in good.size():
 		if not Proto.decode_input(good.slice(0, n)).is_empty():
@@ -99,6 +114,7 @@ func _init() -> void:
 	var ref := PackedInt64Array()
 	ref.resize(C.H.SIZE + 2 * C.F.SIZE + 32)
 	ref[C.H.COUNT] = 2
+	ref[C.H.OTHER_T] = -1
 	for i in 2:
 		ref[C.H.SIZE + i * C.F.SIZE + C.F.FACING] = 1
 	check(Proto.state_ok(ref, ref, []), "plausible match state accepted")
@@ -114,6 +130,7 @@ func _init() -> void:
 	snapshot[C.H.SIZE + C.F.HITS] = 2
 	snapshot[C.H.SIZE + C.F.DMG_DEALT] = 180
 	check(Proto.state_ok(snapshot, ref, []), "match counters within the elapsed time are accepted")
+	_test_combat_state(snapshot, ref)
 	for field: int in [C.H.TICK, C.H.SIZE + C.F.KOS, C.H.SIZE + C.F.DMG_DEALT, C.H.SIZE + C.F.MAX_COMBO]:
 		var invalid := snapshot.duplicate()
 		invalid[field] = 1 << 60
@@ -138,3 +155,58 @@ func _init() -> void:
 	check(true, "MQTT parser survived 5000 random buffers")
 	print("RESULT %s" % ("PASS" if fails == 0 else "FAIL"))
 	quit(1 if fails > 0 else 0)
+
+
+func _test_taps() -> void:
+	var sim := Fake.new()
+	sim.setup({"seed": 1}, [{}, {}] as Array[Dictionary], {})
+	var session := Rollback.new()
+	session.configure(1, 0, 2, true)
+	session.adaptive_delay = false
+	session.start(sim, {})
+	session.on_input_packet(1, Proto.encode_input(1, 1, 0, 0, -1, -1, 0, 0, PackedInt32Array()))
+	var neutral := PackedInt32Array([0])
+	for i in Rollback.MAX_ROLLBACK:
+		session.advance(neutral)
+	var taps := C.IN_WEAPON | C.IN_ULTIMATE
+	check(session.advance(PackedInt32Array([taps])) == 0, "late remote inputs stall prediction")
+	var remote := PackedInt32Array()
+	remote.resize(24)
+	session.on_input_packet(1, Proto.encode_input(1, 1, session.tick, 0, -1, -1, 0, 0, remote))
+	session.advance(neutral)
+	check(session._inputs[0][session._last[0]] == taps, "weapon and ultimate taps survive a stall")
+	session.advance(neutral)
+	session.delay -= 1
+	session.advance(PackedInt32Array([taps]))
+	session.advance(neutral)
+	check(session._inputs[0][session._last[0]] == taps, "new taps survive a shorter adaptive delay")
+
+
+func _test_combat_state(snapshot: PackedInt64Array, ref: PackedInt64Array) -> void:
+	var b := C.H.SIZE
+	var state := snapshot.duplicate()
+	var fighters := [{"id": "logan"}, {"id": "kyle"}]
+	state[C.H.PICKUP_T] = 600
+	state[C.H.PICKUP_INDEX] = 1
+	state[b + C.F.WEAPON] = 1
+	state[b + C.F.ULT_T] = 1799
+	state[b + C.F.ULT_AGE] = 1
+	state[b + C.F.ULT_STAGE] = 1
+	state[b + C.F.MARK] = 2
+	state[b + C.F.SIZE + C.F.ULT_AUX2] = 15
+	var packet := Proto.encode_state(1, 1, state[C.H.TICK], state)
+	var decoded := Proto.decode_state(packet, ref.size())
+	check(decoded.state == state and Proto.state_ok(decoded.state, ref, fighters), "armed and marked fighter, active slowdown and pickup clock round trip")
+	for v: Array in [[C.H.PICKUP_T, -2], [C.H.PICKUP_T, 1201], [C.H.PICKUP_INDEX, -1], [C.H.PICKUP_X, 1 << 40],
+			[C.H.OTHER_T, 0], [C.H.OTHER_INDEX, -1], [C.H.OTHER_Y, 1 << 40], [b + C.F.PICKUP_SLOT, C.OTHER_SITE],
+			[b + C.F.DRAW_T, C.DRAW_TICKS + 1], [b + C.F.DRAW_X, 1 << 40], [b + C.F.WEAPON, 2], [b + C.F.MARK, 1], [b + C.F.MARK, 3], [b + C.F.ULT_METER, C.ULT_MAX + 1],
+			[b + C.F.ULT_T, -1], [b + C.F.ULT_AGE, 2], [b + C.F.ULT_STAGE, 5], [b + C.F.ULT_AUX, 1 << 45],
+			[b + C.F.ULT_AUX2, -1], [b + C.F.RATE_ACCUM, 1 << 30], [b + C.F.IN_PREV, 65535]]:
+		var bad := state.duplicate()
+		bad[v[0]] = v[1]
+		check(not Proto.state_ok(bad, ref, fighters), "bad expansion state at %d rejected" % v[0])
+	var off := {"weapons": false}
+	state[C.H.PICKUP_T] = -1
+	check(not Proto.state_ok(state, ref, fighters, {}, off), "disabled room rejects equipped weapons")
+	state[b + C.F.WEAPON] = 0
+	check(Proto.state_ok(state, ref, fighters, {}, off), "disabled room still supports ultimates")

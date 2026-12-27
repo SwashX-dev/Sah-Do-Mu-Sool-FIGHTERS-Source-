@@ -39,6 +39,7 @@ func make(script: GDScript, who: String) -> Node:
 		n.set_meta("err", kind)
 		print("INFO %s: %s" % [who, text]))
 	n.peer_left.connect(func(why: String) -> void: n.set_meta("left", why))
+	n.match_starting.connect(func(cfg: Dictionary, _slot: int) -> void: n.set_meta("match", cfg))
 	return n
 
 
@@ -55,6 +56,24 @@ func err(n: Node) -> String:
 	return n.get_meta("err")
 
 
+func check_weapon_row(host: Node, guest: Node) -> void:
+	# Load the screen after the autoloads are ready, just as App does.
+	var screen: Variant = load("res://UI/Screens/lobby.gd")
+	var form: Control = screen.RoomRules.new()
+	form.load_rules(host.lobby.settings, true)
+	form.rules_changed.connect(host.set_match_settings)
+	var row: Control = form._weapons
+	check(row.value() == 20 and not row.disabled, "weapon row starts at 20 seconds")
+	for seconds: int in [30, 0, 10, 20]:
+		row._step(1)
+		var synced := await until(func() -> bool: return guest.lobby.settings == host.lobby.settings, 5.0)
+		var settings: Dictionary = guest.lobby.settings
+		check(synced and settings.weapons == (seconds != 0) and (seconds == 0 or settings.weapon_interval == seconds), "weapon row syncs choice %d" % seconds)
+	form.load_rules(guest.lobby.settings, false)
+	check(row.disabled and row.value() == 20 and form.get_child_count() == 5, "guest sees one read-only weapon row")
+	form.free()
+
+
 func _initialize() -> void:
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("server="):
@@ -65,6 +84,7 @@ func _initialize() -> void:
 	var b := make(NetScript, "Charlie")
 	var old := make(OtherVersion, "Delta")
 	var mod := make(OtherContent, "Echo")
+	check(host._mismatch({"proto": 1, "ver": host._version(), "hash": host._content_hash()}) == "protocol", "pre-expansion protocol cannot enter or resume a match")
 	a.join_room("K7M")
 	check(err(a) == "invalid_code" and a.state == a.S.OFFLINE, "short code refused at once")
 	var t := Time.get_ticks_msec()
@@ -96,25 +116,36 @@ func _initialize() -> void:
 	clash.create_room({"code": code})
 	check(await until(func() -> bool: return err(clash) != "" or clash.state == clash.S.WAITING, 25.0) and err(clash) == "network", "a second host cannot open the same code")
 	# Lobby sync.
-	a.set_loadout("kyle", "standard")
-	check(await until(func() -> bool: return host.lobby.players[1].char == "kyle", 5.0), "character change reaches the host")
-	host.set_match_settings({"stocks": 2, "time": 99999})
-	check(await until(func() -> bool: return a.lobby.settings.stocks == 2, 5.0) and a.lobby.settings.time == 420, "settings reach the guest, out of range value ignored")
-	a.set_match_settings({"stocks": 9})
+	await check_weapon_row(host, a)
+	host.set_loadout("isaiah", "standard")
+	a.set_loadout("logan", "rare")
+	check(await until(func() -> bool: return host.lobby.players[1].char == "logan" and a.lobby.players[0].char == "isaiah", 5.0), "expanded roster reaches both peers")
+	host.set_match_settings({"stocks": 2, "time": 99999, "arena": "falls", "weapon_interval": 30})
+	check(await until(func() -> bool: return a.lobby.settings.stocks == 2, 5.0) and a.lobby.settings.time == 420 and a.lobby.settings.arena == "falls" and a.lobby.settings.weapon_interval == 30, "new arena and interval reach guest, out of range value ignored")
+	a.set_match_settings({"stocks": 9, "weapons": false})
 	a.set_ready(true)
-	check(await until(func() -> bool: return host.lobby.players[1].ready, 5.0) and host.lobby.settings.stocks == 2, "guest can ready up but not change settings")
-	host.set_match_settings({"stocks": 3})
-	check(await until(func() -> bool: return not a.lobby.players[1].ready, 5.0), "changing settings clears ready")
+	check(await until(func() -> bool: return host.lobby.players[1].ready, 5.0) and host.lobby.settings.stocks == 2 and host.lobby.settings.weapons, "guest can ready up but not change settings")
+	host.set_match_settings({"weapons": false})
+	check(await until(func() -> bool: return not a.lobby.players[1].ready and not a.lobby.settings.weapons, 5.0), "disabling weapons clears ready")
 	# Giving up a match without leaving the room.
 	host.set_ready(true)
 	a.set_ready(true)
 	check(await until(func() -> bool: return a.state == a.S.IN_MATCH and host.state == host.S.IN_MATCH, 8.0), "match starts when both are ready")
+	var cfg: Dictionary = host.get_meta("match")
+	var digest: String = host._cfg_check(cfg)
+	check(not cfg.weapons and cfg.weapon_interval == 30 and cfg.arena == "falls" and cfg.players[1].rarity == "rare" and a._cfg_check(a.get_meta("match")) == digest, "match configurations agree including disabled weapons and rarity")
+	for change: Dictionary in [{"weapons": true}, {"weapon_interval": 20}]:
+		var changed := cfg.duplicate(true)
+		changed.merge(change, true)
+		check(host._cfg_check(changed) != digest, "match handshake checks %s" % [change])
 	a.return_to_lobby()
 	check(await until(func() -> bool: return host.get_meta("left") == "forfeit", 5.0) and host.state == host.S.IN_MATCH, "host told that the guest gave up")
 	host.report_result({"winner": 0, "players": []})
 	host.return_to_lobby()
 	check(host.state == host.S.LOBBY and a.state == a.S.LOBBY and host.lobby.players.size() == 2, "both are back in the lobby")
 	# An unrepairable desync ends the match on both sides.
+	host.set_match_settings({"arena": "summit", "weapons": true, "weapon_interval": 10})
+	check(await until(func() -> bool: return a.lobby.settings.arena == "summit" and a.lobby.settings.weapons, 5.0), "room can re-enable weapons after a forfeit")
 	host.set_ready(true)
 	a.set_ready(true)
 	check(await until(func() -> bool: return a.state == a.S.IN_MATCH and host.state == host.S.IN_MATCH, 8.0), "second match starts")

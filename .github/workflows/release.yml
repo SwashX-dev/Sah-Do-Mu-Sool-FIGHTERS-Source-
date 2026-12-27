@@ -239,6 +239,24 @@ jobs:
         run: |
           # The release stays a draft until every file is there, so "latest" never points at a half-filled release.
           case "$TAG" in *-*) kind=(--prerelease) ;; *) kind=(--latest) ;; esac
-          gh release create "$TAG" --draft --target "$GITHUB_SHA" --title "Sah Do Mu Sool: FIGHTERS $TAG" --notes-file notes.md \
+          title="Sah Do Mu Sool: FIGHTERS $TAG"
+          if [[ "$TAG" == v1.1.0 ]]; then title="Character Expansion Pack & Ultimate Update"; fi
+          gh release create "$TAG" --draft --target "$GITHUB_SHA" --title "$title" --notes-file notes.md \
             "dist/$NAME-Setup.exe" "dist/$NAME-Windows.zip" "dist/$NAME-macOS.dmg" "dist/$NAME-macOS.zip" dist/update.json dist/SHA256SUMS.txt
           gh release edit "$TAG" --draft=false "${kind[@]}"
+
+  previous-client:
+    needs: [version, publish]
+    if: needs.version.outputs.version == '1.1.0'
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2025, macos-15-intel]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Verify the live upgrade from the previous release with a disposable profile
+        run: python3 Tools/build/previous_client/run.py --previous 1.0.0 --expected 1.1.0

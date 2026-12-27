@@ -2,6 +2,7 @@ extends Node
 ## Self-check of a built game, started with `-- --smoke-test`. Prints a summary and exits with 0 or 1.
 ## Release builds are launched with it on Windows and macOS before anything is published.
 
+const C = preload("res://Scripts/sim/sim_const.gd")
 const MATCH_SIM := "res://Scripts/sim/match_sim.gd"
 const MAIN_SCENE_FRAMES := 30
 const SIM_TICKS := 600
@@ -56,6 +57,10 @@ func _check_content(content: Node) -> void:
 	var characters: PackedStringArray = content.call("character_ids")
 	var arenas: PackedStringArray = content.call("arena_ids")
 	var rarities: PackedStringArray = content.call("rarity_ids")
+	for id: String in ["noel", "kyle", "kaden", "gavin", "isaiah", "logan"]:
+		_check(characters.has(id), id + " in launch roster")
+	for id: String in ["courtyard", "falls", "summit"]:
+		_check(arenas.has(id), id + " in arena list")
 	_check(not characters.is_empty(), "characters found: %s" % ", ".join(characters))
 	_check(not arenas.is_empty(), "arenas found: %s" % ", ".join(arenas))
 	_check(not rarities.is_empty(), "rarities found: %s" % ", ".join(rarities))
@@ -77,11 +82,14 @@ func _check_content(content: Node) -> void:
 	if not ResourceLoader.exists(MATCH_SIM):
 		_check(false, "the match simulation is packaged")
 		return
-	for i in characters.size():
-		var pair := [characters[i], characters[(i + 1) % characters.size()]]
+	for i in maxi(characters.size(), arenas.size()):
+		var pair := [characters[i % characters.size()], characters[(i + 1) % characters.size()]]
 		_check_match(content, pair, arenas[i % arenas.size()], rarities[0])
 		await get_tree().process_frame
-	await _check_scene(characters, arenas[0])
+	if characters.has("kaden") and characters.has("gavin") and arenas.has("courtyard"):
+		await _check_scene(PackedStringArray(["kaden", "gavin"]), "courtyard")
+	else:
+		await _check_scene(characters, arenas[0])
 
 
 ## Exercise the same resource paths and scene transitions the player uses in the exported PCK.
@@ -110,6 +118,11 @@ func _check_scene(characters: PackedStringArray, arena_id: String) -> void:
 
 
 func _check_art(folder: String) -> void:
+	var poses := folder + "/sprites/weapon.json"
+	if FileAccess.file_exists(poses):
+		var clips: Variant = JSON.parse_string(FileAccess.get_file_as_string(poses))
+		_check(clips is Dictionary and clips.get("anims", {}).has_all(["draw", "armed"]) and
+				load(folder + "/sprites/weapon.webp") is Texture2D, "%s weapon poses load" % folder)
 	var path := folder + "/sprites/sprites.json"
 	if not _check(FileAccess.file_exists(path), "%s is packaged" % path):
 		return
@@ -143,7 +156,7 @@ func _check_match(content: Node, pair: Array, arena_id: String, rarity: String) 
 		for tick in SIM_TICKS:
 			if tick % 6 == 0:
 				for slot in 2:
-					inputs[slot] = random.randi() & 2047
+					inputs[slot] = random.randi() & C.IN_MASK
 			sim.call("step", inputs)
 		sums.append(int(sim.call("checksum")))
 	_check(sums[0] == sums[1], "%s vs %s in %s: %d ticks, checksum %d" % [pair[0], pair[1], arena_id, SIM_TICKS, sums[0]])

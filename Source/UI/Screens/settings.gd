@@ -46,6 +46,16 @@ const OPTION_TEXT: Dictionary = {
 	"fullscreen": "Full screen", "borderless": "Borderless", "windowed": "Windowed", "auto": "Automatic", "off": "Off", "on": "On",
 	"adaptive": "Adaptive", "mailbox": "Fast", "low": "Low", "medium": "Medium", "high": "High",
 }
+const LAYOUT_HINTS := {
+	"kb_solo": "Use this layout for solo, training and online matches.",
+	"kb1": "Choose Keyboard left and Keyboard right to share a keyboard in local multiplayer.",
+	"kb2": "Keyboard right uses the arrows. The default layout includes alternatives for keyboards without a number pad.",
+	"pad": "All gamepads share this layout. Press the right stick for RS or R3. View is Minus on Switch and Share or Create on PlayStation.",
+}
+const ACTION_HINTS := {
+	"weapon": "Press near a pickup to equip your weapon. Press again to discard it.",
+	"ultimate": "Press on the ground with a full meter. Hold left or right to choose which way to face.",
+}
 
 var embedded := false
 signal answered(value: Variant)
@@ -213,10 +223,14 @@ func _restyle() -> void:
 func _build_buttons() -> void:
 	var layouts: Array = []
 	for p: String in Controls.PROFILES:
-		layouts.append([p, {"kb_solo": "Keyboard, one player", "kb1": "Keyboard, player 1", "kb2": "Keyboard, player 2", "pad": "Controller"}.get(p, p)])
-	_add(Cycler.make("Layout", layouts, _profile, func(v: Variant) -> void:
+		layouts.append([p, Controls.PROFILE_NAMES[p]])
+	var layout := Cycler.make("Layout", layouts, _profile)
+	layout.connect(&"value_changed", func(v: Variant) -> void:
 		_profile = String(v)
-		_fill_bindings()), "Layout", "Two players on one keyboard each have their own layout.")
+		layout.set_meta(&"hint", LAYOUT_HINTS[_profile])
+		_on_focus(layout)
+		_fill_bindings())
+	_add(layout, "Layout", LAYOUT_HINTS[_profile])
 	_fill_bindings()
 
 
@@ -235,7 +249,7 @@ func _fill_bindings() -> void:
 					names.append(String(Controls.ACTION_NAMES.get(s, s)))
 				App.toast("Also changed: " + ", ".join(names))
 			_redraw_rows())
-		_add(r, text, "Up to three buttons. A button that is already in use moves here.")
+		_add(r, text, ACTION_HINTS.get(a, "Up to three buttons. A button that is already in use moves here."))
 
 
 func _redraw_rows() -> void:
@@ -299,8 +313,7 @@ func _reset() -> void:
 	var id := String(SECTIONS[_section][0])
 	if id == "game":
 		return
-	var layout_name := String({"kb_solo": "keyboard", "kb1": "player 1 keyboard", "kb2": "player 2 keyboard", "pad": "controller"}.get(_profile, ""))
-	var ask := "Reset the %s layout?" % layout_name if id == "buttons" else "Reset the %s settings?" % String(SECTIONS[_section][1]).to_lower()
+	var ask := "Reset the %s layout?" % Controls.PROFILE_NAMES[_profile] if id == "buttons" else "Reset the %s settings?" % String(SECTIONS[_section][1]).to_lower()
 	if await App.confirm(ask, "They return to their defaults.", "Reset"):
 		if id == "buttons":
 			Controls.reset_bindings(_profile)

@@ -1,14 +1,21 @@
 extends Control
-## One player's plate: portrait, name, percent, stocks, stamina and special cooldowns.
-## Feed it with set_values(). It animates on its own.
+## One player's plate, including the equipment patch and ultimate ribbon.
 
 const T = preload("res://UI/theme/ui_theme.gd")
 const Kit = preload("res://UI/Screens/select_kit.gd")
 const Rarity = preload("res://UI/widgets/rarity.gd")
+const Ability = preload("res://UI/hud/hud_ability.gd")
 
-const SIZE := Vector2(352, 118)
+const SIZE := Vector2(352, 146)
 const SLANT := 16.0
 
+var ability := Ability.new()
+var input_slot := -1
+var weapon_key := ""
+var can_pick_up := false
+var equipped := false
+var marked := false
+var speed_pct := 100
 var player_name := ""
 var char_id := ""
 var rarity := "standard"
@@ -27,12 +34,15 @@ var _shake := 0.0
 var _drop := 0.0
 var _clock := 0.0
 var _seed := 0.0
+var _weapon_label := ""
 
 
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	custom_minimum_size = SIZE
 	size = SIZE
+	add_child(ability)
+	ability.position = Vector2(0, 116)
 
 
 func setup(p: Dictionary, col: Color, stocks: int) -> void:
@@ -42,6 +52,10 @@ func setup(p: Dictionary, col: Color, stocks: int) -> void:
 	color = col
 	start_stocks = stocks
 	_stocks = stocks
+	var data := Kit.character(char_id) if Kit.content() != null else {}
+	ability.setup(char_id, str(data.get("ultimate", "Ultimate")))
+	_weapon_label = str(data.get("weapon", "Staff")).to_upper().trim_prefix("TRADITIONAL ").trim_prefix("BASIC ")
+	_weapon_label = _weapon_label.replace("EXTENDED BAMBOO", "LONG").replace("DUAL SHORT", "DUAL")
 
 
 ## damage in tenths, stamina 0..1, cd = four values 0..1 (0 = ready)
@@ -116,10 +130,23 @@ func _draw() -> void:
 		var s := 9.0
 		draw_colored_polygon(PackedVector2Array([d + Vector2(0, -s), d + Vector2(s, 0), d + Vector2(0, s), d + Vector2(-s, 0)]), Rarity.color(rarity, _clock))
 		draw_polyline(PackedVector2Array([d + Vector2(0, -s), d + Vector2(s, 0), d + Vector2(0, s), d + Vector2(-s, 0), d + Vector2(0, -s)]), T.INK, 2.0, true)
-	# Name.
+	# Give long names priority over the equipment caption. Keep the weapon itself visible.
 	var nf := T.font(&"strong")
-	var npx := Kit.fit_px(nf, player_name, 22, 214.0)
+	var name_w := 214.0
+	if can_pick_up and not weapon_key.is_empty():
+		_pickup_patch()
+	elif equipped:
+		var short_name := nf.get_string_size(player_name, HORIZONTAL_ALIGNMENT_LEFT, -1, 22).x <= 108.0
+		_weapon_patch(short_name)
+		name_w = 108.0 if short_name else 188.0
+	var npx := Kit.fit_px(nf, player_name, 22, name_w)
 	_outlined(nf, Vector2(122, 27), player_name, npx, T.PAPER, 6)
+	if marked:
+		_mark_patch()
+	if speed_pct < 100:
+		# The simulation resolves immunity and overlapping slowdown effects.
+		draw_colored_polygon(PackedVector2Array([Vector2(7, 81), Vector2(97, 81), Vector2(94, 104), Vector2(3, 104)]), Color(T.INK, 0.91))
+		Kit.text_c(self, T.font(&"display"), Vector2(50, 92), "SLOW %d%%" % (100 - speed_pct), 18, T.PAPER)
 	# Percent.
 	var num := T.font(&"display")
 	var whole := str(floori(_shown))
@@ -170,6 +197,53 @@ func _draw() -> void:
 	draw_rect(Rect2(bar.position, Vector2(bar.size.x * _trail, bar.size.y)), Color(T.RED_HOT, 0.8))
 	var low := _stamina < 0.2 and fmod(_clock, 0.4) < 0.2
 	draw_rect(Rect2(bar.position, Vector2(bar.size.x * _stamina, bar.size.y)), T.RED_HOT if low else T.PAPER_DIM)
+
+
+func _weapon_patch(caption: bool) -> void:
+	var left := 239.0 if caption else 320.0
+	draw_colored_polygon(PackedVector2Array([Vector2(left, 5), Vector2(359, 5), Vector2(353, 31), Vector2(left - 6, 31)]), Color(T.INK, 0.9))
+	var c := Vector2(left + 14, 18)
+	if char_id == "kaden":
+		for side: float in [-1.0, 1.0]:
+			var d := Vector2(side, -1.0)
+			var h := d.orthogonal()
+			draw_line(c - d * 9, c + d * 8, T.PAPER, 2.6, true)
+			draw_line(c - d * 5 - h * 3, c - d * 5 + h * 3, T.PAPER, 2.0, true)
+	else:
+		var d := Vector2(1, -0.72)
+		var reach := 12.0 if char_id == "kyle" else 10.0
+		draw_line(c - d * reach, c + d * reach, T.PAPER, 3.6, true)
+		for offset: int in [-6, 6]:
+			var p := c + d * offset
+			draw_line(p - d.orthogonal() * 1.5, p + d.orthogonal() * 1.5, T.INK, 1.7, true)
+	if caption:
+		var f := T.font(&"display")
+		Kit.text_c(self, f, c + Vector2(55, 0), _weapon_label, Kit.fit_px(f, _weapon_label, 18, 82), T.PAPER)
+
+
+func _pickup_patch() -> void:
+	var f := T.font(&"display")
+	var px := Kit.fit_px(f, weapon_key, 18, 74)
+	var key_w := maxf(24, f.get_string_size(weapon_key, HORIZONTAL_ALIGNMENT_LEFT, -1, px).x + 10)
+	var left := 282.0 - key_w
+	var above := T.font(&"strong").get_string_size(player_name, HORIZONTAL_ALIGNMENT_LEFT, -1, 22).x > left - 133.0
+	if above:
+		draw_set_transform(Vector2(0, -28))
+	draw_colored_polygon(PackedVector2Array([Vector2(left, 5), Vector2(359, 5), Vector2(353, 31), Vector2(left - 6, 31)]), Color("60fdd1"))
+	draw_rect(Rect2(left + 1, 8, key_w, 20), T.INK)
+	Kit.text_c(self, f, Vector2(left + 1 + key_w * 0.5, 18), weapon_key, px, T.PAPER)
+	Kit.text_c(self, f, Vector2(318, 18), "PICK UP", 19, T.INK)
+	draw_set_transform(Vector2.ZERO)
+
+
+func _mark_patch() -> void:
+	# Match the leather and gold book above the fighter.
+	draw_rect(Rect2(1, 12, 27, 32), T.INK)
+	draw_rect(Rect2(3, 14, 23, 28), T.GOLD)
+	draw_rect(Rect2(5, 16, 19, 21), Color("642322"))
+	draw_rect(Rect2(6, 38, 20, 2), T.PAPER)
+	draw_rect(Rect2(13, 19, 3, 15), T.PAPER)
+	draw_rect(Rect2(9, 23, 11, 3), T.PAPER)
 
 
 ## One stock: a short slanted length of belt with a stitch down the middle.

@@ -1,0 +1,28 @@
+{
+  "stage": {
+    "size": [
+      2416,
+      580
+    ],
+    "top_y": 8,
+    "left": 8,
+    "right": 2407
+  },
+  "platform": {
+    "size": [
+      1016,
+      186
+    ],
+    "top_y": 8,
+    "left": 8,
+    "right": 1007
+  },
+  "layers": [
+    "sky.webp",
+    "far.webp",
+    "mid.webp",
+    "near.webp"
+  ],
+  "light": "#abdaff",
+  "notes": "Surface coordinates are zero-based and inclusive. Center background layers with camera overscan."
+}

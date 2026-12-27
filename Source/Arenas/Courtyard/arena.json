@@ -1,0 +1,40 @@
+{
+  "schema": 1,
+  "id": "courtyard",
+  "name": "Moonlit Courtyard",
+  "order": 4,
+  "description": "Twin stone ledges flank an open center.",
+  "thumbnail": "thumbnail.webp",
+  "solids": [[-610, 0, 1220, 170]],
+  "platforms": [[-470, -165, 270], [200, -165, 270]],
+  "ledges": [[-610, 0, -1], [610, 0, 1]],
+  "blast": [-1290, -1040, 1290, 610],
+  "camera": [-1100, -840, 1100, 420],
+  "spawns": [[-280, 0], [280, 0], [-335, -165], [335, -165]],
+  "respawn": [0, -450],
+  "music": "dojo",
+  "layers": [
+    {"file": "sky.webp", "parallax": 0.025, "z": -100},
+    {"file": "far.webp", "parallax": 0.11, "z": -90},
+    {"file": "mid.webp", "parallax": 0.21, "z": -80, "glows": [[478, 839, 180], [2083, 839, 180]]},
+    {"file": "near.webp", "parallax": 0.32, "z": -60, "glows": [[278, 461, 352], [563, 265, 240], [2194, 331, 225], [2370, 522, 340]]}
+  ],
+  "stage_art": [{"file": "stage.webp"}, {"file": "platform.webp"}],
+  "clouds": {"count": 7, "y": [-375, -100], "speed": 13, "color": "#c4dfff66", "parallax": 0.075, "scale": [0.5, 0.95], "z": -95},
+  "shafts": [
+    {"pos": [310, -420], "angle": 32, "size": [400, 900], "color": "#b3ddff2b", "parallax": 0.13, "speed": 0.24}
+  ],
+  "ambient": [
+    {"kind": "leaves", "rate": 23, "color": "#ee6d35dc", "parallax": 1.0},
+    {"kind": "leaves", "rate": 20, "color": "#ff983eab", "parallax": 0.53, "z": -55},
+    {"kind": "mist", "rate": 5, "color": "#a5c6ff4c", "parallax": 0.16, "z": -85, "area": [-1300, -120, 2600, 400]}
+  ],
+  "light": {
+    "tint": "#d9e5ff", "rim": "#abdaff", "rim_strength": 0.28, "outline": 0.5,
+    "key": [0.5, -0.86], "shadow": 0.72, "dust": "#9cc4e6", "reflection": 0.35,
+    "points": [
+      {"pos": [-570, -170], "radius": 370, "color": "#ff9444", "energy": 0.31, "flicker": 0.12},
+      {"pos": [570, -170], "radius": 370, "color": "#ff9444", "energy": 0.31, "flicker": 0.12}
+    ]
+  }
+}

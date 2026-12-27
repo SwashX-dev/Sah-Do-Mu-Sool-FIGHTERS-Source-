@@ -2,7 +2,7 @@ extends SceneTree
 ## Loads every UI-SELECT script once. Fast check for parse errors.
 
 const DIRS: Array = ["res://UI/Screens", "res://UI/hud", "res://UI/widgets"]
-const MINE: Array = ["select", "crates", "collection", "results", "hud", "stars", "rarity"]
+const MINE: Array = ["select", "crates", "collection", "results", "stats", "hud", "stars", "rarity"]
 
 
 func _initialize() -> void:

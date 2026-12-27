@@ -36,6 +36,26 @@ static func char_name(id: String) -> String:
 	return str(character(id).get("name", id.capitalize()))
 
 
+## This insignia belongs to the fighter. Its color never follows the equipped rarity.
+static func set_rank(l: Label, c: Dictionary) -> void:
+	var rank := str(c.get("rank", ""))
+	var instructor := rank.to_lower() == "swat instructor"
+	l.text = rank.to_upper() if instructor else rank
+	l.visible = rank != ""
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	var f := T.font(&"num")
+	l.add_theme_font_override(&"font", f)
+	l.add_theme_font_size_override(&"font_size", fit_px(f, l.text, mini(T.scaled(24), 28), 166.0))
+	l.add_theme_color_override(&"font_color", T.GOLD.lightened(0.25) if instructor else T.PAPER)
+	var plate := T.flat(Color(T.GOLD_DEEP, 0.22) if instructor else T.INK_4, 10, 1)
+	plate.border_color = T.GOLD if instructor else T.PAPER_MUTE
+	plate.border_width_left = 3
+	plate.border_width_right = 3
+	l.add_theme_stylebox_override(&"normal", plate)
+	l.reset_size()
+
+
 static func ui_sound(id: StringName) -> void:
 	node("AudioDirector").call("play_ui", id)
 

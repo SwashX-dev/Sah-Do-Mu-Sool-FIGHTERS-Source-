@@ -3,6 +3,7 @@ extends Node2D
 ##
 ## Visual fields of arena.json, all optional:
 ##   layers    [{file, parallax, offset, scale, z, drift:[vx,0], sway:[px, seconds], blend, fit:"cover"}]
+##             A layer can own water, glows and props, measured from the texture's top left in pixels.
 ##   stage_art [{file, solid: index}]  platform_art {file, cap}
 ##   ambient   [{kind, rate, color, area:[x,y,w,h], parallax, z}]  kinds: petals leaves snow fireflies embers mist rain city
 ##   clouds    {count, y:[a,b], speed, color, parallax, scale:[a,b]}
@@ -108,7 +109,7 @@ func setup(arena: Dictionary, arena_dir: String) -> void:
 		_build_swarm(a)
 
 
-func _part(fn: Callable, z: int, parallax: float, additive: bool) -> Part:
+func _part(fn: Callable, z: int, parallax: float, additive: bool, layer: Sprite2D = null) -> Part:
 	var p := Part.new()
 	p.arena = self
 	p.draw_fn = fn
@@ -118,7 +119,12 @@ func _part(fn: Callable, z: int, parallax: float, additive: bool) -> Part:
 		var m := CanvasItemMaterial.new()
 		m.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
 		p.material = m
-	add_child(p)
+	if layer != null:
+		# Inherit the painting's overscan, zoom, drift and sway exactly.
+		layer.add_child(p)
+		p.position = -layer.texture.get_size() * 0.5
+	else:
+		add_child(p)
 	_parts.append(p)
 	return p
 
@@ -145,6 +151,15 @@ func _build_layers() -> void:
 			m.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
 			sp.material = m
 		add_child(sp)
+		for w: Dictionary in l.get("water", []):
+			_part(_draw_water.bind(w), 1, 1.0, true, sp)
+		for p: Dictionary in l.get("props", []):
+			var cloth: Texture2D
+			if p.has("file"):
+				cloth = Bank.load_texture(dir + "/" + str(p["file"]))
+			_part(_draw_prop.bind(p, cloth), 1, 1.0, false, sp)
+		if l.has("glows"):
+			_part(_draw_glows.bind(l["glows"]), 1, 1.0, true, sp)
 		_layers.append({"node": sp, "p": float(l.get("parallax", 0.3)), "off": _v2(l.get("offset", [0, 0])), "scale": float(l.get("scale", 1.0)),
 			"drift": _v2(l.get("drift", [0, 0])), "sway": _v2(l.get("sway", [0, 7])), "cover": 1.0, "fit": str(l.get("fit", "cover"))})
 	if missing_art:
@@ -349,6 +364,8 @@ func _draw_water(ci: Part, w: Dictionary) -> void:
 	var rc := Rect2(float(r[0]), float(r[1]), float(r[2]), float(r[3]))
 	var c := Color(str(w.get("color", "#cfeaff60")))
 	var falling := bool(w.get("fall", false))
+	var speed := float(w.get("speed", 1.0))
+	var drift := float(w.get("drift", 0.0))
 	var n := int(clampf(rc.size.x * rc.size.y / 5200.0, 8.0, 46.0))
 	var tex := Atlas.texture()
 	var reg := Atlas.region("streak_1")
@@ -357,18 +374,39 @@ func _draw_water(ci: Part, w: Dictionary) -> void:
 		var h2 := fposmod(sin(i * 47.3 + 2.0) * 9131.3, 1.0)
 		var tw := 0.5 + 0.5 * sin(_t * (1.2 + h * 2.0) + i * 1.9)
 		if falling:
-			var y := fposmod(h2 + _t * (0.35 + h * 0.25), 1.0)
-			ci.draw_set_transform(rc.position + Vector2(h * rc.size.x, y * rc.size.y), PI * 0.5, Vector2.ONE)
-			ci.draw_texture_rect_region(tex, Rect2(-30, -2.5, 60 + 50 * h2, 5), reg, Color(c, c.a * sin(y * PI)))
+			# A sheet accelerates as it falls. Its edge can follow a sloping rock face.
+			var t := fposmod(h2 + _t * speed * (0.35 + h * 0.25), 1.0)
+			var y := t * (0.55 + 0.45 * t)
+			var pos := rc.position + Vector2(h * rc.size.x + drift * y, y * rc.size.y)
+			var length := (68.0 + 96.0 * h2) * (0.65 + y)
+			ci.draw_set_transform(pos, atan2(rc.size.y, drift), Vector2.ONE)
+			ci.draw_texture_rect_region(tex, Rect2(-length * 0.5, -4, length, 8), reg, Color(c, c.a * sin(t * PI)))
 		else:
-			ci.draw_set_transform(rc.position + Vector2(fposmod(h + _t * 0.006, 1.0) * rc.size.x, h2 * rc.size.y), 0.0, Vector2.ONE)
+			ci.draw_set_transform(rc.position + Vector2(fposmod(h + _t * speed * 0.006, 1.0) * rc.size.x, h2 * rc.size.y), 0.0, Vector2.ONE)
 			var len_ := (26.0 + 70.0 * h2) * (0.6 + 0.4 * tw)
 			ci.draw_texture_rect_region(tex, Rect2(-len_ * 0.5, -1.5, len_, 3.2), reg, Color(c, c.a * tw * tw))
 	ci.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	if falling:
+		# Short arcs of spray at the foot of the falls, behind the nearer banks.
+		var base := rc.position + Vector2(drift, rc.size.y)
+		for i in int(36 * density):
+			var seed_x := fposmod(i * 0.618034, 1.0)
+			var t := fposmod(i * 0.413 + _t * (0.72 + 0.6 * seed_x), 1.0)
+			var lateral := sin(i * 3.27) * 130.0
+			var rise := (40.0 + 70.0 * absf(cos(i * 7.13))) * t * (1.0 - t) * 4.0
+			var pos := base + Vector2(seed_x * rc.size.x + lateral * t, -rise)
+			Atlas.draw(ci, "spark_dot", pos, Vector2.ONE * (6 + 8 * seed_x), Color(c, c.a * (1.0 - t)))
 
 
 # ---------------------------------------------------------------- props
-func _draw_prop(ci: Part, p: Dictionary) -> void:
+func _draw_glows(ci: Part, glows: Array) -> void:
+	for g: Array in glows:
+		var pos := _v2(g)
+		var glow := 0.26 + 0.06 * sin(_t * 4.2 + pos.x) * sin(_t * 6.4 + pos.y)
+		Atlas.draw(ci, "glow", pos, Vector2.ONE * float(g[2]), Color(1.0, 0.52, 0.16, glow))
+
+
+func _draw_prop(ci: Part, p: Dictionary, cloth: Texture2D = null) -> void:
 	var at := _v2(p.get("pos", [0, 0]))
 	var sc := float(p.get("scale", 1.0))
 	var ph := at.x * 0.013
@@ -405,9 +443,28 @@ func _draw_prop(ci: Part, p: Dictionary) -> void:
 		var r := PackedVector2Array()
 		for i in N + 1:
 			var u := float(i) / N
-			var x := sin(_t * 2.1 - u * 3.4 + ph) * 7.0 * u + (sw * 150.0) * u * u
+			var x := (sin(_t * 2.1 - u * 3.4 + ph) * 7.0 * u + (sw * 150.0) * u * u) * (w / 60.0 if cloth else 1.0)
 			l.append(at + Vector2(-w * 0.5 + x, h * u))
 			r.append(at + Vector2(w * 0.5 + x + sin(_t * 2.1 - u * 3.4 + ph + 0.8) * 3.0 * u, h * u))
+		if cloth:
+			# Keep the hem free to swing, with the opposite end bolted to the stone.
+			var side := -1.0 if p.get("flip", false) else 1.0
+			var bolt := at - Vector2(w * side, 0)
+			var tip := at + Vector2(w * 0.58 * side, 0)
+			ci.draw_line(bolt, tip, Color("#321524"), 13.0, true)
+			ci.draw_line(bolt, tip, Color("#d7923a"), 6.0, true)
+			for end: Vector2 in [bolt, tip]:
+				ci.draw_circle(end, 12.0, Color("#462535"))
+				ci.draw_circle(end, 8.0, Color("#ffce76"))
+			var a := 0.5 - side * 0.5
+			for i in N:
+				var v := float(i) / N
+				var v2 := float(i + 1) / N
+				var uv := PackedVector2Array([Vector2(a, v), Vector2(1.0 - a, v), Vector2(1.0 - a, v2), Vector2(a, v2)])
+				var shade := 0.94 + 0.06 * cos(_t * 2.1 - i * 0.42 + ph)
+				var quad := PackedVector2Array([l[i], r[i], r[i + 1], l[i + 1]])
+				ci.draw_polygon(quad, PackedColorArray([Color(shade, shade, shade)]), uv, cloth)
+			return
 		for i in N:
 			var shade := 0.86 + 0.16 * cos(_t * 2.1 - i * 0.42 + ph)
 			ci.draw_colored_polygon(PackedVector2Array([l[i], r[i], r[i + 1], l[i + 1]]), Color(col.r * shade, col.g * shade, col.b * shade))

@@ -20,7 +20,7 @@ func run() -> void:
 		var r := runner.play([a[0], a[1]], [a[2], a[3]], a[4], first + g)
 		if r["winner"] >= 0:
 			wins[r["winner"]] += 1
-		print("w%d %ds stocks%s falls%s sd%s dmg%s hits%s combo%s blk%d think %.0f/%dus" % [r["winner"], r["ticks"] / 60, r["stocks"], r["falls"], r["sd"], r["damage"], r["hits"], r["combo"], r["blocked"], r["think_us"], r["think_max"]])
+		print("w%d %ds stocks%s falls%s sd%s dmg%s hits%s combo%s blk%d pickups%d ultimates%d think %.0f/%dus" % [r["winner"], r["ticks"] / 60, r["stocks"], r["falls"], r["sd"], r["damage"], r["hits"], r["combo"], r["blocked"], r["pickups"], r["ultimates"], r["think_us"], r["think_max"]])
 		for i: int in 2:
 			for id: String in r["moves"][i]:
 				var kind := id.get_slice("_", 0).rstrip("123")

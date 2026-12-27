@@ -1,6 +1,6 @@
 # Adding a character
 
-A fighter is one folder. The game finds every folder in `Source/Characters/` when it starts, so no code changes are needed. The exact format is in [Contracts](CONTRACTS.md), sections 2 and 3. This page is the order of work.
+The game discovers each fighter’s folder in `Source/Characters/` at launch. The folder supplies the base moves and art. A unique weapon or ultimate also needs combat logic and tests. See [Contracts](CONTRACTS.md), sections 2 and 3.
 
 ## 1. Copy an existing fighter
 
@@ -30,7 +30,7 @@ The first two rows can be built from drawn sheets. Put grids of poses on a flat 
 python Tools/art/build_sprites.py <Name>
 ```
 
-It removes the background, finds the feet and the belt knot, scales every pose to `height_cm` and packs the atlases. The file formats are described at the top of the script. The three existing fighters in `ArtSource/Characters/` are complete examples. Contact sheets for checking appear in `build/art_preview/<Name>/`.
+It removes the background, finds the feet and the belt knot, scales every pose to `height_cm` and packs the atlases. The file formats are described at the top of the script. The six existing fighters in `ArtSource/Characters/` are complete examples. Contact sheets for checking appear in `build/art_preview/<Name>/`.
 
 With `"lettering": true` in `art.json`, `Tools/art/find_patches.py` also marks the red name patches and the back print, so the lettering stays readable when the fighter faces left.
 
@@ -43,6 +43,18 @@ In `character.json`, set the optional `presentation` fields to match your finish
 ```
 
 Measure `ledge_grip_px` from the top left of the packed `ledge` frame to the hand that grips the platform, in sprite pixels. The game mirrors the grip when the fighter turns. Without this field, the normal feet pivot applies. Set `high_hurt_frame` to the index of the upper-body recoil pose in the two `hurt` frames (default 0). The other frame plays for lower hits. These settings only affect drawing.
+
+### Weapon poses
+
+Use the base atlas scale for a separate transparent `sprites/weapon.webp` and `sprites/weapon.json`. Use the same frame format as `sprites.json`, with atlas index zero. Paint the hands and weapon together and leave the belt tails out.
+
+- `draw` covers the crouched pickup and lift. Players can attack immediately.
+- `armed` loops forward and backward as a breathing guard.
+- `armed_run` loops with distance traveled. The current fighters have six drawings each.
+
+Rebuild these poses with `python ArtSource/Characters/<Name>/weapon/pack.py` after adjusting the measurements in the packer. Rebuilding the regular atlases leaves weapon poses intact. Additional clips such as Logan’s `procrastinate` belong in the optional `animations` mapping in `art.json`.
+
+Set the weapon and ultimate descriptions in `character.json`. Define armed attack windows in `Scripts/sim/weapon_moves.gd` and measure striking hand positions in `Scripts/match/equipped_weapon.gd` from the feet, facing right. Unique ultimate behavior belongs in `Scripts/sim/match_sim.gd`, with presentation driven by the same ticks in `Scripts/match/ultimate_fx.gd`. Test the poses with `Tests/match/test_flow.gd` and `Tests/match/test_frames.gd`.
 
 ## 3. Set the boxes and moves
 

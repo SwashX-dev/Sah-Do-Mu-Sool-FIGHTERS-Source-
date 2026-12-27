@@ -2,6 +2,18 @@
 
 The newest version is at the top. The section of a version is also shown as its release notes.
 
+## 1.1.0
+
+Character Expansion Pack & Ultimate Update
+
+Gavin, Isaiah and Logan join the roster. Fight in Moonlit Courtyard, Temple of the Falls and Golden Summit.
+
+- Charge your ultimate by dealing or taking damage. Try all six in Training with a full meter.
+- Kaden draws twin short swords from the stage. Other fighters pick up a staff. Each fighter has new pickup, guard and running animations. Press Q to equip or discard and U to use your ultimate.
+- See martial arts ranks beside each fighter, smoother running and new crate odds. Noel stays your starter.
+
+Update both players before playing online. Your fighters, rarities, coins, records and settings carry over.
+
 ## 1.0.0
 
 Start with Noel, then unlock Kyle’s fast combinations and Kaden’s high jumping kicks. Fight across four arenas with three stocks by default.

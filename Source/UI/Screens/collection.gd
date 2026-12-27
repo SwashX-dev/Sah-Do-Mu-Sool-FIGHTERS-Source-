@@ -4,11 +4,19 @@ extends "res://UI/widgets/screen.gd"
 
 const Kit = preload("res://UI/Screens/select_kit.gd")
 const Rarity = preload("res://UI/widgets/rarity.gd")
-const Stars = preload("res://UI/widgets/stars.gd")
+const Stars = preload("res://UI/Screens/select_stats.gd")
 const Preview = preload("res://UI/Screens/select_preview.gd")
 const Portrait = preload("res://UI/Screens/select_portrait.gd")
 const Tile = preload("res://UI/Screens/collection_tile.gd")
 const Tabs = preload("res://UI/widgets/tabs.gd")
+const WEAPON_TIPS := {
+	"noel": "Start with a light jab. Use a low sweep when opponents rush in.",
+	"kyle": "Thrust from beyond kicking range. Chain two quick taps into a full spin.",
+	"kaden": "Alternate blades, then cross both swords for the finisher. Strike downward in the air to dive.",
+	"gavin": "Use quick staff strikes to keep the pressure on. Sweep low to set up your next attack.",
+	"isaiah": "The staff trades some knockback for reach and wide sweeps. Discard it for your strongest launches.",
+	"logan": "Catch opponents above you with a rising strike, then follow them into the air.",
+}
 
 var char_id := ""
 var rarity := "standard"
@@ -22,6 +30,7 @@ var _portrait: Portrait
 var _preview: Preview
 var _name: Label
 var _meta: Label
+var _rank: Label
 var _move: Label
 var _tabs: Tabs
 var _stars: Stars
@@ -29,6 +38,11 @@ var _stat_note: Label
 var _text: Label
 var _moves_scroll: ScrollContainer
 var _moves: VBoxContainer
+var _skills_scroll: ScrollContainer
+var _skills: VBoxContainer
+var _skill_titles := {}
+var _skill_details := {}
+var _bindings := {}
 var _equip: Button
 
 
@@ -53,9 +67,10 @@ func enter(args: Dictionary) -> void:
 	_stage.add_child(_preview)
 	_name = T.label("", &"title")
 	_meta = T.label("", &"label", T.PAPER_DIM)
+	_rank = T.label("", &"num")
 	_move = T.label("", &"label", T.PAPER)
 	_move.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	for l: Label in [_name, _meta, _move]:
+	for l: Label in [_name, _meta, _rank, _move]:
 		_stage.add_child(l)
 	_preview.move_shown.connect(func(s: String) -> void: _move.text = s)
 	for id in Rarity.ids():
@@ -66,7 +81,13 @@ func enter(args: Dictionary) -> void:
 		_variants.append(t)
 	_tabs = Tabs.new()
 	add_child(_tabs)
-	_tabs.setup(["Stats", "Moves"])
+	_tabs.setup(["Stats", "Moves", "Skills"])
+	# Leave room for both shoulder-button glyphs at the largest text scale.
+	for tab in _tabs.get_children():
+		if tab is Button:
+			tab.add_theme_font_size_override(&"font_size", mini(29, T.fs(&"h3")))
+			for state: StringName in [&"normal", &"hover", &"pressed", &"focus"]:
+				tab.add_theme_stylebox_override(state, T.flat(Color.TRANSPARENT, 12, 12))
 	_tabs.tab_changed.connect(func(_i: int) -> void: _show_tab())
 	_stars = Stars.new()
 	_stars.reduced_motion = Kit.reduced_motion()
@@ -79,6 +100,16 @@ func enter(args: Dictionary) -> void:
 	_moves = T.vbox(4)
 	_moves_scroll = T.scroll(_moves)
 	add_child(_moves_scroll)
+	_skills = T.vbox(8)
+	_skills_scroll = T.scroll(_skills)
+	add_child(_skills_scroll)
+	_skill_section("ultimate", "Deal or take damage to fill the meter. Activate on the ground when it’s full.")
+	_skills.add_child(T.spacer(0, 8))
+	_skills.add_child(Belt.make(0, 0.5))
+	_skill_section("weapon", "Press near a pickup to equip. Press again to discard.")
+	Controls.input_kind_changed.connect(_update_bindings.unbind(1))
+	Controls.bindings_changed.connect(_update_bindings)
+	_update_bindings()
 	_equip = Btn.make("Equip", &"primary", _on_equip)
 	add_child(_equip)
 	var save := Kit.node("Save")
@@ -130,8 +161,16 @@ func _pick(id: String) -> void:
 		t.selected = t.char_id == id
 	_name.text = str(c.get("name", id)).to_upper()
 	_meta.text = str(c.get("height_label", ""))
+	Kit.set_rank(_rank, c)
 	var sig: Dictionary = c.get("signature", {})
-	_text.text = "%s\n%s: %s" % [str(c.get("description", "")), str(sig.get("name", "")), str(sig.get("text", ""))]
+	_text.text = "%s\n%s  ·  %s" % [str(c.get("description", "")), str(sig.get("name", "")), str(sig.get("text", ""))]
+	for action: String in _skill_titles:
+		var title: Label = _skill_titles[action]
+		title.text = str(c.get(action, ""))
+		title.add_theme_font_size_override(&"font_size", Kit.fit_px(T.style_font(&"h3"), title.text, mini(T.fs(&"h3"), 38), 490.0))
+		_skill_details[action].text = str(c.get(action + "_description", WEAPON_TIPS.get(id, "") if action == "weapon" else ""))
+	_skills_scroll.scroll_vertical = 0
+	_moves_scroll.scroll_vertical = 0
 	_build_moves(c)
 	_refresh(true)
 	_layout()
@@ -162,12 +201,13 @@ func _refresh(restart: bool) -> void:
 	_portrait.visible = T.portrait(char_id, "select") != null
 	_portrait.show_character(char_id, is_locked)
 	_preview.show_fighter(char_id, rarity, is_locked)
-	_stars.set_rows(Kit.star_rows(Kit.character(char_id), "" if rarity == "standard" else rarity), restart)
+	_stars.set_fighter(Kit.character(char_id), "" if rarity == "standard" else rarity, restart)
 	var owned := have.has(rarity)
 	var equipped: bool = str(eq.get("char", "")) == char_id and str(eq.get("rarity", "")) == rarity
-	_stat_note.text = "%s%s" % [Rarity.label(rarity), "" if rarity == "standard" else ", compared with Standard"]
+	Kit.fit(_stat_note, "%s%s" % [Rarity.label(rarity), "" if rarity == "standard" else ", compared with Standard"], &"small", 510.0)
 	_equip.disabled = not owned or equipped
-	_equip.text = "Equipped" if equipped else ("Equip %s" % Rarity.label(rarity) if owned else "Not owned. Found in crates")
+	var unavailable := "Legacy rarity" if char_id == "noel" else "Not owned. Found in crates"
+	_equip.text = "Equipped" if equipped else ("Equip %s" % Rarity.label(rarity) if owned else unavailable)
 	_equip.queue_redraw()
 	_stage.queue_redraw()
 	_show_tab()
@@ -184,6 +224,35 @@ func _on_equip() -> void:
 	for t in _variants:
 		if t.rarity == rarity:
 			t.grab_focus()
+
+
+func _skill_section(action: String, instructions: String) -> void:
+	var heading := T.hbox(12)
+	var label := T.label(action.to_upper(), &"num", T.PAPER_DIM)
+	label.add_theme_font_size_override(&"font_size", mini(26, T.scaled(23)))
+	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	heading.add_child(label)
+	var key := T.label("", &"label", T.INK)
+	key.add_theme_stylebox_override(&"normal", T.flat(T.PAPER_DIM, 10, 2))
+	key.add_theme_font_size_override(&"font_size", mini(24, T.scaled(20)))
+	heading.add_child(key)
+	_bindings[action] = key
+	_skills.add_child(heading)
+	var title := T.label("", &"h3")
+	_skill_titles[action] = title
+	_skills.add_child(title)
+	var detail := T.label("", &"small")
+	_skill_details[action] = detail
+	for line: Label in [detail, T.label(instructions, &"small", T.PAPER_DIM)]:
+		line.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		line.add_theme_font_size_override(&"font_size", mini(T.fs(&"small"), 24))
+		_skills.add_child(line)
+
+
+func _update_bindings() -> void:
+	for action: String in _bindings:
+		var glyph := Controls.glyph_for_slot(0, action)
+		_bindings[action].text = glyph if glyph != "" else "Unbound"
 
 
 func _build_moves(c: Dictionary) -> void:
@@ -240,7 +309,8 @@ func _show_tab() -> void:
 	_stars.visible = stats
 	_stat_note.visible = stats
 	_text.visible = stats
-	_moves_scroll.visible = not stats
+	_moves_scroll.visible = _tabs.current == 1
+	_skills_scroll.visible = _tabs.current == 2
 
 
 func _layout() -> void:
@@ -273,6 +343,7 @@ func _layout() -> void:
 	_name.position = Vector2(20, 8)
 	_name.size = Vector2(sw * 0.5, 100)
 	_meta.position = Vector2(22, maxf(114.0, 14.0 + T.style_font(&"title").get_height(T.fs(&"title"))))
+	_rank.position = Vector2(22, _meta.position.y + _meta.get_combined_minimum_size().y + 12.0)
 	_move.position = Vector2(sw * 0.58 - 250.0, _stage.size.y - 38.0)
 	_move.size = Vector2(500, 36)
 	_tabs.position = Vector2(rx, top - 12.0)
@@ -286,22 +357,26 @@ func _layout() -> void:
 	_stars.star_radius = 11.0
 	# The summary keeps the chosen text size when it fits above the button and shrinks only when it does not.
 	var row_min := float(_stars.font_size) * 1.05
+	var rows := float(maxi(1, _stars.row_count()))
 	var stars_y := top + 102.0
 	var text_end := bottom - 72.0 - 16.0
 	var px := T.fs(&"small")
 	var lines := _text_height(px, rw)
-	while px > 18 and stars_y + row_min * 11.0 + 12.0 + lines > text_end:
+	while px > 18 and stars_y + row_min * rows + 12.0 + lines > text_end:
 		px -= 1
 		lines = _text_height(px, rw)
-	_stars.row_height = clampf((text_end - lines - 12.0 - stars_y) / 11.0, minf(row_min, 26.0), 40.0)
+	_stars.row_height = clampf((text_end - lines - 12.0 - stars_y) / rows, minf(row_min, 26.0), 40.0)
 	_stars.update_minimum_size()
-	_stars.size = Vector2(rw, _stars.row_height * 11.0)
+	_stars.size = Vector2(rw, _stars.row_height * rows)
 	_stars.queue_redraw()
 	_text.add_theme_font_size_override(&"font_size", px)
-	_text.position = Vector2(rx, stars_y + _stars.row_height * 11.0 + 12.0)
+	_text.position = Vector2(rx, stars_y + _stars.size.y + 12.0)
 	_text.size = Vector2(rw, lines)
 	_moves_scroll.position = Vector2(rx, top + 64.0)
 	_moves_scroll.size = Vector2(rw, bottom - 92.0 - top - 64.0)
+	_skills_scroll.position = _moves_scroll.position + Vector2(0, 8)
+	_skills_scroll.size = _moves_scroll.size - Vector2(0, 8)
+	_skills_scroll.focus_mode = Control.FOCUS_ALL if _skills.get_combined_minimum_size().y > _skills_scroll.size.y else Control.FOCUS_NONE
 	_stage.queue_redraw()
 
 

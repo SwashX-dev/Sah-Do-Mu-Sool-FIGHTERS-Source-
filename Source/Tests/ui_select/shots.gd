@@ -64,6 +64,8 @@ func _profile() -> void:
 	var save := n("Save")
 	for item: Array in [["noel", "standard"], ["noel", "rare"], ["noel", "mythical"], ["kyle", "standard"], ["kyle", "epic"], ["kyle", "cursed"]]:
 		save.call("grant", item[0], item[1])
+	for id: String in ["gavin", "isaiah", "logan"]:
+		save.call("grant", id, "standard")
 	save.get("profile")["coins"] = 1450
 	save.get("profile")["username"] = "Player0042"
 

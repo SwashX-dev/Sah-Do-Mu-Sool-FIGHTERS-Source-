@@ -90,6 +90,11 @@ def main():
     char='mono' if art.get('mono') else art.get('chroma','green'); cm=float(json.load(open(f'{ROOT}/Source/Characters/{name}/character.json',encoding='utf8'))['height_cm']); only='--check' in sys.argv; ov={}
     for p in sorted(glob.glob(raw+'/overrides*.json')): ov.update(json.load(open(p,encoding='utf8')))
     cat=json.load(open(f'{ROOT}/Source/Animations/catalog.json')); cat.pop('_doc'); frames={}; pv=f'{ROOT}/build/art_preview/{name}'; os.makedirs(pv,exist_ok=True)
+    # One-off gestures live with the fighter and do not become required clips for the rest of the roster.
+    for key, clip in art.get('animations', {}).items():
+        if key in cat or not isinstance(clip.get('frames'), int) or clip['frames'] < 1:
+            raise ValueError(f'Invalid additional animation: {key}')
+        cat[key] = clip
     img={j:next((j[:-5]+e for e in ('.webp','.png') if os.path.exists(j[:-5]+e)),None) for j in sorted(glob.glob(raw+'/*.json'))}; jss=[j for j in img if img[j] and not os.path.basename(j).startswith(('overrides','art.'))]
     with ThreadPoolExecutor(3) as ex: keys=dict(zip(jss,ex.map(keyed,[(img[j],char) for j in jss])))
     for js in jss:

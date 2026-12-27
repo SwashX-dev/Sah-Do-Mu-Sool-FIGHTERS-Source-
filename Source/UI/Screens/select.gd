@@ -132,8 +132,10 @@ func _build() -> void:
 		T.draw_double(_head, Vector2(0, _head.size.y - 2), Vector2(_head.size.x, _head.size.y - 2), T.LINE, 7.0))
 	add_child(_head)
 	_title = T.label("", &"h2")
+	_title.clip_text = true
 	_head.add_child(_title)
 	_summary = T.label("", &"label", T.PAPER_DIM)
+	_summary.clip_text = true
 	_summary.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	_head.add_child(_summary)
 	_prompts = PromptBar.new()
@@ -153,6 +155,7 @@ func _layout() -> void:
 	_title.size = Vector2(w * 0.45, 60)
 	_summary.position = Vector2(w * 0.45, 22)
 	_summary.size = Vector2(w * 0.55 - 48.0, 46)
+	_fit_header()
 	_stage.position = Vector2(0, HEAD_H)
 	_stage.size = Vector2(w, h - HEAD_H - band - FOOT_H)
 	_front.size = _stage.size
@@ -181,7 +184,8 @@ func _owned(id: String) -> PackedStringArray:
 
 
 func _can_use(slot: int, id: String) -> bool:
-	return players[slot]["kind"] == "cpu" or bool(Kit.node("Save").call("owns", id))
+	# Only a local human draws from this device's inventory.
+	return players[slot]["kind"] != "human" or bool(Kit.node("Save").call("owns", id))
 
 
 ## True until a crate has added a second fighter. The starter is weak by design, so the first matches suggest an even opponent.
@@ -264,7 +268,7 @@ func _refresh() -> void:
 	_roster.cursors = cursors
 	_roster.queue_redraw()
 	_title.text = "%s: %s" % [TITLES.get(mode, "Match"), "choose your fighter" if step == Step.FIGHTERS and not _online_setup else "arena and rules"]
-	_summary.text = _setup.summary()
+	_fit_header()
 	_front.queue_redraw()
 	_refresh_prompts()
 
@@ -534,6 +538,7 @@ func build_config() -> Dictionary:
 		list.append({"name": player_name, "char": p["char"], "rarity": p["rarity"], "kind": p["kind"], "local_slot": i if p["kind"] == "human" else -1})
 	return {
 		"seed": randi() & 0x7fffffff, "arena": s["arena"], "stocks": s["stocks"], "time": s["time"], "balanced": s["balanced"],
+		"weapons": s["weapons"], "weapon_interval": s["weapon_interval"],
 		"mode": mode, "difficulty": s["difficulty"], "players": list,
 	}
 
@@ -610,9 +615,16 @@ func _toggle_online_setup() -> void:
 	_refresh()
 
 
+func _fit_header() -> void:
+	if size.x > 100.0 and _setup != null:
+		Kit.fit(_title, _title.text, &"h2", size.x * 0.45 - 68.0)
+		Kit.fit(_summary, _setup.summary(), &"label", size.x * 0.55 - 48.0, 16)
+
+
 func _on_settings_changed() -> void:
-	_summary.text = _setup.summary()
+	_fit_header()
 	if mode == "online" and bool(Kit.node("Net").call("is_host")):
+		# Room settings own online weapon spawns. Send only the settings editable here.
 		var v := _setup.values()
 		Kit.node("Net").call("set_match_settings", {"stocks": v["stocks"], "time": v["time"], "arena": v["arena"], "balanced": v["balanced"]})
 

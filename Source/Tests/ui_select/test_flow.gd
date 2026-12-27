@@ -1,7 +1,19 @@
 extends SceneTree
 ## Drives select, crates, collection and results with real input events and checks the outcome.
 
-const Fixtures = preload("res://Tests/ui_select/fixtures.gd")
+const RANKS := {
+	"noel": "Default", "kyle": "SWAT INSTRUCTOR", "kaden": "SWAT INSTRUCTOR",
+	"gavin": "Donbow Nim", "isaiah": "Donbow Nim", "logan": "Black Belt",
+}
+const RATINGS := {
+	"noel": [2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2],
+	"kyle": [4, 3, 4, 5, 2, 3, 6, 4, 3, 4, 2],
+	"kaden": [4, 4, 6, 3, 3, 3, 3, 5, 4, 4, 4],
+	"gavin": [3, 3, 3, 5, 3, 3, 4, 3, 2, 4, 3],
+	"isaiah": [3, 4, 3, 3, 4, 4, 3, 3, 6, 3, 4],
+	"logan": [3, 3, 4, 4, 3, 3, 3, 4, 3, 3, 3],
+}
+const NEW_ARENAS := ["courtyard", "falls", "summit"]
 
 var fails := 0
 var checks := 0
@@ -84,19 +96,25 @@ func close(s: Control) -> void:
 func _run() -> void:
 	await process_frame
 	root.size = Vector2i(1920, 1080)
-	Fixtures.fill(n("Content"))
+	var ids: PackedStringArray = n("Content").call("character_ids")
+	ok(ids.size() == RANKS.size() and RANKS.keys().all(func(id: String) -> bool: return ids.has(id)), "all six fighters are installed without fixtures")
+	if fails:
+		quit(1)
+		return
 	var save := n("Save")
 	await _first_match()
 	for item: Array in [["kyle", "standard"], ["kyle", "epic"], ["kaden", "standard"]]:
 		save.call("grant", item[0], item[1])
 	save.get("profile")["coins"] = 900
-	var ids: PackedStringArray = n("Content").call("character_ids")
+	await _roster(ids)
 	await _solo(ids)
 	await _mouse()
 	await _local(ids)
 	await _online()
-	await _crates()
 	await _collection()
+	# A random reward could otherwise grant the variant used by the missing-item check.
+	await _crates()
+	await _stats()
 	await _results()
 	# Let the mixer release preview sounds before the test process exits.
 	n("AudioDirector").queue_free()
@@ -125,6 +143,32 @@ func _first_match() -> void:
 	ok(not mirrored, "later matches: another fighter is suggested as the opponent")
 
 
+func _roster(ids: PackedStringArray) -> void:
+	var s := await open("select", {"mode": "solo"})
+	var belt: Control = s.get("_roster")
+	var side: Control = s.get("_sides")[0]
+	var sheet: Control = side.get("stars")
+	ok(belt.get("ids").size() == 7 and belt.get("ids")[6] == "?", "select: six fighters and Random")
+	for id in ids:
+		var i := ids.find(id)
+		var tile: Rect2 = belt.call("rect_of", i)
+		ok(belt.call("index_at", tile.get_center()) == i and tile.end.x <= belt.size.x, "select: %s has a reachable tile" % id)
+		s.call("_point", 0, i)
+		s.call("_refresh")
+		await process_frame
+		var c: Dictionary = n("Content").call("character", id)
+		var rank: Label = side.get("_rank")
+		ok(rank.text == RANKS[id] and rank.visible, "select: %s rank" % id)
+		var ratings: Array = sheet.get("rows").map(func(r: Dictionary) -> int: return int(r["value"]))
+		ok(ratings == RATINGS[id] and sheet.get("has_reality") == (id == "gavin"), "select: %s ratings and secret row" % id)
+		ok(side.get("_weapon").text == c["weapon"] and side.get("_ultimate").text == c["ultimate"] and side.get("_effect").text == c["ultimate_description"], "select: %s weapon and ultimate" % id)
+		ok(not rank.get_rect().intersects(side.get("_meta").get_rect()) and side.get("_effect").get_rect().end.y <= side.size.y, "select: %s sheet fits" % id)
+	s.call("_point", 0, ids.size())
+	s.call("_refresh")
+	ok(not side.get("_rank").visible and not side.get("_sheet").visible, "select: Random does not retain the last fighter's details")
+	await close(s)
+
+
 func _solo(ids: PackedStringArray) -> void:
 	var s := await open("select", {"mode": "solo", "difficulty": "hard"})
 	var p: Array = s.get("players")
@@ -150,10 +194,26 @@ func _solo(ids: PackedStringArray) -> void:
 	await create_timer(0.6).timeout
 	ok(int(s.get("step")) == 1, "solo: both ready opens arena and rules")
 	var setup: Control = s.get("_setup")
+	await key(KEY_UP)
+	for seconds: int in [20, 30, 0, 10]:
+		var current: Dictionary = s.call("build_config")
+		ok(current["weapons"] == (seconds != 0) and (seconds == 0 or current["weapon_interval"] == seconds), "solo: weapon spawns %d s (0 means off)" % seconds)
+		await key(KEY_RIGHT)
 	setup.set("focus", 0)
 	var arena: String = setup.call("values")["arena"]
 	await key(KEY_RIGHT)
 	ok(setup.call("values")["arena"] != arena, "solo: arena changes")
+	var arenas: PackedStringArray = n("Content").call("arena_ids")
+	var seen := {}
+	for i in arenas.size():
+		var selected: String = s.call("build_config")["arena"]
+		seen[selected] = true
+		if selected in NEW_ARENAS:
+			var data: Dictionary = n("Content").call("arena", selected)
+			var dir: String = n("Content").call("arena_dir", selected)
+			ok(data.has("thumbnail") and ResourceLoader.exists(dir.path_join(data["thumbnail"])), "solo: %s has a stage preview" % selected)
+		await key(KEY_RIGHT)
+	ok(seen.size() == 7 and NEW_ARENAS.all(func(id: String) -> bool: return seen.has(id)), "solo: all seven arenas are selectable")
 	var cfg: Dictionary = s.call("build_config")
 	ok(cfg["mode"] == "solo" and cfg["difficulty"] == "hard" and cfg["players"].size() == 2 and cfg["players"][1]["kind"] == "cpu", "solo: match config is complete")
 	ok(JSON.parse_string(JSON.stringify(cfg)) is Dictionary, "solo: match config is JSON safe")
@@ -170,6 +230,11 @@ func _mouse() -> void:
 	await click(roster, (roster.call("rect_of", 0) as Rect2).get_center())
 	await create_timer(0.9).timeout
 	ok(int(s.get("step")) == 1, "mouse: opponent click opens the arena step")
+	var setup: Control = s.get("_setup")
+	var summit: int = setup.get("_arenas").find("summit")
+	if summit >= 0:
+		await click(setup, (setup.call("_arena_rect", summit) as Rect2).get_center())
+		ok(s.call("build_config")["arena"] == "summit", "mouse: last arena can be selected directly")
 	await close(s)
 
 
@@ -194,11 +259,16 @@ func _local(ids: PackedStringArray) -> void:
 func _online() -> void:
 	var s := await open("select", {"mode": "online"})
 	var p: Array = s.get("players")
-	s.call("_on_lobby", {"settings": {"stocks": 4, "time": 300, "arena": "dojo", "balanced": true}, "players": [
+	s.call("_on_lobby", {"settings": {"stocks": 4, "time": 300, "arena": "falls", "balanced": true, "weapons": false, "weapon_interval": 30}, "players": [
 		{"slot": 0, "name": "Host", "char": "noel", "rarity": "standard", "ready": false, "connected": true},
-		{"slot": 1, "name": "Guest", "char": "kaden", "rarity": "epic", "ready": true, "connected": true}]})
-	ok(p[1]["char"] == "kaden" and p[1]["rarity"] == "epic" and p[1]["state"] == 3, "online: the peer's fighter and ready state show")
+		{"slot": 1, "name": "Guest", "char": "gavin", "rarity": "epic", "ready": true, "connected": true}]})
+	ok(p[1]["char"] == "gavin" and p[1]["rarity"] == "epic" and p[1]["state"] == 3, "online: the peer's fighter and ready state show")
+	var other: Control = s.get("_sides")[1]
+	ok(other.get("picker").visible and other.get("stars").get("has_reality"), "online: remote fighter is independent of local inventory")
 	ok(int(s.get("_setup").call("values")["stocks"]) == 4, "online: room settings show")
+	var cfg: Dictionary = s.call("build_config")
+	ok(not cfg["weapons"] and cfg["weapon_interval"] == 30 and cfg["arena"] == "falls", "online: lobby weapon and arena rules are preserved")
+	ok(not s.get("_setup").get("_rows").has("weapons"), "online: weapon settings belong to the room")
 	s.call("_on_lobby", {"settings": {}, "players": [{"slot": 0, "name": "Host", "char": "noel", "rarity": "standard", "ready": false, "connected": true}]})
 	ok(p[1]["state"] == 0, "online: a peer who leaves clears the slot")
 	await close(s)
@@ -240,6 +310,31 @@ func _collection() -> void:
 	ok(n("Save").call("equipped") == {"char": "kyle", "rarity": "epic"}, "collection: equips an owned variant")
 	s.call("_pick_variant", "mythical")
 	ok((s.get("_equip") as Button).disabled, "collection: a missing variant cannot be equipped")
+	ok(s.get("_rank").text == "SWAT INSTRUCTOR" and s.get("_stat_note").text.contains("Mythical"), "collection: instructor designation survives rarity changes")
+	for id: String in RANKS:
+		s.call("_pick", id)
+		var stars: Control = s.get("_stars")
+		ok(s.get("_rank").text == RANKS[id] and stars.call("row_count") == (12 if id == "gavin" else 11), "collection: %s rank and stat count" % id)
+		s.get("_tabs").call("select", 2)
+		var c: Dictionary = n("Content").call("character", id)
+		var titles: Dictionary = s.get("_skill_titles")
+		var details: Dictionary = s.get("_skill_details")
+		ok(titles["ultimate"].is_visible_in_tree() and titles["ultimate"].text == c["ultimate"] and details["ultimate"].text == c["ultimate_description"], "collection: %s ultimate guide" % id)
+		ok(titles["weapon"].text == c["weapon"] and not details["weapon"].text.is_empty(), "collection: %s weapon guide" % id)
+		s.get("_tabs").call("select", 0)
+	for action: String in ["ultimate", "weapon"]:
+		ok(s.get("_bindings")[action].text == n("Controls").call("glyph_for_slot", 0, action), "collection: %s displays the current binding" % action)
+	await close(s)
+
+
+func _stats() -> void:
+	var before: Dictionary = n("Save").call("stats")
+	var s := await open("stats", {})
+	var labels := PackedStringArray()
+	for l: Label in s.find_children("*", "Label", true, false):
+		labels.append(l.text)
+	ok(RANKS.keys().all(func(id: String) -> bool: return labels.has(id.capitalize())), "stats: all fighters appear, including unplayed ones")
+	ok(before == n("Save").call("stats"), "stats: browsing does not change saved results")
 	await close(s)
 
 

@@ -32,6 +32,9 @@ func build() -> void:
 	var l: Dictionary = Updater.latest
 	var version := String(l.get("version", "")).trim_prefix("v")
 	var text := "You have version %s." % Content.game_version()
+	var heading := String(l.get("notes", "")).get_slice("\n", 0).strip_edges()
+	if heading.length() > 0 and heading.length() <= 64:
+		text = heading + "\n" + text
 	if required_for_online():
 		text += " Online play needs this update. You can still play offline without it."
 	setup("Version %s is available" % version if version != "" else "An update is available", text, [], 800)

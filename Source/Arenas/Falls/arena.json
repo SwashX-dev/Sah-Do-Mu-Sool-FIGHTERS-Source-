@@ -1,0 +1,39 @@
+{
+  "schema": 1,
+  "id": "falls",
+  "name": "Temple of the Falls",
+  "order": 5,
+  "description": "Climb from the central beam to the two high perches.",
+  "thumbnail": "thumbnail.webp",
+  "solids": [[-550, 0, 1100, 170]],
+  "platforms": [[-170, -155, 340], [-370, -305, 225], [145, -305, 225]],
+  "ledges": [[-550, 0, -1], [550, 0, 1]],
+  "blast": [-1230, -1140, 1230, 620],
+  "camera": [-1050, -940, 1050, 420],
+  "spawns": [[-310, 0], [310, 0], [-260, -305], [260, -305]],
+  "respawn": [0, -500],
+  "music": "forest",
+  "layers": [
+    {"file": "sky.webp", "parallax": 0.03, "z": -100},
+    {"file": "far.webp", "parallax": 0.13, "z": -90, "water": [
+      {"rect": [1575, 324, 380, 858], "fall": true, "drift": -102, "speed": 1.63, "color": "#edffffab"},
+      {"rect": [65, 1240, 2430, 190], "speed": -4.1, "color": "#c9ffffa8"}
+    ]},
+    {"file": "mid.webp", "parallax": 0.22, "z": -80},
+    {"file": "near.webp", "parallax": 0.38, "z": -60, "sway": [5, 8]}
+  ],
+  "stage_art": [{"file": "stage.webp"}, {"file": "platform.webp"}],
+  "shafts": [
+    {"pos": [-710, -650], "angle": -44, "size": [390, 1180], "color": "#fffac43c", "parallax": 0.26, "speed": 0.28},
+    {"pos": [-580, -680], "angle": -46, "size": [195, 980], "color": "#fffac42c", "parallax": 0.26, "speed": 0.35}
+  ],
+  "ambient": [
+    {"kind": "leaves", "rate": 17, "color": "#c5e973c0", "parallax": 1.0},
+    {"kind": "mist", "rate": 6, "color": "#edffff75", "parallax": 0.14, "z": -85, "area": [-1060, 125, 2200, 330]},
+    {"kind": "mist", "rate": 4, "color": "#c0f5ff3b", "parallax": 0.4, "z": -55, "area": [-1100, 130, 2200, 350]}
+  ],
+  "light": {
+    "tint": "#edfcff", "rim": "#fff2ab", "rim_strength": 0.17, "outline": 0.46,
+    "key": [-0.69, -0.72], "shadow": 0.66, "dust": "#b1e4db", "reflection": 0.0
+  }
+}

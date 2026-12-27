@@ -8,9 +8,10 @@ extends RefCounted
 @warning_ignore_start("integer_division")
 
 const C = preload("res://Scripts/sim/sim_const.gd")
+const Sim = preload("res://Scripts/sim/match_sim.gd")
 const Moves = preload("res://Scripts/ai/ai_moves.gd")
 
-const SUB := 256
+const SUB := C.SUB
 const HS: int = C.H.SIZE
 const FS: int = C.F.SIZE
 const X: int = C.F.X
@@ -43,7 +44,7 @@ const SPECIAL: int = C.IN_SPECIAL
 const BLOCK: int = C.IN_BLOCK
 const GRAB: int = C.IN_GRAB
 const DODGE: int = C.IN_DODGE
-const TAPS: int = C.IN_JUMP | C.IN_LIGHT | C.IN_HEAVY | C.IN_SPECIAL | C.IN_GRAB | C.IN_DODGE
+const TAPS: int = JUMP | LIGHT | HEAVY | SPECIAL | GRAB | DODGE | C.IN_WEAPON | C.IN_ULTIMATE
 const HISTORY := 32
 
 enum Mode { APPROACH, HOVER, RETREAT, JUMP_IN, GUARD, IDLE }
@@ -68,6 +69,8 @@ var _sim: RefCounted = null
 var _books: Array[Moves.Book] = []
 var _me: Moves.Book = null
 var _foe: Moves.Book = null
+var _kit: Moves.Kit
+var _foe_kit: Moves.Kit
 var _foe_slot := -1
 var _hist: Array[PackedInt64Array] = []
 var _head := 0
@@ -111,6 +114,8 @@ var _x := 0
 var _y := 0
 var _vx := 0
 var _vy := 0
+var _mobility := 100
+var _attack_rate := 100
 var _face := 1
 var _ground := false
 var _d: PackedInt64Array = [] ## delayed view
@@ -193,6 +198,13 @@ func _bind(sim: RefCounted) -> void:
 	_hold_jump_until = 0
 	_threat_until = 0
 	_threat_id = -1
+	_recent.fill(-1)
+	_recent_at = 0
+	_launch_id = -1
+	_attack_id = -1
+	_sloppy = false
+	_was_off = false
+	_chasing = false
 
 
 func _rand(n: int) -> int:
@@ -216,13 +228,17 @@ func _look() -> void:
 	_y = _s[_b + Y] / SUB
 	_vx = _s[_b + VX]
 	_vy = _s[_b + VY]
+	_mobility = _s[_b + C.F.ULT_AUX2] if _s[_b + C.F.ULT_AUX2] else 100
+	_attack_rate = 120 if _mobility == 130 else (75 if _mobility == 60 else 100)
 	_face = _s[_b + FACING]
 	_ground = _s[_b + GROUNDED] == 1
+	_kit = _me.armed if _s[_b + C.F.WEAPON] else _me.unarmed
 	_d = _hist[posmod(_head - _delay, HISTORY)]
 	_pick_foe()
 	if _foe_slot < 0:
 		return
 	_ob = HS + _foe_slot * FS
+	_foe_kit = _foe.armed if _d[_ob + C.F.WEAPON] else _foe.unarmed
 	_ost = _d[_ob + STATE]
 	_oground = _d[_ob + GROUNDED] == 1
 	_ovx = _d[_ob + VX]
@@ -244,6 +260,10 @@ func _pick_foe() -> void:
 		var distance := absi(_d[o + X] / SUB - _x) + absi(_d[o + Y] / SUB - _y)
 		if i == _foe_slot:
 			distance -= 150
+		if _d[o + C.F.MARK] == slot + 1:
+			distance -= 200
+		if _d[o + STATE] == C.St.KO or _d[o + STATE] == C.St.RESPAWN:
+			distance += 2000
 		if distance < best_distance:
 			best_distance = distance
 			best = i
@@ -277,6 +297,9 @@ func _foe_at(t: int) -> Vector2i:
 	var time := (_delay + t) * int(_k["lead"]) / 100
 	var x := _d[_ob + X]
 	var y := _d[_ob + Y]
+	if _d[_ob + C.F.ULT_STAGE] and _foe.id == "kaden":
+		# Guard the launch surface rather than jumping after an invulnerable target.
+		return Vector2i(x / SUB, _d[_ob + C.F.ULT_AUX] / SUB)
 	if _oground:
 		if _ost == C.St.RUN or _ost == C.St.SPRINT or _ost == C.St.WALK or _ost == C.St.ROLL:
 			x += _ovx * mini(time, 16)
@@ -324,6 +347,12 @@ func _floor_span(x: int, y: int) -> Vector2i:
 
 func _play() -> int:
 	var st := _s[_b + STATE]
+	if _s[_b + C.F.ULT_STAGE] > 0:
+		# A locked ultimate can look like ordinary idle/air, including Heavenfall's ascent.
+		_script.clear()
+		_mode_until = 0
+		_check_at = 0
+		return 0
 	if st != C.St.HITSTUN and st != C.St.TUMBLE:
 		_tech_try = false
 	match st:
@@ -558,7 +587,7 @@ func _recover(st: int) -> int:
 	# Will drifting alone arrive before falling past the ledge?
 	var low := goal.y + _me.height + _me.ledge_reach * 6 / 10
 	var time := _fall_time(_y, low)
-	var speed := maxi(_me.air_speed * 85 / 100, 1)
+	var speed := maxi(_me.air_speed * _mobility * 85 / 10000, 1)
 	var arrive := maxi(0, distance - _me.ledge_reach) * SUB / speed + 5
 	if outside < 0 and _y > goal.y:
 		arrive = 999
@@ -643,9 +672,10 @@ func _attacking() -> int:
 		return bits
 	if _s[_b + HITLAG] > 3:
 		return bits
+	# The regular combo link remains legal when the hit-only branches open.
 	var into := move.hit_cancel_into if mt >= move.hit_cancel_from - 2 else PackedInt32Array()
-	if into.is_empty() and mt >= move.cancel_from - 2:
-		into = move.cancel_into
+	if mt >= move.cancel_from - 2:
+		into += move.cancel_into
 	if into.is_empty():
 		if move.hit_jump and mt >= move.hit_cancel_from and _oy < _y - 60 and _chance(60):
 			_hold_jump_until = _tick + 10
@@ -656,6 +686,8 @@ func _attacking() -> int:
 	var dir := 1 if _ox >= _x else -1
 	for next: int in into:
 		var option := _me.moves[next]
+		if _kit == _me.armed:
+			option = _me.moves[option.armed_index]
 		if option.slot >= 0 and not _can_special(option):
 			continue
 		if option.recovery and _oy > _y - 80:
@@ -681,17 +713,30 @@ func _find_attack(options: Array[Moves.Move]) -> void:
 	_best_score = 24
 	if _d[_ob + INVULN] - _delay > 14 or _ost == C.St.KO or _ost == C.St.RESPAWN:
 		return
+	if _d[_ob + C.F.ULT_STAGE]:
+		# Don't commit into an invulnerable windup and lose the chance to defend.
+		var age := _d[_ob + C.F.ULT_AGE] + _delay
+		if _foe.id == "kaden" and age <= Sim.HEAVENFALL_LAND:
+			return
+		if Sim.ULT_BOXES.has(_foe.id) and age <= Sim.ULT_BOXES[_foe.id][Sim.HB.TO]:
+			return
 	# Nothing to hit from far away.
 	if absi(_ox - _x) > 420 or absi(_oy - _y) > 420:
 		return
 	var dir := 1 if _ox >= _x else -1
+	var link := _s[_b + C.F.COMBO] if _s[_b + C.F.COMBO_T] > 1 else 0
 	for move: Moves.Move in options:
 		if move.slot >= 0 and not _can_special(move):
 			continue
 		if move.counter:
 			continue
 		if _ground:
-			_score(move, dir, false)
+			# During a live chain, a sideways light also selects the next link.
+			if link > 0 and link < _kit.combo.size() and move.button == LIGHT and move.dirs <= 1:
+				if move.index == _kit.opener:
+					_score(_kit.combo[link], dir, false)
+			else:
+				_score(move, dir, false)
 		else:
 			_score(move, _face if move.kind == Moves.Kind.AIR else dir, false)
 
@@ -704,7 +749,7 @@ func _score(move: Moves.Move, face: int, chain: bool) -> void:
 	# Quick refusal before the exact test.
 	if gap > move.reach + 150 or gap < move.back - 150:
 		return
-	if _ground and move.button == LIGHT and move.dirs == 0 and face != _face and not chain:
+	if move.index == _kit.opener and face != _face:
 		return
 	var grab := move.kind == Moves.Kind.GRAB
 	if grab and (not _oground or _o_stun > 0 or _d[_ob + C.F.GRAB_IMM] > _delay):
@@ -713,10 +758,13 @@ func _score(move: Moves.Move, face: int, chain: bool) -> void:
 	var score := 0
 	var kb := 0
 	var hurt := _d[_ob + DAMAGE]
+	var groups := 0
 	for w: PackedInt32Array in move.windows:
-		var t := w[0]
+		if groups & w[8]:
+			continue
+		var t := (w[0] * 100 + _attack_rate - 1) / _attack_rate
 		var foe := _foe_at(t)
-		var mx := _x
+		var mx := _x + face * w[9] * (_mobility - 100) / 100
 		var my := _y
 		if not move.sets_x:
 			mx += _vx * (mini(t, 5) if _ground else t) / SUB
@@ -731,6 +779,9 @@ func _score(move: Moves.Move, face: int, chain: bool) -> void:
 		if left < edge + hw and left + w[3] > edge - hw and my + w[2] < foe.y - 4 and my + w[2] + w[4] > foe.y - _foe.height:
 			if lands < 0:
 				lands = t
+				if _d[_ob + C.F.MARK] == slot + 1:
+					score += w[5] / 2
+			groups |= w[8]
 			score += w[5]
 			kb = w[6] + w[7] * (hurt + w[5]) / 1000
 			if kb > 420:
@@ -758,8 +809,8 @@ func _score(move: Moves.Move, face: int, chain: bool) -> void:
 	elif not chain and lands > 7:
 		# They can see a slow move coming.
 		score -= (lands - 7) * 5
-	if move.index == _me.opener:
-		score += _me.chain_dmg * int(_k["combo"]) * (20 + _me.aggression) / 9000
+	if move.index == _kit.opener:
+		score += _kit.chain_dmg * int(_k["combo"]) * (20 + _me.aggression) / 9000
 	# Being predictable gets punished, so the same answer loses value each time.
 	if not chain:
 		for used: int in _recent:
@@ -780,7 +831,7 @@ func _score(move: Moves.Move, face: int, chain: bool) -> void:
 
 ## False when the move would carry its user over the edge.
 func _stays_safe(move: Moves.Move, face: int) -> bool:
-	var travel := move.travel if move.sets_x else 0
+	var travel := move.travel * _mobility / 100 if move.sets_x else 0
 	if absi(travel) < 40 and _ground:
 		return true
 	var end := _x + travel * face
@@ -795,7 +846,7 @@ func _stays_safe(move: Moves.Move, face: int) -> bool:
 func _press(move: Moves.Move, face: int, chain: bool = false) -> int:
 	var bits := move.button
 	var forward := RIGHT if face > 0 else LEFT
-	if move.dirs & 1 and not (chain and move.button == LIGHT and move.dirs == 0):
+	if move.dirs & 1 or (move.kind == Moves.Kind.GROUND and move.button == LIGHT and move.dirs == 0 and move.index != _kit.opener):
 		bits |= forward
 	if move.dirs & 2:
 		bits |= LEFT if face > 0 else RIGHT
@@ -813,6 +864,72 @@ func _press(move: Moves.Move, face: int, chain: bool = false) -> int:
 	return bits
 
 
+# ---------------------------------------------------------------- ultimates
+
+## Choose a direction for a charged ultimate, or save it for a better opening.
+func _ultimate() -> int:
+	if _s[_b + C.F.ULT_METER] < C.ULT_MAX or _s[_b + C.F.ULT_T] or _ost == C.St.KO or _ost == C.St.RESPAWN:
+		return 0
+	if Sim.ULT_INTRO.has(_me.id):
+		# Fields affect the whole stage. Logan waits out a lone immune Gavin.
+		if _me.id == "logan" and _foe.id == "gavin" and _s[C.H.COUNT] == 2 and _d[_ob + C.F.ULT_T] > _delay:
+			return 0
+		return C.IN_ULTIMATE | _toward(_ox)
+	if _ost in [C.St.BLOCK, C.St.BLOCKSTUN, C.St.ROLL, C.St.SPOTDODGE, C.St.AIRDODGE, C.St.LEDGE]:
+		return 0
+	if _d[_ob + INVULN] > _delay or _d[_ob + C.F.ULT_STAGE] or _d[_ob + C.F.MARK] == slot + 1:
+		return 0
+	if _me.id == "kaden":
+		# Aim inside the stronger part of the radial falloff. Avoid distant edge hits.
+		var landing := _foe_at(Sim.HEAVENFALL_LAND)
+		var radius := Sim.HEAVENFALL_RADIUS * 7 / (10 * SUB)
+		if landing.distance_squared_to(Vector2i(_x, _y)) <= radius * radius:
+			return C.IN_ULTIMATE | _toward(landing.x)
+	elif Sim.ULT_BOXES.has(_me.id):
+		var box: Array = Sim.ULT_BOXES[_me.id]
+		var target := _foe_at(box[Sim.HB.FROM])
+		var aim := target.x + _aim
+		var top: int = _y + box[Sim.HB.Y]
+		if absi(aim - _x) <= box[Sim.HB.X] + box[Sim.HB.W] and target.y > top and target.y - _foe.height < top + box[Sim.HB.H]:
+			return C.IN_ULTIMATE | _toward(aim)
+	return 0
+
+
+## The opponent's locked pose has no move index. Use the same active windows as combat.
+func _defend_ultimate() -> int:
+	var age := _d[_ob + C.F.ULT_AGE] + _delay
+	var first := Sim.HEAVENFALL_LAND
+	var last := first
+	if _foe.id == "kaden":
+		var radius := Sim.HEAVENFALL_RADIUS / SUB
+		if Vector2i(_x, _y).distance_squared_to(Vector2i(_ox, _oy)) > radius * radius:
+			return 0
+	elif Sim.ULT_BOXES.has(_foe.id):
+		var box: Array = Sim.ULT_BOXES[_foe.id]
+		first = box[Sim.HB.FROM]
+		last = box[Sim.HB.TO]
+		var dx := (_x - _ox) * _d[_ob + FACING]
+		var top: int = _oy + box[Sim.HB.Y]
+		if dx < box[Sim.HB.X] - _me.half_w or dx > box[Sim.HB.X] + box[Sim.HB.W] + _me.half_w:
+			return 0
+		if _y < top or _y - _me.height > top + box[Sim.HB.H]:
+			return 0
+	else:
+		return 0
+	if age < first - 10 or age >= last or _threat_id == _tick - age:
+		return 0
+	_threat_id = _tick - age
+	if not _chance(_k["defend"]):
+		return 0
+	if not _ground:
+		return DODGE if _s[_b + C.F.AIRDODGE_USED] == 0 else 0
+	if _s[_b + STAMINA] > 120:
+		_threat_plan = BLOCK
+		_threat_until = _tick + last - age + 1
+		return BLOCK
+	return DODGE
+
+
 # ---------------------------------------------------------------- defence
 
 ## Answers an attack that was seen to start. Returns 0 when there is nothing to answer.
@@ -821,6 +938,8 @@ func _defend(st: int) -> int:
 		if _threat_plan == BLOCK:
 			return BLOCK if _s[_b + STAMINA] > 120 else 0
 		return 0
+	if _d[_ob + C.F.ULT_STAGE]:
+		return _defend_ultimate()
 	if _ost != C.St.ATTACK and _ost != C.St.GRAB_TRY:
 		return 0
 	var mi := _d[_ob + MOVE]
@@ -853,7 +972,7 @@ func _defend(st: int) -> int:
 	if _ost == C.St.GRAB_TRY:
 		_hold_jump_until = _tick + 8
 		return JUMP if pick < 70 else DODGE
-	for special: Moves.Move in _me.ground:
+	for special: Moves.Move in _kit.ground:
 		if special.counter and _can_special(special) and left < 9 and left > 2 and pick < 35:
 			return _press(special, 1 if _ox >= _x else -1)
 	if pick < 62 and _s[_b + STAMINA] > 320:
@@ -881,6 +1000,65 @@ func _roll_side() -> int:
 	return away
 
 
+# ---------------------------------------------------------------- weapons
+
+## A negative result leaves the usual combat plan in control. Use the delayed arena
+## view too, so another player collecting an item doesn't give away their position.
+func _weapon() -> int:
+	var slot := _d[_b + C.F.PICKUP_SLOT]
+	var timer := _d[C.H.PICKUP_T + slot]
+	if timer < 0 or _chasing:
+		return -1
+	var gap := absi(_ox - _x)
+	var level := absi(_oy - _y) < 120
+	# Isaiah keeps his staff for spacing and crowd control. In a duel he can
+	# put it away to finish a damaged opponent with his stronger bare kicks.
+	if _me.id == "isaiah" and _s[C.H.COUNT] == 2 and _d[_ob + DAMAGE] >= 950:
+		if _kit == _me.armed and _ground and level and gap <= _me.unarmed.long_reach:
+			return C.IN_WEAPON
+		return -1
+	if _kit == _me.armed or timer > _delay + 30:
+		return -1
+	var px := _d[C.H.PICKUP_X + slot]
+	var py := _d[C.H.PICKUP_Y + slot]
+	var dx := px - _s[_b + X]
+	var dy := py - _s[_b + Y]
+	var radius := C.PICKUP_RADIUS * SUB
+	if dx * dx + dy * dy <= radius * radius:
+		if timer == 0:
+			return C.IN_WEAPON
+		# Don't give up a chance to attack just to wait for the spawn.
+		return -1 if level and gap < 300 else 0
+	if level and gap < _foe_kit.light_reach + _me.half_w + 65 and _ost != C.St.KO and _ost != C.St.RESPAWN:
+		return -1
+	var x := px / SUB
+	var rise := _y - py / SUB
+	var distance := absi(x - _x)
+	if distance > 600 or rise > _me.jump_height + _me.djump_height + C.PICKUP_RADIUS:
+		return -1
+	if _ground:
+		if absi(rise) > 70:
+			var climb := _change_height(x, rise)
+			if climb:
+				return climb
+		if distance < 20:
+			return 0
+		var run := C.IN_SPRINT if distance > 260 and _s[_b + STAMINA] > 500 else 0
+		return _mind_edge(_toward(x) | run)
+	# Brake before crossing a narrow platform. Only drop through when there
+	# is another surface below and the item is below that first platform.
+	var bits := _safe_drift(_toward(x - _vx * 7 / SUB)) if distance > 16 or absi(_vx) > 2 * SUB else 0
+	if _tick < _hold_jump_until:
+		return bits | JUMP
+	if rise > 100 and distance < 200 and _vy > -2 * SUB and _s[_b + JUMPS] > 0 and _tick >= _next_jump:
+		_next_jump = _tick + 24
+		return bits | JUMP
+	var land := _floor_below(_x, _y)
+	if _vy > 0 and py / SUB > land + 40 and _floor_below(_x, land + 6) < 9000:
+		bits |= DOWN
+	return bits
+
+
 # ---------------------------------------------------------------- on the ground
 
 func _on_ground(st: int) -> int:
@@ -891,10 +1069,18 @@ func _on_ground(st: int) -> int:
 	var guard := _defend(st)
 	if guard != 0:
 		return guard
+	if st <= C.St.CROUCH and _s[_b + HITLAG] == 0:
+		if _tick >= _check_at:
+			var ult := _ultimate()
+			if ult and _chance(_k["act"]):
+				return ult
+		var weapon := _weapon()
+		if weapon >= 0:
+			return weapon
 	if _tick >= _check_at:
 		_check_at = _tick + int(_k["check"])
 		_aim = _rand(int(_k["aim"]) * 2 + 1) - int(_k["aim"])
-		_find_attack(_me.ground)
+		_find_attack(_kit.ground)
 		var eager := maxi(int(_k["act"]), int(_k["punish"]) if _o_stun > 0 else 0)
 		if _best != null and _chance(eager):
 			return _press(_best, _best_face)
@@ -915,7 +1101,7 @@ func _plan() -> void:
 		_mode = Mode.APPROACH
 		_mode_until = _tick + _o_stun
 		return
-	if gap < _foe.light_reach + 70 and level and _s[_b + STAMINA] > 420 and _chance(int(_k["defend"]) / 3):
+	if gap < _foe_kit.light_reach + 70 and level and _s[_b + STAMINA] > 420 and _chance(int(_k["defend"]) / 3):
 		_mode = Mode.GUARD
 		_mode_until = _tick + 9 + _rand(14)
 		return
@@ -947,7 +1133,7 @@ func _walk() -> int:
 	var rise := _y - _oy ## positive when the opponent is higher
 	# Another height: go where they stand or will land.
 	if absi(rise) > 70 and _mode != Mode.RETREAT and _mode != Mode.IDLE and (_oground or rise > 0):
-		var climb := _change_height(rise)
+		var climb := _change_height(_ox, rise)
 		if climb != 0:
 			return climb
 	match _mode:
@@ -961,7 +1147,7 @@ func _walk() -> int:
 				bits = 0
 		Mode.HOVER:
 			# Stand just outside their reach, close enough to step in and strike.
-			var spot := maxi(_foe.light_reach + _me.half_w + 24, _me.style_range)
+			var spot := maxi(_foe_kit.light_reach + _me.half_w + 24, _me.style_range)
 			if gap > spot + 45:
 				bits = _toward(_ox)
 			elif gap < spot - 25:
@@ -972,12 +1158,12 @@ func _walk() -> int:
 			elif _face != (1 if _ox > _x else -1):
 				bits = _toward(_ox) | C.IN_WALK
 		Mode.APPROACH:
-			if gap > maxi(34, _me.light_reach * 6 / 10):
+			if gap > maxi(34, _kit.light_reach * 6 / 10):
 				bits = _toward(_ox)
 			elif _face != (1 if _ox > _x else -1):
 				bits = _toward(_ox) | C.IN_WALK
 		Mode.JUMP_IN:
-			var leap := _me.air_speed * 24 / SUB
+			var leap := _me.air_speed * _mobility * 24 / (100 * SUB)
 			if gap < leap + 60 and gap > 40:
 				_mode = Mode.HOVER
 				_mode_until = _tick + 30
@@ -1005,16 +1191,16 @@ func _mind_edge(bits: int) -> int:
 	return (LEFT if dir > 0 else RIGHT) if _vx * dir > 3 * SUB else 0
 
 
-func _change_height(rise: int) -> int:
+func _change_height(target_x: int, rise: int) -> int:
 	if rise > 0:
-		var gap := absi(_ox - _x)
+		var gap := absi(target_x - _x)
 		if gap > 170:
-			return _mind_edge(_toward(_ox))
+			return _mind_edge(_toward(target_x))
 		if _tick < _next_jump or _me.jump_height + _me.djump_height < rise - 40:
 			return 0
-		_next_jump = _tick + 24 + _rand(int(_k["think"]))
+		_next_jump = _tick + 20 + _rand(int(_k["think"]) / 2)
 		_hold_jump_until = _tick + 16
-		return JUMP | (_toward(_ox) if gap > 30 else 0)
+		return JUMP | (_toward(target_x) if gap > 30 else 0)
 	if _s[_b + PLATFORM] >= 0 and _floor_below(_x, _y + 6) < 9000 and _tick >= _next_jump:
 		_next_jump = _tick + 20
 		return DOWN | JUMP
@@ -1049,10 +1235,14 @@ func _in_air(st: int) -> int:
 	var guard := _defend(st)
 	if guard != 0:
 		return guard
+	if st == C.St.AIR and _s[_b + HITLAG] == 0:
+		var weapon := _weapon()
+		if weapon >= 0:
+			return weapon
 	if _tick >= _check_at:
 		_check_at = _tick + int(_k["check"])
 		_aim = _rand(int(_k["aim"]) * 2 + 1) - int(_k["aim"])
-		_find_attack(_me.air)
+		_find_attack(_kit.air)
 		if _best != null and _chance(_k["act"]):
 			return _press(_best, _best_face) | (hold & _last)
 	var bits := 0

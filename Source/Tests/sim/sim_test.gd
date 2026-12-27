@@ -38,6 +38,9 @@ func make(chars: Array, opt: Dictionary = {}) -> MatchSim:
 		players.append({"name": "P%d" % (i + 1), "char": chars[i], "rarity": opt.get("rarity", "standard")})
 	var cfg := {"seed": 7, "arena": opt.get("arena", "dojo"), "stocks": opt.get("stocks", 3), "time": opt.get("time", 0),
 		"balanced": opt.get("balanced", false), "mode": opt.get("mode", "local"), "players": players}
+	for key: String in ["weapons", "weapon_interval"]:
+		if opt.has(key):
+			cfg[key] = opt[key]
 	var sim := MatchSim.new()
 	sim.setup(cfg, content.loadouts_for(cfg), content.arena(cfg["arena"]))
 	if opt.get("skip", true):

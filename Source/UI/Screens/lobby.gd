@@ -5,6 +5,39 @@ const Rules := preload("res://UI/widgets/rules_form.gd")
 const Card := preload("res://UI/widgets/lobby_card.gd")
 const Modal := preload("res://UI/widgets/modal.gd")
 
+
+## Shared by Private Match and the live room. Off is a UI choice, never a zero
+## spawn interval in the simulation. Guests follow the host's selection live.
+class RoomRules extends Rules:
+	const Proto := preload("res://Networking/protocol.gd")
+	var _weapons: Cycler
+
+	static func room_summary(settings: Dictionary) -> String:
+		var pickups := "weapons off"
+		if settings.get("weapons", Proto.DEFAULT_SETTINGS.weapons):
+			pickups = "weapons every %d s" % settings.get("weapon_interval", Proto.DEFAULT_SETTINGS.weapon_interval)
+		return Rules.summary(settings) + ",  " + pickups
+
+	func load_rules(settings: Dictionary, editable: bool = true) -> void:
+		super.load_rules(settings, editable)
+		rules.merge(Proto.DEFAULT_SETTINGS)
+		var choice: int = rules.weapon_interval if rules.weapons else 0
+		if _weapons == null:
+			var options := [[0, "Off"]]
+			for interval: int in Proto.WEAPON_INTERVALS:
+				options.append([interval, "Every %d s" % interval])
+			_weapons = Cycler.make("Weapon pickups", options, choice, _set_weapons) as Cycler
+			add_child(_weapons)
+		_weapons.select(choice)
+		_weapons.disabled = not editable
+
+	func _set_weapons(seconds: int) -> void:
+		rules.weapons = seconds != 0
+		if rules.weapons:
+			rules.weapon_interval = seconds
+		rules_changed.emit(rules.duplicate())
+
+
 var _code: Label
 var _status: Label
 var _rules_line: Label
@@ -14,7 +47,7 @@ var _settings_btn: Button
 var _copy: Button
 var _leaving := false
 var _rules_modal: Modal = null
-var _rules_form: Rules = null
+var _rules_form: RoomRules = null
 
 
 func _ready() -> void:
@@ -65,7 +98,7 @@ func _ready() -> void:
 		c.slot = i
 		_cards.append(c)
 		cards.add_child(c)
-	_rules_line = T.label("", &"body", T.PAPER)
+	_rules_line = T.paragraph("", 640, &"body", T.PAPER)
 	_rules_line.add_theme_stylebox_override(&"normal", T.flat(Color(T.INK, 0.86), 28, 12))
 	right.add_child(_rules_line)
 	footer([[&"nav", "Move"], [&"ui_accept", "Select"], [&"menu_alt", "Copy code", _copy_code], [&"ui_cancel", "Leave room", App.back]])
@@ -115,7 +148,7 @@ func _refresh() -> void:
 	var i_am_ready := bool(me.get("ready", false))
 	_ready_btn.call(&"set_label", "Not Ready" if i_am_ready else "Ready")
 	_ready_btn.disabled = connected < 2
-	_rules_line.text = Rules.summary(l.get("settings", {}))
+	_rules_line.text = RoomRules.room_summary(l.get("settings", {}))
 	match Net.state:
 		Net.S.CREATING: _status.text = "Opening the room."
 		Net.S.CONNECTING: _status.text = "Connecting to the other player."
@@ -166,7 +199,7 @@ func _open_rules() -> void:
 	var host := Net.is_host()
 	_rules_modal = Modal.new()
 	_rules_modal.setup("Room settings", "" if host else "Only the host can change these.", [["Done", true, &"primary"]], 860)
-	_rules_form = Rules.new()
+	_rules_form = RoomRules.new()
 	_rules_form.load_rules(Net.lobby.get("settings", {}), host)
 	_rules_form.rules_changed.connect(func(r: Dictionary) -> void: Net.set_match_settings(r))
 	_rules_modal.content.add_child(_rules_form)

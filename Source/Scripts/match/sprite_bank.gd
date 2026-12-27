@@ -71,6 +71,18 @@ static func get_bank(char_id: String) -> Dictionary:
 		push_error("Sprites missing for character '%s' in %s. Showing a debug silhouette." % [char_id, dir])
 		bank = _placeholder()
 	else:
+		# Optional painted weapon poses live in a separate sheet so rebuilding
+		# unarmed animation never invalidates the draw and carry frames.
+		if FileAccess.file_exists(dir + "/weapon.json"):
+			var w: Variant = JSON.parse_string(FileAccess.get_file_as_string(dir + "/weapon.json"))
+			var atlas := load_texture(dir + "/weapon.webp")
+			if w is Dictionary and w.get("anims") is Dictionary and atlas != null and is_equal_approx(float(w.get("px_per_unit", 0)), float(bank.ppu)):
+				var sheet: Array[Texture2D] = [atlas]
+				var clips := _clips(w, sheet)
+				bank.tex.append(atlas)
+				bank.anims.merge(clips)
+			else:
+				push_error("Invalid weapon atlas or scale for " + char_id)
 		var missing := PackedStringArray()
 		for a: String in catalog():
 			if a != "_doc" and not (bank["anims"] as Dictionary).has(a):
@@ -92,6 +104,10 @@ static func _parse(d: Dictionary, dir: String) -> Dictionary:
 		i += 1
 	if tex.is_empty():
 		return {}
+	return {"ppu": float(d.get("px_per_unit", 2.4)), "tex": tex, "anims": _clips(d, tex), "placeholder": false}
+
+
+static func _clips(d: Dictionary, tex: Array[Texture2D]) -> Dictionary:
 	var anims := {}
 	for a: String in d["anims"]:
 		var out: Array[Dictionary] = []
@@ -105,7 +121,7 @@ static func _parse(d: Dictionary, dir: String) -> Dictionary:
 				"back": bool(f.get("back", false)), "patches": _patches(f.get("patches", []))})
 		if not out.is_empty():
 			anims[a] = out
-	return {"ppu": float(d.get("px_per_unit", 2.4)), "tex": tex, "anims": anims, "placeholder": false}
+	return anims
 
 
 ## Lettering boxes in the layout of fighter.gdshader: [centre and width, height].

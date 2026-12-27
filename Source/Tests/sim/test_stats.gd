@@ -102,8 +102,12 @@ func run() -> void:
 	var ids: PackedStringArray = content.character_ids()
 	var kyle: Dictionary = content.loadout("kyle", "standard", false)
 	var kaden: Dictionary = content.loadout("kaden", "standard", false)
+	var isaiah: Dictionary = content.loadout("isaiah", "standard", false)
+	check(isaiah.stars.knockback == 6, "Isaiah has six-star knockback")
 	for id in ids:
 		var l: Dictionary = content.loadout(id, "standard", false)
+		if id != "isaiah":
+			check(l.launch_pct < isaiah.launch_pct, "Isaiah has higher base knockback than %s" % id)
 		if id != "kyle":
 			check(l["rate_pct"] < kyle["rate_pct"], "Kyle attacks faster than %s (%d vs %d)" % [id, kyle["rate_pct"], l["rate_pct"]])
 		if id != "kaden":
@@ -192,14 +196,17 @@ func packed() -> void:
 	f.close()
 	var pack := PCKPacker.new()
 	pack.pck_start(path)
-	for n: String in ["Kyle", "Kaden", "Noel"]:
-		pack.add_file("res://Characters/%s/character.json" % n, "res://Characters/%s/character.json" % n)
+	var expected: PackedStringArray = content.character_ids().duplicate()
+	for id in expected:
+		var source: String = content.character_dir(id) + "/character.json"
+		pack.add_file(source, source)
+	expected.append("zed")
 	pack.add_file("res://Characters/Zed/character.json", tmp)
 	pack.flush()
 	var before: String = content.content_hash()
 	check(ProjectSettings.load_resource_pack(path), "test pack loads")
 	content.reload()
-	check(content.character_ids() == PackedStringArray(["noel", "kyle", "kaden", "zed"]) and content.errors.is_empty(), "characters are found inside a pack %s" % [content.character_ids()])
+	check(content.character_ids() == expected and content.errors.is_empty(), "characters are found inside a pack %s" % [content.character_ids()])
 	check(not (content.loadout("zed", "rare", false) as Dictionary).is_empty() and content.content_hash() != before, "a new character directory works without code and changes the content hash")
 	DirAccess.remove_absolute(tmp)
 	DirAccess.remove_absolute(path)

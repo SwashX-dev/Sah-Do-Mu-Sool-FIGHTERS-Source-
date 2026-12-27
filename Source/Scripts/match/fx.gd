@@ -739,3 +739,73 @@ func respawn(pos: Vector2, col: Color) -> void:
 	spawn(L.BACK, Atlas.region("ring"), pos, Vector2(240, 60), 0.5, Color.WHITE, Cv.RING)
 	for i in _n(10):
 		mote(pos + Vector2(_r(-60, 60), _r(-20, 10)), col, _r(8, 16), i % 3 == 0)
+
+
+# ---------------------------------------------------------------- pickups and finishers
+func weapon_burst(at: Vector2, appeared: bool, discarded: bool) -> void:
+	var col := Color("ffcf65") if discarded else Color("5dffd4")
+	var mid := at - Vector2(0, 90 if discarded else 14)
+	if appeared:
+		spawn(L.ADD, Atlas.region("shaft"), mid - Vector2(0, 23), Vector2(86, 127), 0.27, Color(col, 0.34))
+	if not discarded:
+		spawn(L.ADD, Atlas.region("glint"), mid, Vector2(38, 27), 0.14, Color.WHITE, Cv.POP)
+	for j in _n(5):
+		var dir := Vector2.from_angle(j * 2.4)
+		var p := spawn(L.FRONT, Atlas.region("chip_" + str(j % 3)), mid, Vector2(9, 12), _r(0.29, 0.54), col)
+		if p:
+			p.vel = dir * _r(110, 270) + Vector2(0, -110)
+			p.spin = _r(-11, 11)
+			p.grav = 1060 if discarded else 330
+
+
+func holy_motes(at: Vector2, consumed: bool) -> void:
+	const SUN := Color("ffd358")
+	spawn(L.ADD, Atlas.region("glint"), at, Vector2(168, 149), 0.32, SUN, Cv.POP)
+	spawn(L.FRONT, Atlas.region("ring_thin"), at, Vector2.ONE * (153 if consumed else 78), 0.34, SUN, Cv.RING)
+	for j in _n(22 if consumed else 7):
+		var dir := Vector2.from_angle(j * 2.4)
+		var p := spawn(L.FRONT, Atlas.region("glint" if j % 3 == 0 else "spark_dot"), at + dir * 13,
+			Vector2.ONE * (39 if j % 3 == 0 else 11), _r(0.31, 0.67), SUN if j % 2 == 0 else HOT)
+		if p:
+			p.vel = dir * (_r(140, 380) if consumed else _r(32, 95))
+			p.grav = 320
+			p.drag = 2.7
+			p.spin = _r(-3, 3)
+
+
+func sky_launch(at: Vector2) -> void:
+	dust_land(at, 1.0)
+	spawn(L.ADD, Atlas.region("shaft"), at - Vector2(0, 230), Vector2(210, 610), 0.37, Color("79dfff"))
+	for j in _n(14):
+		var p := spawn(L.BACK, Atlas.region("streak_0"), at + Vector2(_r(-67, 67), -37),
+			Vector2(_r(100, 211), _r(4, 14)), _r(0.24, 0.43), HOT if j % 3 == 0 else Color("9ffaff"))
+		if p:
+			p.rot = -PI * 0.5 + _r(-0.12, 0.12)
+			p.vel = Vector2.from_angle(p.rot) * _r(480, 1410)
+
+
+func finisher(at: Vector2, face: float, id: String, col: Color) -> void:
+	if id == "kyle":
+		holy_motes(at, true)
+		spawn(L.ADD, Atlas.region("shaft"), at - Vector2(0, 125), Vector2(110, 420), 0.32, Color(col, 0.41))
+	elif id == "isaiah":
+		# The moving crescent already carries the impact. Leave the boot and
+		# the defender's silhouette visible while the pressure wave passes.
+		var p := spawn(L.BACK, Atlas.region("ring_thin"), at + Vector2(face * 49, -6),
+				Vector2(99, 213), 0.22, Color(col, 0.8), Cv.RING)
+		if p:
+			p.rot = -0.13 * face
+		whoosh_lines(at + Vector2(face * 94, 0), Vector2(face, -0.14), 6, col, 52)
+	else:
+		whoosh_lines(at + Vector2(face * 57, -7), Vector2(face, -0.07), 4, Color.WHITE, 35)
+
+
+func absolute_ko(at: Vector2, inward: float) -> void:
+	const EMBER := Color("ff6f42")
+	for j in 4:
+		var p := spawn(L.BACK, Atlas.region("streak_0"), at + Vector2(365 * inward, 43),
+			Vector2(1410, 158 - j * 33), 0.42 + j * 0.05, EMBER if j % 2 == 0 else HOT)
+		if p:
+			p.rot = (0.12 + (j - 1) * 0.055) * inward
+			p.vel = Vector2(inward * 280, 30)
+	spawn(L.ADD, Atlas.region("glint"), at, Vector2(1080, 870), 0.44, EMBER, Cv.POP)

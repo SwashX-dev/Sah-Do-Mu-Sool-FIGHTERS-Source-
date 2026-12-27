@@ -1,0 +1,25 @@
+Noel weapon art • built-in imagegen • transparent_background=true
+Append the relevant sheet instructions to the common prompt.
+Input 1 is ArtSource/Characters/Noel/a_idle.png.
+Input 2 is Source/Characters/Noel/portraits/select.webp.
+For run.png only, input 3 is ArtSource/Characters/Noel/a_run.png.
+
+COMMON PROMPT
+
+Use case: stylized-concept. Production painted 2D sprite sheet, six original complete frames on one fully transparent RGBA canvas. Layout is STRICTLY 3 equal columns x 2 equal rows in a wide landscape sheet, six separate cells. One COMPLETE figure AND complete staff per cell. NO labels, marks, guides, panel lines, background, shadows on the ground, VFX, motion lines or text. Keep transparent gutters all around each, very important both tips of every staff clear every adjacent cell.
+Character lock: Use the first input as the exact model sheet for Noel. Reproduce that same game artist's linework, slim muscular adult human proportions, relatively small head, angular matte black and dark charcoal folds with a few sharp white rim accents, thick dark contours. Smooth round pure black bald silhouette head with one tiny slanted white eye slit in rightward profile, no other features. Tiny curling black wisp streaming left off crown and shoulder like the sprites. Jet black hands, black bare feet with defined toes, short elbow sleeves of black wrap gi, baggy black cuffed pants, narrow bright WHITE belt around waist with small flat WHITE square knot visible at the front like the first input. NO hanging belt ends, no ribbons, no straps, no skin tones. Second image shows portrait only for brushwork; ignore its belt tails. All six side view facing RIGHT, same precise scale, consistent body, costume and light across frames.
+In EVERY frame both black fists are drawn wrapped firmly AROUND the same one straight short bamboo training staff, fists well apart about one third of shaft length; fingers in front of bamboo. Staff spans about 87% the height of a standing man, THIN 5cm shaft (about one quarter of his head width), dark honey brown bamboo with a light warm lengthwise highlight, short charcoal grip tape centered between the hands, very short dark end caps each with a fine brass ring. Modest plain practice weapon, no spikes. One complete, straight shaft per cell, unchanged in length.
+
+GUARD.PNG
+
+Exactly SIX poses, read left to right. This sheet is a continuous pickup and defensive idle. Both feet stay on the same baseline and anchored, bent knees same stance width as reference, rear foot left and lead foot right. All six face right. Top row:
+1. Deep compressed squat chest folded forward over knees, looking down, both arms reaching all the way down, hands widely separated grasping the HORIZONTAL staff lying exactly at his toes on the floor; his head is much lower here.
+2. Rising from crouch, half standing with torso leaned forward, lifting staff in BOTH hands at knee to hip level, staff pointing slightly up toward right.
+3. Upright defensive stance like reference idle height, legs apart, both hands forward, rear hand low at navel just above white belt and lead hand out at chest height, staff diagonal rising to the RIGHT, from left thigh to right eye level.
+Bottom row: three consecutive close variations of top right pose for a breathing cycle, NEVER attacks. Keep the same foot positions, same guard, same diagonal staff across all four idles. 4. Inhale, knees slightly straighten, shoulders and hands rise a little. 5. Highest point of breath, posture slightly taller and staff tip lifts a little. 6. Exhale back into a slightly softer bend, tip and elbows settle. Upper right and all three lower figures must be near-identical, subtle breathing. Leave enough space for the staff ends in each cell. Each cell same scale even when crouched.
+
+RUN.PNG
+
+Third image is the six running phase reference. Draw a smooth six-frame RUN CYCLE toward the RIGHT carrying this staff in BOTH hands. Match its dynamic leg poses and the alternating near and far legs. Technical side view, upper body leans forward; rear fist in front of the navel, forward fist extended at lower chest height, staff diagonal from behind left hip upward to the right in front of him, held steady across all six drawings. Keep both hands on the staff in every frame! Natural variation in torso twist, elbow angles and bob as he runs. Complete black bare feet, lots of space around silhouettes.
+Top row left to right: 1. Flying long split stride near leg reaching to far right with heel out, far leg extended way back to left in air. 2. Weight down, near foot planted flat on ground beneath him bent knee, far leg folds back heel high. 3. Push off with near leg stretched back on toes, far knee lifted and bent high ahead.
+Bottom row left to right: 4. Flying split stride with FAR leg stretched ahead and NEAR leg stretched behind, shoulders turned a little. 5. Weight down far foot flat on ground below, near heel kicked high behind. 6. Push off with FAR leg stretched back on toes, near knee drives high ahead. Six different advancing poses, make the foot arcs clearly different. Keep the white belt and tiny wisp in each.

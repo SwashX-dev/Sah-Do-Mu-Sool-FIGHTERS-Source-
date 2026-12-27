@@ -21,6 +21,7 @@ const ArenaView = preload("res://Scripts/match/arena_view.gd")
 const Fx = preload("res://Scripts/match/fx.gd")
 const Cam = preload("res://Scripts/match/camera.gd")
 const Overlay = preload("res://Scripts/match/overlay.gd")
+const UltimateFx = preload("res://Scripts/match/ultimate_fx.gd")
 const HUD_SCENE := "res://UI/hud/hud.tscn"
 const AI_BRAIN := "res://Scripts/ai/ai_brain.gd"
 const DEFAULT_COLORS: Array[Color] = [Color("#e8483f"), Color("#3f8ef0"), Color("#f0b83a"), Color("#46b86a")]
@@ -34,6 +35,7 @@ var fx: Fx
 var cam: Cam
 var arena_view: ArenaView
 var overlay: Overlay
+var ultimate_fx: UltimateFx
 var hud_slot: CanvasLayer
 var hud: Node
 var online := false
@@ -42,7 +44,7 @@ var paused := false
 ## Replaces device and AI input when set: func(tick: int, sim) -> PackedInt32Array. For tests and replays.
 var input_override: Callable = Callable()
 ## Training options, see set_training().
-var training := {"infinite_health": false, "dummy": "stand", "hitboxes": false, "frame_data": false}
+var training := {"infinite_health": false, "dummy": "stand", "hitboxes": false, "frame_data": false, "refill_ultimate": true}
 
 var _world: Node2D
 var _boxes: Node2D
@@ -158,6 +160,9 @@ func _build() -> void:
 	var ol := CanvasLayer.new()
 	ol.layer = 5
 	add_child(ol)
+	ultimate_fx = UltimateFx.new()
+	_world.add_child(ultimate_fx)
+	ultimate_fx.setup(fighters, fx, cam, ol, q == "low")
 	overlay = Overlay.new()
 	overlay.fighters = fighters
 	overlay.cam = cam
@@ -200,6 +205,8 @@ func _setting(key: String, default: Variant) -> Variant:
 ## Settings can change behind the pause menu.
 func _on_setting_changed(key: String, _value: Variant) -> void:
 	match key:
+		"graphics_quality":
+			ultimate_fx.low_quality = _value == "low"
 		"screen_shake", "reduce_motion":
 			cam.shake_scale = float(_setting("screen_shake", 1.0))
 			cam.reduce_motion = bool(_setting("reduce_motion", false))
@@ -279,6 +286,11 @@ func _tick_fighters() -> void:
 	for i in fighters.size():
 		var b := C.H.SIZE + i * C.F.SIZE
 		fighters[i].tick(_cur, b, sim.move_def(i), sim.loadouts[i])
+		if fighters[i].char_id == "kaden" and _cur[b + C.F.ULT_AGE] >= 12 and _cur[b + C.F.ULT_AGE] < 34 and _prev[b + C.F.ULT_AGE] < 12:
+			var launch := Vector2(float(_cur[b + C.F.X]), float(_cur[b + C.F.ULT_AUX])) / C.SUB
+			fx.sky_launch(launch)
+			cam.shake(0.23, Vector2.UP)
+			arena_view.stir(0.7)
 
 
 func _raw_pos(s: PackedInt64Array, i: int) -> Vector2:
@@ -309,6 +321,7 @@ func _process(delta: float) -> void:
 	var alpha := clampf(Engine.get_physics_interpolation_fraction(), 0.0, 1.0)
 	fx.time_scale = 0.0 if d == 0.0 else 1.0
 	_update_cinematic(real if d > 0.0 else 0.0)
+	ultimate_fx.sync(_cur, alpha if _cur[C.H.TICK] != _prev[C.H.TICK] and d > 0.0 else 0.0, _done)
 	fx.origins.resize(fighters.size())
 	var pts: Array[Vector2] = []
 	var vels: Array[Vector2] = []
@@ -319,8 +332,8 @@ func _process(delta: float) -> void:
 		var p0 := _raw_pos(_prev, i)
 		var p1 := _raw_pos(_cur, i)
 		var p := p1 if p0.distance_to(p1) > 130.0 else p0.lerp(p1, alpha)
-		if f.state == C.St.LEDGE:
-			# The hanging pose starts in contact with the ledge even on a corrected tick.
+		if f.state == C.St.LEDGE or (_cur[b + C.F.ULT_STAGE] == 4 and _prev[b + C.F.ULT_STAGE] != 4):
+			# Keep the hanging hand or the landing foot in contact on a corrected tick.
 			p = p1
 			_smooth[i] = Vector2.ZERO
 		elif _smooth[i] != Vector2.ZERO:
@@ -332,19 +345,28 @@ func _process(delta: float) -> void:
 		fx.origins[i] = p
 		_ground_under(f, p)
 		var light := arena_view.light_at(p + Vector2(0, -f.height * 0.5))
-		f.set_light(light, arena_view.rim, arena_view.key_dir, arena_view.outline)
+		ultimate_fx.light_actor(i, light, arena_view.rim, arena_view.key_dir, arena_view.outline)
 		var t := lerpf(float(_prev[b + C.F.MOVE_T]), float(_cur[b + C.F.MOVE_T]), alpha) if _prev[b + C.F.MOVE] == _cur[b + C.F.MOVE] else float(_cur[b + C.F.MOVE_T])
 		if d > 0.0:
 			f.frame(d, p, sim.move_def(i), t)
 			_flight_smoke(i, f, d)
-		f.z_index = 8 + (6 if f.state == C.St.ATTACK or f.state == C.St.THROW or f.state == C.St.GRAB_HOLD else 0) + i
+		f.z_index = 8 + (6 if f.state == C.St.ATTACK or f.state == C.St.THROW or f.state == C.St.GRAB_HOLD or _cur[b + C.F.ULT_STAGE] > 0 else 0) + i
 		if f.state != C.St.KO and _cur[b + C.F.STOCKS] > 0:
 			pts.append(p)
 			vels.append(f.velocity if f.state != C.St.TUMBLE else f.velocity * 0.5)
 			hs.append(f.height)
 	if d > 0.0:
 		cam.update(real, pts, vels, hs)
-		arena_view.update(d, cam.base_center(), cam.current_zoom(), get_viewport_rect().size)
+		arena_view.update(d * ultimate_fx.ambience_speed(), cam.base_center(), cam.current_zoom(), get_viewport_rect().size)
+		# Heavenfall can rise beyond the painted camera bounds. Stop vertical
+		# parallax at that edge without shifting the stage or collision surfaces.
+		var overscan := cam.view_rect().position.y - cam.bounds.position.y
+		if overscan < -0.01:
+			for layer: Dictionary in arena_view._layers:
+				var depth := float(layer["p"])
+				var painted: Sprite2D = layer["node"]
+				painted.position.y += overscan * depth * arena_view._zoom_for(depth, cam.current_zoom()) / cam.current_zoom()
+	ultimate_fx.project()
 	overlay.update(real)
 	if _boxes.visible:
 		_boxes.queue_redraw()
@@ -420,7 +442,47 @@ func _on_event(e: Array) -> void:
 	var i: int = e[1]
 	var at := Vector2(float(e[2]), float(e[3])) / C.SUB
 	var f: FighterView = fighters[i] if i >= 0 and i < fighters.size() else null
+	# Play from confirmed match events so re-simulation never repeats a swing or cue.
+	if type == C.Ev.PICKUP or type == C.Ev.SWING:
+		var swing := type == C.Ev.SWING
+		if not swing or str(sim.loadouts[i].moves[int(e[4])].id).begins_with("weapon_"):
+			_sfx(&"swords" if sim.loadouts[i].id == "kaden" else &"bamboo", at.x, 0.68 if swing else 0.9)
+	elif type == C.Ev.WEAPON_SPAWN:
+		_sfx(&"ledge", at.x, 0.55)
+	elif type == C.Ev.DISCARD:
+		_sfx(&"whoosh_light", at.x, 0.45)
+	elif type == C.Ev.ULTIMATE and sim.loadouts[i].id != "logan":
+		_sfx(&"burst", at.x)
+	elif type == C.Ev.MARK_USED:
+		_sfx(&"guard_break", at.x, 0.75)
 	match type:
+		C.Ev.WEAPON_SPAWN, C.Ev.PICKUP, C.Ev.DISCARD:
+			if type == C.Ev.PICKUP and f:
+				at = Vector2(e[4], e[5]) / C.SUB
+			fx.weapon_burst(at, type == C.Ev.WEAPON_SPAWN, type == C.Ev.DISCARD)
+		C.Ev.MARK, C.Ev.MARK_USED:
+			fx.holy_motes(at - Vector2(0, f.height + 67), type == C.Ev.MARK_USED)
+		C.Ev.ULTIMATE:
+			if f.char_id != "logan":
+				arena_view.stir(0.62)
+				fx.ring_jump(at, UltimateFx.Callout.COLORS.get(f.char_id, Color.WHITE))
+		C.Ev.ULT_IMPACT:
+			var tint: Color = UltimateFx.Callout.COLORS.get(f.char_id, Color.WHITE)
+			var victim := int(e[4])
+			if f.char_id == "kaden":
+				fx.ground_impact(at, 0.65, tint)
+				cam.shake(0.48, Vector2.DOWN)
+				arena_view.stir(1.4)
+				for other in fighters:
+					var push := other.position - at
+					if push.length() < 560.0:
+						other.belt.add_gust(Vector2(signf(push.x) * 6800, -6400) * (1.0 - push.length() / 560.0))
+			elif victim >= 0 and victim < fighters.size():
+				var spot := _raw_pos(_cur, victim) - Vector2(0, fighters[victim].height * 0.55)
+				fx.finisher(spot, f.facing, f.char_id, tint)
+				if f.char_id == "isaiah":
+					cam.shake(0.33, Vector2(f.facing, -0.18))
+			overlay.flash(tint.lightened(0.35), 0.09 if f.char_id == "noel" else 0.16)
 		C.Ev.COUNTDOWN:
 			_sfx(&"count_fight" if int(e[4]) == 0 else &"count_tick")
 			if int(e[4]) == 0:
@@ -531,6 +593,9 @@ func _on_hit(e: Array, i: int, f: FighterView, at: Vector2) -> void:
 	var spot := at
 	if att:
 		col = att.trail_color
+		if _cur[C.H.SIZE + a * C.F.SIZE + C.F.ULT_STAGE] >= 2:
+			col = UltimateFx.Callout.COLORS.get(att.char_id, col)
+			kind = "heavy"
 		var mv := sim.move_def(a)
 		var hits: Array = mv.get("hits", [])
 		if not hits.is_empty():
@@ -546,14 +611,24 @@ func _on_hit(e: Array, i: int, f: FighterView, at: Vector2) -> void:
 				clampf(y, f.position.y - f.height * 0.95, f.position.y - 12.0))
 		else:
 			spot = f.position + Vector2(0, -f.height * 0.55)
+	var finishing := att != null and _cur[C.H.SIZE + a * C.F.SIZE + C.F.ULT_STAGE] >= 2
 	var crit := k > 0.72
-	fx.impact(spot, dir, k, kind, col, crit)
+	# A finisher also emits its own directional wave. Keep the contact
+	# spark tight and let that wave carry the motion, with just one flash.
+	if finishing:
+		fx.impact(spot - dir * 14.0, dir, 0.18, "hand", col, false)
+	else:
+		fx.impact(spot, dir, k, kind, col, crit)
 	f.on_hit(dir, k, col, f.position.y - spot.y)
 	if att:
 		att.belt.add_gust(dir * lerpf(700.0, 4200.0, k))
-	fx.damage_number(f.position + Vector2(dir.x * 26.0, -f.height - 8.0), dmg, clampf(dmg / 180.0 + k * 0.4, 0.0, 1.0), Color.WHITE.lerp(Color("#ff5a35"), clampf(float(_cur[b + C.F.DAMAGE]) / 1500.0, 0.0, 0.9)))
-	cam.shake(lerpf(0.05, 0.62, pow(k, 0.8)), dir * k)
-	if crit:
+	var number_x := dir.x * 26.0
+	if _cur[b + C.F.MARK] != 0:
+		number_x = 69.0 if dir.x >= 0.0 else -69.0
+	fx.damage_number(f.position + Vector2(number_x, -f.height - 8.0), dmg, clampf(dmg / 180.0 + k * 0.4, 0.0, 1.0), Color.WHITE.lerp(Color("#ff5a35"), clampf(float(_cur[b + C.F.DAMAGE]) / 1500.0, 0.0, 0.9)))
+	if not finishing:
+		cam.shake(lerpf(0.05, 0.62, pow(k, 0.8)), dir * k)
+	if crit and not finishing:
 		overlay.flash(Color(1.0, 0.97, 0.88), 0.24)
 	arena_view.stir(k * 0.7)
 	for o in fighters:
@@ -573,6 +648,8 @@ func _on_ko(e: Array, i: int, f: FighterView, at: Vector2) -> void:
 	var vr := cam.view_rect().grow(-10.0)
 	var p := at.clamp(vr.position, vr.end)
 	fx.ko_burst(p, side, f.player_color)
+	if _prev[C.H.SIZE + i * C.F.SIZE + C.F.FLAGS] & C.FL_ABSOLUTE:
+		fx.absolute_ko(p, 1.0 if side == 0 else -1.0)
 	overlay.flash(f.player_color.lightened(0.55), 0.5 if last else 0.34)
 	cam.shake(1.0 if last else 0.85, [Vector2.LEFT, Vector2.RIGHT, Vector2.UP, Vector2.DOWN][clampi(side, 0, 3)])
 	arena_view.stir(1.4)
@@ -682,7 +759,7 @@ func screen_pos(i: int) -> Vector2:
 
 
 # ---------------------------------------------------------------- training
-## Keys: "infinite_health" bool, "dummy" "stand|jump|block|cpu", "hitboxes" bool, "frame_data" bool.
+## Training-only switches. Refill applies to the human slot after an ultimate has finished.
 func set_training(key: String, value: Variant) -> void:
 	if str(cfg.get("mode", "")) != "training" or not training.has(key):
 		return
@@ -711,8 +788,12 @@ func reset_positions() -> void:
 	for i in fighters.size():
 		var b := C.H.SIZE + i * C.F.SIZE
 		for k: int in [C.F.VX, C.F.VY, C.F.KBX, C.F.KBY, C.F.HITLAG, C.F.HITSTUN, C.F.CHARGE, C.F.STATE_T, C.F.STATE_D, C.F.MOVE_T, C.F.COMBO_HITS, C.F.DAMAGE,
-				C.F.CD_N, C.F.CD_S, C.F.CD_U, C.F.CD_D, C.F.BUF_BTN, C.F.BUF_T, C.F.FLAGS, C.F.RECOVERY_USED, C.F.AIRDODGE_USED]:
+				C.F.CD_N, C.F.CD_S, C.F.CD_U, C.F.CD_D, C.F.BUF_BTN, C.F.BUF_T, C.F.FLAGS, C.F.RECOVERY_USED, C.F.AIRDODGE_USED,
+				C.F.MARK, C.F.ULT_T, C.F.ULT_AGE, C.F.ULT_STAGE, C.F.ULT_AUX, C.F.ULT_AUX2, C.F.RATE_ACCUM, C.F.DRAW_T, C.F.DRAW_X, C.F.DRAW_Y,
+				C.F.INVULN, C.F.GRAB_T, C.F.GRAB_IMM, C.F.HIT_MASK, C.F.LAST_HIT_T, C.F.DROP_T, C.F.FASTFALL]:
 			s[b + k] = 0
+		s[b + C.F.ULT_METER] = C.ULT_MAX if i == 0 and training["refill_ultimate"] else 0
+		s[b + C.F.LAST_HIT_BY] = -1
 		var sp: Array = arena["spawns"][i]
 		s[b + C.F.X] = int(sp[0]) * C.SUB
 		s[b + C.F.Y] = int(sp[1]) * C.SUB
@@ -725,6 +806,10 @@ func reset_positions() -> void:
 		s[b + C.F.PLATFORM] = -1
 		s[b + C.F.STAMINA] = 1000
 	sim.load_state(s)
+	_cur = sim.S.duplicate()
+	_prev = _cur
+	_tick_fighters()
+	_adv.clear()
 	fx.clear()
 
 
@@ -780,6 +865,9 @@ func _begin_advantage(a: int, v: int) -> void:
 func _watch_training() -> void:
 	if str(cfg.get("mode", "")) != "training":
 		return
+	if training["refill_ultimate"] and _cur[C.H.PHASE] == C.Ph.FIGHT and _cur[C.H.SIZE + C.F.ULT_T] == 0:
+		sim.S[C.H.SIZE + C.F.ULT_METER] = C.ULT_MAX
+		_cur[C.H.SIZE + C.F.ULT_METER] = C.ULT_MAX
 	if training["infinite_health"] and _cur[C.H.PHASE] == C.Ph.FIGHT:
 		# damage returns to zero once a combo has ended, stocks never run out
 		var s := PackedInt64Array()

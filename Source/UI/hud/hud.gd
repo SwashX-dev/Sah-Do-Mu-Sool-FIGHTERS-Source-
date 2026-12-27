@@ -45,6 +45,9 @@ func setup(match_view: Node) -> void:
 	var ses: Variant = match_view.get("session")
 	var ls: Variant = match_view.get("local_slot")
 	bind(s if s is RefCounted else null, c if c is Dictionary else {}, ses if ses is RefCounted else null, int(ls) if ls is int else 0)
+	var overlay := match_view.get("overlay") as Control
+	if overlay != null:
+		overlay.set(&"hud_plates", _plates)
 
 
 func bind(new_sim: RefCounted, new_cfg: Dictionary, new_session: RefCounted = null, slot := 0) -> void:
@@ -57,11 +60,17 @@ func bind(new_sim: RefCounted, new_cfg: Dictionary, new_session: RefCounted = nu
 	_plates.clear()
 	_cd_max.clear()
 	_stocks = PackedInt32Array()
+	_status_t = 0.0
 	var list: Array = cfg.get("players", [])
+	var mode := str(cfg.get("mode", "local"))
 	for i in list.size():
 		var pl := Plate.new()
 		add_child(pl)
 		pl.setup(list[i], Kit.player_color(i), int(cfg.get("stocks", 3)))
+		# MatchView samples a device slot, which can differ from the fighter index online.
+		var human := str(list[i].get("kind", "human")) == "human"
+		if human and (mode != "online" or i == local_slot) and (mode != "training" or i == 0):
+			pl.input_slot = int(list[i].get("local_slot", 0))
 		_plates.append(pl)
 		_cd_max.append(PackedInt32Array([1, 1, 1, 1]))
 		_stocks.append(int(cfg.get("stocks", 3)))
@@ -79,7 +88,7 @@ func _layout() -> void:
 	var x := size.x * 0.5 - pitch * float(n) * 0.5
 	for i in n:
 		_plates[i].scale = Vector2(k, k)
-		_plates[i].position = Vector2(x + pitch * float(i) + (pitch - Plate.SIZE.x * k) * 0.5, size.y - Plate.SIZE.y * k - 22.0)
+		_plates[i].position = Vector2(x + pitch * float(i) + (pitch - Plate.SIZE.x * k) * 0.5, size.y - Plate.SIZE.y * k - 14.0)
 
 
 func _process(delta: float) -> void:
@@ -100,6 +109,13 @@ func _process(delta: float) -> void:
 
 
 func _read_status() -> void:
+	# Follow the active device and remaps without resolving glyphs on every draw.
+	var controls := get_node_or_null(^"/root/Controls")
+	if controls != null:
+		for plate in _plates:
+			if plate.input_slot >= 0:
+				plate.weapon_key = str(controls.call(&"glyph_for_slot", plate.input_slot, "weapon"))
+				plate.ability.button = str(controls.call(&"glyph_for_slot", plate.input_slot, "ultimate"))
 	if session == null or str(cfg.get("mode", "")) != "online" or not session.has_method("status"):
 		return
 	var st: Dictionary = session.call("status")
@@ -146,7 +162,28 @@ func _read(s: PackedInt64Array) -> void:
 			_last_text = "Last stock: %s" % _plates[i].player_name
 			_last_col = Kit.player_color(i)
 		_stocks[i] = stocks
-		_plates[i].set_values(int(s[o + C.F.DAMAGE]), stocks, float(s[o + C.F.STAMINA]) / _stamina_max(i), cd)
+		var plate := _plates[i]
+		plate.set_values(int(s[o + C.F.DAMAGE]), stocks, float(s[o + C.F.STAMINA]) / _stamina_max(i), cd)
+		# Read the current snapshot on every frame, including after a rollback or training reset.
+		var live := phase < C.Ph.GAME_SET and stocks > 0
+		plate.equipped = live and s[o + C.F.WEAPON] != 0
+		plate.can_pick_up = live and not plate.equipped and plate.input_slot >= 0 and _pickup_in_reach(s, o)
+		plate.marked = live and s[o + C.F.MARK] != 0
+		plate.speed_pct = int(sim.call(&"movement_pct", i)) if live and sim.has_method(&"movement_pct") else 100
+		plate.ability.set_state(s[o + C.F.ULT_METER] if live else 0, s[o + C.F.ULT_T] if live else 0, s[o + C.F.ULT_AGE])
+
+
+func _pickup_in_reach(s: PackedInt64Array, o: int) -> bool:
+	var slot := s[o + C.F.PICKUP_SLOT]
+	if s[C.H.PICKUP_T + slot] != 0 or s[C.H.PHASE] != C.Ph.FIGHT or s[o + C.F.HITLAG] > 0 or s[o + C.F.ULT_STAGE] > 0:
+		return false
+	var state := s[o + C.F.STATE]
+	if state != C.St.AIR and (state > C.St.CROUCH or s[o + C.F.GROUNDED] == 0):
+		return false
+	var dx := s[o + C.F.X] - s[C.H.PICKUP_X + slot]
+	var dy := s[o + C.F.Y] - s[C.H.PICKUP_Y + slot]
+	const R := C.PICKUP_RADIUS * C.SUB
+	return dx * dx + dy * dy <= R * R
 
 
 func _stamina_max(i: int) -> float:

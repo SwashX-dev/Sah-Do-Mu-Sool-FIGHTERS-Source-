@@ -13,6 +13,7 @@ enum Phase { IDLE, SPIN, SUSPENSE, REVEAL }
 
 var phase: Phase = Phase.IDLE
 var _reel: Reel
+var _fighter_odds: Label
 var _odds: Control
 var _open: Button
 var _note: Label
@@ -31,6 +32,7 @@ var _again: Button
 var _done: Button
 var _result: Dictionary = {}
 var _table: Array = []
+var _rarity_caption := ""
 var _clock := 0.0
 var _shake := 0.0
 var _header: Array = []
@@ -50,6 +52,10 @@ func enter(_args: Dictionary) -> void:
 	T.full(_idle_box)
 	_idle_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_idle_box)
+	_fighter_odds = T.label("", &"label")
+	_fighter_odds.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_fighter_odds.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_idle_box.add_child(_fighter_odds)
 	_open = Btn.make("Open crate", &"primary", open_crate)
 	_open.set(&"press_sound", &"")
 	_idle_box.add_child(_open)
@@ -133,6 +139,8 @@ func _layout() -> void:
 	var cy := h * 0.415
 	_reel.position = Vector2(0, cy - 200.0)
 	_reel.size = Vector2(w, 400)
+	_fighter_odds.position = Vector2(T.MARGIN_X, cy - 266.0)
+	_fighter_odds.size = Vector2(w - T.MARGIN_X * 2.0, 56)
 	_open.size = Vector2(460, 84)
 	_open.position = Vector2(w * 0.5 - 230.0, cy + 222.0)
 	_note.size = Vector2(w - 200.0, 40)
@@ -144,11 +152,13 @@ func _layout() -> void:
 	_portrait.position = Vector2(left, 60)
 	var x := left + 790.0
 	var cw := minf(w - x - T.MARGIN_X, 760.0)
-	_word.position = Vector2(x, 120)
+	# Let larger text grow into the headroom above the reveal, clear of its refund message.
+	var extra := maxf(0.0, T.text_scale() - 1.0)
+	_word.position = Vector2(x, 120 - 64 * extra)
 	_word.size = Vector2(cw, 100)
-	_name.position = Vector2(x, 196)
+	_name.position = Vector2(x, 196 - 36 * extra)
 	_name.size = Vector2(cw, 170)
-	_status.position = Vector2(x, 380)
+	_status.position = Vector2(x, 380 - 8 * extra)
 	_status.size = Vector2(cw, 44)
 	_compare.position = Vector2(x, 432)
 	_compare.size = Vector2(cw, 34)
@@ -157,8 +167,9 @@ func _layout() -> void:
 	_stars.font_size = mini(T.scaled(29), 33)
 	_stars.label_width = 196.0
 	_stars.star_radius = 13.0
-	_stars.row_height = clampf((h - 472.0 - 220.0) / 11.0, 30.0, 40.0)
-	_stars.size = Vector2(cw, _stars.row_height * 11.0)
+	var rows := maxi(11, _stars.rows.size())
+	_stars.row_height = clampf((h - 472.0 - 220.0) / rows, 30.0, 40.0)
+	_stars.size = Vector2(cw, _stars.row_height * rows)
 	var bx := x
 	for b: Button in [_equip, _again, _done]:
 		if b.visible:
@@ -180,23 +191,32 @@ func _go_idle() -> void:
 	_dark.color.a = 0.0
 	_reel.visible = true
 	_show_header(true)
-	_table = _economy().call("next_crate_table") if _economy().has_method("next_crate_table") else _economy().call("drop_table")
-	var cards: Array = []
-	var ids: PackedStringArray = Kit.content().call("character_ids")
-	if not ids.is_empty():
-		for i in 24:
-			cards.append({"char": ids[i % ids.size()], "rarity": Rarity.ids()[(i * 5 + 2) % Rarity.ids().size()]})
-	_reel.show_idle(cards)
+	var preview: Dictionary = _economy().call("crate_preview", 24)
+	_table = preview["rarities"]
+	_reel.show_idle(preview["cards"])
+	var available := not _reel.strip.is_empty()
+	var first := bool(_economy().call("is_first_crate"))
+	_rarity_caption = "Rarity odds for each fighter (rounded)" if first else "Rarity odds for each fighter"
+	var fighters := PackedStringArray()
+	for row: Dictionary in preview["characters"]:
+		fighters.append("%s  %s" % [Kit.char_name(row["id"]), _percent(row)])
+	_fighter_odds.text = "Fighter odds      " + "   ·   ".join(fighters)
+	_fighter_odds.visible = available
+	_odds.visible = available
 	var price := int(_economy().call("crate_price"))
 	var short := price - int(_economy().call("coins"))
 	_open.text = "Open crate   %s" % Kit.comma(price)
-	_open.disabled = short > 0 or ids.is_empty()
-	if short > 0:
-		_note.text = "You need %s more coins. Win matches to earn them." % Kit.comma(short)
-	elif bool(_economy().call("is_first_crate")) if _economy().has_method("is_first_crate") else false:
-		_note.text = "Your first crate never contains %s or a rarity below Standard." % Kit.char_name("noel")
+	_open.disabled = short > 0 or not available
+	if not available:
+		_note.text = "Crates are unavailable. Reward data is missing."
+	elif first:
+		_note.text = "Your first crate guarantees Standard or better."
+	elif short > 0:
+		_note.text = "Play solo or online matches to earn coins."
 	else:
-		_note.text = "Duplicates are turned into coins."
+		_note.text = "Duplicates of the same fighter and rarity return coins."
+	if short > 0 and available:
+		_note.text = "You need %s more coins. " % Kit.comma(short) + _note.text
 	footer([[&"ui_accept", "Open"], [&"ui_cancel", "Back", func() -> void: App.back()]])
 	_odds.queue_redraw()
 	if is_inside_tree() and not _open.disabled:
@@ -209,7 +229,10 @@ func open_crate() -> void:
 	var r: Dictionary = _economy().call("open_crate")
 	if not bool(r.get("ok", false)):
 		Kit.ui_sound(&"error")
-		App.toast("Not enough coins." if str(r.get("error", "")) == "coins" else "The crate could not be saved. No coins were spent.", &"error")
+		match r.get("error"):
+			"coins": App.toast("Not enough coins.", &"error")
+			"content": App.toast("Reward data is missing. No coins were spent.", &"error")
+			_: App.toast("The crate could not be saved. No coins were spent.", &"error")
 		return
 	_result = r["result"]
 	phase = Phase.SPIN
@@ -270,6 +293,8 @@ func _show_reveal(rar: String, calm: bool) -> void:
 	_status.text = "Duplicate. %s coins returned." % Kit.comma(int(_result.get("refund", 0))) if dup else "New in your collection"
 	_status.add_theme_color_override(&"font_color", T.GOLD if dup else T.PAPER)
 	_compare.text = "Compared with Standard" if rar != "standard" else "Standard ratings"
+	if c.get("rank", "") != "":
+		_compare.text = "%s   ·   %s" % [c["rank"], _compare.text]
 	_stars.reduced_motion = calm
 	_stars.set_rows(Kit.star_rows(c, "" if rar == "standard" else rar))
 	_portrait.show_character("")
@@ -321,6 +346,10 @@ func _process(delta: float) -> void:
 		_odds.queue_redraw()
 
 
+static func _percent(row: Dictionary) -> String:
+	return ("%.2f" % (int(row["basis_points"]) / 100.0)).trim_suffix("0").trim_suffix("0").trim_suffix(".") + "%"
+
+
 ## The published odds of the next crate.
 func _draw_odds() -> void:
 	if _table.is_empty():
@@ -330,7 +359,7 @@ func _draw_odds() -> void:
 	var f := T.font(&"display")
 	var nf := T.font(&"num")
 	T.draw_double(_odds, Vector2(0, 0), Vector2(_odds.size.x, 0), Color(T.PAPER_MUTE, 0.45), -6.0)
-	Kit.text_c(_odds, T.style_font(&"small"), Vector2(_odds.size.x * 0.5, -24), "Odds for this crate", T.fs(&"small"), T.PAPER_MUTE)
+	Kit.text_c(_odds, T.style_font(&"small"), Vector2(_odds.size.x * 0.5, -24), _rarity_caption, T.fs(&"small"), T.PAPER_MUTE)
 	for i in n:
 		var row: Dictionary = _table[i]
 		var id := str(row["id"])
@@ -342,5 +371,4 @@ func _draw_odds() -> void:
 		var d := c + Vector2(-tw * 0.5 - 4.0, 36)
 		_odds.draw_colored_polygon(PackedVector2Array([d + Vector2(0, -8), d + Vector2(8, 0), d + Vector2(0, 8), d + Vector2(-8, 0)]), col)
 		Kit.text_c(_odds, f, c + Vector2(12, 36), text, px, T.PAPER)
-		var chance := float(row.get("chance", 0.0))
-		Kit.text_c(_odds, nf, c + Vector2(0, 72), ("%.2f" % chance).trim_suffix("0").trim_suffix("0").trim_suffix(".") + "%", T.scaled(30), T.PAPER_DIM)
+		Kit.text_c(_odds, nf, c + Vector2(0, 72), _percent(row), T.scaled(30), T.PAPER_DIM)

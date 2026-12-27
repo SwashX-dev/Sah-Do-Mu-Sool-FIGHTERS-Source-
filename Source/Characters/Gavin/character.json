@@ -1,0 +1,126 @@
+{
+  "schema": 1,
+  "id": "gavin",
+  "name": "Gavin",
+  "order": 3,
+  "starter": false,
+  "rank": "Donbow Nim",
+  "weapon": "Traditional bamboo staff",
+  "ultimate": "Reality Manipulation",
+  "ultimate_description": "For 20s, move and attack faster and hit harder. Opponents slow down and deal less damage.",
+  "height_cm": 175,
+  "authored_cm": 175,
+  "height_label": "5'9\" / 175 cm",
+  "description": "Pressure opponents with quick elbows and knees. Use a teep to open up space.",
+  "style": "Muay Thai",
+  "signature": {"name": "Close pressure", "text": "Chain a lead jab and cross into a roundhouse, or check a strike and answer with an elbow."},
+  "stats": {"speed": 3, "power": 3, "jump": 3, "agility": 5, "weight": 3, "defense": 3, "attack_speed": 4, "recovery": 3, "knockback": 2, "stamina": 4, "reach": 3},
+  "theme": {"primary": "#167050", "accent": "#c1ffe3"},
+  "hurtboxes": {"stand": [[-16, -175, 33, 38], [-21, -139, 42, 74], [-22, -67, 44, 67]], "crouch": [[-25, -110, 50, 110]], "air": [[-19, -172, 38, 58], [-22, -116, 44, 93]], "down": [[-80, -33, 160, 33]]},
+  "movement": {"half_width": 21},
+  "moves": {
+    "light1": {"name": "Lead Jab", "anim": "light1", "total": 20, "iasa": 18, "keys": [[0, 0], [5, 1], [8, 2]], "motion": [{"at": 2, "vx": 140, "set": true}], "cancel": {"from": 10, "into": ["light2"], "hit_from": 10, "hit_into": ["light_down", "special_n", "grab"]}, "trail": "hand",
+      "hits": [
+        {"from": 5, "to": 7, "box": [4, -157, 81, 34], "dmg": 33, "angle": 16, "base_kb": 166, "growth": 42, "hitstun": 14, "group": 0, "kind": "hand"}
+      ]},
+    "light2": {"name": "Rear Cross", "anim": "light2", "total": 25, "iasa": 22, "keys": [[0, 0], [6, 1], [10, 2]], "motion": [{"at": 2, "vx": 220, "set": true}], "cancel": {"from": 13, "into": ["light3"], "hit_from": 13, "hit_into": ["light_up", "special_n", "special_s"]}, "trail": "hand",
+      "hits": [
+        {"from": 6, "to": 9, "box": [4, -151, 88, 38], "dmg": 46, "angle": 20, "base_kb": 202, "growth": 60, "hitstun": 18, "group": 0, "kind": "hand"}
+      ]},
+    "light3": {"name": "Muay Thai Roundhouse", "anim": "light3", "total": 39, "iasa": 34, "keys": [[0, 0], [4, 1], [9, 2], [14, 3], [22, 4], [30, 5]], "motion": [{"at": 4, "vx": 230, "set": true}], "trail": "foot",
+      "hits": [
+        {"from": 9, "to": 13, "box": [0, -143, 114, 54], "dmg": 71, "angle": 38, "base_kb": 705, "growth": 1130, "hitstun": 13, "group": 0, "kind": "foot"}
+      ]},
+    "light_side": {"name": "Lead Teep", "anim": "light_side", "total": 31, "iasa": 27, "keys": [[0, 0], [7, 1], [12, 2], [19, 3]], "motion": [{"at": 3, "vx": 245, "set": true}], "cancel": {"from": 99, "into": [], "hit_from": 16, "hit_into": ["special_s"]}, "trail": "foot",
+      "hits": [
+        {"from": 7, "to": 11, "box": [4, -120, 107, 42], "dmg": 65, "angle": 25, "base_kb": 610, "growth": 670, "hitstun": 10, "group": 0, "kind": "foot"}
+      ]},
+    "light_up": {"name": "Rising Elbow", "anim": "light_up", "total": 27, "iasa": 23, "keys": [[0, 0], [6, 1], [10, 2], [17, 3]], "cancel": {"from": 99, "into": [], "hit_from": 12, "hit_into": ["jump", "special_u"]}, "trail": "hand",
+      "hits": [
+        {"from": 6, "to": 9, "box": [-8, -198, 73, 90], "dmg": 60, "angle": 80, "base_kb": 600, "growth": 410, "hitstun": 14, "group": 0, "kind": "hand"}
+      ]},
+    "light_down": {"name": "Low Shin Kick", "anim": "light_down", "total": 26, "iasa": 23, "keys": [[0, 0], [6, 1], [10, 2], [16, 3]], "cancel": {"from": 99, "into": [], "hit_from": 12, "hit_into": ["light_up", "special_n", "special_s"]}, "trail": "foot",
+      "hits": [
+        {"from": 6, "to": 9, "box": [2, -54, 97, 48], "dmg": 52, "angle": 63, "base_kb": 375, "growth": 270, "hitstun": 14, "group": 0, "kind": "foot"}
+      ]},
+    "heavy_side": {"name": "Rear Roundhouse", "anim": "heavy_side", "total": 53, "iasa": 47, "keys": [[0, 0], [11, 1], [16, 2], [21, 3], [33, 4]], "motion": [{"at": 11, "vx": 280, "set": true}], "charge": {"max": 60, "dmg": 35, "kb": 22}, "trail": "foot",
+      "hits": [
+        {"from": 16, "to": 20, "box": [0, -157, 121, 55], "dmg": 141, "angle": 37, "base_kb": 792, "growth": 1720, "hitstun": 15, "group": 0, "kind": "heavy"}
+      ]},
+    "heavy_up": {"name": "Leaping Knee", "anim": "heavy_up", "total": 50, "iasa": 45, "keys": [[0, 0], [11, 1], [15, 2], [21, 3], [31, 4]], "motion": [{"at": 11, "vx": 180, "vy": -435, "set": true}], "charge": {"max": 60, "dmg": 35, "kb": 22}, "extra": {"drift": 18}, "trail": "foot",
+      "hits": [
+        {"from": 15, "to": 20, "box": [-8, -196, 82, 116], "dmg": 129, "angle": 82, "base_kb": 760, "growth": 1610, "hitstun": 14, "group": 0, "kind": "heavy"}
+      ]},
+    "heavy_down": {"name": "Chopping Low Kick", "anim": "heavy_down", "total": 48, "iasa": 43, "keys": [[0, 0], [10, 1], [15, 2], [20, 3], [30, 4]], "motion": [{"at": 10, "vx": 160, "set": true}], "charge": {"max": 60, "dmg": 35, "kb": 22}, "trail": "foot",
+      "hits": [
+        {"from": 15, "to": 19, "box": [0, -67, 109, 65], "dmg": 121, "angle": 32, "base_kb": 717, "growth": 1510, "hitstun": 14, "group": 0, "kind": "heavy"}
+      ]},
+    "air_n": {"name": "Tucked Knee", "anim": "air_n", "total": 32, "iasa": 28, "keys": [[0, 0], [5, 1], [13, 2], [21, 3]], "landing_lag": 9, "trail": "foot",
+      "hits": [
+        {"from": 5, "to": 8, "box": [-29, -126, 100, 64], "dmg": 74, "angle": 54, "base_kb": 498, "growth": 840, "hitstun": 11, "group": 0, "kind": "foot"},
+        {"from": 9, "to": 12, "box": [-23, -116, 90, 54], "dmg": 49, "angle": 54, "base_kb": 404, "growth": 640, "hitstun": 9, "group": 0, "kind": "foot"}
+      ]},
+    "air_f": {"name": "Flying Teep", "anim": "air_f", "total": 36, "iasa": 32, "keys": [[0, 0], [7, 1], [14, 2], [22, 3]], "motion": [{"at": 5, "vx": 150, "set": false}], "landing_lag": 11, "trail": "foot",
+      "hits": [
+        {"from": 7, "to": 13, "box": [2, -113, 110, 43], "dmg": 87, "angle": 28, "base_kb": 620, "growth": 1060, "hitstun": 12, "group": 0, "kind": "foot"}
+      ]},
+    "air_b": {"name": "Reverse Elbow", "anim": "air_b", "total": 33, "iasa": 29, "keys": [[0, 0], [6, 1], [11, 2], [20, 3]], "landing_lag": 10, "trail": "hand",
+      "hits": [
+        {"from": 6, "to": 10, "box": [-80, -152, 82, 50], "dmg": 83, "angle": 142, "base_kb": 568, "growth": 1150, "hitstun": 11, "group": 0, "kind": "hand"}
+      ]},
+    "air_u": {"name": "High Knee", "anim": "air_u", "total": 34, "iasa": 30, "keys": [[0, 0], [6, 1], [12, 2], [21, 3]], "landing_lag": 10, "trail": "foot",
+      "hits": [
+        {"from": 6, "to": 11, "box": [-19, -194, 91, 102], "dmg": 75, "angle": 86, "base_kb": 544, "growth": 960, "hitstun": 11, "group": 0, "kind": "foot"}
+      ]},
+    "air_d": {"name": "Dropping Elbow", "anim": "air_d", "total": 40, "iasa": 36, "keys": [[0, 0], [10, 1], [16, 2], [26, 3]], "landing_lag": 15, "extra": {"impact": 370}, "trail": "hand",
+      "hits": [
+        {"from": 10, "to": 13, "box": [-8, -111, 84, 104], "dmg": 101, "angle": 286, "base_kb": 505, "growth": 1130, "hitstun": 14, "group": 0, "kind": "heavy"},
+        {"from": 14, "to": 15, "box": [-6, -88, 79, 85], "dmg": 69, "angle": 50, "base_kb": 475, "growth": 830, "hitstun": 10, "group": 0, "kind": "hand"}
+      ]},
+    "special_n": {"name": "Elbow to Knee", "anim": "special_n", "total": 42, "iasa": 37, "keys": [[0, 0], [6, 1], [14, 2], [19, 3], [29, 4]], "motion": [{"at": 3, "vx": 260, "set": true}, {"at": 10, "vx": 280, "set": true}], "stamina": 140, "cooldown": 54, "extra": {"float": [0, 18, 50], "drift": 25}, "trail": "foot",
+      "hits": [
+        {"from": 6, "to": 8, "box": [0, -147, 79, 49], "dmg": 40, "angle": 15, "base_kb": 112, "growth": 36, "hitstun": 14, "group": 0, "kind": "hand"},
+        {"from": 14, "to": 18, "box": [0, -134, 90, 74], "dmg": 72, "angle": 61, "base_kb": 601, "growth": 935, "hitstun": 12, "group": 1, "kind": "heavy"}
+      ]},
+    "special_s": {"name": "Flying Knee", "anim": "special_s", "total": 44, "iasa": 39, "keys": [[0, 0], [5, 1], [11, 2], [17, 3], [25, 4], [34, 5]], "motion": [{"at": 0, "vx": 0, "set": true}, {"at": 5, "vx": 690, "vy": -392, "set": true}, {"at": 16, "vx": 235, "set": true}], "stamina": 130, "cooldown": 52, "cancel": {"from": 99, "into": [], "hit_from": 21, "hit_into": ["jump", "light_up"]}, "extra": {"drift": 15}, "trail": "foot",
+      "hits": [
+        {"from": 11, "to": 16, "box": [0, -125, 90, 76], "dmg": 95, "angle": 48, "base_kb": 611, "growth": 1140, "hitstun": 12, "group": 0, "kind": "heavy"}
+      ]},
+    "special_u": {"name": "Rising Knee", "anim": "special_u", "total": 45, "iasa": 45, "keys": [[0, 0], [5, 1], [8, 2], [18, 3], [28, 4]], "motion": [{"at": 0, "vx": 0, "vy": 0, "set": true}, {"at": 5, "vx": 235, "vy": -1520, "set": true}], "invuln": [4, 7], "stamina": 120, "cooldown": 0, "landing_lag": 17, "extra": {"recovery": true, "helpless": true, "drift": 53}, "trail": "foot",
+      "hits": [
+        {"from": 8, "to": 11, "box": [-13, -186, 86, 123], "dmg": 80, "angle": 79, "base_kb": 650, "growth": 830, "hitstun": 11, "group": 0, "kind": "heavy"},
+        {"from": 12, "to": 17, "box": [-10, -183, 78, 114], "dmg": 53, "angle": 79, "base_kb": 535, "growth": 600, "hitstun": 9, "group": 0, "kind": "foot"}
+      ]},
+    "special_d": {"name": "Shin Check", "anim": "special_d", "total": 39, "iasa": 36, "keys": [[0, 0], [4, 1], [19, 5], [42, 2], [46, 3], [51, 4], [58, 5]], "motion": [{"at": 0, "vx": 0, "set": true}, {"at": 42, "vx": 430, "set": true}], "counter": [4, 14], "stamina": 145, "cooldown": 80, "extra": {"branch": {"on": "counter", "at": 42, "total": 67, "iasa": 62}, "float": [0, 18, 45], "drift": 0}, "trail": "hand",
+      "hits": [
+        {"from": 46, "to": 50, "box": [-14, -147, 105, 74], "dmg": 95, "angle": 54, "base_kb": 650, "growth": 1120, "hitstun": 14, "group": 0, "kind": "heavy"}
+      ]},
+    "grab": {"name": "Thai Clinch", "anim": "grab", "total": 34, "iasa": 34, "keys": [[0, 0], [6, 1], [11, 2]],
+      "hits": [
+        {"from": 6, "to": 9, "box": [5, -154, 67, 70], "dmg": 0, "angle": 0, "base_kb": 0, "growth": 0, "hitstun": 0, "group": 0, "kind": "hand"}
+      ]},
+    "throw_f": {"name": "Clinch Turn", "anim": "throw_f", "total": 30, "iasa": 27, "keys": [[0, 0], [6, 1], [12, 2]],
+      "hits": [
+        {"from": 12, "to": 12, "box": [58, -40, 10, 10], "dmg": 82, "angle": 43, "base_kb": 666, "growth": 798, "hitstun": 11, "group": 0, "kind": "heavy"}
+      ]},
+    "throw_b": {"name": "Reverse Clinch", "anim": "throw_f", "total": 33, "iasa": 29, "keys": [[0, 0], [8, 1], [14, 2]],
+      "hits": [
+        {"from": 14, "to": 14, "box": [58, -40, 10, 10], "dmg": 88, "angle": 39, "base_kb": 710, "growth": 867, "hitstun": 11, "group": 0, "kind": "heavy"}
+      ]},
+    "throw_u": {"name": "Knee Lift", "anim": "throw_u", "total": 29, "iasa": 25, "keys": [[0, 0], [6, 1], [11, 2]],
+      "hits": [
+        {"from": 11, "to": 11, "box": [23, -119, 10, 10], "dmg": 70, "angle": 82, "base_kb": 750, "growth": 461, "hitstun": 14, "group": 0, "kind": "heavy"}
+      ]},
+    "throw_d": {"name": "Clinch Sweep", "anim": "heavy_down", "total": 32, "iasa": 28, "keys": [[0, 0], [6, 1], [12, 2], [17, 3], [24, 4]],
+      "hits": [
+        {"from": 12, "to": 12, "box": [45, -6, 10, 10], "dmg": 65, "angle": 70, "base_kb": 554, "growth": 362, "hitstun": 14, "group": 0, "kind": "heavy"}
+      ]}
+  },
+  "combo": ["light1", "light2", "light3"],
+  "ai": {"range": 83, "aggression": 78, "air": 37, "prefer": ["light1", "light_down", "special_n", "special_s"]},
+  "sfx": {},
+  "vfx": {"trail": "#86f2bf", "hit": "hand"},
+  "presentation": {"ledge_grip_px": [73, 13], "high_hurt_frame": 0},
+  "belt": {"color": "#9b582e", "edge": "#c2814e", "tail": "#9b582e", "tail_edge": "#c2814e", "length_px": 46, "width_px": 9},
+  "ability_preview": ["special_n", "special_s", "special_u", "special_d"]
+}

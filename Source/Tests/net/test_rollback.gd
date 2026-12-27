@@ -39,19 +39,21 @@ func _initialize() -> void:
 	print("INFO simulation: %s" % ("match_sim.gd" if use_real else "fake_sim.gd"))
 	var cases := [
 		{"name": "ideal", "lat": 0, "jit": 0, "loss": 0.0},
-		{"name": "lan", "lat": 2, "jit": 1, "loss": 0.0},
+		{"name": "lan, unarmed", "lat": 2, "jit": 1, "loss": 0.0, "arena": "summit", "ids": ["isaiah", "kaden"], "weapons": false},
 		{"name": "40 ms one way", "lat": 40, "jit": 8, "loss": 0.02},
-		{"name": "80 ms, 5% loss", "lat": 80, "jit": 20, "loss": 0.05},
+		{"name": "80 ms, 5% loss", "lat": 80, "jit": 20, "loss": 0.05, "arena": "falls", "ids": ["isaiah", "gavin"]},
 		{"name": "120 ms, 10% loss, heavy jitter", "lat": 120, "jit": 40, "loss": 0.10},
 		{"name": "0 to 200 ms random, 10% loss, reordering", "lat": 0, "jit": 200, "loss": 0.10},
 		{"name": "200 ms, 10% loss", "lat": 200, "jit": 15, "loss": 0.10},
 		{"name": "clock drift 1%, late start", "lat": 50, "jit": 10, "loss": 0.03, "drift": 1.01, "offset": 400},
 		{"name": "eight second blackout", "lat": 40, "jit": 5, "loss": 0.02, "cut": [600, 720]},
-		{"name": "corrupted state, host resync", "lat": 60, "jit": 10, "loss": 0.05, "corrupt": 500},
+		{"name": "overlapping ultimates, host resync", "lat": 60, "jit": 10, "loss": 0.05, "corrupt": 500, "arena": "courtyard", "ids": ["gavin", "logan"]},
 	]
 	for i in cases.size():
 		if only < 0 or i % 5 == only:
 			run_case(cases[i], 1000 + i)
+	if use_real and only in [-1, 0]:
+		run_mixed_duel()
 	print("RESULT %s" % ("PASS" if fails == 0 else "FAIL"))
 	quit(1 if fails > 0 else 0)
 
@@ -67,12 +69,21 @@ func make_sim(cfg: Dictionary) -> RefCounted:
 		l.append(content.loadout(p.char, p.rarity, cfg.balanced))
 	var sim: RefCounted = (load(REAL) as GDScript).new()
 	sim.setup(cfg, l, content.arena(cfg.arena))
+	if net.has("corrupt"):
+		# Both peers and the offline reference begin on the same staged tick.
+		# The deliberately damaged guest must restore live timers and weapon state.
+		sim.S[C.H.PICKUP_T] = 1
+		for i in 2:
+			var o := C.H.SIZE + i * C.F.SIZE
+			sim.S[o + C.F.X] = sim.S[C.H.PICKUP_X] + i * 100 * C.SUB
+			sim.S[o + C.F.ULT_METER] = C.ULT_MAX
 	return sim
 
 
 func make_cfg(rng_seed: int) -> Dictionary:
-	var ids := ["noel", "kyle"]
-	return {"seed": rng_seed, "arena": "dojo", "stocks": 10, "time": 0, "balanced": false, "mode": "online", "difficulty": "normal",
+	var ids: Array = net.get("ids", ["noel", "kyle"])
+	return {"seed": rng_seed, "arena": net.get("arena", "dojo"), "stocks": 10, "time": 0, "balanced": false, "mode": "online", "difficulty": "normal",
+			"weapons": net.get("weapons", true), "weapon_interval": 10,
 			"players": [{"name": "Alpha", "char": ids[0], "rarity": "standard", "kind": "human", "local_slot": 0},
 			{"name": "Bravo", "char": ids[1], "rarity": "standard", "kind": "remote", "local_slot": 0}]}
 
@@ -121,6 +132,88 @@ func next_bits(r: RandomNumberGenerator, cur: int) -> int:
 	return cur
 
 
+func run_mixed_duel() -> void:
+	# Two ticks on the wire, one tick of input delay. Every remote tap has
+	# to be corrected, including discards just after the host restores a draw.
+	net = {"lat": 30, "jit": 0, "loss": 0.0, "ids": ["kaden", "gavin"]}
+	now_us = 0
+	wire = []
+	last_reliable = [0, 0]
+	cut = [-1, -1]
+	var cfg := make_cfg(2011)
+	var sims := [make_sim(cfg), make_sim(cfg)]
+	var truth := make_sim(cfg)
+	var ss := [Rollback.new(), Rollback.new()]
+	var cues := [[], []]
+	var sites := [0, C.OTHER_SITE]
+	for p in 2:
+		var o := C.H.SIZE + p * C.F.SIZE
+		var slot: int = sites[p]
+		check(truth.S[o + C.F.PICKUP_SLOT] == slot, "mixed: fighter %d assigned to site %d" % [p, slot])
+		for sim: RefCounted in [sims[0], sims[1], truth]:
+			sim.S[o + C.F.X] = sim.S[C.H.PICKUP_X + slot] - 40 * C.SUB
+			sim.S[o + C.F.Y] = sim.S[C.H.PICKUP_Y + slot]
+		var s: RefCounted = ss[p]
+		s.configure(88, p, 2, p == 0)
+		s.clock = func() -> int: return now_us / 1000
+		s.adaptive_delay = false
+		s.delay = 1
+		s.send_unreliable = func(b: PackedByteArray) -> void: post(1 - p, false, b)
+		s.send_reliable = func(v: Variant) -> void: post(1 - p, true, v)
+		s.start(sims[p], cfg)
+		s._send_inputs()
+	var initial: PackedInt64Array = truth.save_state()
+	var interval: int = cfg.weapon_interval * C.TICK_RATE
+	var taps := [[506, 521], [508, 518]]
+	now_us = 33334
+	for t in 510 + interval:
+		deliver(ss)
+		if t == 510:
+			# The next checksum requests a real host packet with both draws live.
+			var bad: PackedInt64Array = sims[1].save_state()
+			bad[C.H.PICKUP_T] -= 8
+			bad[C.H.OTHER_T] -= 3
+			bad[C.H.OTHER_INDEX] = 0
+			bad[C.H.SIZE + C.F.SIZE + C.F.WEAPON] = 0
+			bad[C.H.SIZE + C.F.SIZE + C.F.DRAW_T] = 0
+			bad[C.H.SIZE + C.F.SIZE + C.F.DRAW_X] = 0
+			sims[1].load_state(bad)
+		var inputs := PackedInt32Array([0, 0])
+		for p in 2:
+			inputs[p] = C.IN_WEAPON if t in taps[p] else 0
+			var bits := C.IN_WEAPON if t + 1 in taps[p] else 0
+			if ss[p].advance(PackedInt32Array([bits])) != 1:
+				check(false, "mixed: unexpected stall or skip at %d" % t)
+				return
+			for e: Array in ss[p].poll_events():
+				if e[0] == C.Ev.PICKUP:
+					var site: int = sites[e[1]]
+					check(e[4] == initial[C.H.PICKUP_X + site] and e[5] == initial[C.H.PICKUP_Y + site], "mixed: peer %d confirmed pickup from site %d" % [p, site])
+				if e[0] in [C.Ev.PICKUP, C.Ev.DISCARD, C.Ev.WEAPON_SPAWN]:
+					cues[p].append([e[0], e[4] if e[0] == C.Ev.WEAPON_SPAWN else e[1]])
+		truth.step(inputs)
+		now_us += 16667
+		# Include the release in the correction before comparing IN_PREV.
+		if t in [517, 520, 523, 506 + interval, 508 + interval]:
+			for p in 2:
+				check(sims[p].S == truth.S and sims[p].checksum() == truth.checksum(), "mixed: peer %d matches offline state and checksum after tick %d" % [p, t])
+			for i in 2:
+				var o := C.H.SIZE + i * C.F.SIZE
+				var slot: int = sites[i]
+				var age: int = t - taps[i][0]
+				var armed: bool = t < taps[i][1]
+				check(truth.S[C.H.PICKUP_INDEX + slot] == 1 and truth.S[C.H.PICKUP_T + slot] == maxi(0, interval - age)
+						and truth.S[o + C.F.WEAPON] == int(armed) and truth.S[o + C.F.DRAW_T] == (maxi(0, C.DRAW_TICKS - age) if armed else 0)
+						and truth.S[o + C.F.DRAW_X] == (initial[C.H.PICKUP_X + slot] if armed else 0)
+						and truth.S[o + C.F.DRAW_Y] == (initial[C.H.PICKUP_Y + slot] if armed else 0),
+						"mixed: site %d clock, equipment and draw after tick %d" % [slot, t])
+	var spawns := [[C.Ev.WEAPON_SPAWN, 0], [C.Ev.WEAPON_SPAWN, C.OTHER_SITE]]
+	var want := spawns + [[C.Ev.PICKUP, 0], [C.Ev.PICKUP, 1], [C.Ev.DISCARD, 1], [C.Ev.DISCARD, 0]] + spawns
+	for p in 2:
+		check(ss[p].stats.rollbacks >= 2 and cues[p] == want, "mixed: peer %d corrected remote input and confirmed each pickup, discard and respawn once" % p)
+	check(ss[1].stats.resyncs == 1 and ss[1].stats.bad_packets == 0 and not ss[1].desynced, "mixed: guest accepted the live two-site snapshot")
+
+
 func run_case(c: Dictionary, rng_seed: int) -> void:
 	net = c
 	rng.seed = rng_seed
@@ -162,10 +255,23 @@ func run_case(c: Dictionary, rng_seed: int) -> void:
 		if c.has("corrupt") and not corrupted and ss[1].tick >= c.corrupt:
 			corrupted = true
 			var bad: PackedInt64Array = sims[1].save_state()
-			bad[C.H.SIZE + C.F.X if use_real else 4] += 5000
+			if use_real:
+				bad[C.H.SIZE + C.F.WEAPON] = 0
+				bad[C.H.SIZE + C.F.ULT_T] -= 100
+				bad[C.H.PICKUP_T] += 5
+			else:
+				bad[4] += 5000
 			sims[1].load_state(bad)
 		if ss[who].tick < ticks:
-			bits[who] = next_bits(hands[who], bits[who])
+			var t: int = ss[who].tick
+			if use_real and c.has("corrupt") and t < 600:
+				bits[who] = 0
+				if t in range(200, 205):
+					bits[who] = C.IN_WEAPON # contested pickup
+				elif t in range(230, 235):
+					bits[who] = C.IN_ULTIMATE
+			else:
+				bits[who] = next_bits(hands[who], bits[who])
 			var n: int = ss[who].advance(PackedInt32Array([bits[who]]))
 			if n == 0 and who == 0:
 				stall_run += 1
@@ -215,6 +321,13 @@ func run_case(c: Dictionary, rng_seed: int) -> void:
 	check(a.max_rollback <= Rollback.MAX_ROLLBACK and b.max_rollback <= Rollback.MAX_ROLLBACK, "%s: rollback stays inside the window" % c.name)
 	if c.has("corrupt"):
 		check(b.desyncs >= 1 and b.resyncs >= 1 and not ss[1].desynced, "%s: desync found and repaired" % c.name)
+		if use_real:
+			for p in 2:
+				var special := []
+				for e: Array in got[p]:
+					if e[0] in [C.Ev.PICKUP, C.Ev.ULTIMATE]:
+						special.append([e[0], e[1]])
+				check(special.slice(0, 3) == [[C.Ev.PICKUP, 0], [C.Ev.ULTIMATE, 0], [C.Ev.ULTIMATE, 1]], "peer %d confirmed the pickup winner and both activations" % p)
 		return
 	check(a.desyncs + b.desyncs == 0 and a.checks > ticks / 60, "%s: no desync over %d checks" % [c.name, a.checks])
 	for p in 2:

@@ -21,7 +21,13 @@ const IN_GRAB := 512
 const IN_DODGE := 1024
 const IN_WALK := 2048 ## held = walk instead of run
 const IN_SPRINT := 4096 ## held = sprint (costs stamina)
-const IN_MASK := 8191
+const IN_WEAPON := 8192
+const IN_ULTIMATE := 16384
+const IN_MASK := 32767
+const ULT_MAX := 1000
+const DRAW_TICKS := 14
+const PICKUP_RADIUS := 112
+const PICKUP_WARNING := 150
 
 # ---- Fighter states ----
 enum St {
@@ -49,14 +55,20 @@ enum Ev {
 	PROJECTILE, SPECIAL, ## a = move index
 	CLANK, ## two ground attacks cancelled each other. a = other fighter
 	TECH, ## landed safely out of a tumble. a = 1 when rolling
-	SUDDEN_DEATH ## timer ran out on an exact tie
+	SUDDEN_DEATH, ## timer ran out on an exact tie
+	ULTIMATE, WEAPON_SPAWN, PICKUP, DISCARD, MARK, MARK_USED, ULT_IMPACT
 }
 
 # ---- State vector layout: one PackedInt64Array ----
 # header [H_*], then per fighter F_SIZE ints at H_SIZE + i * F_SIZE, then projectiles.
 ## TIME_LEFT is in ticks (always 0 when the match has no timer). WINNER is -1 until GAME_SET, and stays -1 on a draw.
 ## HITSTOP is the largest hitlag of any fighter this tick. R0 = 1 during sudden death. R1 = end reason (0 stocks, 1 time).
-enum H { TICK, PHASE, PHASE_T, TIME_LEFT, RNG, COUNT, WINNER, HITSTOP, R0, R1, R2, R3, SIZE }
+enum H { TICK, PHASE, PHASE_T, TIME_LEFT, RNG, COUNT, WINNER, HITSTOP, R0, R1, R2, R3,
+	PICKUP_X, PICKUP_Y, PICKUP_T, PICKUP_INDEX,
+	OTHER_X, OTHER_Y, OTHER_T, OTHER_INDEX, SIZE }
+# The first pickup matches player one's weapon class. A second site only
+# exists for a mixed roster. Both site clocks are in the rollback snapshot.
+const OTHER_SITE := H.OTHER_X - H.PICKUP_X
 enum F {
 	X, Y, ## feet centre, sub-units
 	VX, VY, FACING, ## facing is 1 or -1
@@ -78,7 +90,9 @@ enum F {
 	REGEN_T, ## ticks until stamina regenerates
 	BUF_DIR, ## directions held when the buffered button was pressed
 	GRAB_IMM, ## ticks of grab immunity
-	SIZE = 64
+	WEAPON, ULT_METER, ULT_T, ULT_AGE, MARK, ULT_STAGE, ULT_AUX, ULT_AUX2, RATE_ACCUM,
+	PICKUP_SLOT, DRAW_T, DRAW_X, DRAW_Y,
+	SIZE = 80
 }
 
 const FL_TAP_SPRINT := 1 ## sprint started with a double tap
@@ -91,3 +105,4 @@ const FL_LEDGE_ATTACK := 64 ## this LEDGE_CLIMB ends in an attack
 const FL_LAUNCH := 256 ## launch velocity in KBX/KBY is applied when hitlag ends
 const FL_JUMP_CUT := 512 ## releasing jump still shortens this jump
 const FL_AIR_START := 1024 ## the current move started in the air
+const FL_ABSOLUTE := 2048 ## Isaiah's confirmed kick, protected through the first blast crossing
