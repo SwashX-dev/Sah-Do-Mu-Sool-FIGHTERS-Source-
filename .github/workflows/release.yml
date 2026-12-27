@@ -206,9 +206,11 @@ jobs:
           python3 Tools/build/setup_godot.py --dir "$RUNNER_TEMP/godot" --templates | tee setup.log
           echo "GODOT=$(tail -1 setup.log | tr -d '\r')" >> "$GITHUB_ENV"
       - name: Update a real installation, with damaged and interrupted downloads
+        # Not bash: as administrator it turns on a privilege that ignores folder permissions, and one scenario needs them.
+        shell: pwsh
         env:
           PYTHONIOENCODING: utf-8
-        run: python3 Tools/build/update_test/run.py --godot "$GODOT" --jobs 3
+        run: python Tools/build/update_test/run.py --godot $env:GODOT --jobs 3
 
   publish:
     needs: [version, test, build, windows, macos-intel, updater-windows, updater-macos]
