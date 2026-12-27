@@ -85,7 +85,7 @@ def build(godot: str, work: Path, version: str, features: str) -> Path:
     target = out / (f"{NAME}.zip" if MAC else f"{NAME}.exe")
     result = subprocess.run([godot, "--headless", "--path", str(project), "--export-release", "Test", str(target)],
                             capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=300)
-    if not target.exists() or "SCRIPT ERROR" in result.stdout + result.stderr:
+    if result.returncode or not target.exists() or "SCRIPT ERROR" in result.stdout + result.stderr:
         sys.exit(f"export of {label} failed:\n{result.stdout}\n{result.stderr}")
     if MAC:
         subprocess.run(["ditto", "-x", "-k", str(target), str(out)], check=True)
@@ -93,6 +93,8 @@ def build(godot: str, work: Path, version: str, features: str) -> Path:
         app = next(out.glob("*.app"))
         if app.name != f"{NAME}.app":
             app = app.rename(out / f"{NAME}.app")
+        if not any((app / "Contents" / "Resources").glob("*.pck")):
+            sys.exit(f"no game data in {label}:\n{result.stdout}\n{result.stderr}")
         subprocess.run(["codesign", "--force", "--deep", "-s", "-", str(app)], check=True)
     else:
         (out / "Licenses").mkdir()
@@ -238,7 +240,9 @@ def set_read_only(folder: Path, on: bool) -> None:
     if MAC:
         folder.chmod(stat.S_IRUSR | stat.S_IXUSR if on else stat.S_IRWXU)
         return
-    user = os.environ["USERNAME"]
+    # Use the Everyone SID on this disposable directory. CI can run as a local
+    # administrator whose account name is ambiguous on a domain-joined host.
+    user = "*S-1-1-0"
     if on:
         subprocess.run(["icacls", str(folder), "/deny", f"{user}:(WD,AD)"], check=True, capture_output=True)
     else:
@@ -269,11 +273,24 @@ def run_scenario(name: str, work: Path, games: dict, packages: dict) -> list:
     if fault == "read_only":
         set_read_only(install, True)
     began = time.time()
+    diagnostics = b""
     try:
+        if fault == "read_only":
+            try:
+                (install / "probe").mkdir()
+            except PermissionError:
+                pass
+            else:
+                (install / "probe").rmdir()
+                problems.append("the test account could still write to the read-only folder")
         limit = 12 if name == "release_ignores_override" else 110
         try:
-            subprocess.run([str(exe), "--headless"], env=env, timeout=limit, capture_output=True)
-        except subprocess.TimeoutExpired:
+            game = subprocess.run([str(exe), "--headless"], env=env, timeout=limit, capture_output=True)
+            diagnostics = game.stdout + game.stderr
+            if game.returncode:
+                problems.append(f"the game exited with code {game.returncode}")
+        except subprocess.TimeoutExpired as exc:
+            diagnostics = (exc.stdout or b"") + (exc.stderr or b"")
             if name != "release_ignores_override":
                 problems.append("the game did not close")
         text = log.read_text(encoding="utf-8") if log.exists() else ""
@@ -292,6 +309,8 @@ def run_scenario(name: str, work: Path, games: dict, packages: dict) -> list:
             server.close()
     after = fingerprint(install)
     if name == "release_ignores_override":
+        if "1.0.0 state CHECKING" not in text:
+            problems.append("the release build did not run the update check")
         if server.requests:
             problems.append(f"the release build contacted the test server: {server.requests}")
     elif needle not in text:
@@ -305,7 +324,9 @@ def run_scenario(name: str, work: Path, games: dict, packages: dict) -> list:
             problems.append("update leftovers were not removed")
     if fault == "interrupted" and not [r for r in server.requests if r[1]]:
         problems.append("the download was not resumed")
-    print(f"{'PASS' if not problems else 'FAIL'} {name} ({time.time() - began:.0f} s)")
+    if problems and diagnostics:
+        problems.append(diagnostics[-1200:].decode("utf-8", errors="replace"))
+    print(f"{'PASS' if not problems else 'FAIL'} {name} ({time.time() - began:.0f} s)", flush=True)
     for p in problems:
         print("   ", p)
     if problems and os.environ.get("GITHUB_ACTIONS"):  # shows the reason on the run's summary page
@@ -330,7 +351,9 @@ def main() -> None:
     godot = str(Path(args.godot).resolve())
     work = Path(tempfile.mkdtemp(prefix="sdms-update-"))
     try:
-        with futures.ThreadPoolExecutor(3) as pool:
+        # Godot stages a macOS ZIP under the project name in its shared temp
+        # directory. Concurrent exports of the same name delete each other's .app.
+        with futures.ThreadPoolExecutor(1 if MAC else 3) as pool:
             jobs = {"old": pool.submit(build, godot, work, "1.0.0", "updater_test"),
                     "new": pool.submit(build, godot, work, "1.0.1", "updater_test"),
                     "release": pool.submit(build, godot, work, "1.0.0", "")}

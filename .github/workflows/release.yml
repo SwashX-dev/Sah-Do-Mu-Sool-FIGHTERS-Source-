@@ -47,10 +47,7 @@ jobs:
 
   test:
     needs: version
-    strategy:
-      matrix:
-        os: [windows-2025, macos-15]
-    runs-on: ${{ matrix.os }}
+    runs-on: windows-2025
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -79,6 +76,8 @@ jobs:
         run: |
           "$GODOT" --headless --path Source --import > /dev/null 2>&1 || true
           "$GODOT" --headless --path Source --import
+      - name: Run all headless tests on Apple silicon
+        run: python3 Tools/build/run_tests.py --godot "$GODOT"
       - name: Export Windows and macOS
         run: |
           python3 Tools/build/package.py export --godot "$GODOT" --platform windows --out build/windows
@@ -116,7 +115,7 @@ jobs:
 
   updater-macos:
     needs: version
-    runs-on: macos-15
+    runs-on: macos-15-intel
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

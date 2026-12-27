@@ -2,7 +2,8 @@ name: Tests
 
 on:
   push:
-    branches: ["**"]
+    # The Release workflow runs both suites on release-check.
+    branches-ignore: ["release-check"]
     paths-ignore: ["**/*.md", "Documentation/**"]
   pull_request:
 
@@ -18,7 +19,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-2025, macos-15]
+        os: [windows-2025, macos-15-intel]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
     steps:

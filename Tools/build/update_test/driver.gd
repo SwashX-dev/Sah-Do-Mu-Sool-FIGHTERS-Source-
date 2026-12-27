@@ -29,6 +29,11 @@ func _on_state(state: int, updater: Node) -> void:
 	_write("state %s mandatory=%s progress=%d %s" % [names[state], updater.get("mandatory"), _max_progress, updater.get("error")])
 	match names[state]:
 		"AVAILABLE":
+			# The release-mode fixture checks the real feed. Never install a
+			# published game over the fixture when a newer version is live.
+			if not OS.has_feature("updater_test"):
+				get_tree().quit(0)
+				return
 			updater.call_deferred("download")
 		"READY":
 			updater.call_deferred("install_and_restart")

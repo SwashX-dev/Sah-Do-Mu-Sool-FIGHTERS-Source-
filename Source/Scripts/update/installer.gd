@@ -197,10 +197,13 @@ func journal_phase() -> String:
 ## Starts the game that is now in place. Returns the process id, or -1.
 func launch(token: String) -> int:
 	var args := PackedStringArray()
-	if DisplayServer.get_name() == "headless":
+	var headless := DisplayServer.get_name() == "headless"
+	if headless:
 		args.append("--headless")
 	args.append_array(["--", "--update-handshake=" + token])
-	var target := root.path_join(bundle) if is_mac else exe_path
+	# macOS waits for an application launch event that a headless process
+	# never sends. Only windowed games should start through the .app bundle.
+	var target := root.path_join(bundle) if is_mac and not headless else exe_path
 	return OS.create_process(target, args)
 
 

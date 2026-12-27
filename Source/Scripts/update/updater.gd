@@ -115,6 +115,10 @@ func download() -> void:
 		return
 	var size: int = latest["size"]
 	var folder := ProjectSettings.globalize_path("user://updates")
+	if _test_mode:
+		# OS profile APIs can ignore a temporary HOME or APPDATA. Keep
+		# parallel fixture games from deleting each other's partial downloads.
+		folder = _installer.root.get_base_dir().path_join("home/updates")
 	DirAccess.make_dir_recursive_absolute(folder)
 	var file_name := "%s-%s.part" % [str(latest["sha256"]).left(16), latest["name"]]
 	for other in DirAccess.get_files_at(folder):
