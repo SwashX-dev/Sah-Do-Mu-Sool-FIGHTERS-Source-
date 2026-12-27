@@ -139,7 +139,7 @@ static func coin(ci: CanvasItem, c: Vector2, r: float, squash := 1.0) -> void:
 
 ## Vertical lacquer patch with white Hangul, one syllable per line.
 static func patch(ci: CanvasItem, r: Rect2, text: String, bg := T.RED) -> void:
-	ci.draw_rect(r, bg)
+	ci.draw_rect(r, bg, true, -1.0, true)
 	T.draw_stitched_rect(ci, r, Color(T.PAPER, 0.55), minf(7.0, r.size.x * 0.12))
 	var f := T.font(&"hangul")
 	var step := (r.size.y - r.size.x * 0.35) / float(maxi(1, text.length()))

@@ -13,14 +13,35 @@ uniform vec3 stage_light = vec3(1.0);
 uniform vec4 aura_a = vec4(0.0);
 uniform vec4 aura_b = vec4(0.0);
 uniform float aura = 0.0;
+// Lettering on the clothes, in atlas pixels: centre and reading width, then reading height. When the fighter faces left the
+// picture is mirrored, so the inside of these boxes is mirrored back and stays readable. Written by Tools/art/find_patches.py.
+uniform int patches = 0;
+uniform vec4 patch_a[3];
+uniform vec4 patch_b[3];
 
 #define BOXED(uv) (step(region.x, (uv).x) * step(region.y, (uv).y) * step((uv).x, region.z) * step((uv).y, region.w))
 #define COVER(uv) (texture(TEXTURE, (uv)).a * BOXED(uv))
 
+vec2 readable(vec2 uv, vec2 texel) {
+	vec2 at = uv / texel;
+	for (int i = 0; i < patches; i++) {
+		vec2 d = at - patch_a[i].xy;
+		vec2 a = patch_a[i].zw;
+		vec2 b = patch_b[i].xy;
+		float det = a.x * b.y - a.y * b.x;
+		float s = (d.x * b.y - d.y * b.x) / det;
+		float t = (a.x * d.y - a.y * d.x) / det;
+		if (abs(s) < 0.5 && abs(t) < 0.5) {
+			return (at - 2.0 * s * a) * texel;
+		}
+	}
+	return uv;
+}
+
 void fragment() {
 	vec2 sp = max(abs(dFdx(UV)) + abs(dFdy(UV)), TEXTURE_PIXEL_SIZE * 0.25);
 	vec2 in_box = step(region.xy, UV) * step(UV, region.zw);
-	vec4 c = texture(TEXTURE, UV);
+	vec4 c = patches > 0 ? textureGrad(TEXTURE, readable(UV, TEXTURE_PIXEL_SIZE), dFdx(UV), dFdy(UV)) : texture(TEXTURE, UV);
 	c.a *= in_box.x * in_box.y;
 
 	// average of a ring of samples: a soft, even line instead of a stair-stepped one

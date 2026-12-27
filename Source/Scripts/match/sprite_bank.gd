@@ -102,10 +102,25 @@ static func _parse(d: Dictionary, dir: String) -> Dictionary:
 			out.append({"tex": tex[clampi(int(f.get("atlas", 0)), 0, tex.size() - 1)],
 				"rect": Rect2(float(r[0]), float(r[1]), float(r[2]), float(r[3])), "pivot": Vector2(float(pv[0]), float(pv[1])),
 				"belt": Vector2(float(b[0]), float(b[1])), "belt_rot": deg_to_rad(float(b[2]) if b.size() > 2 else 0.0),
-				"back": bool(f.get("back", false))})
+				"back": bool(f.get("back", false)), "patches": _patches(f.get("patches", []))})
 		if not out.is_empty():
 			anims[a] = out
 	return {"ppu": float(d.get("px_per_unit", 2.4)), "tex": tex, "anims": anims, "placeholder": false}
+
+
+## Lettering boxes in the layout of fighter.gdshader: [centre and width, height].
+static func _patches(list: Array) -> Array:
+	if list.is_empty():
+		return []
+	var a := PackedVector4Array()
+	var b := PackedVector4Array()
+	a.resize(mini(list.size(), 3))
+	b.resize(a.size())
+	for i in a.size():
+		var p: Array = list[i]
+		a[i] = Vector4(p[0], p[1], p[2], p[3])
+		b[i] = Vector4(p[4], p[5], 0.0, 0.0)
+	return [a, b]
 
 
 static func resolve(bank: Dictionary, anim: String) -> Array:

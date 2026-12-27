@@ -5,6 +5,7 @@ Needs: Python 3.10+, pillow, numpy, opencv-python
 
 Input   ArtSource/Characters/<Name>/
           art.json          {"chroma": "green" | "magenta", "mono": false}   magenta + mono is for black/white fighters
+                            "lettering": true when the clothes carry red name patches or a back print, see find_patches.py
           <sheet>.webp|png  grid of poses on the flat chroma colour
           <sheet>.json      {"cols":4,"rows":2,"cells":["calib","idle/0",...]}  cell 0 is always "calib", the neutral stance that fixes the scale
           overrides*.json   {"light1/0":{"pivot":[x,y],"belt":[x,y,deg],"back":true,"scale":1.0,"sheet":"name"}}  pixels inside that cell
@@ -137,4 +138,6 @@ def main():
     for p in glob.glob(od+'/atlas_*.webp'): os.remove(p)
     for n,im in enumerate(atl): im.save(f'{od}/atlas_{n}.webp',quality=92,method=4,exact=False)
     json.dump({'schema':1,'px_per_unit':PPU,'anims':out},open(od+'/sprites.json','w'),separators=(',',':')); print('atlases',len(atl))
+    if art.get('lettering'):
+        import find_patches; find_patches.run(name)
 if __name__=='__main__': main()

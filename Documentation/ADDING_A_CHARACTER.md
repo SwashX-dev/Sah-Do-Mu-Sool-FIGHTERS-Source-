@@ -32,6 +32,8 @@ python Tools/art/build_sprites.py <Name>
 
 It removes the background, finds the feet and the belt knot, scales every pose to `height_cm` and packs the atlases. The file formats are described at the top of the script. The three existing fighters in `ArtSource/Characters/` are complete examples. Contact sheets for checking appear in `build/art_preview/<Name>/`.
 
+With `"lettering": true` in `art.json`, `Tools/art/find_patches.py` also marks the red name patches and the back print, so the lettering stays readable when the fighter faces left.
+
 Do not draw the hanging ends of the belt. The game simulates them from the knot position.
 
 ## 3. Set the boxes and moves

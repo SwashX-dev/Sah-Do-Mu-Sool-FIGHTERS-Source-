@@ -531,6 +531,13 @@ func _present(delta: float, pos: Vector2, jitter: Vector2) -> void:
 	var ts := (_cur["tex"] as Texture2D).get_size()
 	_mat.set_shader_parameter(&"region", Vector4(r.position.x / ts.x, r.position.y / ts.y, r.end.x / ts.x, r.end.y / ts.y))
 	_mat.set_shader_parameter(&"flash", Color(_flash_col, clampf(_flash, 0.0, 1.0) * 0.88))
+	var marks: Array = _cur.get("patches", [])
+	# Menu previews mirror the whole node instead of setting `facing`.
+	var mirrored := facing * global_transform.determinant() < 0.0
+	_mat.set_shader_parameter(&"patches", marks[0].size() if mirrored and not marks.is_empty() else 0)
+	if mirrored and not marks.is_empty():
+		_mat.set_shader_parameter(&"patch_a", marks[0])
+		_mat.set_shader_parameter(&"patch_b", marks[1])
 	_mat.set_shader_parameter(&"rim_color", _rim)
 	_mat.set_shader_parameter(&"rim_dir", Vector2(_rim_dir.x * facing, _rim_dir.y))
 	_mat.set_shader_parameter(&"stage_light", Vector3(_light.r, _light.g, _light.b))
