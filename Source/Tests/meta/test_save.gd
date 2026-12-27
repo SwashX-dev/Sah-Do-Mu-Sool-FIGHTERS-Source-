@@ -58,8 +58,14 @@ func run() -> void:
 
 	s = boot()
 	t.check(s.load_status == "ok" and s.profile == saved, "the whole profile survives a restart")
+	var other := boot()
 	s.profile["coins"] = 1300
 	s.commit()
+	other.profile["coins"] = 0
+	t.check(not other.commit() and not other.commit(), "an older copy cannot overwrite a newer profile on retry")
+	other.load_profile()
+	t.check(other.profile["coins"] == 1300 and other.owns("kyle", "epic"), "the latest profile survives a stale save")
+	other.free()
 	s.free()
 
 	scribble(path, FileAccess.get_file_as_string(path).replace("1300", "9999"))

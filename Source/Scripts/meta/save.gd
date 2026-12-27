@@ -4,6 +4,7 @@ extends Node
 ## Change the profile only through this script and economy.gd, then call commit().
 
 signal profile_changed()
+signal save_conflict()
 ## The main file was damaged. `source` is the file that was used instead, or "" when nothing could be read.
 signal recovered(source: String)
 
@@ -30,6 +31,8 @@ var dir := ""
 
 var _dirty := false
 var _autosave_in := AUTOSAVE_SECONDS
+var _disk_revision := -1
+var _conflict := false
 
 
 func _init() -> void:
@@ -61,8 +64,21 @@ func _notification(what: int) -> void:
 
 ## Writes the profile now. Returns false when the disk refused it. The old files are untouched in that case.
 func commit() -> bool:
+	# A second copy can be running with an older inventory. Never let its
+	# autosave overwrite progress already committed by the other copy.
+	if _conflict:
+		return false
+	if FileAccess.file_exists(dir + FILE):
+		var current := _read(dir + FILE)
+		if not current.is_empty() and int(current["revision"]) != _disk_revision:
+			_conflict = true
+			_dirty = false
+			save_conflict.emit()
+			return false
 	profile["revision"] = int(profile.get("revision", 0)) + 1
 	var ok := _write()
+	if ok:
+		_disk_revision = int(profile["revision"])
 	_dirty = not ok
 	_autosave_in = AUTOSAVE_SECONDS
 	profile_changed.emit()
@@ -76,10 +92,13 @@ func mark_dirty() -> void:
 
 func load_profile() -> void:
 	_dirty = false
+	_conflict = false
+	_disk_revision = -1
 	var path := dir + FILE
 	var main := _read(path)
 	if not main.is_empty():
 		profile = main
+		_disk_revision = int(main["revision"])
 		load_status = "ok"
 		return
 	var best := {}

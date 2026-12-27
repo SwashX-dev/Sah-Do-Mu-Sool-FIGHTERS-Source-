@@ -22,7 +22,7 @@ static func base() -> String:
 				DirAccess.make_dir_recursive_absolute(_base)
 				return _base
 	var args := OS.get_cmdline_args()
-	if args.has("-s") or args.has("--script"):
+	if args.has("-s") or args.has("--script") or args.has("--smoke-test") or OS.get_cmdline_user_args().has("--smoke-test"):
 		_base = "user://test_runs/%d/" % OS.get_process_id()
 		_temporary = true
 		DirAccess.make_dir_recursive_absolute(_base)
