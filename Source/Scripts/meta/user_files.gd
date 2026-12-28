@@ -96,7 +96,7 @@ static func acquire_lock(path: String) -> String:
 			var match_owner := RegEx.create_from_string("^owner_([1-9][0-9]*)_[0-9a-f]{16}$").search(owners[0])
 			if match_owner != null:
 				var pid := int(match_owner.get_string(1))
-				if pid > 0 and pid <= 2147483647 and not OS.is_process_running(pid):
+				if pid > 0 and pid <= 2147483647 and pid != OS.get_process_id() and not OS.is_process_running(pid):
 					# Delete only the observed dead owner's unique file. If a second
 					# recovery process acquires the lock meanwhile, its different token
 					# keeps the directory nonempty and protects the new live owner.
