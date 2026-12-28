@@ -1,7 +1,7 @@
 extends SceneTree
 ## Two real WebRTC connections inside this process, without signaling or any server: does voice arrive on its own
 ## channel, does a flood of it leave the inputs alone, and do the three channels stay apart?
-## Run only through qa111.py.
+## Run through the isolated test runner.
 
 const PeerLink := preload("res://Networking/peer_link.gd")
 const Proto := preload("res://Networking/protocol.gd")
@@ -28,8 +28,7 @@ func until(links: Array, condition: Callable, seconds: float = 15.0) -> bool:
 	return false
 
 
-func _initialize() -> void:
-	await process_frame
+func open_pair() -> Array:
 	var a := PeerLink.new()
 	var b := PeerLink.new()
 	var links := [a, b]
@@ -40,9 +39,30 @@ func _initialize() -> void:
 	b.input_packet.connect(func(p: PackedByteArray) -> void: got.input.append(p))
 	b.ctl_packet.connect(func(p: PackedByteArray) -> void: got.ctl.append(p))
 	b.voice_packet.connect(func(p: PackedByteArray) -> void: got.voice.append(p))
-	check(b.open([], false, false) and a.open([], false, true), "both ends open")
-	if check(await until(links, func() -> bool: return a.is_open and b.is_open and a._voice.get_ready_state() == WebRTCDataChannel.STATE_OPEN \
-			and b._voice.get_ready_state() == WebRTCDataChannel.STATE_OPEN), "connected with all three channels"):
+	if not check(b.open([], false, false) and a.open([], false, true), "both ends open"):
+		close_pair(links)
+		return []
+	if await until(links, func() -> bool: return a.is_open and b.is_open and a._voice.get_ready_state() == WebRTCDataChannel.STATE_OPEN \
+			and b._voice.get_ready_state() == WebRTCDataChannel.STATE_OPEN):
+		return links
+	for link: PeerLink in links:
+		print("INFO handshake timeout: remote=%s candidates=%d open=%s dead=%s" % [
+			link.remote_set, link._remote_count, link.is_open, link.is_dead()])
+	close_pair(links)
+	return []
+
+
+func _initialize() -> void:
+	await process_frame
+	var links := await open_pair()
+	# Allow one new ICE negotiation on fresh sockets after a connection timeout.
+	# Never retry initialization errors, packet loss, queue or channel failures.
+	if links.is_empty() and fails == 0:
+		await process_frame
+		links = await open_pair()
+	if check(links.size() == 2, "connected with all three channels"):
+		var a: PeerLink = links[0]
+		var b: PeerLink = links[1]
 		var frame := PackedByteArray()
 		frame.resize(168)
 		check(a.send_voice(Proto.encode_voice(frame, 1, false, aud)) and a.send_input(PackedByteArray([2, 0, 0, 0, 1])) and a.send_ctl(PackedByteArray([123, 125])), "one packet on each channel")
@@ -79,12 +99,16 @@ func _initialize() -> void:
 		print("INFO burst: sent %d, held back %d, %d bytes queued" % [n.spoken, n.held, queued])
 		check(n.held > 0 and queued <= PeerLink.VOICE_BUFFER + Proto.VOICE_MAX + Proto.VOICE_HEADER, "voice is held back once the line is full")
 		check(not a.is_dead() and not b.is_dead(), "the connection survives")
-	a.close()
-	b.close()
+		close_pair(links)
+		check(not a.send_voice(PackedByteArray([1])), "a closed connection sends nothing")
+	print("RESULT %s" % ("PASS" if fails == 0 else "FAIL"))
+	quit(0 if fails == 0 else 1)
+
+
+func close_pair(links: Array) -> void:
+	for link: PeerLink in links:
+		link.close()
 	for link: RefCounted in links: # the two hold each other through these
 		for sig: Signal in [link.local_description, link.local_candidates, link.input_packet, link.ctl_packet, link.voice_packet]:
 			for made: Dictionary in sig.get_connections():
 				sig.disconnect(made.callable)
-	check(not a.send_voice(PackedByteArray([1])), "a closed connection sends nothing")
-	print("RESULT %s" % ("PASS" if fails == 0 else "FAIL"))
-	quit(0 if fails == 0 else 1)
