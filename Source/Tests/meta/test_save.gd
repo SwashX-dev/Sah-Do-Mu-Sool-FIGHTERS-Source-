@@ -506,18 +506,27 @@ func _exclusive_reader() -> void:
 	var conflicts := [0]
 	s.save_conflict.connect(func() -> void: conflicts[0] += 1)
 	var marker := at + "held.txt"
-	var script := "$f=[IO.File]::Open('%s','Open','Read','None'); [IO.File]::WriteAllText('%s','x'); Start-Sleep -Milliseconds 1500; $f.Close(); [IO.File]::Delete('%s')" % [
-		ProjectSettings.globalize_path(path), ProjectSettings.globalize_path(marker), ProjectSettings.globalize_path(marker)]
-	OS.create_process("powershell.exe", ["-NoProfile", "-Command", script])
-	var waited := 0
-	while not FileAccess.file_exists(marker) and waited < 200:
-		waited += 1
+	# Keep the handle until the assertion has actually run. A fixed sleep
+	# can expire during a scheduling pause on busy hosted Windows runners.
+	var release := at + "release.txt"
+	var script := "$ErrorActionPreference='Stop'; $f=[IO.File]::Open('%s','Open','Read','None'); " % ProjectSettings.globalize_path(path).replace("'", "''")
+	script += "try { [IO.File]::WriteAllText('%s','x'); " % ProjectSettings.globalize_path(marker).replace("'", "''")
+	script += "$end=[DateTime]::UtcNow.AddSeconds(60); while (![IO.File]::Exists('%s') -and [DateTime]::UtcNow -lt $end) { Start-Sleep -Milliseconds 40 } } " % ProjectSettings.globalize_path(release).replace("'", "''")
+	script += "finally { $f.Close(); [IO.File]::Delete('%s') }" % ProjectSettings.globalize_path(marker).replace("'", "''")
+	var pid := OS.create_process("powershell.exe", ["-NoProfile", "-NonInteractive", "-WindowStyle", "Hidden", "-Command", script])
+	var deadline := Time.get_ticks_msec() + 45000
+	while pid > 0 and not FileAccess.file_exists(marker) and Time.get_ticks_msec() < deadline:
 		await create_timer(0.05).timeout
+	var held := FileAccess.file_exists(marker)
+	t.check(held, "exclusive reader is ready before the commit")
 	s.profile["coins"] = 70
-	t.check(FileAccess.file_exists(marker) and not s.commit() and s.last_error == "held" and conflicts[0] == 0, "a locked profile is reported as held, never as another copy of the game")
-	while FileAccess.file_exists(marker) and waited < 400:
-		waited += 1
+	var saved := s.commit()
+	scribble(release, "done")
+	t.check(held and not saved and s.last_error == "held" and conflicts[0] == 0, "a locked profile is reported as held, never as another copy of the game (error=%s)" % s.last_error)
+	deadline = Time.get_ticks_msec() + 15000
+	while FileAccess.file_exists(marker) and Time.get_ticks_msec() < deadline:
 		await create_timer(0.05).timeout
+	t.check(not FileAccess.file_exists(marker), "reader released its handle")
 	t.check(s.commit() and conflicts[0] == 0, "saving works again as soon as the other program lets go")
 	s.free()
 	s = boot(at)
