@@ -400,35 +400,44 @@ func cpu_sessions() -> void:
 	for ids: Array in [["nolan", "mason", "owen", "jonathan", "kaden", "gavin"], ["kyle", "logan", "isaiah", "noel", "mason", "owen"],
 			["jovanni", "natalie", "annemarie", "younggeorge", "mastergeorge", "kaden"]]:
 		var teams := [1, 2, 1, 2, 1, 2] if ids[0] == "kyle" else [0, 0, 0, 0, 0, 0]
-		var sims := [battle(ids, {"time": 60}, teams), battle(ids, {"time": 60}, teams)]
-		var brains: Array = [[], []]
-		for side in 2:
-			for i in 6:
-				var brain := Brain.new()
-				brain.setup(i, ["easy", "normal", "hard", "expert", "nightmare", "hard"][i], 300 + i)
-				brains[side].append(brain)
-		var same := true
-		var enemies := true
-		var ticks := 0
-		while ticks < 5500 and sims[0].S[C.H.PHASE] == C.Ph.FIGHT:
-			var rows: Array = []
+		# Easy can be eliminated without connecting against Nightmare. Require attacks
+		# in each game and a landed hit per slot across two independent starts.
+		var hits := [0, 0, 0, 0, 0, 0]
+		var brains: Array
+		for leg in 2:
+			var sims := [battle(ids, {"time": 60}, teams), battle(ids, {"time": 60}, teams)]
+			brains = [[], []]
 			for side in 2:
-				var row := PackedInt32Array()
 				for i in 6:
-					var brain: Brain = brains[side][i]
-					row.append(brain.think(sims[side]))
-					enemies = enemies and (brain._foe_slot < 0 or sims[side].are_opponents(i, brain._foe_slot))
-				rows.append(row)
-			same = same and rows[0] == rows[1]
-			sims[0].step(rows[0])
-			sims[1].step(rows[1])
-			same = same and sims[0].S == sims[1].S and sims[0].events == sims[1].events
-			ticks += 1
-			if ticks % 120 == 0: OS.delay_msec(1)
-		var hits: Array = []
-		for i in 6: hits.append(g(sims[0], i, C.F.HITS))
-		check(same and enemies and sims[0].S[C.H.PHASE] == C.Ph.GAME_SET and hits.all(func(x: int) -> bool: return x > 0),
-			"real six-CPU %s finishes deterministically, every slot participates and targets enemies: %s, hits=%s, %d ticks" % ["3v3" if teams[0] else "FFA", ids, hits, ticks])
+					var brain := Brain.new()
+					brain.setup(i, ["easy", "normal", "hard", "expert", "nightmare", "hard"][i], 300 + i + leg * 6)
+					brains[side].append(brain)
+			var same := true
+			var enemies := true
+			var ticks := 0
+			var attacks := [0, 0, 0, 0, 0, 0]
+			while ticks < 5500 and sims[0].S[C.H.PHASE] == C.Ph.FIGHT:
+				var rows: Array = []
+				for side in 2:
+					var row := PackedInt32Array()
+					for i in 6:
+						var brain: Brain = brains[side][i]
+						row.append(brain.think(sims[side]))
+						enemies = enemies and (brain._foe_slot < 0 or sims[side].are_opponents(i, brain._foe_slot))
+					rows.append(row)
+				for i in 6:
+					if rows[0][i] & (C.IN_LIGHT | C.IN_HEAVY | C.IN_SPECIAL):
+						attacks[i] += 1
+				same = same and rows[0] == rows[1]
+				sims[0].step(rows[0])
+				sims[1].step(rows[1])
+				same = same and sims[0].S == sims[1].S and sims[0].events == sims[1].events
+				ticks += 1
+				if ticks % 120 == 0: OS.delay_msec(1)
+			for i in 6: hits[i] += g(sims[0], i, C.F.HITS)
+			check(same and enemies and sims[0].S[C.H.PHASE] == C.Ph.GAME_SET and attacks.all(func(x: int) -> bool: return x > 0),
+				"real six-CPU %s finishes deterministically, every slot participates and targets enemies: %s, attack inputs=%s, %d ticks" % ["3v3" if teams[0] else "FFA", ids, attacks, ticks])
+		check(hits.all(func(x: int) -> bool: return x > 0), "every slot connects across the pair: %s, hits=%s" % [ids, hits])
 		# Rebind the same brains to a new match and compare with newly constructed
 		# brains given the same fresh setup seed: no prior opponent/rule/history leak.
 		var fresh := battle(ids, {"weapons": false, "ultimates": false}, teams)
