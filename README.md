@@ -33,6 +33,11 @@
   <a href="Documentation/screenshots/select.png"><img src="Documentation/screenshots/select.png" width="32%" alt="Gavin’s agility and Isaiah’s six-star knockback in fighter selection"></a>
   <a href="Documentation/screenshots/crates.png"><img src="Documentation/screenshots/crates.png" width="32%" alt="Crate odds for each fighter and rarity"></a>
 </p>
+<p align="center">
+  <a href="Documentation/screenshots/weapons.png"><img src="Documentation/screenshots/weapons.png" width="32%" alt="Weapon pickups and combat"></a>
+  <a href="Documentation/screenshots/falls.png"><img src="Documentation/screenshots/falls.png" width="32%" alt="Temple of the Falls arena"></a>
+  <a href="Documentation/screenshots/summit.png"><img src="Documentation/screenshots/summit.png" width="32%" alt="Golden Summit arena"></a>
+</p>
 
 ## New in 1.1.1: The Expansion & Customization Update
 
