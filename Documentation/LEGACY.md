@@ -90,7 +90,7 @@ A saved custom fighter cleared all 45 missions in order on Casual in a Windows t
 
 | Measured in the simulation at 60 ticks per second | Active combat | Including countdowns and finishes |
 | --- | ---: | ---: |
-| Three chapters on Casual | 34m 39s | 41m 48s |
+| Three chapters on Casual | 34m 32s | 41m 40s |
 | Ten dojo challenges on Casual | 6m 05s | 7m 11s |
 
 The automated controller skipped reading and menu time and cleared the campaign on its first attempts. These measurements describe one development run. Timing varies with the fighter, difficulty, tactics and retries. The [playthrough test](../Source/Tests/audit200/test_journey.gd) records the tick counts and checks progress after reloading.
