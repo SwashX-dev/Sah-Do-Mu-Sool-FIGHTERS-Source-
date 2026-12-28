@@ -51,6 +51,10 @@ const Y_AT: int = Arrows.A.Y
 const TAPS: int = JUMP | LIGHT | HEAVY | SPECIAL | GRAB | DODGE | C.IN_WEAPON | C.IN_ULTIMATE
 const HISTORY := 32
 
+## Ages at which input moves Heavenfall's landing point on the next tick.
+const HEAVENFALL_STEER := 33
+const HEAVENFALL_COMMIT := 50
+
 enum Mode { APPROACH, HOVER, RETREAT, JUMP_IN, GUARD, IDLE, KITE }
 
 ## delay: reaction ticks. think: ticks between plans. check: ticks between looks for an opening. The rest are percent,
@@ -118,6 +122,7 @@ var _recent := PackedInt32Array([-1, -1, -1, -1])
 var _recent_at := 0
 var _flee_until := 0 ## get away from _flee_x until this tick
 var _flee_x := 0
+var _flee_range := 560 ## px from _flee_x that is far enough
 var _weave_until := 0
 var _feint_at := 0
 var _feint_until := 0
@@ -334,6 +339,9 @@ func _observe_foe(i: int) -> void:
 	_ovy = _d[_ob + VY]
 	_o_stun = _stuck_for(_ost)
 	_o_guard = maxi(0, _guarded_until(_foe.ult_id) + 1 - _d[_ob + C.F.ULT_AGE] - _delay) if _d[_ob + C.F.ULT_STAGE] else 0
+	if _d[_ob + C.F.ULT_STAGE] and _o_guard == 0 and (_foe.ult_id == "owen" or _foe.ult_id == "kaden"):
+		# Still locked in the pose after the protection has run out. A missed Touchdown lasts longer.
+		_o_stun = maxi(_o_stun, _d[_ob + C.F.ULT_T] - _delay)
 	var now := _foe_at(0)
 	_ox = now.x
 	_oy = now.y
@@ -350,7 +358,7 @@ func _pick_foe() -> void:
 		var nearby := distance < 480
 		if i == _foe_slot:
 			distance -= 100
-		if _d[o + C.F.MARK] == slot + 1:
+		if _mark_left(i) > 0:
 			distance -= 200
 		if _d[o + INVULN] > _delay + 14:
 			distance += 500
@@ -399,6 +407,27 @@ func _team_priority(enemy: int) -> int:
 	return priority * int(_k["punish"]) / 100
 
 
+## Knockouts for which our own Holy Mark still lasts on this fighter. Every Kyle keeps a separate count.
+func _mark_left(i: int) -> int:
+	return (_d[HS + i * FS + C.F.MARKS] >> (2 * slot)) & 3
+
+
+## How fast a fighter's moves run, in percent. MatchSim.attack_pct() would tell what is true now, so this reads the
+## same rules from the delayed view.
+func _seen_rate(i: int) -> int:
+	var b := HS + i * FS
+	var casting := _d[b + C.F.ULT_T] > 0
+	if casting and _books[i].ult_id == "gavin":
+		return 120
+	if _d[b + C.F.SLOW_T] > 0:
+		return 75
+	for j: int in _s[C.H.COUNT]:
+		var o := HS + j * FS
+		if j != i and _d[o + C.F.ULT_T] > 0 and _books[j].ult_id == "gavin" and (_d[b + C.F.TEAM] == 0 or _d[o + C.F.TEAM] != _d[b + C.F.TEAM]):
+			return 75
+	return 115 if casting and _books[i].ult_id == "nolan" and _d[b + C.F.ULT_AGE] >= Sim.SLUR_PULSE else 100
+
+
 ## How long the opponent stays unable to act, from what was seen `delay` ticks ago.
 func _stuck_for(st: int) -> int:
 	var t := _d[_ob + STATE_T]
@@ -414,9 +443,10 @@ func _stuck_for(st: int) -> int:
 			var mi := _d[_ob + MOVE]
 			if mi >= 0:
 				var move := _foe.moves[mi]
+				var rate := _seen_rate((_ob - HS) / FS)
 				# An archer is committed from the moment the string is drawn.
-				if _d[_ob + MOVE_T] + _delay > move.last or move.shot:
-					left = move.free_at - _d[_ob + MOVE_T]
+				if _d[_ob + MOVE_T] + _delay * rate / 100 > move.last or move.shot:
+					left = (move.free_at - _d[_ob + MOVE_T]) * 100 / rate
 	return maxi(0, left - _delay)
 
 
@@ -428,7 +458,7 @@ static func _guarded_until(id: String) -> int:
 		return int(Sim.ULT_INTRO[id]) - 1
 	if Sim.ULT_BOXES.has(id):
 		return Sim.ULT_BOXES[id][Sim.HB.TO]
-	return {"kaden": Sim.HEAVENFALL_LAND, "nolan": 41, "owen": Sim.TOUCHDOWN_IMPACT, "jonathan": Sim.JUDGMENT_LAND}.get(id, -1)
+	return {"kaden": Sim.HEAVENFALL_END, "nolan": 41, "owen": Sim.TOUCHDOWN_IMPACT, "jonathan": Sim.JUDGMENT_LAND}.get(id, -1)
 
 
 ## Would an attack that lands `t` ticks from now meet a protected caster, or walk into a waiting counter?
@@ -450,7 +480,7 @@ static func _strike_until(id: String) -> int:
 		return {"jovanni": Arts.FLASH_GATHER - 12, "natalie": 0, "annemarie": 0}.get(id, Arts.LAST_CONTACT[id])
 	if Sim.ULT_BOXES.has(id):
 		return Sim.ULT_BOXES[id][Sim.HB.TO]
-	return {"kaden": Sim.HEAVENFALL_LAND, "nolan": Sim.SLUR_PULSE, "owen": 47, "jonathan": Sim.JUDGMENT_LAND}.get(id, -1)
+	return {"kaden": Sim.HEAVENFALL_LAND, "nolan": Sim.SLUR_PULSE, "owen": Sim.TOUCHDOWN_LAST, "jonathan": Sim.JUDGMENT_LAND}.get(id, -1)
 
 
 ## Where the opponent should be `t` ticks from now.
@@ -459,8 +489,8 @@ func _foe_at(t: int) -> Vector2i:
 	var x := _d[_ob + X]
 	var y := _d[_ob + Y]
 	if _d[_ob + C.F.ULT_STAGE] and _foe.ult_id == "kaden":
-		# Guard the launch surface rather than jumping after an invulnerable target.
-		return Vector2i(x / SUB, _d[_ob + C.F.ULT_AUX] / SUB)
+		# Watch the marked landing point rather than jumping after an invulnerable target.
+		return Vector2i(_d[_ob + C.F.ULT_X] / SUB, _d[_ob + C.F.ULT_Y] / SUB)
 	if _oground:
 		if _ost == C.St.RUN or _ost == C.St.SPRINT or _ost == C.St.WALK or _ost == C.St.ROLL:
 			x += _ovx * mini(time, 16)
@@ -519,6 +549,14 @@ func _play() -> int:
 				var aim := _foe_at(Sim.JUDGMENT_LAND - age).x
 				var landing := _s[_b + C.F.ULT_X] / SUB
 				if absi(aim - landing) > 12 + int(_k["aim"]):
+					return RIGHT if aim > landing else LEFT
+		elif _me.ult_id == "kaden" and _foe_slot >= 0:
+			# The assist follows on its own. Steer only to lead a target who is on the way out.
+			var age := _s[_b + C.F.ULT_AGE]
+			if age >= HEAVENFALL_STEER and age < HEAVENFALL_COMMIT:
+				var aim := _foe_at(Sim.HEAVENFALL_LAND - age).x
+				var landing := _s[_b + C.F.ULT_X] / SUB
+				if absi(aim - landing) > 24 + int(_k["aim"]):
 					return RIGHT if aim > landing else LEFT
 		return 0
 	if st != C.St.HITSTUN and st != C.St.TUMBLE:
@@ -910,6 +948,8 @@ func _find_attack(options: Array[Moves.Move]) -> void:
 		# Don't commit into an invulnerable windup and lose the chance to defend.
 		if _d[_ob + C.F.ULT_AGE] + _delay <= _strike_until(_foe.ult_id):
 			return
+		if _foe.ult_id == "owen" and _o_guard > 0 and not _d[_ob + C.F.ULT_MASK] & (1 << slot):
+			return # the football is still on its way and would land in the middle of any strike
 	# Nothing to hit from far away.
 	if absi(_ox - _x) > maxi(420, _kit.shot_reach) or absi(_oy - _y) > 420:
 		return
@@ -954,6 +994,7 @@ func _score(move: Moves.Move, face: int, chain: bool) -> void:
 	var score := 0
 	var kb := 0
 	var hurt := _d[_ob + DAMAGE]
+	var marked := _mark_left((_ob - HS) / FS) > 0
 	var groups := 0
 	for w: PackedInt32Array in move.windows:
 		if groups & w[8]:
@@ -975,11 +1016,10 @@ func _score(move: Moves.Move, face: int, chain: bool) -> void:
 		if left < edge + hw and left + w[3] > edge - hw and my + w[2] < foe.y - 4 and my + w[2] + w[4] > foe.y - _foe.height:
 			if lands < 0:
 				lands = t
-				if _d[_ob + C.F.MARK] == slot + 1:
-					score += w[5] / 2
 			groups |= w[8]
-			score += w[5]
-			kb = w[6] + w[7] * (hurt + w[5]) / 1000
+			var dmg := w[5] * 3 / 2 if marked else w[5]
+			score += dmg
+			kb = w[6] + w[7] * (hurt + dmg) / 1000
 			if kb > 420:
 				break
 	if lands < 0 or _ult_shields(lands):
@@ -1152,6 +1192,8 @@ func _score_shot(move: Moves.Move, face: int, chain: bool) -> bool:
 		return false # the wind would carry it off
 	var part := move.falloff_pct if flight[2] > move.falloff_from else 100
 	var score := move.shot_dmg * part / 100
+	if _mark_left((_ob - HS) / FS) > 0:
+		score = score * 3 / 2
 	var kb := (move.shot_kb + move.shot_growth * (_d[_ob + DAMAGE] + score) / 1000) * part / 100
 	var side := (_blast[2] - _ox) if face > 0 else (_ox - _blast[0])
 	var way := (_oy - _blast[1]) if move.shot_angle > 60 and move.shot_angle < 120 else side
@@ -1420,7 +1462,7 @@ func _ultimate() -> int:
 		return 0
 	if _me.ult_id == "mason":
 		# Heal when useful, protect a nearby teammate, or brace for close combat.
-		if _s[_b + DAMAGE] >= 200 or _nearby_allies(Sim.ROSARY_RADIUS / SUB) > 0 or absi(_ox - _x) < 360:
+		if _s[_b + DAMAGE] >= 280 or _nearby_allies(Sim.ROSARY_RADIUS / SUB) > 0 or absi(_ox - _x) < 360:
 			return C.IN_ULTIMATE | _toward(_ox)
 		return 0
 	if Sim.ULT_INTRO.has(_me.ult_id):
@@ -1436,8 +1478,10 @@ func _ultimate() -> int:
 		return C.IN_ULTIMATE | _toward(_ox)
 	if _ost in [C.St.BLOCK, C.St.BLOCKSTUN, C.St.ROLL, C.St.SPOTDODGE, C.St.AIRDODGE, C.St.LEDGE]:
 		return 0
-	if _d[_ob + INVULN] > _delay or _d[_ob + C.F.ULT_STAGE] or _d[_ob + C.F.MARK] == slot + 1:
+	if _d[_ob + INVULN] > _delay or _d[_ob + C.F.ULT_STAGE]:
 		return 0
+	if _me.ult_id == "kyle" and _mark_left(_foe_slot) == 2 and not _spin_finishes():
+		return 0 # a fresh mark is worth more than a second one
 	if Arts.has(_me.ult_id):
 		return _ultimate_art()
 	if _me.ult_id == "nolan":
@@ -1446,7 +1490,7 @@ func _ultimate() -> int:
 		if target.distance_squared_to(Vector2i(_x, _y)) <= radius * radius:
 			return C.IN_ULTIMATE | _toward(target.x)
 	elif _me.ult_id == "owen":
-		var target := _foe_at(24)
+		var target := _foe_at(Sim.TOUCHDOWN_START)
 		if absi(target.x - _x) <= 560 and absi(target.y - _y) < 110:
 			return C.IN_ULTIMATE | _toward(target.x)
 	elif _me.ult_id == "jonathan":
@@ -1454,11 +1498,17 @@ func _ultimate() -> int:
 		if absi(target.x - _x) < 900 and _floor_below(target.x, target.y - 4) < 9000:
 			return C.IN_ULTIMATE | _toward(target.x)
 	elif _me.ult_id == "kaden":
-		# Aim inside the stronger part of the radial falloff. Avoid distant edge hits.
-		var landing := _foe_at(Sim.HEAVENFALL_LAND)
+		# The leap covers the ground to them. Land on them, or near enough for the strong part of the wave.
+		var target := _foe_at(Sim.HEAVENFALL_LAND)
+		var span := _stage_span()
+		var assist := Sim.HEAVENFALL_ASSIST / SUB
+		var landing := Vector2i(clampi(clampi(target.x, _x - assist, _x + assist), span.x, span.y), 0)
+		landing.y = _floor_below(landing.x, target.y - 4)
+		if landing.y > 9000:
+			landing.y = _y
 		var radius := Sim.HEAVENFALL_RADIUS * 7 / (10 * SUB)
-		if landing.distance_squared_to(Vector2i(_x, _y)) <= radius * radius and not _ally_near(_x, _y, Sim.HEAVENFALL_RADIUS / SUB):
-			return C.IN_ULTIMATE | _toward(landing.x)
+		if target.distance_squared_to(landing) <= radius * radius and not _ally_near(landing.x, landing.y, Sim.HEAVENFALL_RADIUS / SUB):
+			return C.IN_ULTIMATE | _toward(target.x)
 	elif Sim.ULT_BOXES.has(_me.ult_id):
 		var box: Array = Sim.ULT_BOXES[_me.ult_id]
 		var target := _foe_at(box[Sim.HB.FROM])
@@ -1467,6 +1517,14 @@ func _ultimate() -> int:
 		if absi(aim - _x) <= box[Sim.HB.X] + box[Sim.HB.W] and target.y > top and target.y - _foe.height < top + box[Sim.HB.H] and not _ally_near((_x + aim) / 2, _y, absi(aim - _x) / 2 + 100):
 			return C.IN_ULTIMATE | _toward(aim)
 	return 0
+
+
+## Would Holy Spin Kick take the stock by itself?
+func _spin_finishes() -> bool:
+	var box: Array = Sim.ULT_BOXES["kyle"]
+	var dealt := int(box[Sim.HB.DMG]) * (3 if _mark_left(_foe_slot) > 0 else 2) / 2
+	var kb := int(box[Sim.HB.BASE]) + int(box[Sim.HB.GROWTH]) * (_d[_ob + DAMAGE] + dealt) / 1000
+	return kb * 52 / 100 > ((_blast[2] - _ox) if _ox > _x else (_ox - _blast[0]))
 
 
 ## The five ultimates of 2.0, each cast for what it does best.
@@ -1532,14 +1590,16 @@ func _ally_near(x: int, y: int, radius: int) -> bool:
 func _defend_ultimate() -> int:
 	var age := _d[_ob + C.F.ULT_AGE] + _delay
 	var enemy := (_ob - HS) / FS
-	var first := Sim.HEAVENFALL_LAND
-	var last := first
+	var first := 0
+	var last := 0
 	var evade := false
 	var early := 10 ## how long before the danger to answer
 	var phase := 0 ## one decision for each part of an ultimate
 	var side := 0
 	if Arts.has(_foe.ult_id):
 		return _defend_art(age, enemy)
+	if _foe.ult_id == "kaden":
+		return _defend_heavenfall(age, enemy)
 	if _foe.ult_id == "nolan":
 		first = Sim.SLUR_PULSE
 		last = first
@@ -1547,23 +1607,25 @@ func _defend_ultimate() -> int:
 		if Vector2i(_x, _y).distance_squared_to(Vector2i(_ox, _oy)) > radius * radius:
 			return 0
 	elif _foe.ult_id == "owen":
-		if age < 48:
+		if age <= Sim.TOUCHDOWN_LAST:
 			# The charge follows a known run-up, so work out when it arrives.
 			var face := _d[_ob + FACING]
 			var charge := _d[_ob + X] / SUB
-			for t: int in range(maxi(18, _d[_ob + C.F.ULT_AGE] + 1), age + 1):
+			for t: int in range(_d[_ob + C.F.ULT_AGE] + 1, age + 1):
 				charge += face * Sim.touchdown_speed(t) / SUB
 			var gap := (_x - charge) * face
-			if gap < -60 - _me.half_w or absi(_y - _d[_ob + Y] / SUB) > 185:
+			var level := _y - _d[_ob + Y] / SUB
+			# It only takes hold in front of him, and he never turns around.
+			if gap < 0 or level < -175 or level - _me.height > 18:
 				return 0
-			gap -= 155 + _me.half_w
-			first = maxi(18, age)
-			while gap > 0 and first < 48:
+			gap -= 145 + _me.half_w
+			first = maxi(Sim.TOUCHDOWN_START, age)
+			while gap > 0 and first <= Sim.TOUCHDOWN_LAST:
 				gap -= Sim.touchdown_speed(first) / SUB
 				first += 1
 			if gap > 0:
 				return 0 # it stops short
-			last = 47
+			last = Sim.TOUCHDOWN_LAST
 			early = 7 # The roll is safe from its third tick and closes the distance itself.
 			evade = true # The tackle grabs through a guard.
 			side = LEFT if face > 0 else RIGHT # Roll past them, not along with them.
@@ -1583,10 +1645,6 @@ func _defend_ultimate() -> int:
 		if absi(_x - landing) > Sim.JUDGMENT_RADIUS / SUB + _me.half_w:
 			return 0
 		evade = true
-	elif _foe.ult_id == "kaden":
-		var radius := Sim.HEAVENFALL_RADIUS / SUB
-		if Vector2i(_x, _y).distance_squared_to(Vector2i(_ox, _oy)) > radius * radius:
-			return 0
 	elif Sim.ULT_BOXES.has(_foe.ult_id):
 		var box: Array = Sim.ULT_BOXES[_foe.ult_id]
 		first = box[Sim.HB.FROM]
@@ -1619,6 +1677,36 @@ func _defend_ultimate() -> int:
 	return DODGE
 
 
+## Touchdown is winding up or on its way, and we stand in its path. Hold still: a roll is the answer, and walking or
+## jumping into him leaves no time for one. Whether this cast is read at all is settled once.
+func _faces_charge() -> bool:
+	if _foe.ult_id != "owen" or not _d[_ob + C.F.ULT_STAGE] or _d[_ob + C.F.ULT_TARGET] >= 0:
+		return false
+	var age := _d[_ob + C.F.ULT_AGE] + _delay
+	if age > Sim.TOUCHDOWN_LAST or (_x - _d[_ob + X] / SUB) * _d[_ob + FACING] <= 0 or absi(_y - _d[_ob + Y] / SUB) > 185:
+		return false
+	_first_look(_tick - age, _foe_slot)
+	return _art_will[_foe_slot] >= 0
+
+
+## The landing point is marked from the start: walk out from under it, then meet the wave when it arrives. The wave
+## touches everybody once, so a guard or a dodge only has to last for that moment.
+func _defend_heavenfall(age: int, enemy: int) -> int:
+	var id := _tick - age
+	var away := int(Vector2i(_x - _ox, _y - _oy).length())
+	var core := Sim.HEAVENFALL_CORE / SUB
+	if age < Sim.HEAVENFALL_LAND and away < core + 70 and _first_look(id, enemy) and _art_will[enemy] >= 0:
+		_run_from(_ox, Sim.HEAVENFALL_LAND - age, core + 130)
+	var arrives := Sim.HEAVENFALL_LAND
+	while arrives <= Sim.HEAVENFALL_END and Sim.heavenfall_radius(arrives) < away * SUB:
+		arrives += 1
+	if arrives > Sim.HEAVENFALL_END:
+		return 0
+	# The centre is worth a dodge, the wave can be held on a guard.
+	var under := away < core + 20
+	return _brace(id, enemy, 0, age, arrives, arrives, under, 5 if not _ground else (6 if under else 10))
+
+
 ## Reads the timeline the simulation uses. Every part of a long ultimate is a decision of its own.
 func _defend_art(age: int, enemy: int) -> int:
 	var id := _tick - age
@@ -1649,7 +1737,7 @@ func _defend_art(age: int, enemy: int) -> int:
 			var reach := dx * dx + dy * dy
 			var pull := Arts.TEMPEST_PULL_RADIUS + 40
 			if age < Arts.TEMPEST_BURST_AGE and reach < pull * pull and _first_look(id, enemy) and _art_will[enemy] >= 0:
-				_run_from(vx, Arts.TEMPEST_BURST_AGE - age)
+				_run_from(vx, Arts.TEMPEST_BURST_AGE - age, Arts.TEMPEST_PULL_RADIUS + 80)
 			var burst := age > int(Arts.TEMPEST_PULSES[-1])
 			var radius := (Arts.TEMPEST_BURST_RADIUS if burst else Arts.TEMPEST_PULSE_RADIUS) + 10
 			if reach > radius * radius:
@@ -1737,8 +1825,9 @@ func _brace(id: int, enemy: int, part: int, age: int, first: int, last: int, eva
 	return DODGE
 
 
-func _run_from(x: int, ticks: int) -> void:
+func _run_from(x: int, ticks: int, distance: int = 560) -> void:
 	_flee_x = x
+	_flee_range = distance
 	_flee_until = _tick + ticks
 
 
@@ -1786,12 +1875,14 @@ func _defend_seen(st: int) -> int:
 	if mi < 0:
 		return 0
 	var move := _foe.moves[mi]
-	var mt := _d[_ob + MOVE_T] + _delay
+	var enemy := (_ob - HS) / FS
+	# Nolan's shout and Reality Manipulation change how soon a strike arrives.
+	var rate := _seen_rate(enemy)
+	var mt := _d[_ob + MOVE_T] + _delay * rate / 100
 	if move.windows.is_empty() or mt > move.last:
 		return 0
-	var id := _tick - _delay - _d[_ob + MOVE_T]
-	var enemy := (_ob - HS) / FS
-	if _threat_slot == enemy and absi(id - _threat_id) <= 2:
+	var id := _tick - _delay - _d[_ob + MOVE_T] * 100 / rate
+	if _threat_slot == enemy and absi(id - _threat_id) <= (2 if rate == 100 else 4):
 		return 0
 	# One decision for each attack.
 	var face := _d[_ob + FACING]
@@ -1805,8 +1896,9 @@ func _defend_seen(st: int) -> int:
 	_threat_slot = enemy
 	if not _chance(_k["defend"]):
 		return 0
-	var left := maxi(0, move.first - mt)
-	if _me.ult_id == "natalie" and st <= C.St.CROUCH and _ult_ready() and left > 0 and gap < Arts.HONOR_COUNTER_REACH and _s[_b + HITLAG] == 0:
+	var left := (maxi(0, move.first - mt) * 100 + rate - 1) / rate
+	# High Honor can also be cast straight from a guard.
+	if _me.ult_id == "natalie" and (st <= C.St.CROUCH or st == C.St.BLOCK) and _ult_ready() and left > 0 and gap < Arts.HONOR_COUNTER_REACH and _s[_b + HITLAG] == 0:
 		return C.IN_ULTIMATE | _toward(_ox) # High Honor answers the first attack
 	if not _ground:
 		if _s[_b + C.F.AIRDODGE_USED] == 0 and left < 8 and _chance(55):
@@ -1817,7 +1909,7 @@ func _defend_seen(st: int) -> int:
 		_hold_jump_until = _tick + 8
 		return JUMP if pick < 70 else DODGE
 	for special: Moves.Move in _kit.ground:
-		if special.counter and _can_special(special) and left < 9 and left > 2 and pick < 35 + _counter:
+		if special.counter and _can_special(special) and left < 9 and left >= _open_at(special) and pick < 35 + _counter:
 			return _press(special, 1 if _ox >= _x else -1)
 	if _me.step != null and _evade + _calm > 0 and _can_special(_me.step) and left >= _me.step.inv0 and left + move.last - move.first <= _me.step.inv1 + 1:
 		# Gone for exactly as long as the strike is out. Away from a long weapon, past a short one.
@@ -1826,7 +1918,7 @@ func _defend_seen(st: int) -> int:
 			return _press(_me.step, (1 if _ox >= _x else -1) * (1 if past else -1))
 	if pick < 62 and _s[_b + STAMINA] > 320:
 		_threat_plan = BLOCK
-		_threat_until = _tick + maxi(5, move.last - mt + 3)
+		_threat_until = _tick + maxi(5, (move.last - mt) * 100 / rate + 3)
 		return BLOCK
 	if left > 8 and pick < 82 + _patience / 2 and gap > 60 and int(_k["punish"]) > 50:
 		# Step out of range and hit the miss.
@@ -1837,6 +1929,11 @@ func _defend_seen(st: int) -> int:
 		if left < 7:
 			return DODGE | (0 if _chance(45) else _roll_side())
 	return 0
+
+
+## A counter has to be pressed at least this many ticks before the strike lands.
+func _open_at(move: Moves.Move) -> int:
+	return (move.counter_at * 100 + _attack_rate - 1) / _attack_rate + 1
 
 
 ## Through the opponent when the edge is close, otherwise away.
@@ -1982,7 +2079,9 @@ func _on_ground(st: int) -> int:
 	var guard := _defend(st)
 	if guard != 0:
 		return guard
-	if _tick < _flee_until and st <= C.St.CROUCH and absi(_x - _flee_x) < 560:
+	if _faces_charge():
+		return 0
+	if _tick < _flee_until and st <= C.St.CROUCH and absi(_x - _flee_x) < _flee_range:
 		var flee := _mind_edge((LEFT if _flee_x > _x else RIGHT) | (C.IN_SPRINT if _s[_b + STAMINA] > 350 else 0), _x)
 		if flee & (LEFT | RIGHT):
 			return flee
@@ -2087,6 +2186,8 @@ func _plan() -> void:
 	if gap > 420:
 		push += 25
 	push += int(_me.style.get("press", 0))
+	if _s[_b + C.F.ULT_T] > 0 and (_me.ult_id == "nolan" or _me.ult_id == "mason"):
+		push += 18 # faster or sturdier for a few seconds: use them
 	if not _foe_kit.shots.is_empty():
 		push += 22 # standing off only helps the archer
 	if pick < push:

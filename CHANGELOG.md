@@ -2,6 +2,22 @@
 
 The newest version is at the top. The section of a version is also shown as its release notes.
 
+## 2.1.0
+
+Sah Do Mu Sool: FIGHTERS — Rivals & Legacy
+
+- Continue your student's story in Friendly Competition, The Instructor Games and The Master's Standard. Each chapter adds 15 missions.
+- Compete in King of the Dojo, Dodgeball, The Floor Is Lava and Staff Frenzy with friends or CPUs.
+- Claim the OG Founders collection and 50,000 gold during the first 168 hours after release. Open the event from the main menu to check the deadline. Claiming requires an internet connection.
+- Track achievements on your profile, pin three favorites, earn new solo and co-op Grandmaster rewards, and find exclusive items in the shop.
+- Gift in-game gold to another player in your private room. Review the recipient and amount before confirming. Promotional rewards can be redeemed from the shop or settings.
+- Switch between tank tops and sleeveless uniforms with new arm artwork for all 15 fighters and custom students. Favorite gear, filter recent unlocks and save up to eight sets of match rules.
+- Mason and Nolan gain faster movement and opening attacks. Noel starts his front kick sooner. Natalie and Anne Marie get quicker spear and fan openings.
+- Kyle's Holy Spin Kick launches about 35% harder. His follow-up hits deal 50% more damage until the marked rival has lost two stocks. Steer Kaden's Heavenfall and catch near misses with an expanding 680-pixel shockwave.
+- Mason's blessing lasts 18 seconds and rescues him from one lethal launch. Nolan's pulse reaches 550 pixels. Owen still guarantees a knockout on a tackle, with 12 more recovery frames when he misses. Anne Marie pulls from farther away and Natalie can counter from a grounded block.
+- Review the match MVP, recoveries, combos and progress toward your next rewards on the results screen.
+- Version 2.1.0 is required for online play. Earlier profiles migrate automatically with a backup.
+
 ## 2.0.0
 
 Sah Do Mu Sool: FIGHTERS — The Legacy Update

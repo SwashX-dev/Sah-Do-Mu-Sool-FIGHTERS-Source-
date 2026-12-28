@@ -9,14 +9,15 @@ signal save_conflict()
 signal recovered(source: String)
 
 const Files = preload("res://Scripts/meta/user_files.gd")
+const Exclusive = preload("res://Scripts/meta/exclusive.gd")
 
-const SCHEMA := 4
+const SCHEMA := 5
 const FORMAT := "sdms-profile"
 const FILE := "profile.sav"
 ## The exact file from before the first save of this version. Never rotated or overwritten.
-const MIGRATION_BACKUP := ".pre-2.0.0"
+const MIGRATION_BACKUP := ".pre-2.1.0"
 ## Read only when the main file and every rotating backup are lost. Newest first.
-const ARCHIVES: Array[String] = [".pre-2.0.0", ".pre-1.1.1"]
+const ARCHIVES: Array[String] = [MIGRATION_BACKUP, ".pre-2.0.0", ".pre-1.1.1"]
 const AUTOSAVE_SECONDS := 20.0
 const NAME_MAX := 16
 const STARTER := {"char": "noel", "rarity": "standard"}
@@ -34,10 +35,13 @@ const COUNTERS: Array[String] = [
 ]
 const GEAR_KEYS: Array[String] = [
 	"outfit", "weapon", "skin", "animation", "style", "attribute", "effect", "victory", "banner",
-	"intro", "defeat", "trail", "knockout", "frame", "title", "hair", "accessory", "icon",
+	"intro", "defeat", "trail", "knockout", "frame", "title", "hair", "accessory", "icon", "badge", "nameplate",
 ]
 ## Sections owned by other services. Save only guarantees that each one is a Dictionary.
-const SECTIONS: Array[String] = ["lounge", "rules", "story", "boss", "custom_fighters", "mastery", "daily_login", "social", "voice", "patch_notes"]
+const SECTIONS: Array[String] = [
+	"lounge", "rules", "story", "boss", "custom_fighters", "mastery", "daily_login", "social", "voice", "patch_notes",
+	"achievements", "promotions", "gifts", "minigames", "showcase", "rule_presets",
+]
 const COIN_LIMIT := 999_999_999
 ## JSON numbers must round-trip exactly, including monotonic receipt/revision counters.
 const COUNTER_LIMIT := 9_007_199_254_740_991
@@ -158,7 +162,9 @@ func load_profile() -> void:
 	_autosave_in = AUTOSAVE_SECONDS
 	var path := dir + FILE
 	_disk_signature = _signature(path, HELD_TRIES_AT_START)
-	var main := _read_document(path)
+	# Archive the exact text we verified. A second read may fail if the file is held.
+	var source_text := Files.read_text(path)
+	var main := _decode_document(source_text)
 	if not main.is_empty():
 		profile = _clean(_migrate(main))
 		_disk_revision = _nonnegative(main.get("revision"))
@@ -168,7 +174,7 @@ func load_profile() -> void:
 			load_status = "unsupported"
 			last_error = "newer_schema"
 		elif _version(main) < SCHEMA:
-			_migration_text = Files.read_text(path)
+			_migration_text = source_text
 			if not commit():
 				load_status = "migration_failed"
 		return
@@ -177,13 +183,16 @@ func load_profile() -> void:
 	var damaged := FileAccess.file_exists(path)
 	for suffix: String in [".tmp", ".bak1", ".bak2"]:
 		damaged = damaged or FileAccess.file_exists(path + suffix)
-		var found := _read_document(path + suffix)
+		var candidate := Files.read_text(path + suffix)
+		var found := _decode_document(candidate)
 		if not found.is_empty() and (best.is_empty() or _nonnegative(found.get("revision")) > _nonnegative(best.get("revision"))):
 			best = found
+			source_text = candidate
 			source = FILE + suffix
 	if best.is_empty():
 		for suffix: String in ARCHIVES:
-			best = _read_document(path + suffix)
+			source_text = Files.read_text(path + suffix)
+			best = _decode_document(source_text)
 			if not best.is_empty():
 				source = FILE + suffix
 				break
@@ -206,8 +215,9 @@ func load_profile() -> void:
 			_read_only = true
 			return
 	if not best.is_empty() and _version(best) < SCHEMA:
-		_migration_text = Files.read_text(dir + source)
-	commit()
+		_migration_text = source_text
+	if not commit() and not _migration_text.is_empty():
+		load_status = "migration_failed"
 	if load_status == "recovered" or load_status == "reset":
 		recovered.emit(source)
 
@@ -322,9 +332,13 @@ static func _read(path: String) -> Dictionary:
 	return _clean(_migrate(parsed)) if not parsed.is_empty() and _version(parsed) <= SCHEMA else {}
 
 
-## Verify the envelope before interpreting the schema. A future schema is valid but read-only.
 static func _read_document(path: String) -> Dictionary:
-	var envelope: Variant = Files.parse(Files.read_text(path))
+	return _decode_document(Files.read_text(path))
+
+
+## Verify the envelope before interpreting the schema. A future schema is valid but read-only.
+static func _decode_document(text: String) -> Dictionary:
+	var envelope: Variant = Files.parse(text)
 	if not envelope is Dictionary or (envelope as Dictionary).get("format") != FORMAT:
 		return {}
 	var data: Variant = (envelope as Dictionary).get("data")
@@ -354,15 +368,18 @@ static func _digest(data: String) -> String:
 # ---- Profile shape ----
 
 static func _new_profile() -> Dictionary:
-	return {
+	var fresh := {
 		"schema": SCHEMA, "revision": 0, "username": _default_name(), "coins": 0,
 		"inventory": {"noel": ["standard"]}, "equipped": STARTER.duplicate(),
 		"first_crate_opened": false, "crates_opened": 0, "last_crate": {}, "daily_win_date": "",
 		"stats": {"total": _counters(), "online": _counters(), "solo": _counters(), "chars": {}, "difficulty_wins": {}},
 		"gear": {}, "loadouts": {}, "owned_items": {}, "tokens": {}, "pity": {"rare": 0, "epic": 0},
-		"favorites": {}, "tutorial": {"completed": [], "rewarded": false}, "lounge": {}, "rules": {},
-		"story": {}, "boss": {}, "custom_fighters": {}, "mastery": {}, "daily_login": {}, "social": {}, "voice": {}, "patch_notes": {},
+		"favorites": {}, "tutorial": {"completed": [], "rewarded": false},
+		"item_acquired": {}, "founders_claimed_at": 0,
 	}
+	for key: String in SECTIONS:
+		fresh[key] = {}
+	return fresh
 
 
 static func _counters() -> Dictionary:
@@ -394,8 +411,8 @@ static func _migrate(data: Dictionary) -> Dictionary:
 			# A partially upgraded save may already have the new flag. Never reset it.
 			data["first_crate_opened"] = data.get("first_crate_opened") == true or data["first_crate"] == true
 			data.erase("first_crate")
-	# Schemas 3 and 4 only add empty sections and new ids. _clean merges the defaults and never
-	# replaces a value saved by another service. No migration adds coins, rewards or fighters.
+	# Schemas 3 through 5 are additive. Leave existing receipts and gear intact.
+	# Only the granting service knows when a reward was earned or claimed.
 	if _version(data) <= SCHEMA:
 		data["schema"] = SCHEMA
 	return data
@@ -413,6 +430,12 @@ static func _clean(data: Dictionary) -> Dictionary:
 	for key: String in ["revision", "crates_opened"]:
 		out[key] = _nonnegative(data.get(key))
 	out["coins"] = clampi(_int(data.get("coins")), 0, COIN_LIMIT)
+	out["founders_claimed_at"] = _nonnegative(data.get("founders_claimed_at"))
+	out["item_acquired"] = {}
+	for id: Variant in _dictionary(data.get("item_acquired")):
+		var stamp: Variant = data["item_acquired"][id]
+		if id is String and id != "" and stamp is int and stamp > 0 and stamp <= COUNTER_LIMIT:
+			out["item_acquired"][id] = stamp
 	out["first_crate_opened"] = data.get("first_crate_opened") == true
 	out["daily_win_date"] = data.get("daily_win_date", "") if data.get("daily_win_date", "") is String else ""
 	out["last_crate"] = _dictionary(data.get("last_crate"))
@@ -623,10 +646,15 @@ static func _add_item(inventory: Dictionary, char_id: String, rarity_id: String)
 ## Missing fields mean character defaults. Return only gear strings, never shared mutable profile data.
 func gear_for(char_id: String) -> Dictionary:
 	var saved := _clean_gear(_dictionary(profile.get("gear")).get(char_id))
+	var owned: Variant = profile.get("owned_items")
 	var out := {}
 	for key: String in GEAR_KEYS:
-		if saved.has(key):
-			out[key] = saved[key]
+		if not saved.has(key):
+			continue
+		var item := key + ":" + String(saved[key])
+		if Exclusive.is_exclusive(item) and not (owned is Dictionary and owned.get(item) is bool and owned[item]):
+			continue
+		out[key] = saved[key]
 	return out
 
 

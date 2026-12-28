@@ -7,6 +7,12 @@ static var _catalog: Dictionary = {}
 const BackPrints := preload("res://Scripts/match/back_prints.gd")
 ## The longest red name patch, in atlas pixels.
 const NAME_PATCH_MAX := 75.0
+## Parsed banks kept for reuse: one for every player of a full match. One bank holds 70 to 130 MB of textures.
+## A bank that a fighter still shows stays alive through that fighter, even when it leaves this cache.
+const BANK_LIMIT := 6
+## The renderers of the game accept textures from any thread. The stand-in renderer of --headless does not (its texture
+## list has no lock), so tests and servers decode one sheet after another when the bank is needed.
+static var threaded := DisplayServer.get_name() != "headless"
 
 ## What to show when an animation has not been painted: nearest relative first.
 const FALLBACK := {
@@ -60,17 +66,98 @@ static func load_texture(path: String) -> Texture2D:
 	return null
 
 
+## Starts decoding the sheets of these characters on worker threads and returns at once. Optional: get_bank() then only
+## waits for what is not finished. Call it as soon as the fighters are known, for example when the screen starts to cover.
+static func prepare(char_ids: Array) -> void:
+	var pending := _store(&"sprite_pending")
+	for id: String in pending.keys():
+		# Drop what an abandoned start left behind.
+		if not char_ids.has(id) and _finished(pending[id]):
+			_collect(id, false)
+	for id: Variant in char_ids:
+		if id is String:
+			_start(id)
+
+
+static func _start(char_id: String) -> void:
+	var pending := _store(&"sprite_pending")
+	if pending.has(char_id) or _store(&"sprite_banks").has(char_id):
+		return
+	var paths := _sheet_paths(directory(char_id) + "/sprites")
+	if not paths.is_empty():
+		pending[char_id] = _decode(paths)
+
+
+## True when get_bank() will not have to wait for any of these characters' prepared sheets.
+static func is_prepared(char_ids: Array) -> bool:
+	var pending := _store(&"sprite_pending")
+	for id: Variant in char_ids:
+		if pending.has(id) and not _finished(pending[id]):
+			return false
+	return true
+
+
+static func _finished(job: Dictionary) -> bool:
+	return job.group < 0 or WorkerThreadPool.is_group_task_completed(job.group)
+
+
+static func _sheet_paths(dir: String) -> PackedStringArray:
+	var out := PackedStringArray()
+	while true:
+		var path := "%s/atlas_%d.webp" % [dir, out.size()]
+		if not ResourceLoader.exists(path) and not FileAccess.file_exists(path):
+			break
+		out.append(path)
+	if FileAccess.file_exists(dir + "/weapon.json"):
+		out.append(dir + "/weapon.webp")
+	return out
+
+
+## Decoding is most of the cost of a bank, and every sheet is independent, so each gets its own task.
+static func _decode(paths: PackedStringArray) -> Dictionary:
+	var out: Array = []
+	out.resize(paths.size())
+	return {"paths": paths, "out": out, "group": -1 if not threaded else
+		WorkerThreadPool.add_group_task(_decode_one.bind(paths, out), paths.size(), -1, true, "Fighter sheets")}
+
+
+static func _decode_one(i: int, paths: PackedStringArray, out: Array) -> void:
+	out[i] = load_texture(paths[i])
+
+
+## Every group task has to be waited for once, or the pool never releases it. Returns {path: Texture2D or null}.
+static func _collect(char_id: String, wanted: bool = true) -> Dictionary:
+	var pending := _store(&"sprite_pending")
+	var job: Dictionary = pending[char_id]
+	pending.erase(char_id)
+	if job.group >= 0:
+		WorkerThreadPool.wait_for_group_task_completion(job.group)
+	elif wanted:
+		for i in job.paths.size():
+			_decode_one(i, job.paths, job.out)
+	var sheets := {}
+	for i in job.paths.size():
+		sheets[job.paths[i]] = job.out[i]
+	return sheets
+
+
 ## {"ppu": float, "tex": Array[Texture2D], "anims": {name: Array[Dictionary]}, "placeholder": bool}
 static func get_bank(char_id: String) -> Dictionary:
 	var cache := _store(&"sprite_banks")
 	if cache.has(char_id):
-		return cache[char_id]
+		var known: Dictionary = cache[char_id]
+		# Dictionaries keep insertion order, so the first key is always the one unused for longest.
+		cache.erase(char_id)
+		cache[char_id] = known
+		return known
 	var dir := directory(char_id) + "/sprites"
+	_start(char_id) # not prepare(), which would release the other fighters of this match
+	var sheets := _collect(char_id) if _store(&"sprite_pending").has(char_id) else {}
 	var bank := {}
 	if FileAccess.file_exists(dir + "/sprites.json"):
 		var d: Variant = JSON.parse_string(FileAccess.get_file_as_string(dir + "/sprites.json"))
 		if d is Dictionary and not ((d as Dictionary).get("anims", {}) as Dictionary).is_empty():
-			bank = _parse(d, dir)
+			bank = _parse(d, dir, sheets)
 	if bank.is_empty():
 		push_error("Sprites missing for character '%s' in %s. Showing a debug silhouette." % [char_id, dir])
 		bank = _placeholder()
@@ -79,7 +166,7 @@ static func get_bank(char_id: String) -> Dictionary:
 		# unarmed animation never invalidates the draw and carry frames.
 		if FileAccess.file_exists(dir + "/weapon.json"):
 			var w: Variant = JSON.parse_string(FileAccess.get_file_as_string(dir + "/weapon.json"))
-			var atlas := load_texture(dir + "/weapon.webp")
+			var atlas: Texture2D = sheets.get(dir + "/weapon.webp")
 			if w is Dictionary and w.get("anims") is Dictionary and atlas != null and is_equal_approx(float(w.get("px_per_unit", 0)), float(bank.ppu)):
 				var sheet: Array[Texture2D] = [atlas]
 				var clips := _clips(w, sheet, dir, true)
@@ -94,14 +181,16 @@ static func get_bank(char_id: String) -> Dictionary:
 		if not missing.is_empty():
 			push_warning("%s has no frames for: %s" % [char_id, ", ".join(missing)])
 	cache[char_id] = bank
+	while cache.size() > BANK_LIMIT:
+		cache.erase(cache.keys()[0])
 	return bank
 
 
-static func _parse(d: Dictionary, dir: String) -> Dictionary:
+static func _parse(d: Dictionary, dir: String, sheets: Dictionary) -> Dictionary:
 	var tex: Array[Texture2D] = []
 	var i := 0
 	while true:
-		var t := load_texture("%s/atlas_%d.webp" % [dir, i])
+		var t: Texture2D = sheets.get("%s/atlas_%d.webp" % [dir, i])
 		if t == null:
 			break
 		tex.append(t)
@@ -207,6 +296,8 @@ static func icon(char_id: String) -> Texture2D:
 
 
 static func clear() -> void:
+	for id: String in _store(&"sprite_pending").keys():
+		_collect(id, false)
 	_store(&"sprite_banks").clear()
 	_store(&"sprite_icons").clear()
 	var tree := Engine.get_main_loop() as SceneTree

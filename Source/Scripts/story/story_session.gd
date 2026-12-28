@@ -8,18 +8,21 @@ extends RefCounted
 
 signal step_done(index: int)
 signal phase_started(index: int)
+signal target_changed(at: Vector2)
 
 const C := preload("res://Scripts/sim/sim_const.gd")
 const Sim := preload("res://Scripts/sim/match_sim.gd")
 
 const DOES: Array[String] = ["hit", "damage", "combo", "light", "heavy", "special", "air", "armed", "throw", "launch",
-	"block", "dodge", "counter", "recover", "marker", "ultimate", "survive"]
+	"block", "dodge", "counter", "recover", "marker", "ultimate", "survive", "bell", "landing"]
 const LAUNCH_FORCE := 350 ## event knockback at which a hit sends the victim tumbling
 const COUNTER_TICKS := 75 ## time to answer after a block or a dodge
 const THREAT_X := 340
 const THREAT_Y := 280
 const OFFSTAGE_TICKS := 8
 const MARKER_REACH := 74
+const BELL_REACH := 125
+const DEMONSTRATIONS := {"light": C.IN_LIGHT, "heavy": C.IN_HEAVY, "special": C.IN_SPECIAL}
 
 var sim: Sim
 var kind := "duel"
@@ -36,6 +39,13 @@ var start_damage := 0 ## percent on every fighter, for one-touch matches
 var limit := 0 ## the hero fails at this much damage taken, percent. 0 = no limit
 var to_the_bell := false ## score attack: play the whole clock, then compare with the goal
 var protect := false
+var jump_limit := -1
+var jumps := 0
+var first_ultimate := false
+var exam := false
+var showing := false
+var bell_ticks := 0
+var in_ring := false
 var secret_falls := 0 ## knocking the opponent out this often wins outright
 var phases: Array = []
 
@@ -59,6 +69,11 @@ var _off_ticks := 0
 var _left := 0
 var _right := 0
 var _spots: Array[Vector2] = []
+var _jumped := false
+var _landed := false
+var _lesson_move := ""
+var _reply_to := -1
+var _exam_strike := false
 
 
 func start(p_sim: RefCounted, _cfg: Dictionary) -> void:
@@ -73,6 +88,13 @@ func start(p_sim: RefCounted, _cfg: Dictionary) -> void:
 	for i in enemies:
 		if enemy_stocks > 0 or refill:
 			put(i, C.F.STOCKS, enemy_stocks if enemy_stocks > 0 else full_stocks)
+		if first_ultimate:
+			put(i, C.F.ULT_METER, C.ULT_MAX)
+	if kind == "guard":
+		for i in allies:
+			put(i, C.F.STOCKS, 1)
+	if kind == "exchange":
+		sim.call(&"_equip", 0, 1)
 	if start_damage > 0:
 		for i in heroes + allies.size() + enemies.size():
 			put(i, C.F.DAMAGE, start_damage * 10)
@@ -87,6 +109,15 @@ func start(p_sim: RefCounted, _cfg: Dictionary) -> void:
 	for s: Dictionary in steps:
 		if s["do"] == "marker":
 			_spots = marker_route(sim.arena, int(s["count"]))
+		elif s["do"] in ["landing", "bell"]:
+			# Pick the widest solid floor. Never mark a chasm or require a high-jump build.
+			var floor_rect: Array = sim.arena["solids"][0]
+			for solid: Array in sim.arena["solids"]:
+				if float(solid[2]) > float(floor_rect[2]):
+					floor_rect = solid
+			for k in int(s["count"]):
+				var fraction := 0.5 if s["do"] == "bell" else (0.61 if k % 2 == 0 else 0.39)
+				_spots.append(Vector2(float(floor_rect[0]) + fraction * float(floor_rect[2]), float(floor_rect[1])))
 	_begin_step()
 
 
@@ -103,6 +134,8 @@ func advance(local_inputs: PackedInt32Array) -> int:
 		if inputs[0] == 0:
 			_wait_release = false
 		inputs[0] = 0
+	if sim.S[C.H.PHASE] == C.Ph.FIGHT and (showing or kind == "riposte"):
+		_teach(inputs)
 	sim.step(inputs)
 	if sim.S[C.H.PHASE] == C.Ph.FIGHT and outcome == 0:
 		fight_ticks += 1
@@ -169,13 +202,33 @@ func _begin_step() -> void:
 	_base["damage"] = value(0, C.F.DMG_DEALT)
 	_step_tick = fight_ticks
 	counts["combo"] = 0
+	if kind == "demo" and step < steps.size():
+		_lesson_move = str(steps[step]["do"])
+		showing = DEMONSTRATIONS.has(_lesson_move)
 	if step < steps.size() and steps[step]["do"] == "ultimate":
 		put(0, C.F.ULT_METER, C.ULT_MAX)
 
 
+## Instructors use normal buttons. Let the CPU handle approach, recovery and facing.
+## Show the requested technique before accepting a copy. In the exam George alternates
+## his palm with a heavy strike, leaving the student an opening for a return hit.
+func _teach(inputs: PackedInt32Array) -> void:
+	var teacher := enemies[0]
+	if teacher >= inputs.size() or value(teacher, C.F.GROUNDED) == 0:
+		return
+	var dx := value(0, C.F.X) - value(teacher, C.F.X)
+	if kind == "riposte" and (absi(dx) > 160 * C.SUB or absi(value(0, C.F.Y) - value(teacher, C.F.Y)) > 110 * C.SUB):
+		return
+	if dx * value(teacher, C.F.FACING) < 0:
+		inputs[teacher] = C.IN_LEFT if dx < 0 else C.IN_RIGHT
+		return
+	var button := int(DEMONSTRATIONS[_lesson_move]) if showing else (C.IN_SPECIAL if _swings[teacher] % 2 == 0 else C.IN_HEAVY)
+	inputs[teacher] = button if fight_ticks % 6 == 0 else 0
+
+
 ## World position of the current marker, INF when this step has none.
 func marker() -> Vector2:
-	if step >= steps.size() or steps[step]["do"] != "marker" or outcome != 0:
+	if step >= steps.size() or steps[step]["do"] not in ["marker", "bell", "landing"] or outcome != 0:
 		return Vector2.INF
 	return _spots[mini(amount(), _spots.size() - 1)]
 
@@ -213,8 +266,12 @@ func _score_reached() -> bool:
 
 func _watch() -> void:
 	_opening = maxi(0, _opening - 1)
+	_landed = false
 	for e: Array in sim.events:
 		_note(e)
+	if jump_limit >= 0 and jumps > jump_limit:
+		_lose("jumps")
+		return
 	_resolve_dodges()
 	counts["combo"] = maxi(int(counts["combo"]), value(0, C.F.COMBO_HITS))
 	if refill:
@@ -227,7 +284,7 @@ func _watch() -> void:
 	if outcome != 0:
 		return
 	# Out of stocks loses at once. In a team battle the partner may still win it.
-	if value(0, C.F.STOCKS) <= 0 and allies.is_empty() and heroes == 1 or value(0, C.F.STOCKS) <= 0 and protect:
+	if value(0, C.F.STOCKS) <= 0 and (heroes == 1 and allies.is_empty() or protect or kind == "assist"):
 		if _score_reached():
 			_decide(true)
 		else:
@@ -267,9 +324,23 @@ func _stood_long_enough() -> bool:
 func _note(e: Array) -> void:
 	var who := int(e[1])
 	match int(e[0]):
+		C.Ev.JUMP, C.Ev.DJUMP:
+			if who == 0:
+				jumps += 1
+				_jumped = true
+		C.Ev.LAND:
+			if who == 0:
+				_landed = _jumped
+				_jumped = false
 		C.Ev.SWING, C.Ev.SPECIAL, C.Ev.ULTIMATE:
-			if who >= 0:
+			# A special emits SWING and then SPECIAL in the same tick.
+			if who >= 0 and int(e[0]) != C.Ev.SPECIAL:
 				_swings[who] += 1
+			if (showing or (exam and kind == "riposte")) and who == enemies[0] and int(e[0]) == C.Ev.SWING:
+				var move := str(sim.loadouts[who].moves[int(e[4])].id).trim_prefix("weapon_")
+				_exam_strike = move == "special_n" or move.begins_with("heavy")
+				if showing and move.begins_with(_lesson_move):
+					showing = false
 			if who == 0:
 				counts["ultimate"] += int(int(e[0]) == C.Ev.ULTIMATE)
 				counts["signatures"] += int(int(e[0]) == C.Ev.SPECIAL)
@@ -282,11 +353,11 @@ func _note(e: Array) -> void:
 		C.Ev.BLOCKED:
 			if who == 0:
 				counts["block"] += 1
-				_opening = COUNTER_TICKS
+				_open_counter(int(e[4]))
 				_pending.erase(int(e[4]))
 		C.Ev.COUNTER:
 			if who == 0:
-				_opening = COUNTER_TICKS
+				_open_counter(int(e[4]))
 				_pending.erase(int(e[4]))
 		C.Ev.DODGE, C.Ev.ROLL:
 			if who == 0:
@@ -295,22 +366,25 @@ func _note(e: Array) -> void:
 			if who == 0:
 				_pending.erase(int(e[4]))
 				_opening = 0
+				_jumped = false
 			elif int(e[4]) == 0 and enemies.has(who):
-				_note_hit(int(e[6]))
+				_note_hit(int(e[6]), who)
 		C.Ev.KO:
 			if who == 0:
 				_off_ticks = 0
+				_opening = 0
+				_jumped = false
 				_pending.clear()
 
 
 ## A move that connects several times is still one technique.
-func _note_hit(force: int) -> void:
+func _note_hit(force: int, victim: int) -> void:
 	if _credited == _swings[0]:
 		return
 	_credited = _swings[0]
 	if force >= LAUNCH_FORCE:
 		counts["launch"] += 1
-	if _opening > 0:
+	if _opening > 0 and (kind != "riposte" or _reply_to == victim):
 		counts["counter"] += 1
 		_opening = 0
 	var index := value(0, C.F.MOVE)
@@ -320,7 +394,7 @@ func _note_hit(force: int) -> void:
 		counts["armed"] += 1
 	id = id.trim_prefix("weapon_")
 	for family: String in ["light", "heavy", "special", "air"]:
-		if id.begins_with(family):
+		if id.begins_with(family) and not showing:
 			counts[family] += 1
 
 
@@ -332,7 +406,16 @@ func _note_dodge() -> void:
 		var ultimate := value(i, C.F.ULT_STAGE) > 0
 		var aimed := dx * value(i, C.F.FACING) >= -40 and absi(dx) <= THREAT_X and absi(dy) <= THREAT_Y
 		if ultimate or (value(i, C.F.STATE) == C.St.ATTACK and aimed):
+			if exam and kind == "riposte" and not _exam_strike:
+				continue
 			_pending[i] = _swings[i]
+
+
+func _open_counter(attacker: int) -> void:
+	if exam and kind == "riposte" and not _exam_strike:
+		return
+	_opening = COUNTER_TICKS
+	_reply_to = attacker
 
 
 func _resolve_dodges() -> void:
@@ -342,6 +425,7 @@ func _resolve_dodges() -> void:
 		_pending.erase(i)
 		counts["dodge"] += 1
 		_opening = COUNTER_TICKS
+		_reply_to = i
 
 
 func _watch_recovery() -> void:
@@ -361,9 +445,24 @@ func _watch_recovery() -> void:
 
 func _watch_marker() -> void:
 	var at := marker()
+	in_ring = false
 	if at == Vector2.INF or value(0, C.F.STATE) in [C.St.KO, C.St.RESPAWN]:
 		return
 	var feet := Vector2(value(0, C.F.X), value(0, C.F.Y)) / C.SUB
+	if kind in ["bell", "landing"]:
+		var radius := BELL_REACH if kind == "bell" else MARKER_REACH
+		in_ring = value(0, C.F.GROUNDED) == 1 and absf(feet.x - at.x) <= radius and absf(feet.y - at.y) <= 4.0
+		if not in_ring or value(0, C.F.STATE) in [C.St.HITSTUN, C.St.TUMBLE, C.St.GRABBED, C.St.THROWN, C.St.DOWN, C.St.GUARDBREAK]:
+			in_ring = false
+			return
+		if kind == "bell":
+			bell_ticks += 1
+			counts["bell"] = bell_ticks / C.TICK_RATE
+		elif _landed:
+			counts["landing"] += 1
+			if amount() < goal():
+				target_changed.emit(marker())
+		return
 	if absf(feet.x - at.x) <= MARKER_REACH and at.y - feet.y >= -24.0 and at.y - feet.y <= 130.0:
 		counts["marker"] += 1
 
@@ -371,13 +470,13 @@ func _watch_marker() -> void:
 func _watch_boss() -> void:
 	if enemies.is_empty():
 		return
-	var falls := value(enemies[0], C.F.FALLS)
+	var falls := value(0, C.F.KOS) if exam else value(enemies[0], C.F.FALLS)
 	while phase < phases.size() and falls >= int(phases[phase]["falls"]):
 		if bool(phases[phase].get("ultimate", false)):
 			put(enemies[0], C.F.ULT_METER, C.ULT_MAX)
 		phase += 1
 		phase_started.emit(phase - 1)
-	if secret_falls > 0 and falls >= secret_falls:
+	if secret_falls > 0 and falls >= secret_falls and value(0, C.F.STOCKS) > 0:
 		secret = true
 		_decide(true)
 

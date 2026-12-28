@@ -13,6 +13,7 @@ func _initialize() -> void:
 	_release_manifest("1.1.1", "Sah Do Mu Sool: FIGHTERS — The Expansion & Customization Update", ["1.0.0", "1.1.0"])
 	_release_manifest("1.1.2", "Sah Do Mu Sool: FIGHTERS — Completion & Stability Update", ["1.0.0", "1.1.0", "1.1.1"])
 	_release_manifest("2.0.0", "Sah Do Mu Sool: FIGHTERS — The Legacy Update", ["1.0.0", "1.1.0", "1.1.1", "1.1.2"])
+	_release_manifest("2.1.0", "Sah Do Mu Sool: FIGHTERS — Rivals & Legacy", ["1.0.0", "1.1.0", "1.1.1", "1.1.2", "2.0.0"])
 	_package_limit()
 	quit(1 if _failed else 0)
 
@@ -24,7 +25,7 @@ func _check(ok: bool, what: String) -> void:
 
 func _versions() -> void:
 	var ordered: Array[String] = ["0.9.9", "1.0.0-alpha", "1.0.0-alpha.1", "1.0.0-alpha.beta", "1.0.0-beta.2",
-		"1.0.0-beta.11", "1.0.0", "1.0.1", "1.0.10", "1.1.0", "1.1.1", "1.1.2", "1.2.0", "2.0.0", "10.0.0"]
+		"1.0.0-beta.11", "1.0.0", "1.0.1", "1.0.10", "1.1.0", "1.1.1", "1.1.2", "1.2.0", "2.0.0", "2.1.0", "10.0.0"]
 	var ok := true
 	for i in ordered.size():
 		for j in ordered.size():
@@ -60,7 +61,7 @@ func _manifest() -> void:
 ## The published clients refuse anything larger, so a release must never cross this line.
 func _package_limit() -> void:
 	var entry := {"name": "Game-Windows.zip", "size": Feed.MAX_PACKAGE_BYTES - 1, "sha256": "a".repeat(64)}
-	var data := {"version": "2.0.0", "minimum_version": "2.0.0", "files": {"windows": entry}}
+	var data := {"version": "2.1.0", "minimum_version": "2.1.0", "files": {"windows": entry}}
 	_check(Feed.MAX_PACKAGE_BYTES == 2147483648, "the package limit is still 2 GiB")
 	_check(Feed.parse_manifest(JSON.stringify(data).to_utf8_buffer(), "windows").get("size") == Feed.MAX_PACKAGE_BYTES - 1,
 		"a package just under 2 GiB keeps its exact size")

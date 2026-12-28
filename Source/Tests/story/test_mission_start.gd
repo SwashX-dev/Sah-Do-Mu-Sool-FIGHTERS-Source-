@@ -2,6 +2,7 @@ extends SceneTree
 ## Start each authored encounter with a saved mixed build and tick the actual combat session.
 const Files = preload("res://Scripts/meta/user_files.gd")
 const Story = preload("res://Scripts/story/story_progress.gd")
+const Setup = preload("res://Scripts/story/story_setup.gd")
 const C = preload("res://Scripts/sim/sim_const.gd")
 
 
@@ -38,6 +39,8 @@ func _run() -> void:
 		var player = sim.loadouts[0]
 		var cfg: Dictionary = game.view.cfg
 		var verified: bool = game.session.fight_ticks > 0
+		if mission.kind in ["bell", "landing"]:
+			verified = verified and game.view.objective_points == PackedVector2Array([game.session.marker()])
 		if mission.has("hero"):
 			verified = verified and player.id == mission.hero and not player.has("custom")
 		else:
@@ -45,7 +48,7 @@ func _run() -> void:
 			verified = verified and player.stars.jump == 6 and player.id == "gavin" and player.ultimate_id == "owen" and cfg.players[0].char == "gavin" and player.has("custom")
 		# Every opponent is the fighter the mission names, never a stand-in.
 		var foes: Array = game.session.enemies
-		var named: Array = game.mission.opponents.slice(0, 1) if mission.kind == "gauntlet" else game.mission.opponents
+		var named := Setup.foes(game.mission, 0)
 		verified = verified and foes.size() == named.size()
 		for i in foes.size():
 			var foe: Dictionary = cfg.players[foes[i]]
@@ -55,6 +58,6 @@ func _run() -> void:
 		game.leave()
 		game.queue_free()
 		await process_frame
-	print("Started ",count," of 45 with custom fighter")
+	print("Started ",count," of 90 with custom fighter")
 	Files.cleanup()
-	quit(0 if ok and count == 45 else 1)
+	quit(0 if ok and count == 90 else 1)

@@ -3,11 +3,13 @@ extends RefCounted
 ##
 ## A chapter is one file, Data/Story/chapter*.json. Adding a file adds a chapter, no code change is needed.
 ## Mission ids never change, because Save.profile["story"] is keyed by them:
-##   stars {mission id: 1..3}, flags {choice: value}, secret (the master was really beaten)
+##   stars {mission id: 1..3}, advanced {mission id: true}, flags {choice: value},
+##   secret and standard_secret (separate victories over the master in chapters 3 and 6)
 ## A saved star count is also the receipt for the first-victory reward: both are written in one commit.
 ## Save is looked up at run time, so this script compiles without the autoloads.
 
 const Files = preload("res://Scripts/meta/user_files.gd")
+const Achievements := preload("res://Scripts/meta/achievements.gd")
 
 const DIR := "res://Data/Story"
 const EXTRAS := "res://Data/Story/hub.json"
@@ -15,7 +17,8 @@ const MAX_STARS := 3
 ## The same limit as Save.COIN_LIMIT.
 const COIN_LIMIT := 999_999_999
 ## Mission fields with text in which $choice and {choice} are replaced.
-const LINE_FIELDS: Array[String] = ["dialogue", "after"]
+const LINE_FIELDS: Array[String] = ["dialogue", "after", "aside", "secret_after"]
+const RIVALS := ["kaden", "jonathan", "jovanni"]
 
 static var _chapters: Array = []
 static var _cache: Array = []
@@ -56,15 +59,23 @@ static func resolved(source: Dictionary) -> Dictionary:
 	_dress(out)
 	for stage: Dictionary in out.get("stages", []):
 		_dress(stage)
-		if stage.has("say"):
-			stage["say"] = [_speaker(str(stage["say"][0])), _names(str(stage["say"][1]))]
 	for field in LINE_FIELDS:
-		var lines: Array = []
-		for line: Dictionary in out.get(field, []):
-			lines.append({"speaker": _speaker(str(line["speaker"])), "text": _names(str(line["text"]))})
-		out[field] = lines
+		out[field] = _lines(out.get(field, []))
+	if out.has("choice"):
+		var choice: Dictionary = out["choice"]
+		choice["ask"] = _names(str(choice["ask"]))
+		for option: Dictionary in choice["options"]:
+			option["label"] = _names(str(option["label"]))
+			option["reply"] = _lines(option["reply"])
 	out["bonus"] = _names(str(out.get("bonus", "")))
 	return out
+
+
+static func _lines(lines: Array) -> Array:
+	for line: Dictionary in lines:
+		line["speaker"] = _speaker(str(line["speaker"]))
+		line["text"] = _names(str(line["text"]))
+	return lines
 
 
 static func _dress(part: Dictionary) -> void:
@@ -74,6 +85,11 @@ static func _dress(part: Dictionary) -> void:
 		opponents.append(_token(str(id)))
 	part["opponents"] = opponents
 	part["objective"] = _names(str(part.get("objective", "")))
+	for entry: Dictionary in [part] + part.get("steps", []):
+		if entry.has("text"):
+			entry["text"] = _names(str(entry["text"]))
+		if entry.has("say") and entry["say"].size() == 2:
+			entry["say"] = [_speaker(str(entry["say"][0])), _names(str(entry["say"][1]))]
 
 
 static func _token(id: String) -> String:
@@ -101,6 +117,12 @@ static func _name_of(id: String) -> String:
 ## The best rating for a mission, 1 to 3. 0 means it has not been cleared.
 static func stars(id: String) -> int:
 	return _rating(_story(), id)
+
+
+## No inference from old stars. Version 2.0 did not save the difficulty of a clear.
+static func advanced(id: String) -> bool:
+	var clears: Variant = _story().get("advanced")
+	return clears is Dictionary and clears.get(id) == true
 
 
 ## The first mission is always open. Clearing a mission opens the next one, across chapters.
@@ -142,14 +164,15 @@ static func chapter_cleared(number: int) -> bool:
 ## Records a victory of 1 to 3 stars, keeps the best rating and pays the reward the first time only.
 ## True when the result is saved, including a replay that changes nothing.
 ## False for a loss (0 stars), an unknown or locked mission, or a failed save; the profile is then unchanged.
-static func complete(source: Dictionary, earned: int, secret := false) -> bool:
+static func complete(source: Dictionary, earned: int, secret := false, difficulty := "normal") -> bool:
 	var id := str(source.get("id", ""))
 	if earned < 1 or not unlocked(id):
 		return false
 	var best := stars(id)
 	var rating := mini(earned, MAX_STARS)
-	var first_secret := secret and not beat_the_master()
-	if rating <= best and not first_secret:
+	var first_secret := secret and id in ["c3m15", "c6m15"] and not beat_the_master(id)
+	var first_advanced := difficulty in ["hard", "expert", "nightmare"] and not advanced(id) and not _find(id).has("from")
+	if rating <= best and not first_secret and not first_advanced:
 		return true
 	var save := _autoload("Save")
 	if save == null:
@@ -160,7 +183,11 @@ static func complete(source: Dictionary, earned: int, secret := false) -> bool:
 	ratings[id] = maxi(best, rating)
 	story["stars"] = ratings
 	if first_secret:
-		story["secret"] = true
+		story["standard_secret" if id == "c6m15" else "secret"] = true
+	if first_advanced:
+		var clears: Dictionary = story["advanced"] if story.get("advanced") is Dictionary else {}
+		clears[id] = true
+		story["advanced"] = clears
 	save.profile["story"] = story
 	var held := _whole(before.get("coins"))
 	var balance := held
@@ -168,7 +195,7 @@ static func complete(source: Dictionary, earned: int, secret := false) -> bool:
 		# The catalog decides the amount, never the caller's copy.
 		balance = maxi(held, mini(COIN_LIMIT, held + _coins(_find(id).get("reward"))))
 		save.profile["coins"] = balance
-	if not save.commit():
+	if not Achievements.stage_sync()["saved"] or not save.commit():
 		save.profile = before
 		return false
 	if balance != held:
@@ -178,8 +205,8 @@ static func complete(source: Dictionary, earned: int, secret := false) -> bool:
 	return true
 
 
-static func beat_the_master() -> bool:
-	return _story().get("secret") == true
+static func beat_the_master(id := "c3m15") -> bool:
+	return _story().get("standard_secret" if id == "c6m15" else "secret") == true
 
 
 ## The mission for Continue Story: the first open one without a star. "" when everything is cleared.
@@ -200,18 +227,34 @@ static func flag(key: String) -> String:
 	var picked := str((flags as Dictionary).get(key, "")) if flags is Dictionary else ""
 	if allowed.has(picked):
 		return picked
+	if key == "honor" and _choices.has("rival"):
+		return flag("rival")
 	return str(allowed[0]) if not allowed.is_empty() else ""
 
 
 static func answered(key: String) -> bool:
+	_load()
 	var flags: Variant = _story().get("flags")
 	return flags is Dictionary and (_choices.get(key, []) as Array).has((flags as Dictionary).get(key))
+
+
+## The rival you trained with and the one you invited. If they are the same, the
+## next instructor in the rotation is also free. Replaying a previous lesson
+## changes the next offer, without rewriting whom you beat the exhibition with.
+static func honor_partners() -> Array:
+	var trained := flag("rival")
+	var invited := flag("invite")
+	if invited == trained:
+		invited = RIVALS[(RIVALS.find(trained) + 1) % RIVALS.size()]
+	return [trained, invited]
 
 
 static func set_flag(key: String, value: String) -> bool:
 	_load()
 	var save := _autoload("Save")
 	if save == null or not (_choices.get(key, []) as Array).has(value):
+		return false
+	if key == "honor" and not honor_partners().has(value):
 		return false
 	var before: Dictionary = save.profile.duplicate(true)
 	var story := _story()

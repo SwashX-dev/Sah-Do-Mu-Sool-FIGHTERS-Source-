@@ -24,6 +24,8 @@ func buttons(sim: RefCounted) -> int:
 		var special := _objective(str(session.steps[session.step]["do"]))
 		if special >= 0:
 			out = special
+		if session.kind == "limited_jump" and session.jumps >= session.jump_limit - 1 and _v(0, C.F.GROUNDED) == 1:
+			out &= ~C.IN_JUMP
 	_last = out
 	return out
 
@@ -61,9 +63,14 @@ func _objective(what: String) -> int:
 	var x := _v(0, C.F.X)
 	var inside := x > left + 60 * C.SUB and x < right - 60 * C.SUB
 	match what:
-		"marker":
+		"marker", "landing", "bell":
 			var at: Vector2 = session.marker()
-			return _travel(Vector2(_v(0, C.F.X), _v(0, C.F.Y)) / C.SUB, at, grounded, state)
+			var me := Vector2(_v(0, C.F.X), _v(0, C.F.Y)) / C.SUB
+			if what == "landing" and grounded and absf(at.x - me.x) < 90 and absf(at.y - me.y) < 30:
+				return _tap(C.IN_JUMP, 5)
+			if what == "bell" and session.in_ring:
+				return C.IN_BLOCK if abs(dx) < 190 else 0
+			return _travel(me, at, grounded, state)
 		"recover":
 			# Walk off the nearer edge, then steer back and let the brain finish the recovery.
 			var edge := right if x > 0 else left

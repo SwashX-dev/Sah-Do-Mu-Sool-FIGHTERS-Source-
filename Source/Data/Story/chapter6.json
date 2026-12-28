@@ -1,0 +1,885 @@
+{
+  "id": "c6",
+  "order": 6,
+  "title": "The Master's Standard",
+  "tagline": "One last place on the board.",
+  "summary": "The final bracket has two names in every slot. Find out what Master George has been writing between them.",
+  "arena": "bridge",
+  "badge": {
+    "name": "Across the River",
+    "text": "Passed the five parts of the master's examination"
+  },
+  "missions": [
+    {
+      "id": "c6m01",
+      "title": "The Final Bracket",
+      "kind": "rotation",
+      "goal": 6,
+      "opponents": ["kyle", "mason", "owen"],
+      "arena": "dojo",
+      "objective": "Land 6 hits apiece on Kyle, Mason and Owen in order. Stocks carry over.",
+      "bonus": "Land 4 jumping attacks across the bracket",
+      "bonus_rule": "air",
+      "bonus_goal": 4,
+      "reward": 460,
+      "dialogue": [
+        {"speaker": "You", "text": "Where do we hang the ribbon?"},
+        {"speaker": "Master George", "text": "Across the top, please. {honor}, hold the other end."},
+        {"speaker": "$honor", "text": "There's a pair of names in every box. Are these our teams?"},
+        {"speaker": "Master George", "text": "For the moment. I'll be changing them."},
+        {"speaker": "You", "text": "I just got used to this one."},
+        {"speaker": "Master George", "text": "I know. Kyle, Mason, Owen. Take a turn each while I move the names."}
+      ],
+      "after": [
+        {"speaker": "Natalie", "text": "You've got three ticks next to your name already."},
+        {"speaker": "You", "text": "One for each round?"},
+        {"speaker": "Natalie", "text": "No. He put two of them there before you finished the first one."},
+        {"speaker": "Master George", "text": "Natalie, I can hear you."}
+      ],
+      "stocks": 4,
+      "seconds": 115,
+      "music": "the_championship",
+      "variants": {
+        "honor": {
+          "kaden": {
+            "aside": [
+              {"speaker": "Kaden", "text": "Try bringing your first jump down a little."},
+              {"speaker": "You", "text": "You spent a week trying to get me higher."},
+              {"speaker": "Kaden", "text": "I tried your early landing in practice. I think I owe you a lesson."}
+            ]
+          },
+          "jonathan": {
+            "aside": [
+              {"speaker": "Jonathan", "text": "I left half a step between my mark and yours."},
+              {"speaker": "You", "text": "In case we get paired again?"},
+              {"speaker": "Jonathan", "text": "In case we don't. You'll have to go through there eventually."}
+            ]
+          },
+          "jovanni": {
+            "aside": [
+              {"speaker": "Jovanni", "text": "Did you try that turn with the ribbon?"},
+              {"speaker": "You", "text": "The ends got tangled."},
+              {"speaker": "Jovanni", "text": "Good. So did mine. I've got an idea for the next one."}
+            ]
+          }
+        }
+      }
+    },
+    {
+      "id": "c6m02",
+      "title": "A Lesson in Patience",
+      "kind": "technique",
+      "goal": 4,
+      "opponents": ["logan"],
+      "arena": "courtyard",
+      "objective": "Read Logan's rhythm. Block, wait 8 seconds, dodge, then counter.",
+      "bonus": "Stay below 85% damage without falling",
+      "bonus_rule": "taken",
+      "bonus_goal": 85,
+      "reward": 465,
+      "dialogue": [
+        {"speaker": "Logan", "text": "Can you hear the feet on the other mat?"},
+        {"speaker": "You", "text": "They're all counting together."},
+        {"speaker": "Logan", "text": "Close your eyes for a second. Who's late?"},
+        {"speaker": "You", "text": "You."},
+        {"speaker": "Logan", "text": "Good. People keep blocking on the count instead of when I get there."}
+      ],
+      "after": [
+        {"speaker": "You", "text": "You're still half a beat behind."},
+        {"speaker": "Logan", "text": "I know. You've stopped looking at the other mat."},
+        {"speaker": "Master George", "text": "Another tick for you."},
+        {"speaker": "You", "text": "Can I ask what it means?"},
+        {"speaker": "Master George", "text": "Ask me when I put down the chalk."}
+      ],
+      "steps": [
+        {"do": "block", "count": 2, "text": "Block 2 strikes"},
+        {"do": "survive", "count": 8, "text": "Hold on for 8 seconds", "say": ["Logan", "Stay with me. The count's about to change."]},
+        {"do": "dodge", "count": 1, "text": "Dodge an incoming attack", "say": ["Logan", "A little later this time."]},
+        {"do": "counter", "count": 1, "text": "Block or dodge, then hit back", "say": ["Logan", "Now catch the gap."]}
+      ],
+      "seconds": 175,
+      "stocks": 4,
+      "ultimates": false,
+      "music": "midnight_training"
+    },
+    {
+      "id": "c6m03",
+      "title": "Nolan's Rematch",
+      "kind": "mirror",
+      "goal": 4,
+      "opponents": ["nolan"],
+      "arena": "harbor",
+      "objective": "Use Nolan's moveset to land 4 specials before taking 140% damage.",
+      "bonus": "Finish the drill and the rematch in 110 seconds",
+      "bonus_rule": "time",
+      "bonus_goal": 110,
+      "reward": 475,
+      "dialogue": [
+        {"speaker": "Nolan", "text": "I tried that shorter step from our last round. Got me all the way to this side of the bracket."},
+        {"speaker": "You", "text": "I thought you'd have gone back to your own by now."},
+        {"speaker": "Nolan", "text": "I did. Now I can do either."},
+        {"speaker": "You", "text": "Let me guess. I've got to tell which one you're doing."},
+        {"speaker": "Nolan", "text": "Other way around. I have to tell which one you're doing."}
+      ],
+      "after": [
+        {"speaker": "Nolan", "text": "I could tell on the first step. After that I had to guess."},
+        {"speaker": "You", "text": "What are you putting down for the rematch?"},
+        {"speaker": "Nolan", "text": "That I want another one. Here. Save me a spot next week."}
+      ],
+      "limit": 140,
+      "seconds": 145,
+      "music": "neon_current",
+      "stages": [
+        {
+          "kind": "sudden",
+          "goal": 1,
+          "opponents": ["nolan"],
+          "start_damage": 95,
+          "stocks": 1,
+          "seconds": 130,
+          "weapons": false,
+          "objective": "Back to your own moves. Take Nolan's last stock from 95% damage each.",
+          "say": ["Nolan", "Put the notebook away for me. I'd like to see this one."]
+        }
+      ],
+      "aside": [
+        {"speaker": "You", "text": "Two names still fit on that page?"},
+        {"speaker": "Nolan", "text": "Three, now. Jovanni found a way to turn back out of it."},
+        {"speaker": "You", "text": "Show me after?"},
+        {"speaker": "Nolan", "text": "Only if you show me what you were doing with your left hand."}
+      ]
+    },
+    {
+      "id": "c6m04",
+      "title": "Mason's Last Stand",
+      "kind": "bell",
+      "goal": 12,
+      "opponents": ["mason"],
+      "arena": "citadel",
+      "objective": "Hold Mason's bell zone for 12 seconds total. His Holy Rosary starts ready.",
+      "bonus": "Throw Mason twice",
+      "bonus_rule": "throw",
+      "bonus_goal": 2,
+      "reward": 495,
+      "dialogue": [
+        {"speaker": "Mason", "text": "Remember that endurance day when I tried to wait everybody out in a corner?"},
+        {"speaker": "You", "text": "You told Isaiah exactly where to find you."},
+        {"speaker": "Mason", "text": "I regret that part. Today I've got the middle. Same principle, twice as many ways in."},
+        {"speaker": "You", "text": "Can I get you to move?"},
+        {"speaker": "Mason", "text": "You can certainly ask."}
+      ],
+      "after": [
+        {"speaker": "Mason", "text": "You know who got me out of the circle fastest this morning?"},
+        {"speaker": "You", "text": "Isaiah?"},
+        {"speaker": "Mason", "text": "Noel. He said I was standing on the ribbon."},
+        {"speaker": "You", "text": "Were you?"},
+        {"speaker": "Mason", "text": "I was. Good call."}
+      ],
+      "first_ultimate": true,
+      "seconds": 145,
+      "stocks": 4,
+      "music": "instructors_trial",
+      "stages": [
+        {
+          "kind": "launch",
+          "goal": 3,
+          "opponents": ["mason"],
+          "seconds": 145,
+          "limit": 125,
+          "stocks": 3,
+          "objective": "Launch Mason 3 times before you take 125% damage.",
+          "say": ["Mason", "No more line to step over. This time you'll have to move me yourself."]
+        }
+      ]
+    },
+    {
+      "id": "c6m05",
+      "title": "Kyle's Holy Challenge",
+      "kind": "survive",
+      "goal": 24,
+      "opponents": ["kyle"],
+      "arena": "summit",
+      "objective": "Survive Kyle's opening 24 seconds. Holy Spin Kick is charged.",
+      "bonus": "Dodge 3 incoming attacks across both rounds",
+      "bonus_rule": "dodge",
+      "bonus_goal": 3,
+      "reward": 500,
+      "dialogue": [
+        {"speaker": "Kyle", "text": "Remember when I warned you to watch my back heel?"},
+        {"speaker": "You", "text": "You've got that foot tucked behind the other one."},
+        {"speaker": "Kyle", "text": "Right. I've been working on it."},
+        {"speaker": "Noel", "text": "Give them a hint, Kyle."},
+        {"speaker": "Kyle", "text": "If the spin marks you, I hit harder until you've lost two stocks. Keep me out of reach."}
+      ],
+      "after": [
+        {"speaker": "You", "text": "I still saw your heel."},
+        {"speaker": "Kyle", "text": "No you didn't. I went the other way."},
+        {"speaker": "You", "text": "You checked it before the bell."},
+        {"speaker": "Noel", "text": "I'm going to give you two a minute."}
+      ],
+      "first_ultimate": true,
+      "stocks": 3,
+      "music": "final_stock",
+      "stages": [
+        {
+          "kind": "technique",
+          "goal": 3,
+          "opponents": ["kyle"],
+          "steps": [
+            {"do": "counter", "count": 1, "text": "Block or dodge and hit back"},
+            {"do": "combo", "count": 3, "text": "Connect a 3-hit combo", "say": ["Kyle", "Stay close. Don't give me a way out."]},
+            {"do": "ultimate", "count": 1, "text": "Use your ultimate", "say": ["Kyle", "I've seen the start. Show me the finish."]}
+          ],
+          "seconds": 175,
+          "stocks": 4,
+          "objective": "Answer Kyle with a counter, a 3-hit combo and an ultimate.",
+          "say": ["Kyle", "Your turn. Let's see what you do when I crowd you."]
+        }
+      ]
+    },
+    {
+      "id": "c6m06",
+      "title": "Owen's Final Drive",
+      "kind": "team_survival",
+      "goal": 38,
+      "opponents": ["owen", "isaiah"],
+      "arena": "tide",
+      "objective": "Keep yourself and Noel in for 38 seconds against Owen and Isaiah.",
+      "bonus": "Score 3 counters over the two drives",
+      "bonus_rule": "counter",
+      "bonus_goal": 3,
+      "reward": 510,
+      "dialogue": [
+        {"speaker": "Owen", "text": "Noel, take the champion. Isaiah and I want the full width for this."},
+        {"speaker": "Noel", "text": "You see how they're standing shoulder to shoulder?"},
+        {"speaker": "You", "text": "I don't see much else."},
+        {"speaker": "Noel", "text": "Good. When one goes, the other one's going to need room. We want that room."},
+        {"speaker": "Owen", "text": "If I hear you both calling for it, I'm coming too."}
+      ],
+      "after": [
+        {"speaker": "Owen", "text": "First day you backed up right to the edge when I lowered my shoulder."},
+        {"speaker": "You", "text": "I remember. I thought you were going to stop."},
+        {"speaker": "Owen", "text": "I was. You were supposed to be on the other side of me by then."},
+        {"speaker": "Noel", "text": "Is that why we had to straighten the mat?"},
+        {"speaker": "Owen", "text": "It had a wrinkle."}
+      ],
+      "ally": "noel",
+      "stocks": 3,
+      "seconds": 38,
+      "weapons": false,
+      "music": "instructors_trial",
+      "stages": [
+        {
+          "kind": "hits",
+          "goal": 8,
+          "opponents": ["owen"],
+          "first_ultimate": true,
+          "stocks": 4,
+          "seconds": 60,
+          "objective": "Get 8 hits past Owen in 60 seconds. Touchdown starts ready.",
+          "say": ["Owen", "Last drive. Mind the ball even if I go past you."]
+        }
+      ]
+    },
+    {
+      "id": "c6m07",
+      "title": "Jonathan's Reach",
+      "kind": "limited_jump",
+      "goal": 10,
+      "opponents": ["jonathan"],
+      "arena": "palace",
+      "objective": "Land 10 hits using no more than 3 jumps against Jonathan.",
+      "bonus": "Launch Jonathan 3 times",
+      "bonus_rule": "launch",
+      "bonus_goal": 3,
+      "reward": 525,
+      "dialogue": [
+        {"speaker": "Jonathan", "text": "I moved the tape."},
+        {"speaker": "You", "text": "Toward me. That's new."},
+        {"speaker": "Jonathan", "text": "I spent all week making people stay as far away as possible. Then I watched Natalie go straight past me to get to my partner."},
+        {"speaker": "You", "text": "So now you're letting me in?"},
+        {"speaker": "Jonathan", "text": "Exactly as far as I want you."}
+      ],
+      "after": [
+        {"speaker": "You", "text": "You gave up an awful lot of floor to catch me with that step."},
+        {"speaker": "Jonathan", "text": "I had to. I was covering two places at once."},
+        {"speaker": "Kaden", "text": "Do you know what you did when they were too far apart?"},
+        {"speaker": "Jonathan", "text": "I am aware that both feet left the ground, yes."}
+      ],
+      "jumps": 3,
+      "stocks": 4,
+      "seconds": 150,
+      "music": "friendly_rivalry",
+      "stages": [
+        {
+          "kind": "weapon",
+          "goal": 1,
+          "opponents": ["jonathan"],
+          "stocks": 2,
+          "seconds": 230,
+          "weapons": true,
+          "phases": [
+            {"falls": 1, "skill": 0, "say": "I can cover the high ground too. Watch for Judgment Axe.", "ultimate": true}
+          ],
+          "objective": "Take 2 stocks from Jonathan. Use your weapon if you like. Jumps are free.",
+          "say": ["Jonathan", "Full reach this time. Watch the short staff in my other hand."]
+        }
+      ],
+      "aside": [
+        {"speaker": "You", "text": "What did you tell them to put in the spring invitation?"},
+        {"speaker": "Jonathan", "text": "Measurements."},
+        {"speaker": "You", "text": "Of the floor?"},
+        {"speaker": "Jonathan", "text": "And the door. Our staff rack goes through sideways. I want to know if theirs does."}
+      ]
+    },
+    {
+      "id": "c6m08",
+      "title": "Jovanni's Flashstep",
+      "kind": "aerial",
+      "goal": 4,
+      "opponents": ["jovanni"],
+      "arena": "mist",
+      "objective": "Catch Jovanni with 4 jumping attacks. Flashstep is ready from the start.",
+      "bonus": "Land a 3-hit combo on Jovanni",
+      "bonus_rule": "combo",
+      "bonus_goal": 3,
+      "reward": 540,
+      "dialogue": [
+        {"speaker": "Jovanni", "text": "Want the same advice I gave you before the semifinal?"},
+        {"speaker": "You", "text": "Guard up after the big swing. I remember."},
+        {"speaker": "Jovanni", "text": "Good. I've got a new one. When I use Flashstep, count how many times you see me."},
+        {"speaker": "You", "text": "How many should I get?"},
+        {"speaker": "Jovanni", "text": "One. The one you can hit."}
+      ],
+      "after": [
+        {"speaker": "Jovanni", "text": "You caught the second turn. How?"},
+        {"speaker": "You", "text": "You slow down just a little when you're looking for a place to go."},
+        {"speaker": "Jovanni", "text": "I used to. This time I was checking if there was enough room for two."},
+        {"speaker": "Jonathan", "text": "There was. Half a step to spare."}
+      ],
+      "stocks": 4,
+      "seconds": 155,
+      "first_ultimate": true,
+      "music": "jade_wind",
+      "stages": [
+        {
+          "kind": "technique",
+          "goal": 3,
+          "opponents": ["jovanni"],
+          "steps": [
+            {"do": "dodge", "count": 1, "text": "Dodge one attack"},
+            {"do": "special", "count": 2, "text": "Land 2 specials", "say": ["Jovanni", "Take the space before I can."]},
+            {"do": "throw", "count": 1, "text": "Throw Jovanni", "say": ["Jovanni", "Close enough. Turn me around."]}
+          ],
+          "seconds": 180,
+          "stocks": 4,
+          "objective": "Follow the turn. Dodge once, then land 2 specials and a throw.",
+          "say": ["Jovanni", "Try to catch me going the other way."]
+        }
+      ]
+    },
+    {
+      "id": "c6m09",
+      "title": "Kaden's Heavenfall",
+      "kind": "survive",
+      "goal": 30,
+      "opponents": ["kaden"],
+      "arena": "aurora",
+      "objective": "Stay in for 30 seconds. Kaden opens with Heavenfall ready.",
+      "bonus": "Land 5 jumping attacks across both rounds",
+      "bonus_rule": "air",
+      "bonus_goal": 5,
+      "reward": 560,
+      "dialogue": [
+        {"speaker": "Kaden", "text": "I kept Isaiah's tape. This one's where I land. That one's how far out the shockwave goes."},
+        {"speaker": "You", "text": "That's quite a bit farther than I remember."},
+        {"speaker": "Kaden", "text": "I was hoping you'd notice. Getting clear of me is only half of it."},
+        {"speaker": "Jovanni", "text": "Kaden, why's there a third mark?"},
+        {"speaker": "Kaden", "text": "That's where I'd like my partner to be."}
+      ],
+      "after": [
+        {"speaker": "You", "text": "You put your partner's mark in the space behind you."},
+        {"speaker": "Kaden", "text": "If I miss, that's the side I can't cover on the way down."},
+        {"speaker": "Jonathan", "text": "I could reach it from here."},
+        {"speaker": "Jovanni", "text": "I could be there by the time you landed."},
+        {"speaker": "Kaden", "text": "I know. I moved it three times until you both could."}
+      ],
+      "first_ultimate": true,
+      "stocks": 3,
+      "boss": true,
+      "music": "instructors_trial",
+      "stages": [
+        {
+          "kind": "duel",
+          "goal": 1,
+          "opponents": ["kaden"],
+          "stocks": 2,
+          "seconds": 240,
+          "weapons": false,
+          "phases": [
+            {"falls": 1, "skill": 0, "say": "Look up. Then look where I'm coming down.", "ultimate": true}
+          ],
+          "objective": "Win a two-stock match against Kaden. Watch for Heavenfall after his first fall.",
+          "say": ["Kaden", "You know all three marks. Let's see who gets there first."]
+        }
+      ],
+      "aside": [
+        {"speaker": "You", "text": "The paper's wearing through at the folds."},
+        {"speaker": "Kaden", "text": "It's been in my pocket all week. See that little dotted line?"},
+        {"speaker": "You", "text": "The other jumper?"},
+        {"speaker": "Kaden", "text": "That's you. At least that's how I've been practicing it."}
+      ]
+    },
+    {
+      "id": "c6m10",
+      "title": "A Rivalry Settled?",
+      "kind": "ffa",
+      "goal": 1,
+      "opponents": ["jonathan", "jovanni"],
+      "arena": "skyline",
+      "objective": "Play as {honor} against both rivals. Two stocks each. No weapons or ultimates.",
+      "bonus": "Land 4 jumping attacks as Kaden",
+      "bonus_rule": "air",
+      "bonus_goal": 4,
+      "reward": 580,
+      "dialogue": [
+        {"speaker": "Master George", "text": "For the next match the champion has a seat beside me."},
+        {"speaker": "You", "text": "Am I judging?"},
+        {"speaker": "Master George", "text": "You're working the corner. Your exhibition partner is about to need one."},
+        {"speaker": "$honor", "text": "One more favor. If you see me falling into an old habit, say something."},
+        {"speaker": "You", "text": "Even if I have to shout across the floor?"},
+        {"speaker": "$honor", "text": "Especially then."}
+      ],
+      "after": [
+        {"speaker": "Natalie", "text": "Match to {honor}. Now, who won the argument?"},
+        {"speaker": "Kaden", "text": "Jonathan jumped over my head."},
+        {"speaker": "Jonathan", "text": "You spent half the round keeping us at the end of your kick."},
+        {"speaker": "Jovanni", "text": "And every time I changed direction, you both came with me."},
+        {"speaker": "You", "text": "Want me to write all that down?"},
+        {"speaker": "Master George", "text": "Just give me one name. Who would you most like to face first in the gauntlet?"}
+      ],
+      "stocks": 2,
+      "seconds": 240,
+      "ultimates": false,
+      "weapons": false,
+      "music": "friendly_rivalry",
+      "hero": "kaden",
+      "variants": {
+        "honor": {
+          "kaden": {
+            "hero": "kaden",
+            "opponents": ["jonathan", "jovanni"],
+            "bonus": "Land 4 jumping attacks as Kaden",
+            "bonus_rule": "air",
+            "bonus_goal": 4
+          },
+          "jonathan": {
+            "hero": "jonathan",
+            "opponents": ["kaden", "jovanni"],
+            "bonus": "Launch opponents 3 times as Jonathan",
+            "bonus_rule": "launch",
+            "bonus_goal": 3
+          },
+          "jovanni": {
+            "hero": "jovanni",
+            "opponents": ["kaden", "jonathan"],
+            "bonus": "Dodge 2 attacks as Jovanni",
+            "bonus_rule": "dodge",
+            "bonus_goal": 2
+          }
+        }
+      },
+      "choice": {
+        "flag": "lead",
+        "when": "after",
+        "ask": "Who opens the gauntlet?",
+        "options": [
+          {
+            "value": "kaden",
+            "label": "Kaden. I want to test that landing.",
+            "reply": [
+              {"speaker": "Kaden", "text": "The third mark's yours. See if you can get to it before I turn."}
+            ]
+          },
+          {
+            "value": "jonathan",
+            "label": "Jonathan. I want the long side.",
+            "reply": [
+              {"speaker": "Jonathan", "text": "So you were watching my feet. I'll move the tape back out."}
+            ]
+          },
+          {
+            "value": "jovanni",
+            "label": "Jovanni. I want another look at that turn.",
+            "reply": [
+              {"speaker": "Jovanni", "text": "I can teach you the first half. Nobody knows how the second half goes yet."}
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "c6m11",
+      "title": "Young George's Exhibition",
+      "kind": "demo",
+      "goal": 3,
+      "opponents": ["younggeorge"],
+      "arena": "temple",
+      "objective": "Follow Young George on the old tape. Match his light, heavy and special attacks.",
+      "bonus": "Answer 2 attacks after blocking or dodging",
+      "bonus_rule": "counter",
+      "bonus_goal": 2,
+      "reward": 590,
+      "dialogue": [
+        {"speaker": "Nolan", "text": "I found another round at the end of the championship tape. Listen."},
+        {"speaker": "Young George", "text": "Can we do that again? I went too soon."},
+        {"speaker": "You", "text": "I've seen you do this kick before. Who were you waiting for?"},
+        {"speaker": "Master George", "text": "Hold the picture there. See that hand at the edge of the frame?"},
+        {"speaker": "You", "text": "Somebody's waving you in."},
+        {"speaker": "Master George", "text": "That was my partner. Take that side of the picture this time."}
+      ],
+      "after": [
+        {"speaker": "Young George", "text": "Did you get both of us in the shot this time?"},
+        {"speaker": "Nolan", "text": "That's the end of the tape."},
+        {"speaker": "You", "text": "We never even saw their face."},
+        {"speaker": "Master George", "text": "I know. That is why I wanted you to hear me ask."}
+      ],
+      "stocks": 4,
+      "seconds": 170,
+      "music": "rising_master",
+      "steps": [
+        {"do": "light", "count": 4, "text": "Match 4 light attacks", "say": ["Young George", "Follow my hands. Four quick ones."]},
+        {"do": "heavy", "count": 2, "text": "Match 2 heavy attacks", "say": ["Young George", "Turn your hips with me."]},
+        {"do": "special", "count": 2, "text": "Land 2 specials of your own", "say": ["Young George", "Put your own finish on it."]}
+      ],
+      "stages": [
+        {
+          "kind": "damage",
+          "goal": 110,
+          "opponents": ["younggeorge"],
+          "first_ultimate": true,
+          "stocks": 4,
+          "seconds": 75,
+          "objective": "Deal 110% damage to Young George in 75 seconds. Rising Master is ready.",
+          "say": ["Young George", "There you are. I was waiting for the wave."]
+        }
+      ],
+      "aside": [
+        {"speaker": "Nolan", "text": "There's a bit at the start where he fixes his hair in the camera lens."},
+        {"speaker": "You", "text": "Did he know it was recording?"},
+        {"speaker": "Master George", "text": "I do now."}
+      ]
+    },
+    {
+      "id": "c6m12",
+      "title": "The Instructor Gauntlet",
+      "kind": "gauntlet",
+      "goal": 1,
+      "opponents": ["$lead", "annemarie", "natalie"],
+      "arena": "blossoms",
+      "objective": "Face {lead}, Anne Marie and Natalie in order. Four stocks to take one from each.",
+      "bonus": "Clear the gauntlet without using an ultimate",
+      "bonus_rule": "no_ultimate",
+      "bonus_goal": 1,
+      "reward": 650,
+      "dialogue": [
+        {"speaker": "$lead", "text": "You asked for me first. Any last requests?"},
+        {"speaker": "You", "text": "Save me a seat for the spring trip."},
+        {"speaker": "Anne Marie", "text": "Getting a little ahead of yourself. I'm second."},
+        {"speaker": "Natalie", "text": "And if you get past both of them, I'm going to make you earn that seat."},
+        {"speaker": "You", "text": "I know. That's why I'd like to sit down afterwards."}
+      ],
+      "after": [
+        {"speaker": "Natalie", "text": "Your seat's safe. Where do you want the ribbon?"},
+        {"speaker": "You", "text": "Leave it across the board. I want to see what's underneath."},
+        {"speaker": "Master George", "text": "Here. Lift your end."},
+        {"speaker": "You", "text": "Those little marks are between the names. I thought they were points."},
+        {"speaker": "Master George", "text": "One mark for changing a plan that wasn't working. Another if you made it work for a partner, too."}
+      ],
+      "stocks": 4,
+      "seconds": 180,
+      "weapons": true,
+      "music": "instructors_trial",
+      "variants": {
+        "lead": {
+          "kaden": {
+            "aside": [
+              {"speaker": "Kaden", "text": "I used to think you wanted a rematch because I beat you to the high ground."},
+              {"speaker": "You", "text": "I want to be able to tell where you'll come down even when you're behind me."},
+              {"speaker": "Kaden", "text": "All right. I'll try to make it hard to tell."}
+            ]
+          },
+          "jonathan": {
+            "aside": [
+              {"speaker": "Jonathan", "text": "The tape's right where we left it. I measured twice."},
+              {"speaker": "You", "text": "What happens if I move it?"},
+              {"speaker": "Jonathan", "text": "I'll have to look at you. I suspect that's what you want."}
+            ]
+          },
+          "jovanni": {
+            "aside": [
+              {"speaker": "Jovanni", "text": "That turn you wanted another look at? Try stepping across with the other foot."},
+              {"speaker": "You", "text": "You're still giving me tips before we fight."},
+              {"speaker": "Jovanni", "text": "I've had a pretty good run with that. It took a champion to beat me."}
+            ]
+          }
+        }
+      }
+    },
+    {
+      "id": "c6m13",
+      "title": "An Unexpected Partnership",
+      "kind": "assist",
+      "goal": 11,
+      "opponents": ["$honor", "noel"],
+      "arena": "harbor",
+      "objective": "Land 11 hits with {relay} against your exhibition partner and Noel.",
+      "bonus": "Block 4 attacks while paired with Mason",
+      "bonus_rule": "block",
+      "bonus_goal": 4,
+      "reward": 640,
+      "dialogue": [
+        {"speaker": "You", "text": "{honor}, grab the other end of the ribbon. We should put it back."},
+        {"speaker": "$honor", "text": "I can't. Noel called my name first."},
+        {"speaker": "Noel", "text": "We need some practice against somebody who knows all our signals."},
+        {"speaker": "Master George", "text": "Three people have volunteered for the examination. Pick one. You have one round to work out a signal of your own."}
+      ],
+      "after": [
+        {"speaker": "Mason", "text": "When you need me, put your hand up like you're about to block."},
+        {"speaker": "You", "text": "Isn't that what I do when I need to block?"},
+        {"speaker": "Mason", "text": "Yes. That's when you need me."}
+      ],
+      "ally": "$relay",
+      "stocks": 4,
+      "seconds": 170,
+      "music": "the_championship",
+      "choice": {
+        "flag": "relay",
+        "when": "before",
+        "ask": "Who goes into the exam with you?",
+        "options": [
+          {
+            "value": "mason",
+            "label": "Mason. Give me time to turn.",
+            "reply": [
+              {"speaker": "Mason", "text": "You can have two seconds. After that we start charging rent."},
+              {"speaker": "You", "text": "Two's plenty. Take the inside."}
+            ]
+          },
+          {
+            "value": "owen",
+            "label": "Owen. Open a lane for me.",
+            "reply": [
+              {"speaker": "Owen", "text": "Left or right?"},
+              {"speaker": "You", "text": "Either. I want to follow you through this time."}
+            ]
+          },
+          {
+            "value": "kyle",
+            "label": "Kyle. Take the first opening.",
+            "reply": [
+              {"speaker": "Kyle", "text": "You know I will. What do you want me to do with the second?"},
+              {"speaker": "You", "text": "Leave it for me."}
+            ]
+          }
+        ]
+      },
+      "variants": {
+        "relay": {
+          "mason": {"bonus": "Block 4 attacks while paired with Mason", "bonus_rule": "block", "bonus_goal": 4},
+          "owen": {
+            "bonus": "Launch opponents 3 times alongside Owen",
+            "bonus_rule": "launch",
+            "bonus_goal": 3,
+            "after": [
+              {"speaker": "Owen", "text": "You tapped my shoulder just before I took off."},
+              {"speaker": "You", "text": "Was that all right? I didn't think you could hear me."},
+              {"speaker": "Owen", "text": "Perfect. Do it again tomorrow. I'll know you're coming with me."}
+            ]
+          },
+          "kyle": {
+            "bonus": "Land a 3-hit combo alongside Kyle",
+            "bonus_rule": "combo",
+            "bonus_goal": 3,
+            "after": [
+              {"speaker": "Kyle", "text": "I heard the clap. You can do it just once next time."},
+              {"speaker": "You", "text": "I did."},
+              {"speaker": "Kyle", "text": "Oh. That was somebody on the bench joining in."}
+            ]
+          }
+        }
+      },
+      "aside": [
+        {"speaker": "$coach", "text": "You remember the championship? I used to stand out here and wonder if you could hear a word I said."},
+        {"speaker": "You", "text": "I heard you. Even the bit about putting the snacks away."},
+        {"speaker": "$coach", "text": "Good. Bring some tomorrow. We might be here a while."}
+      ]
+    },
+    {
+      "id": "c6m14",
+      "title": "Two Against the Master",
+      "kind": "team_survival",
+      "goal": 42,
+      "opponents": ["mastergeorge"],
+      "arena": "courtyard",
+      "objective": "You and {relay} must both last 42 seconds against Master George.",
+      "bonus": "Land 10 hits yourself",
+      "bonus_rule": "hits",
+      "bonus_goal": 10,
+      "reward": 720,
+      "dialogue": [
+        {"speaker": "Master George", "text": "Would you like a moment to discuss your plan?"},
+        {"speaker": "You", "text": "No, thank you. I think we've got it."},
+        {"speaker": "Master George", "text": "Good. {relay}, would you mind standing on the other side?"},
+        {"speaker": "You", "text": "Actually, could we have that moment?"}
+      ],
+      "after": [
+        {"speaker": "$relay", "text": "Did you see him look at the board?"},
+        {"speaker": "You", "text": "Just once. I thought he was checking the time."},
+        {"speaker": "Master George", "text": "I ran out of space between your names."},
+        {"speaker": "Natalie", "text": "Shall I turn the board around again?"},
+        {"speaker": "Master George", "text": "Leave it. I can keep count for the last five."}
+      ],
+      "ally": "$relay",
+      "stocks": 4,
+      "first_ultimate": true,
+      "skill": -1,
+      "boss": true,
+      "music": "crimson_authority",
+      "variants": {
+        "relay": {
+          "mason": {
+            "aside": [
+              {"speaker": "Mason", "text": "I keep wanting to move us back to that first corner."},
+              {"speaker": "You", "text": "He's going to expect that."},
+              {"speaker": "Mason", "text": "I know. I'm working up to asking you to take it instead."}
+            ]
+          },
+          "owen": {
+            "aside": [
+              {"speaker": "Owen", "text": "You'll have to reach a little farther to tap me from there."},
+              {"speaker": "You", "text": "Just look for my hand. I won't let you go on your own."},
+              {"speaker": "Owen", "text": "All right. I'll take a look before I go."}
+            ]
+          },
+          "kyle": {
+            "aside": [
+              {"speaker": "Kyle", "text": "Nobody else clap this time. Please."},
+              {"speaker": "Noel", "text": "I'll sit on my hands."},
+              {"speaker": "Kyle", "text": "Thank you. I know how much you like to count along."}
+            ]
+          }
+        }
+      }
+    },
+    {
+      "id": "c6m15",
+      "title": "The Master's Standard",
+      "kind": "survive",
+      "goal": 25,
+      "opponents": ["mastergeorge"],
+      "arena": "dojo",
+      "objective": "Pass 5 tests. First, survive Master George's opening attack for 25 seconds.",
+      "bonus": "Land 5 counters across the five tests",
+      "bonus_rule": "counter",
+      "bonus_goal": 5,
+      "reward": 1200,
+      "dialogue": [
+        {"speaker": "Master George", "text": "I used to watch a student in the corner and ask how they would get out."},
+        {"speaker": "You", "text": "I got three different answers to that one."},
+        {"speaker": "Master George", "text": "Today I want to know what you see on the way back in. Stand with me, answer my strikes, then take the air."},
+        {"speaker": "$relay", "text": "When do I come in?"},
+        {"speaker": "Master George", "text": "Fourth. Then I'll ask for one last round alone."},
+        {"speaker": "You", "text": "And if I want to win that last round outright?"},
+        {"speaker": "Master George", "text": "Three knockouts before the bell, all your own. I would very much like to see you try."}
+      ],
+      "after": [
+        {"speaker": "Master George", "text": "There's the bell. You can stop counting."},
+        {"speaker": "You", "text": "Have I passed?"},
+        {"speaker": "Master George", "text": "You did. Now I have a question for the three of you. Who would you send to the spring meet?"},
+        {"speaker": "Kaden", "text": "Jonathan. He can reach me when I'm coming down."},
+        {"speaker": "Jonathan", "text": "Jovanni. He makes room where I can't."},
+        {"speaker": "Jovanni", "text": "Kaden. Every time I turn around, he's already there."},
+        {"speaker": "You", "text": "You three and me. That's two pairs. Where do we sign?"},
+        {"speaker": "Natalie", "text": "On the letter by the door. They've sent two people over to collect our reply."},
+        {"speaker": "You", "text": "Those bags are full. How long does it take to pick up a letter?"},
+        {"speaker": "Natalie", "text": "Depends. They'd like a warm-up while they wait."}
+      ],
+      "stocks": 4,
+      "skill": -1,
+      "boss": true,
+      "music": "crimson_authority",
+      "first_ultimate": true,
+      "stages": [
+        {
+          "kind": "riposte",
+          "goal": 3,
+          "opponents": ["mastergeorge"],
+          "stocks": 5,
+          "seconds": 165,
+          "skill": -1,
+          "ultimates": false,
+          "objective": "Watch for Crimson Palm. Block or dodge, then hit back immediately 3 times.",
+          "say": ["Master George", "Watch the open hand. Wait for it to come to you."]
+        },
+        {
+          "kind": "aerial",
+          "goal": 4,
+          "opponents": ["mastergeorge"],
+          "stocks": 5,
+          "seconds": 155,
+          "skill": -1,
+          "objective": "Land 4 jumping attacks on Master George.",
+          "say": ["Kaden", "Over his shoulder. Pick your landing before you go."]
+        },
+        {
+          "kind": "assist",
+          "goal": 9,
+          "opponents": ["mastergeorge"],
+          "ally": "$relay",
+          "seconds": 135,
+          "stocks": 4,
+          "skill": -1,
+          "objective": "Fight beside {relay}. Land 9 hits yourself before time runs out.",
+          "say": ["$relay", "There you are. I was waiting for the signal."]
+        },
+        {
+          "kind": "survive",
+          "goal": 75,
+          "opponents": ["mastergeorge"],
+          "stocks": 5,
+          "secret_falls": 3,
+          "phases": [
+            {"falls": 1, "skill": 0, "say": "I see where you found the opening."},
+            {"falls": 2, "skill": 0, "say": "Watch my cane. This is where I plant it.", "ultimate": true}
+          ],
+          "objective": "Last 75 seconds alone to pass. For a secret victory, score 3 KOs yourself.",
+          "say": ["Master George", "Just us now. The bell is yours if you can take it."]
+        }
+      ],
+      "aside": [
+        {"speaker": "You", "text": "You put your own name on the board."},
+        {"speaker": "Master George", "text": "Yes. Just below yours."},
+        {"speaker": "You", "text": "Who's been keeping track of your marks?"},
+        {"speaker": "Master George", "text": "Everybody, I imagine."}
+      ],
+      "secret_after": [
+        {"speaker": "Natalie", "text": "Three. Stop the clock."},
+        {"speaker": "Master George", "text": "Would you three please stop arguing over who taught that last one and give me a hand?"},
+        {"speaker": "Kaden", "text": "I was giving Jonathan credit."},
+        {"speaker": "Jonathan", "text": "I was giving it to Jovanni."},
+        {"speaker": "Jovanni", "text": "Well, I was giving it to Kaden."},
+        {"speaker": "You", "text": "Here. Take my hand."},
+        {"speaker": "Master George", "text": "Thank you. Put all four names on the reply, Natalie. Now, where shall I leave my bag?"},
+        {"speaker": "You", "text": "There's room on the bench next to mine."},
+        {"speaker": "Master George", "text": "Good. Shoes by the door, bag on the bench. I'm ready."},
+        {"speaker": "You", "text": "For what?"},
+        {"speaker": "Master George", "text": "My first lesson. Do I get a warm-up?"},
+        {"speaker": "You", "text": "This is the warm-up."},
+        {"speaker": "Owen", "text": "I've waited a long time to hear somebody tell him that."},
+        {"speaker": "Natalie", "text": "Make room for two more. Those bags by the door belong to the pair from across the river."},
+        {"speaker": "Master George", "text": "Well, instructor? How shall we say hello?"}
+      ]
+    }
+  ]
+}

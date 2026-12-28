@@ -6,9 +6,12 @@ const Kit = preload("res://UI/Screens/select_kit.gd")
 const Data = preload("res://UI/Screens/results_data.gd")
 const Banner = preload("res://UI/hud/player_banner.gd")
 const Badge = preload("res://Scripts/meta/shop_badge.gd")
+const ROWS_PER_PAGE := 7
 
 var data: Data
 var page := 0
+var tabs: Array[String] = []
+var _pages: Array[Dictionary] = []
 var elapsed := 0.0
 var _banners: Array[Dictionary] = []
 var _names: PackedStringArray = []
@@ -21,6 +24,26 @@ func _ready() -> void:
 
 func setup(model: Data) -> void:
 	data = model
+	page = 0
+	tabs.clear()
+	_pages.clear()
+	if not data.leaders.is_empty():
+		tabs.append("Highlights")
+		_pages.append({"rows": Data.HIGHLIGHTS, "highlights": true})
+	tabs.append_array(["Match stats", "Techniques"])
+	for rows: Array in Data.PAGES:
+		_pages.append({"rows": rows})
+	_add_pages("Progress", data.progress)
+	var unlocks: Array[Dictionary] = []
+	var item_names := {}
+	if not data.cosmetics.is_empty():
+		for item: Dictionary in Content.shop.get("items", []):
+			item_names["%s:%s" % [item.category, item.id]] = item.name
+	for reward in data.cosmetics:
+		var key := "%s:%s" % [reward.category, reward.id]
+		unlocks.append({"type": str(reward.category).capitalize(),
+			"name": item_names.get(key, reward.get("name", str(reward.id).capitalize())), "value": "New", "new": true})
+	_add_pages("Unlocks (%d)" % unlocks.size(), unlocks)
 	_names.clear()
 	_banners.clear()
 	for p in data.players:
@@ -29,8 +52,14 @@ func setup(model: Data) -> void:
 	queue_redraw()
 
 
+func _add_pages(title: String, entries: Array[Dictionary]) -> void:
+	for start in range(0, entries.size(), ROWS_PER_PAGE):
+		tabs.append(title if start == 0 else "+%d" % mini(ROWS_PER_PAGE, entries.size() - start))
+		_pages.append({"details": entries.slice(start, start + ROWS_PER_PAGE)})
+
+
 func select_page(index: int) -> void:
-	page = posmod(index, Data.PAGES.size())
+	page = posmod(index, maxi(1, _pages.size()))
 	# Changing pages is immediate; the opening count-up only runs once.
 	elapsed = 2.0
 	queue_redraw()
@@ -58,6 +87,9 @@ func _process(delta: float) -> void:
 func _draw() -> void:
 	if data == null or size.x < 1.0 or size.y < 1.0:
 		return
+	if _pages[page].has("details"):
+		_draw_details(_pages[page].details)
+		return
 	if data.players.is_empty():
 		_text(T.font(&"body"), "No statistics recorded", Rect2(Vector2.ZERO, size), T.fs(&"body"), T.PAPER_MUTE)
 		return
@@ -69,7 +101,8 @@ func _draw() -> void:
 		draw_rect(r, Color(T.RED_DEEP, 0.28) if data.is_winner(i) else Color(T.INK_2, 0.72))
 		_header(i, Rect2(r.position, Vector2(r.size.x, head_h)))
 	T.draw_double(self, Vector2(0, head_h - 4.0), Vector2(size.x, head_h - 4.0), T.LINE, -5.0)
-	var rows: Array = Data.PAGES[page]
+	var rows: Array = _pages[page].rows
+	var highlights: bool = _pages[page].get("highlights", false)
 	for index in rows.size():
 		var row: Array = rows[index]
 		var key := str(row[0])
@@ -78,18 +111,43 @@ func _draw() -> void:
 		var text_rect := Rect2(4, y, float(m.label) - 16.0, row_h)
 		_text(T.style_font(&"label"), str(row[1]), text_rect, T.fs(&"label"), Color(T.PAPER_DIM, progress), false)
 		draw_line(Vector2(0, y + row_h), Vector2(size.x, y + row_h), T.LINE_SOFT)
-		var best := -1.0
-		for p in data.players:
-			best = maxf(best, Data.stat(p, key))
+		var best := float(data.leaders.get(key, 0.0))
+		if not highlights:
+			for p in data.players:
+				best = maxf(best, Data.stat(p, key))
 		for slot in data.players.size():
 			var p := data.players[slot]
 			var lead := Data.stat(p, key) == best and best > 0.0 and key not in ["falls", "damage_taken"]
 			var r := column_rect(slot)
+			if highlights and lead:
+				draw_rect(Rect2(r.position.x + 2, y + 1, r.size.x - 4, row_h - 2), Color(T.GOLD, 0.15 * progress))
+			var color := T.PAPER if lead else T.PAPER_DIM
+			if highlights:
+				color = T.GOLD if lead else T.PAPER_MUTE
 			_text(T.font(&"num"), Data.stat_text(p, key, progress), Rect2(r.position.x + 8, y, r.size.x - 16, row_h),
-				T.fs(&"num"), Color(T.PAPER if lead else T.PAPER_DIM, progress))
-	if page == 1:
-		_text(T.font(&"body"), "A successful combo lands two or more uninterrupted hits.",
+				T.fs(&"num"), Color(color, progress))
+	if rows.size() == 5:
+		var note := "Gold marks the leaders. Recoveries count returns from offstage. Dodges count attacks evaded." if highlights else "A successful combo lands two or more uninterrupted hits."
+		_text(T.font(&"body"), note,
 			Rect2(4, head_h + row_h * 5.0, size.x - 8, row_h), T.fs(&"small"), T.PAPER_MUTE, false)
+
+
+func _draw_details(entries: Array) -> void:
+	var h := minf(size.y / entries.size(), 86.0)
+	for i in entries.size():
+		var entry: Dictionary = entries[i]
+		var color := T.GOLD if entry.get("new", false) else T.PAPER
+		var y := i * h
+		draw_rect(Rect2(0, y, size.x, h - 2), Color(T.INK_3, 0.82))
+		draw_rect(Rect2(0, y, 5, h - 2), color if entry.get("new", false) else T.RED)
+		_text(T.font(&"body"), entry.type, Rect2(18, y, size.x * 0.25 - 24, h), T.fs(&"small"), T.PAPER_DIM, false)
+		_text(T.font(&"display"), entry.name, Rect2(size.x * 0.25, y, size.x * 0.49, h), T.fs(&"h3"), color, false)
+		_text(T.font(&"strong"), entry.value, Rect2(size.x * 0.75, y, size.x * 0.24, h), T.fs(&"label"), color)
+		if entry.has("ratio"):
+			var bar := Rect2(size.x * 0.25, y + h - 6, size.x * 0.48, 3)
+			draw_rect(bar, T.LINE)
+			bar.size.x *= clampf(float(entry.ratio), 0.0, 1.0)
+			draw_rect(bar, T.GOLD)
 
 
 func _header(slot: int, rect: Rect2) -> void:
@@ -141,7 +199,7 @@ func banner_item(slot: int) -> Dictionary:
 
 
 func _get_tooltip(at: Vector2) -> String:
-	if data == null:
+	if data == null or _pages[page].has("details"):
 		return ""
 	for i in data.players.size():
 		if column_rect(i).has_point(at) and at.y < float(metrics().header):

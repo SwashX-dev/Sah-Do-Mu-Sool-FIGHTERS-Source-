@@ -2,10 +2,11 @@
 
 <!-- Written by Tools/build/make_cosmetics.py from Source/Data. Change the data, then run it again. -->
 
-Everything here is bought with golden coins, which come only from playing. The game has no real-money purchases.
+Shop purchases use golden coins. Exclusive cosmetics come from achievements, events and promotional rewards. The game has no real-money purchases.
 
 - [Coins](#coins)
 - [Shop](#shop)
+- [Exclusive cosmetics](#exclusive-cosmetics)
 - [Mastery](#mastery)
 - [Rarities](#rarities)
 - [Crates](#crates)
@@ -22,7 +23,7 @@ Everything here is bought with golden coins, which come only from playing. The g
 
 A match has to last at least 20 seconds to pay. The first paid win of the day adds 200 coins. Finishing all 16 tutorial chapters pays 100 coins once. Custom matches on one computer, local multiplayer and Training pay nothing.
 
-The daily bonus is 1000 coins, once per UTC day. The 45 story missions pay 14430 coins in total, each one the first time you clear it.
+The daily bonus is 1000 coins, once per UTC day. The 90 story missions pay 36905 coins in total, each one the first time you clear it.
 
 The Velvet Lounge starts with practice chips that never touch your coins. If you switch to golden coins, you can win or lose them there.
 
@@ -278,6 +279,61 @@ Looks only.
 | Training Headband | 350 |
 | Glasses | 400 |
 | Ear Studs | 350 |
+
+## Exclusive cosmetics
+
+These items have no stat bonuses and cannot be bought with coins.
+
+| Item | Category | How to unlock |
+| :--- | :--- | :--- |
+| George Slayer | Player Title | Win the solo Grandmaster Trial. |
+| Grandmaster Slayer | Outfit | Win the solo Grandmaster Trial. |
+| Crimson Trial | Profile Frame | Win the solo Grandmaster Trial. |
+| Broken Cane | Profile Icon | Win the solo Grandmaster Trial. |
+| Slayer’s Salute | Victory Pose | Win the solo Grandmaster Trial. |
+| Grandmaster Trial | Uniform Badge | Win the solo Grandmaster Trial. |
+| Brothers in Arms | Player Title | Win Two Against the Master. |
+| Twin Crimson | Outfit | Win Two Against the Master. |
+| Brothers in Arms | Victory Pose | Win Two Against the Master. |
+| Cooperative Trial | Uniform Badge | Win Two Against the Master. |
+| OG Uniform Badge | Uniform Badge | Claim the OG Founders Event. |
+| OG Founder | Outfit | Claim the OG Founders Event. |
+| OG | Player Title | Claim the OG Founders Event. |
+| OG Founder | Profile Frame | Claim the OG Founders Event. |
+| OG Collection | Weapon Skin | Claim the OG Founders Event. |
+| Founder’s Victory | Victory Pose | Claim the OG Founders Event. |
+| Original Player | Player Banner | Claim the OG Founders Event. |
+| Golden OG | Knockout Effect | Claim the OG Founders Event. |
+| OG Nameplate | Nameplate | Claim the OG Founders Event. |
+| Skybreaker | Outfit | Earn 100 aerial knockouts. |
+| Holy Vanguard | Outfit | Win 50 matches as Kyle. |
+| Rosary Guardian | Outfit | Win 50 matches as Mason. |
+| Reality Fracture | Outfit | Win 50 matches as Gavin. |
+| Unstoppable Force | Outfit | Score 100 knockouts as Isaiah. |
+| Heartbeat | Profile Frame | Win with at least 200% damage. |
+| Perfect Discipline | Outfit | Win without losing a stock. |
+| The Untouchable | Outfit | Win online without taking damage. |
+| Engraved Collection | Weapon Skin | Pick up and win with each weapon type. |
+| The Original Rival | Player Banner | Clear every mission in Chapters 4–6. |
+| Rivalry | Outfit | Clear every mission in Chapters 4–6. |
+| High Honor | Outfit | Clear all chapters on Advanced or higher. |
+| The Completionist | Outfit | Earn three stars on every mission. |
+| Centurion | Outfit | Win 100 online matches. |
+| Veteran | Outfit | Win 500 online matches. |
+| Legend of the Dojo | Outfit | Earn Legend of the Dojo. |
+| Legend of the Dojo | Player Title | Earn Legend of the Dojo. |
+| Dojo Legend | Profile Frame | Earn Legend of the Dojo. |
+| Legend’s Victory | Victory Pose | Earn Legend of the Dojo. |
+| Developer’s Blackout | Outfit | Redeem a developer code. |
+| Imperial Crimson | Outfit | Redeem a developer code. |
+| White Phantom | Outfit | Redeem a developer code. |
+| Golden Dragon · Imperial | Outfit | Redeem a developer code. |
+| Midnight Sovereign | Outfit | Redeem a developer code. |
+| Emerald Specter | Outfit | Redeem a developer code. |
+| Crimson Lightning | Weapon Skin | Redeem a developer code. |
+| Developer’s Choice | Profile Frame | Redeem a developer code. |
+| Founder-Approved | Uniform Badge | Redeem a developer code. |
+| Obsidian | Victory Pose | Redeem a developer code. |
 
 ## Mastery
 

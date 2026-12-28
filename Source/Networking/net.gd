@@ -21,6 +21,10 @@ signal match_starting(cfg: Dictionary, local_slot: int)
 signal rematch_changed(votes: Array) ## one entry per slot: true, false or null while undecided
 signal returned_to_lobby()
 signal lounge_message(sender: int, message: Dictionary)
+## A private delivery to this player. The sender is the room visit ID, not a persistent account ID.
+signal gift_message(sender_id: String, message: Dictionary)
+## Host setup/start/frame, or one guest's hello/ready/input, only in a minigame room.
+signal minigame_message(sender: int, message: Dictionary)
 signal match_aborted(reason: String)
 ## This player's own choice (or a CPU the host picked) was refused or replaced. kind: no_george, no_custom, bad_custom.
 signal loadout_rejected(kind: String, message: String)
@@ -59,6 +63,12 @@ const MAX_BAD_MESSAGES := 20
 ## [per second, at once]. Senders keep to the first of each pair of limits, receivers allow for bunched arrivals.
 const TEXT_RATE := [1.0, 5.0]
 const TEXT_RATE_IN := [1.5, 8.0]
+const GIFT_RATE := [8.0, 24.0]
+const GIFT_RATE_IN := [10.0, 32.0]
+const MINI_INPUT_RATE := [45.0, 45.0] # 30 guest inputs/s
+const MINI_COMMAND_RATE := [6.0, 10.0]
+# The host sends 20 snapshots/s plus roster and readiness changes from all five guests.
+const MINI_HOST_RATE_IN := [60.0, 120.0]
 const VOICE_RATE := [60.0, 30.0]
 const VOICE_BYTES := [24000.0, 12000.0]
 const VOICE_RATE_IN := [75.0, 60.0]
@@ -141,6 +151,8 @@ var _peer_result := {}
 var _votes: Array = [null, null]
 var _slot := 0
 var _lounge := false
+var _minigames := false
+var _minigame_locked := false # host admission gate, reconnects still allowed
 var _peers: Dictionary = {} # slot -> authenticated human link, reconnect identity and timers
 var _attempts: Dictionary = {} # host handshake nonce -> independent connection attempt
 var _pending: Dictionary = {} # opened link -> attempt, awaiting hello
@@ -192,6 +204,7 @@ func create_room(opts: Dictionary = {}) -> void:
 	leave_room()
 	_host = true
 	_lounge = opts.get("lounge") == true
+	_minigames = not _lounge and opts.get("minigames") == true
 	_load_identity(opts)
 	_settings = Proto.clean_settings(opts.get("settings"), DEFAULT_SETTINGS, _content_ids("arena_ids"))
 	_code_tries = 0
@@ -240,7 +253,7 @@ func leave_room() -> void:
 ## With `custom` (CustomFighter.active()) the other two are ignored. What the room does not allow is refused
 ## with loadout_rejected and the previous choice stays.
 func set_loadout(char_id: String, rarity_id: String, custom: Dictionary = {}) -> void:
-	if state in [S.IN_MATCH, S.RESULTS]:
+	if state in [S.IN_MATCH, S.RESULTS] or _minigame_locked:
 		return
 	if custom.is_empty() and (not Proto.is_id(char_id, 32) or not Proto.is_id(rarity_id, 24)):
 		return
@@ -266,7 +279,7 @@ func set_loadout(char_id: String, rarity_id: String, custom: Dictionary = {}) ->
 
 
 func set_ready(ready: bool) -> void:
-	if state not in [S.LOBBY, S.WAITING] or lobby.is_empty() or _lounge or local_slot() >= lobby.players.size():
+	if state not in [S.LOBBY, S.WAITING] or lobby.is_empty() or _lounge or _minigames or local_slot() >= lobby.players.size():
 		return
 	if not ready:
 		_invalidate_start()
@@ -430,7 +443,7 @@ func _open_room() -> void:
 	_enter_phase("open")
 	_token = ""
 	lobby = {"code": _room.code, "host_slot": 0, "settings": _settings.duplicate(), "lounge": _lounge,
-		"players": [_new_player(0, _me)]}
+		"minigames": _minigames, "players": [_new_player(0, _me)]}
 	lobby.players[0].voice = _voice_on
 	_mark("room_ms")
 	_set_state(S.WAITING)
@@ -531,7 +544,7 @@ func _on_find(m: Dictionary) -> void:
 		if _attempts.has(m.nj):
 			_send_offer(true, _attempts[m.nj])
 			return
-		if slot < 0 and (m.token != "" or state not in [S.WAITING, S.LOBBY] or not _start.is_empty()):
+		if slot < 0 and (m.token != "" or not _can_edit() or not _start.is_empty()):
 			why = "full"
 		elif slot < 0:
 			# Replace this caller's expired/retried attempt, never another guest's.
@@ -783,7 +796,7 @@ func _restored(slot: int = -1) -> void:
 	_linger_again()
 	if state in [S.LOBBY, S.WAITING] and not lobby.is_empty():
 		_send(_loadout_message())
-		if not _lounge:
+		if not _lounge and not _minigames:
 			_send({"t": "ready", "on": lobby.players[local_slot()].ready})
 	if state == S.RESULTS:
 		if not _my_result.is_empty():
@@ -1133,7 +1146,7 @@ func _on_hello(m: Dictionary, link: RefCounted = null) -> void:
 	var a: Dictionary = _pending[link]
 	_pending.erase(link)
 	var why := _mismatch(m)
-	if why == "" and (lobby.players.size() >= Proto.MAX_PLAYERS or state not in [S.WAITING, S.LOBBY] or not _start.is_empty()):
+	if why == "" and (lobby.players.size() >= Proto.MAX_PLAYERS or not _can_edit() or not _start.is_empty()):
 		why = "full"
 	if why != "":
 		link.send_ctl(Proto.encode_ctl({"t": "deny", "why": why, "info": _version()}))
@@ -1215,14 +1228,14 @@ func _on_message(m: Dictionary, sender: int = 0) -> void:
 				_apply_loadout(sender, m)
 				_sync_lobby()
 		"ready":
-			if _host and _can_edit() and not _lounge and _peers.has(sender):
+			if _host and _can_edit() and not _lounge and not _minigames and _peers.has(sender):
 				if not m.on:
 					_invalidate_start()
 				lobby.players[sender].ready = m.on
 				_sync_lobby()
 				_check_all_ready()
 		"start":
-			if not _host and not _lounge:
+			if not _host and not _lounge and not _minigames:
 				_on_start(m)
 		"start_ack":
 			if _host and _start.get("mid") == m.mid and _peers.has(sender):
@@ -1307,6 +1320,17 @@ func _on_message(m: Dictionary, sender: int = 0) -> void:
 		"lounge":
 			if _lounge:
 				lounge_message.emit(sender if _host else 0, m.message.duplicate(true))
+		"gift":
+			if _host and _present(sender) and _spend("gift", _player_id(sender), 1.0, GIFT_RATE_IN):
+				_pass_gift(sender, m.target, m.message)
+		"gift_from":
+			if not _host and _link != null and m.target == _player_id(local_slot()) and m.id != m.target \
+					and _present(local_slot()) and _present(_slot_of_player(m.id)) and _spend("gift", m.id, 1.0, GIFT_RATE_IN):
+				gift_message.emit(m.id, m.message)
+		"minigame":
+			if _minigames and state in [S.WAITING, S.LOBBY] and _present(sender) and (m.message.op in Proto.HOST_OPS) != _host \
+					and _spend_minigame(sender, m.message.op):
+				minigame_message.emit(sender, m.message)
 
 
 func _take_lobby(l: Dictionary) -> void:
@@ -1321,6 +1345,7 @@ func _take_lobby(l: Dictionary) -> void:
 	lobby = l
 	_settings = l.settings
 	_lounge = l.get("lounge", false)
+	_minigames = l.get("minigames", false)
 
 
 func _apply_loadout(slot: int, wanted: Dictionary) -> void:
@@ -1437,7 +1462,7 @@ func _sync_lobby() -> void:
 
 
 func _check_all_ready() -> void:
-	if not _host or state not in [S.LOBBY, S.WAITING] or _lounge or not _start.is_empty() or _any_interrupted() or lobby.players.size() < 2:
+	if not _host or state not in [S.LOBBY, S.WAITING] or _lounge or _minigames or not _start.is_empty() or _any_interrupted() or lobby.players.size() < 2:
 		return
 	for p: Dictionary in lobby.players:
 		if not p.ready or not p.connected:
@@ -1460,7 +1485,7 @@ func _begin_match() -> void:
 func _on_start(m: Dictionary) -> void:
 	var mine_slot := local_slot()
 	var willing: bool = (state == S.LOBBY and lobby.players[mine_slot].ready) or (state == S.RESULTS and _votes[mine_slot] == true)
-	if not willing or m.lobby.players.size() != lobby.players.size() or m.lobby.get("lounge", false):
+	if not willing or m.lobby.players.size() != lobby.players.size() or m.lobby.get("lounge", false) or m.lobby.get("minigames", false):
 		_send({"t": "start_fail", "mid": m.mid, "why": "not_ready"})
 		return
 	var l: Dictionary = m.lobby
@@ -1730,6 +1755,8 @@ func _reset() -> void:
 	_budgets.clear()
 	_host = false
 	_lounge = false
+	_minigames = false
+	_minigame_locked = false
 	_multi = false
 	_slot = 0
 
@@ -1765,7 +1792,7 @@ func _content_hash() -> String:
 	return str(content.content_hash()).left(128) if content != null else ""
 
 func _can_edit() -> bool:
-	return _host and not lobby.is_empty() and state in [S.LOBBY, S.WAITING]
+	return _host and not _minigame_locked and not lobby.is_empty() and state in [S.LOBBY, S.WAITING]
 
 
 func add_cpu(char_id: String, difficulty: String, team: int = 0) -> void:
@@ -1912,16 +1939,94 @@ func send_lounge(message: Dictionary, target: int = -1) -> void:
 		_send(packet)
 
 
+# ---- Addressed gifts ----
+
+## True only means the link accepted the message. Only the recipient's signed receipt proves delivery.
+func send_gift(target_id: String, message: Dictionary) -> bool:
+	var me := local_slot()
+	if not in_room() or not _present(me) or target_id == _player_id(me) or not _present(_slot_of_player(target_id)):
+		return false
+	var clean := Proto.clean_gift(message)
+	if clean.is_empty() or not _spend("gift", _player_id(me), 1.0, GIFT_RATE):
+		return false
+	if _host:
+		return _pass_gift(me, target_id, clean)
+	return _link != null and _link.send_ctl(Proto.encode_ctl({"t": "gift", "target": target_id, "message": clean}))
+
+
+## Only the host relays. Resolve the visit ID at delivery time, since seats can move or be reused.
+func _pass_gift(sender: int, target_id: String, message: Dictionary) -> bool:
+	var target := _slot_of_player(target_id)
+	if sender == target or not _present(target):
+		return false
+	var id := _player_id(sender)
+	if target == 0:
+		gift_message.emit(id, message)
+		return true
+	return _send_to(target, {"t": "gift_from", "id": id, "target": target_id, "message": message})
+
+
+# ---- Host-run minigames ----
+
+func set_minigames(on: bool) -> bool:
+	if not _can_edit() or _lounge or not _start.is_empty():
+		return false
+	if _minigames != on:
+		_minigames = on
+		lobby.minigames = on
+		_roster_changed()
+	return true
+
+
+## Freeze new admissions and loadout edits during a round. An interrupted player keeps their seat.
+func set_minigame_locked(on: bool) -> bool:
+	if not _host or not _minigames or not in_room():
+		return false
+	_minigame_locked = on
+	return true
+
+
+## The host may address one guest or all connected guests. Guest commands always go to the host.
+func send_minigame(message: Dictionary, target: int = -1) -> bool:
+	if not _minigames or state not in [S.WAITING, S.LOBBY] or not in_room() or target < -1 or target >= lobby.players.size():
+		return false
+	var clean := Proto.clean_minigame(message)
+	if clean.is_empty() or (clean.op in Proto.HOST_OPS) != _host:
+		return false
+	var packet := Proto.encode_ctl({"t": "minigame", "message": clean})
+	if not _host:
+		return target in [-1, 0] and _present(0) and _link != null and _spend_minigame(local_slot(), clean.op) and _link.send_ctl(packet)
+	var sent := false
+	for slot: int in _peers:
+		if (target == -1 or slot == target) and _present(slot):
+			if _peers[slot].link.send_ctl(packet):
+				sent = true
+	return sent
+
+
+func _spend_minigame(slot: int, op: String) -> bool:
+	if slot == 0:
+		return _spend("mini_host", _player_id(0), 1.0, MINI_HOST_RATE_IN)
+	var rate := MINI_INPUT_RATE if op == "input" else MINI_COMMAND_RATE
+	return _spend("mini_" + op, _player_id(slot), 1.0, rate)
+
+
 # ---- Room text and voice ----
 # Both go through the host, who knows every sender by their connection. Nothing is stored or logged.
 
 ## Everybody with a seat, without the CPUs: {slot, id, name, char, team, connected, voice, me}.
 func room_members() -> Array:
 	var out := []
-	for p: Dictionary in lobby.get("players", []):
-		if p.get("kind") != "cpu":
-			out.append({"slot": p.slot, "id": p.id, "name": p.name, "char": p.char, "team": p.team, "connected": p.connected,
-				"voice": p.voice, "me": p.slot == local_slot()})
+	var players: Variant = lobby.get("players")
+	if not players is Array:
+		return out
+	for slot in players.size():
+		var p: Variant = players[slot]
+		# A state change can expose a partial seat. Never invent a recipient ID or infer a connection.
+		if not p is Dictionary or p.get("kind", "human") != "human" or p.get("slot") != slot or not Proto.is_hex(p.get("id"), 16):
+			continue
+		out.append({"slot": slot, "id": p.id, "name": p.get("name", "Player"), "char": p.get("char", "noel"),
+				"team": p.get("team", 0), "connected": p.get("connected") == true, "voice": p.get("voice") == true, "me": slot == local_slot()})
 	return out
 
 
@@ -2148,9 +2253,8 @@ func _session_peer(slot: int, peer_state: int) -> void:
 		_session.set_peer_state(peer_state)
 
 
-func _send_to(slot: int, msg: Dictionary) -> void:
-	if _peers.has(slot) and _peers[slot].link != null:
-		_peers[slot].link.send_ctl(Proto.encode_ctl(msg))
+func _send_to(slot: int, msg: Dictionary) -> bool:
+	return _peers.has(slot) and _peers[slot].link != null and _peers[slot].link.send_ctl(Proto.encode_ctl(msg))
 
 
 func _send_welcome(slot: int) -> void:

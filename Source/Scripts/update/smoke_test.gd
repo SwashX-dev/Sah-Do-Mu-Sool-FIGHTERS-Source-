@@ -4,24 +4,28 @@ extends Node
 
 const C = preload("res://Scripts/sim/sim_const.gd")
 const Outfit = preload("res://Scripts/match/outfit.gd")
+const LegacyGear = preload("res://Scripts/match/legacy_gear.gd")
 const Theme2D = preload("res://UI/theme/ui_theme.gd")
 const Custom = preload("res://Scripts/story/custom_fighter.gd")
+const Story = preload("res://Scripts/story/story_progress.gd")
+const Exclusive = preload("res://Scripts/meta/exclusive.gd")
 const MATCH_SIM := "res://Scripts/sim/match_sim.gd"
 const MAIN_SCENE_FRAMES := 30
 const SIM_TICKS := 600
 const TIME_LIMIT_MS := 240000
-const RELEASE_VERSION := "2.0.0"
+const RELEASE_VERSION := "2.1.0"
 const FIGHTERS: PackedStringArray = ["noel", "kyle", "kaden", "gavin", "isaiah", "logan", "nolan", "mason", "owen", "jonathan",
 	"jovanni", "natalie", "annemarie", "younggeorge", "mastergeorge"]
 ## The ordinary rarities. Grandmaster is separate and belongs to Master George alone.
 const RARITIES: PackedStringArray = ["shattered", "cursed", "weakened", "worn", "standard", "refined", "uncommon", "enhanced", "rare",
 	"elite", "epic", "exalted", "legendary", "ascendant", "mythical", "divine", "celestial", "ethereal", "transcendent"]
 const ARENA_COUNT := 22
-const MISSION_COUNT := 45
+const MISSION_COUNT := 90
 const SCREENS: PackedStringArray = ["shop", "battle", "lounge", "tutorial", "story", "story_match", "dojo_hub", "boss", "creator", "mastery",
-	"social", "voice", "daily", "patch_notes"]
-## Opened one after the other from the menu. None of them connects, records or pays anything by itself.
-const VISITED: Array[StringName] = [&"story", &"boss", &"creator", &"mastery", &"social", &"voice", &"daily"]
+	"social", "voice", "daily", "patch_notes", "events", "achievements", "redeem", "minigames", "profile", "gifts"]
+## Open screens on a disposable profile without joining a room, claiming rewards or sending gifts.
+const VISITED: Array[StringName] = [&"story", &"boss", &"creator", &"mastery", &"social", &"voice", &"daily",
+	&"events", &"achievements", &"redeem", &"minigames", &"profile", &"gifts"]
 ## The combination from the design brief: one star at six, and a body, moveset and ultimate of three different fighters.
 const CUSTOM := {"name": "Smoke Test", "base": "gavin", "moveset": "kaden", "ultimate": "owen", "look": {},
 	"gear": {"weapon": "spear", "outfit": "dragon"}}
@@ -63,6 +67,7 @@ func _run() -> void:
 		_check(FileAccess.file_exists(path) and JSON.parse_string(FileAccess.get_file_as_string(path)) is Dictionary,
 			file + " configuration is packaged")
 	_check_missions()
+	_check_patch_notes()
 	for name: String in ["game.txt", "godot.txt", "webrtc_libdatachannel.txt"]:
 		_check(FileAccess.file_exists("res://Licenses/" + name), "licence %s is packaged" % name)
 	if _failures.is_empty():
@@ -98,6 +103,13 @@ func _check_content(content: Node) -> void:
 		"Grandmaster exists outside the ordinary rarities")
 	_check(Array(content.call("rarities_for", "mastergeorge")) == ["grandmaster"], "Master George has no other rarity")
 	_check(content.get("errors").is_empty(), "content validation succeeds: %s" % str(content.get("errors")).left(400))
+	var rewards := {}
+	for item: Dictionary in content.shop.get("items", []):
+		if item.has("exclusive"):
+			rewards[item.category + ":" + item.id] = item.exclusive
+	for group: String in Exclusive.GROUPS:
+		for key: String in Exclusive.items_for(group):
+			_check(rewards.get(key) == Exclusive.source(key), "%s has its exclusive unlock source" % key)
 	for id in characters:
 		var data: Dictionary = content.call("character", id)
 		_check(not data.is_empty() and data.has("moves"), "character %s loads" % id)
@@ -155,7 +167,7 @@ func _check_scene(characters: PackedStringArray, arena_id: String) -> void:
 		var players: Array[Dictionary] = []
 		for i in count:
 			var fighter: String = ["kyle", "kaden"][i] if count == 2 else characters[(i + characters.size() - count) % characters.size()]
-			var outfit := "classic" if fighter == "kyle" else "tank"
+			var outfit := "classic" if fighter == "kyle" else ("tank" if i % 2 else "sleeveless")
 			players.append({"name": "CPU %d" % i, "char": fighter,
 				"rarity": "grandmaster" if fighter == "mastergeorge" else "standard", "kind": "cpu", "local_slot": -1, "difficulty": "normal", "team": 0, "gear": {"outfit": outfit}})
 		await app.start_match({"seed": 7, "arena": arena_id, "stocks": 3, "time": 420, "balanced": false,
@@ -210,11 +222,18 @@ func _check_art(id: String, folder: String) -> void:
 		_check(ResourceLoader.exists(atlas) and load(atlas) is Texture2D, "%s loads" % atlas)
 	# A missing outfit silently falls back to the base sprite in the game.
 	# Check every packaged sheet without decoding hundreds of textures at boot.
-	var variants: Dictionary = Outfit.manifest(id).get("outfits", {})
+	var manifest: Dictionary = Outfit.manifest(id)
+	var variants: Dictionary = manifest.get("outfits", {})
+	_check(variants.has_all(["tank", "sleeveless"]), "%s has both tailored sleeveless cuts" % id)
 	var sheets := PackedStringArray(["weapon.webp"])
 	for i in last + 1:
 		sheets.append("atlas_%d.webp" % i)
-	for outfit: String in Outfit.IDS + Outfit.FABRICS.keys():
+	for sheet_name in sheets:
+		var mask := str(manifest.get("arms", {}).get(sheet_name, ""))
+		var mask_path := "res://Assets/Outfits/%s/%s" % [id, mask]
+		_check(not mask.is_empty() and ResourceLoader.exists(mask_path) and load(mask_path) is Texture2D,
+			"%s arm mask loads for %s" % [id, sheet_name])
+	for outfit: String in Outfit.IDS + Outfit.FABRICS.keys() + LegacyGear.FABRICS.keys():
 		if outfit == "classic" and id != "kyle":
 			continue
 		var cuts := [outfit]
@@ -222,7 +241,8 @@ func _check_art(id: String, folder: String) -> void:
 			# Dyed by the shader. With tailored sheets it borrows the cut and the cloth mask of two of them.
 			var fabric: Array = Outfit._fabric(id, outfit)
 			_check(fabric.size() == 5, "outfit %s/%s is tailored or dyed" % [id, outfit])
-			cuts = [] if variants.is_empty() or fabric.is_empty() else [str(fabric[0]), "white"]
+			# The five 2.0 fighters use shader dyes on the original body for other cuts.
+			cuts = [] if not variants.has("white") or fabric.is_empty() else [str(fabric[0]), "white"]
 		for cut: String in cuts:
 			var mapping: Dictionary = variants.get(cut, {})
 			for sheet_name in sheets:
@@ -232,14 +252,29 @@ func _check_art(id: String, folder: String) -> void:
 
 
 func _check_missions() -> void:
-	var ids := {}
-	for chapter in [1, 2, 3]:
-		var path := "res://Data/Story/chapter%d.json" % chapter
-		var data: Variant = JSON.parse_string(FileAccess.get_file_as_string(path)) if FileAccess.file_exists(path) else null
-		if _check(data is Dictionary and data.get("missions") is Array, "story chapter %d is packaged" % chapter):
-			for mission: Dictionary in data.missions:
-				ids[mission.get("id")] = true
-	_check(ids.size() >= MISSION_COUNT, "%d story missions found" % ids.size())
+	var art := "res://Assets/Story/rivals.png"
+	_check(ResourceLoader.exists(art) and load(art) is Texture2D, "Rivals story artwork loads")
+	_check(Story.chapters().size() == 6 and Story.missions().size() == MISSION_COUNT, "six chapters and 90 story missions load")
+	for chapter in range(1, 7):
+		var complete := true
+		for number in range(1, 16):
+			var id := "c%dm%02d" % [chapter, number]
+			complete = complete and Story.mission(id).get("chapter") == chapter
+		_check(complete, "all 15 missions load in chapter %d" % chapter)
+
+
+func _check_patch_notes() -> void:
+	var notes: Variant = JSON.parse_string(FileAccess.get_file_as_string("res://Data/patch_notes.json"))
+	if notes is Dictionary:
+		for entry: Dictionary in notes.get("releases", []):
+			if entry.get("version") != RELEASE_VERSION:
+				continue
+			var artwork := str(entry.get("artwork", ""))
+			_check(entry.get("display_version") == "2.1" and str(entry.get("name")).to_upper() == "RIVALS & LEGACY",
+				"patch notes identify Rivals & Legacy 2.1")
+			_check(ResourceLoader.exists(artwork) and load(artwork) is Texture2D, "featured patch artwork loads")
+			return
+	_check(false, "patch notes include " + RELEASE_VERSION)
 
 
 ## A new profile must never listen before the player asks for it. Nothing here opens a real microphone.

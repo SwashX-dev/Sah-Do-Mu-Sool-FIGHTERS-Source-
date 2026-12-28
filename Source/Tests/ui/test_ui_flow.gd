@@ -79,7 +79,7 @@ func _run() -> void:
 	await idle(6)
 	check(current() == "menu", "any key leaves the title (%s)" % current())
 	check(focus_text() == "Story Mode", "menu focuses Story Mode (%s)" % focus_text())
-	for group: Array in [["Story Mode", "Play Online", "Single Player", "Local Multiplayer", "Custom Match"], ["Dojo Hall", "Grandmaster Trial", "Mastery", "Tutorial", "Training", "Statistics"], ["My Fighters", "Create Fighter", "Daily Reward", "Open Crates", "Shop"], ["The Velvet Lounge", "Text Chat", "Voice Chat", "Patch Notes", "Settings", "Exit Game"]]:
+	for group: Array in [["Story Mode", "Play Online", "Single Player", "Local Multiplayer", "Custom Match", "Minigames"], ["Dojo Hall", "Grandmaster Trial", "Mastery", "Tutorial", "Training", "Statistics"], ["My Fighters", "Create Fighter", "Player Profile", "Achievements", "Daily Reward", "Open Crates", "Shop"], ["The Velvet Lounge", "Text Chat", "Voice Chat", "Patch Notes", "Settings", "Exit Game"]]:
 		if group[0] != "Story Mode":
 			await key(KEY_RIGHT)
 		for i in group.size():
@@ -87,7 +87,7 @@ func _run() -> void:
 				await key(KEY_DOWN)
 			check(focus_text() == group[i], "menu reaches %s (%s)" % [group[i], focus_text()])
 	await key(KEY_E)
-	check(focus_text() == "Custom Match", "next tab wraps and restores the last fight entry")
+	check(focus_text() == "Minigames", "next tab wraps and restores the last fight entry")
 	await key(KEY_Q)
 	check(focus_text() == "Exit Game", "previous tab restores More")
 	await key(KEY_UP)

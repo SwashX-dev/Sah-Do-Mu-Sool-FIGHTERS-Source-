@@ -228,10 +228,11 @@ func holy_spin() -> void:
 		and not has_event(sim, C.Ev.MARK_USED), "Holy Spin marks front and rear opponents for slot 1, excluding allies")
 	go(sim, 0, 0, 8)
 	check(g(sim, 1, C.F.HITS) == 2 and g(sim, 0, C.F.MARK) == mark, "the spin hits each victim once without spending its mark")
+	check(sim.mark_remaining(0, 1) == 2 and sim.mark_remaining(2, 1) == 2, "a fresh mark lasts for two knockouts")
 	air(sim, 0, 1500, -100)
 	go(sim, 0)
-	check(g(sim, 0, C.F.STOCKS) == 2 and g(sim, 0, C.F.MARK) == 0 and g(sim, 2, C.F.MARK) == 2,
-		"losing a stock clears only that victim's mark")
+	check(g(sim, 0, C.F.STOCKS) == 2 and g(sim, 0, C.F.MARK) == 2 and sim.mark_remaining(0, 1) == 1 and sim.mark_remaining(2, 1) == 2,
+		"losing a stock uses up one knockout of only that victim's mark")
 	sim.load_state(neutral)
 	place(sim, 2, -450, 1)
 	place(sim, 3, 450, -1)
@@ -239,6 +240,7 @@ func holy_spin() -> void:
 	var base := jab(sim, 1)
 	sim.load_state(clean)
 	put(sim, 0, C.F.MARK, mark)
+	put(sim, 0, C.F.MARKS, 2 << 2 * (mark - 1))
 	var marked := sim.save_state()
 	check(jab(sim, 1, true) == [0, 0, 1] and g(sim, 0, C.F.MARK) == mark, "blocking preserves the bonus")
 	sim.load_state(marked)
@@ -247,12 +249,12 @@ func holy_spin() -> void:
 	check(jab(sim, 2) == base and g(sim, 0, C.F.MARK) == mark, "another Kyle deals normal damage and cannot consume the mark")
 	sim.load_state(marked)
 	var bonus := jab(sim, 1)
-	check(base[0] > 0 and bonus[0] * 2 == base[0] * 3 and bonus[1] == 1 and g(sim, 0, C.F.MARK) == 0,
-		"owner gains exactly 50%% on one damaging hit (%d to %d tenths)" % [base[0], bonus[0]])
+	check(base[0] > 0 and bonus[0] * 2 == base[0] * 3 and bonus[1] == 1 and g(sim, 0, C.F.MARK) == mark,
+		"owner gains exactly 50%% and the mark stays (%d to %d tenths)" % [base[0], bonus[0]])
 	go(sim, 0, 0, 45)
 	place(sim, 0, 60, -1)
 	place(sim, 1, 0, 1)
-	check(jab(sim, 1) == base, "second hit returns to normal damage")
+	check(jab(sim, 1) == bonus and sim.mark_remaining(0, 1) == 2, "the second hit gains the same 50%")
 	sim.load_state(marked)
 	go(sim, 0, C.IN_GRAB)
 	go(sim, 0, 0, 14)
@@ -262,15 +264,15 @@ func holy_spin() -> void:
 	for t in 30:
 		go(sim, 0)
 		used += count_events(sim, C.Ev.MARK_USED, 0, 1)
-	check(used == 1 and g(sim, 0, C.F.DAMAGE) > 0 and g(sim, 0, C.F.MARK) == 0, "a damaging throw spends the mark once")
+	check(used == 1 and g(sim, 0, C.F.DAMAGE) > 0 and g(sim, 0, C.F.MARK) == mark, "a damaging throw is boosted once and keeps the mark")
 
 
 func heavenfall() -> void:
 	var sim := make(["kaden", "noel", "noel", "noel"])
-	place(sim, 0, 0, 1)
-	place(sim, 1, 75, -1)
-	place(sim, 2, -500, 1)
-	place(sim, 3, 561, -1)
+	place(sim, 0, -300, 1)
+	place(sim, 1, -225, -1)
+	place(sim, 2, -620, 1)
+	place(sim, 3, 630, -1)
 	put(sim, 0, C.F.ULT_METER, C.ULT_MAX)
 	go(sim, C.IN_ULTIMATE)
 	go(sim, 0, 0, 11)
@@ -284,10 +286,18 @@ func heavenfall() -> void:
 	go(sim, 0)
 	check(g(sim, 0, C.F.Y) > apex and g(sim, 0, C.F.Y) < 0, "the dive begins at 44")
 	go(sim, 0, 0, 12)
+	var foot := g(sim, 0, C.F.X)
 	var center := absi(g(sim, 1, C.F.KBX)) + absi(g(sim, 1, C.F.KBY))
-	var edge := absi(g(sim, 2, C.F.KBX)) + absi(g(sim, 2, C.F.KBY))
-	check(g(sim, 1, C.F.DAMAGE) > g(sim, 2, C.F.DAMAGE) and g(sim, 2, C.F.DAMAGE) > 0 and g(sim, 3, C.F.DAMAGE) == 0 \
-		and center > edge and g(sim, 1, C.F.KBX) > 0 and g(sim, 2, C.F.KBX) < 0, "radial damage and outward launch fall off within 560 px")
+	check(center > 0 and g(sim, 2, C.F.DAMAGE) == 0, "the landing hits only the centre")
+	var edge := 0
+	var outward := false
+	for t in 12:
+		go(sim, 0)
+		if has_event(sim, C.Ev.HIT, 2):
+			edge = absi(g(sim, 2, C.F.KBX)) + absi(g(sim, 2, C.F.KBY))
+			outward = g(sim, 2, C.F.KBX) < 0
+	check(g(sim, 1, C.F.DAMAGE) > g(sim, 2, C.F.DAMAGE) and edge > 0 and center > edge and outward \
+		and g(sim, 3, C.F.DAMAGE) == 0 and g(sim, 3, C.F.X) - foot > 680 * C.SUB, "radial damage and outward launch fall off within 680 px")
 	for arena: String in content.arena_ids():
 		sim = duel("kaden", {"arena": arena})
 		var high := -1
@@ -305,9 +315,10 @@ func heavenfall() -> void:
 		go(sim, 0, 0, 34)
 		var safe := g(sim, 0, C.F.Y) < y and g(sim, 0, C.F.Y) - int(sim.loadouts[0].height) > int(sim.arena.blast[1]) * C.SUB
 		go(sim, 0, 0, 22)
-		check(safe and g(sim, 0, C.F.STOCKS) == 3 and g(sim, 0, C.F.Y) == y and g(sim, 0, C.F.PLATFORM) == high \
-			and g(sim, 0, C.F.GROUNDED) == 1 and has_event(sim, C.Ev.ULT_IMPACT, 0) and not has_event(sim, C.Ev.HIT),
-			"%s Heavenfall stays below the blast line and returns to its launch surface even on a miss" % arena)
+		check(safe and g(sim, 0, C.F.STOCKS) == 3 and g(sim, 0, C.F.X) == g(sim, 0, C.F.ULT_X) and g(sim, 0, C.F.Y) == g(sim, 0, C.F.ULT_Y) \
+			and sim._surface(g(sim, 0, C.F.X), g(sim, 0, C.F.Y)) and g(sim, 0, C.F.GROUNDED) == 1 \
+			and has_event(sim, C.Ev.ULT_IMPACT, 0) and not has_event(sim, C.Ev.HIT),
+			"%s Heavenfall stays below the blast line and lands on its marked surface even on a miss" % arena)
 
 
 func absolute_impact() -> void:

@@ -251,6 +251,9 @@ func _on_state(s: int) -> void:
 	if s == Net.S.WAITING or s == Net.S.LOBBY:
 		if s == Net.S.LOBBY:
 			AudioDirector.play_ui(&"room_joined")
+		if Net.lobby.get("minigames", false):
+			App.goto(&"minigames", {"room": true})
+			return
 		if Net.lobby.get("lounge", false):
 			App.goto(&"lounge", {"room": true})
 			return

@@ -1,5 +1,5 @@
 extends SceneTree
-## Story campaign: 45 intact missions, locks, first-clear rewards, replays, Continue Story and persistence.
+## Story campaign: 90 intact missions, locks, first-clear rewards, replays, Continue Story and persistence.
 ##   python qa111.py story res://Tests/story/test_campaign.gd
 ## Uses the real Save autoload, moved to its own folder inside the throwaway test directory.
 const Harness = preload("res://Tests/meta/harness.gd")
@@ -8,8 +8,9 @@ const SaveScript = preload("res://Scripts/meta/save.gd")
 const Story = preload("res://Scripts/story/story_progress.gd")
 const Setup = preload("res://Scripts/story/story_setup.gd")
 const Session = preload("res://Scripts/story/story_session.gd")
+const Achievements = preload("res://Scripts/meta/achievements.gd")
 const PER_CHAPTER := 15
-const TOTAL := 45
+const TOTAL := 90
 const TEXT_FIELDS := ["id", "title", "kind", "arena", "bonus", "bonus_rule", "objective"]
 
 var t := Harness.new()
@@ -40,16 +41,17 @@ func run() -> void:
 	check_chapters(content)
 	check_variety(content)
 	var missions := Story.missions()
-	t.check(missions.size() == TOTAL, "campaign lists 45 missions (found %d)" % missions.size())
-	if missions.size() >= 3:
+	t.check(missions.size() == TOTAL, "campaign lists 90 missions (found %d)" % missions.size())
+	if missions.size() == TOTAL:
 		check_locks(missions)
 		check_reward_and_replay(missions)
 		check_failed_save(missions)
 		check_choices()
+		check_rivals()
 		check_extras()
 		check_campaign(missions)
 	else:
-		t.check(false, "progress checks need at least three missions")
+		t.check(false, "progress checks require all six chapters")
 	Files.remove_dir(dir)
 	Files.cleanup()
 	t.finish(self)
@@ -94,7 +96,7 @@ func positive_whole(value: Variant) -> bool:
 
 func check_chapters(content: Node) -> void:
 	var chapters := Story.chapters()
-	t.check(chapters.size() == 3, "three chapters, found by scanning the story folder")
+	t.check(chapters.size() == 6, "six chapters, found by scanning the story folder")
 	var missions := Story.missions()
 	var used := {}
 	for i: int in chapters.size():
@@ -133,20 +135,20 @@ func mission_problems(mission: Dictionary, content: Node, used: Dictionary) -> A
 		out.append("unknown arena " + str(mission.get("arena")))
 	# Every version of the mission that an earlier choice can produce.
 	var versions: Array = [Story.resolved(mission)]
-	# The choice is really made, so partners and opponents change together.
-	var before: Dictionary = save.profile.duplicate(true)
+	# Inspect every authored variant independently. check_choices and check_rivals
+	# exercise the real save transaction and the restricted exhibition invitation.
+	var before: Dictionary = save.profile.story.duplicate(true)
 	for source: Dictionary in Story.missions():
 		for option: Dictionary in source.get("choice", {}).get("options", []):
-			if not Story.set_flag(source["choice"]["flag"], option["value"]):
-				out.append("a choice cannot be made")
+			save.profile.story = {"flags": {source.choice.flag: option.value}}
 			versions.append(Story.resolved(mission))
-	save.profile = before
+	save.profile.story = before
 	for version: Dictionary in versions:
 		if not Setup.BONUSES.has(version["bonus_rule"]):
 			out.append("unknown bonus rule " + str(version["bonus_rule"]))
 		for i in 1 + (version.get("stages", []) as Array).size():
 			out.append_array(part_problems(Setup.part(version, 0 if i == 0 else Setup.opening_rounds(version) + i - 1), i > 0, content, used))
-		for field: String in ["dialogue", "after"]:
+		for field: String in Story.LINE_FIELDS:
 			if field == "dialogue" and version[field].is_empty():
 				out.append("no dialogue")
 			for line: Dictionary in version[field]:
@@ -162,7 +164,7 @@ func mission_problems(mission: Dictionary, content: Node, used: Dictionary) -> A
 func part_problems(part: Dictionary, later: bool, content: Node, used: Dictionary) -> Array[String]:
 	var out: Array[String] = []
 	var kind := str(part.get("kind"))
-	if not Setup.known(kind) or later and kind == "gauntlet":
+	if not Setup.known(kind) or later and kind in Setup.SERIES:
 		out.append("unknown kind " + kind)
 	var steps := Setup.steps(part)
 	if steps.is_empty() != Setup.MATCH_KINDS.has(kind):
@@ -170,7 +172,7 @@ func part_problems(part: Dictionary, later: bool, content: Node, used: Dictionar
 	for step: Dictionary in steps:
 		if not Session.DOES.has(step["do"]) or not filled(step["text"]) or not (step["say"] as Array).size() in [0, 2]:
 			out.append("unknown step " + str(step))
-	if not filled(part.get("objective")) or later and ((part.get("say", []) as Array).size() != 2 or str(part["say"]).contains("$") or str(part).contains("{partner}")):
+	if not filled(part.get("objective")) or later and ((part.get("say", []) as Array).size() != 2 or str(part["say"]).contains("$") or str(part["say"]).contains("{")):
 		out.append("a part has no objective or opening line")
 	var cast: Array = part["opponents"].duplicate()
 	if cast.is_empty():
@@ -196,13 +198,18 @@ func check_variety(_content: Node) -> void:
 	var phased := 0
 	for mission: Dictionary in Story.missions():
 		var played := Story.resolved(mission)
+		for later: Dictionary in played.get("stages", []):
+			kinds[later.kind] = int(kinds.get(later.kind, 0)) + 1
 		parts += (played.get("stages", []) as Array).size()
 		phased += int(str(played).contains("\"phases\""))
 		kinds[mission["kind"]] = int(kinds.get(mission["kind"], 0)) + 1
 		objectives[mission["objective"]] = true
 		bosses += int(mission.get("boss") == true)
 	t.check(kinds.size() >= 18, "at least 18 kinds of mission (found %d)" % kinds.size())
-	t.check(int(kinds.get("duel", 0)) <= 8, "ordinary duels are the exception (%d of 45)" % int(kinds.get("duel", 0)))
+	var duels := Story.missions().filter(func(m: Dictionary) -> bool: return m.kind == "duel")
+	t.check(duels.size() <= 12, "ordinary duels are the exception (%d of 90)" % duels.size())
+	for kind: String in ["bell", "guard", "exchange", "rotation", "limited_jump", "landing", "demo", "riposte", "team_survival", "tournament", "no_ultimate", "mirror"]:
+		t.check(kinds.has(kind), "new mission type " + kind)
 	t.check(objectives.size() == TOTAL, "every mission has its own objective")
 	t.check(bosses >= 4, "trials and bosses are marked (%d)" % bosses)
 	t.check(parts >= 25, "missions continue into later parts (%d)" % parts)
@@ -228,6 +235,31 @@ func check_choices() -> void:
 	t.check(not Story.set_flag("partner", "mastergeorge") and not Story.set_flag("unknown", "kyle") and Story.flag("partner") == "jonathan", "an impossible answer is refused")
 
 
+func check_rivals() -> void:
+	fresh()
+	for rival: String in Story.RIVALS:
+		t.check(Story.set_flag("rival", rival), "trained with " + rival)
+		var final := Story.resolved(Story.mission("c4m15"))
+		var others := Story.RIVALS.duplicate()
+		others.erase(rival)
+		t.check(final.ally == rival and final.opponents.size() == 2 and final.opponents.has(others[0]) and final.opponents.has(others[1])
+			and final.stages[0].ally == rival and final.stages[0].opponents == final.opponents, "the chosen rival stays through both rounds")
+		for invited: String in Story.RIVALS:
+			Story.set_flag("invite", invited)
+			var offered := Story.honor_partners()
+			t.check(offered.size() == 2 and offered[0] != offered[1] and offered.has(rival) and offered.has(invited), "honor partners follow both earlier choices")
+			for answer: String in Story.RIVALS:
+				var accepted := Story.set_flag("honor", answer)
+				t.check(accepted == offered.has(answer), "only eligible partners can accept")
+				if accepted:
+					var exhibition := Story.resolved(Story.mission("c5m15"))
+					t.check(exhibition.ally == answer and exhibition.stages[0].ally == answer and not exhibition.aside.is_empty(), "the exhibition partner joins both rounds and a side talk")
+	for instructor: String in ["mason", "owen", "kyle"]:
+		t.check(Story.set_flag("relay", instructor), "relay partner " + instructor)
+		save.load_profile()
+		t.check(Story.resolved(Story.mission("c6m15")).stages.any(func(s: Dictionary) -> bool: return s.ally == instructor), "chosen instructor joins the exam after reload")
+
+
 func check_extras() -> void:
 	fresh()
 	var extras := Story.extras()
@@ -241,9 +273,10 @@ func check_extras() -> void:
 	t.check(Story.complete(late, 2) and coins() == held + int(late["reward"]) and Story.stars(late["id"]) == 2, "a dojo challenge pays once")
 	t.check(Story.complete(late, 3) and coins() == held + int(late["reward"]), "a repeated dojo challenge pays nothing")
 	t.check(Story.next_id() == "" and Story.missions().size() == TOTAL and Story.cleared() == TOTAL, "dojo challenges do not count toward the campaign")
-	t.check(not Story.beat_the_master() and Story.complete(Story.missions()[-1], 1, true) and Story.beat_the_master(), "beating the master is remembered on a replay")
+	t.check(not Story.beat_the_master() and Story.complete(Story.mission("c3m15"), 1, true) and Story.beat_the_master(), "beating the master is remembered on a replay")
+	t.check(not Story.beat_the_master("c6m15") and Story.complete(Story.mission("c6m15"), 1, true) and Story.beat_the_master("c6m15"), "the new secret is earned independently")
 	save.load_profile()
-	t.check(Story.beat_the_master() and coins() == held + int(late["reward"]), "the secret victory survives a reload and pays no coins twice")
+	t.check(Story.beat_the_master() and Story.beat_the_master("c6m15") and coins() == held + int(late["reward"]), "both secret victories survive a reload and pay no coins twice")
 
 
 func check_locks(missions: Array) -> void:
@@ -300,6 +333,12 @@ func check_campaign(missions: Array) -> void:
 	var expected := coins()
 	var problems: Array[String] = []
 	for i: int in missions.size():
+		if i == 45:
+			Story.set_flag("partner", "jonathan")
+			Story.complete(Story.mission("c3m15"), 1, true)
+			save.load_profile()
+			t.check(Story.next_id() == "c4m01" and Story.flag("partner") == "jonathan" and Story.beat_the_master()
+				and not Story.beat_the_master("c6m15") and Story.stars("c3m15") == 3 and coins() == expected, "a completed 2.0 story resumes after the spring invitation")
 		var mission: Dictionary = missions[i]
 		var id: String = mission["id"]
 		if Story.next_id() != id or not Story.unlocked(id):
@@ -320,8 +359,12 @@ func check_campaign(missions: Array) -> void:
 	for i: int in missions.size():
 		kept = kept and Story.stars(missions[i]["id"]) == 1 + i % 3
 	t.check(kept, "the finished campaign survives a reload")
+	t.check(Achievements.is_unlocked("the_original_rival") and not Achievements.is_unlocked("high_honor"), "rivalry unlock does not infer Advanced from 2.0 stars")
 	for mission: Dictionary in missions:
-		Story.complete(mission, 3)
+		Story.complete(mission, 3, false, "hard")
+	save.load_profile()
+	t.check(Achievements.is_unlocked("the_completionist") and Achievements.is_unlocked("high_honor"), "all three-star and Advanced receipts unlock both achievements")
+	t.check(Story.complete(missions[0], 1, false, "easy") and Story.advanced("c1m01"), "an easier replay preserves the best difficulty")
 	t.check(coins() == expected, "replaying the whole campaign pays nothing")
 	var copy := Story.missions()
 	copy[0]["reward"] = 999999

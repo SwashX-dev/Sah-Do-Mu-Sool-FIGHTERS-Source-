@@ -4,6 +4,10 @@ extends "res://Tests/sim/sim_test.gd"
 
 func variant(changes: Dictionary) -> Dictionary:
 	var ch: Dictionary = content.character("noel").duplicate(true)
+	# Keep the one-variable curve probes on their original two-star control.
+	# Noel's live reach and guard changed in 2.1 and also affect the measured values.
+	for stat: String in Loadout.STATS:
+		ch.stats[stat] = 2
 	for k: String in changes:
 		if k == "height_cm":
 			ch["height_cm"] = changes[k]
@@ -173,8 +177,7 @@ func run() -> void:
 			var l: Dictionary = content.loadout(id, r, false)
 			if id == "mastergeorge": continue
 			if id != "kyle" and l["rate_pct"] >= kr["rate_pct"]: ok = false
-			# The 2.0 brief gives these three five-star speed. Kyle still outruns everyone else.
-			if id != "kyle" and (l["run"] > kr["run"]) != (id in ["jovanni", "natalie", "younggeorge"]): ok = false
+			if id != "kyle" and (l["run"] > kr["run"]) != (id in ["jovanni", "natalie", "kaden", "nolan"]): ok = false
 			if id != "kaden" and l["jump_height"] >= ar["jump_height"]: ok = false
 		check(ok, "%s: nobody out-strikes Kyle or out-jumps Kaden, and only the five-star runners pass Kyle" % r)
 	check(content.loadout("noel", "mythical", false)["jump_height"] < content.loadout("kaden", "cursed", false)["jump_height"] and content.loadout("kyle", "mythical", false)["jump_height"] < content.loadout("kaden", "cursed", false)["jump_height"], "even a cursed Kaden out-jumps mythical rivals")
@@ -264,8 +267,9 @@ func gear_contract() -> void:
 	check(invalid.p == plain.p and invalid.moves == plain.moves and not invalid.gear.has("outfit"),
 		"foreign signature clothes, unknown weapons, malformed values and numeric gear cannot inject gameplay stats")
 	var dressed: Dictionary = content.loadout("noel", "standard", false, {"intro": "salute", "defeat": "kneel", "trail": "comet", "knockout": "nova",
-		"frame": "jade", "title": "contender", "hair": "braid", "accessory": "glasses", "icon": "noel"})
-	check(dressed.p == plain.p and dressed.moves == plain.moves and dressed.gear.size() == 9, "the nine new cosmetic slots are kept and never change gameplay %s" % [dressed.gear])
+		"frame": "jade", "title": "contender", "hair": "braid", "accessory": "glasses", "icon": "noel", "badge": "og", "nameplate": "og"})
+	check(dressed.p == plain.p and dressed.moves == plain.moves and dressed.gear.size() == 11
+		and dressed.gear.badge == "og" and dressed.gear.nameplate == "og", "all eleven cosmetic slots persist without affecting gameplay %s" % [dressed.gear])
 	var mutable := {"outfit": "red", "skin": "gold"}
 	var snapshot: Dictionary = content.loadout("noel", "standard", false, mutable)
 	mutable.outfit = "hoodie"

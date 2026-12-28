@@ -1,5 +1,8 @@
 // Frame-local artist sockets follow the same UVs as the running and bowing meshes.
-// No extra textures, atlas copies, screen reads or per-player shader variants.
+// The two open-arm cuts share one quarter-resolution coverage map per sheet.
+// It also keeps medals off the foreground arm during guards and strikes.
+uniform bool custom_bare = false;
+uniform sampler2D custom_arms : filter_linear_mipmap, repeat_disable;
 uniform bool custom_enabled = false;
 uniform vec4 custom_head;   // visible eye, head radius, face visible
 uniform vec4 custom_axes;   // face right, down (may be upside down or mirrored)
@@ -83,6 +86,15 @@ vec4 custom_inks(vec4 c, vec3 ink, vec2 uv, vec2 texel, vec4 bounds) {
 	bool shadow = custom_cut.w > 0.0;
 	bool skin = c.r > 0.38 && c.r > c.g*1.08 && c.g > c.b*1.07 && c.r < 1.95*c.g && c.g > 0.20 && c.b > c.g*0.43;
 	bool hair = head && (p.y < -0.18 || (p.x < -0.75 && p.y < 0.37) || custom_head.w < 0.5);
+	// Skin, cloth and the badge must all evaluate the deformed source UV.
+	// Avoid a straight hairline across a bare or partially exposed forehead.
+	bool bare_arm = custom_bare && texture(custom_arms, custom_pose(uv, texel, bounds)).r > 0.45;
+	if (bare_arm) {
+		skin = true;
+		hair = false;
+	} else if (shadow && custom_hair_color.a <= 0.0) {
+		hair = false;
+	}
 	// Reuse the fitting room's registered cloth pair for colored fabrics.
 	// A gold jacket can share skin hues, but it changes between paintings.
 	bool cloth = lum > 0.038 && chroma < 0.22 && (!shadow || lum > 0.105);
@@ -102,21 +114,23 @@ vec4 custom_inks(vec4 c, vec3 ink, vec2 uv, vec2 texel, vec4 bounds) {
 	vec3 locks = custom_hair_color.a > 0.0 ? custom_hair_color.rgb : vec3(0.22,0.133,0.115);
 	vec3 accent = custom_secondary.a > 0.0 ? custom_secondary.rgb : vec3(0.80,0.12,0.16);
 	if (c.a > 0.0) {
-		if (hair && (p.y < -0.43 || !skin)) {
+		if (hair && (!skin || (p.y < -0.43 && lum < 0.43 && c.b < 0.30))) {
 			if (custom_hair_color.a > 0.0) {
 				float shine = clamp(lum * 2.8, 0.0, 1.28);
 				c.rgb = locks * (0.14 + shine) + max(0.0,lum-0.46)*0.68;
 			}
 		} else if (skin || (head && shadow && lum < 0.36)) {
 			if (custom_skin_tone.a > 0.0) {
-				float shade = shadow ? 0.48 + lum * 1.6 : clamp(lum / 0.70, 0.34, 1.20);
+				float shade = shadow ? min(1.24, 0.48 + lum * 1.6) : clamp(lum / 0.70, bare_arm ? 0.14 : 0.34, 1.20);
 				c.rgb = custom_skin_tone.rgb * shade + max(0.0, lum-0.81)*0.49;
 			}
 		} else if (!head) {
 			bool belt = abs(body.y) < 0.07 && abs(body.x) < 0.62;
 			if (belt && custom_belt.a > 0.0) {
 				c.rgb = thread_tint(custom_belt.rgb,lum);
-			} else if (!belt && cloth) {
+			} else if (!belt && cloth && cloth_style < 11) {
+				// Reward embroidery is part of the equipped jacket. Custom
+				// physique, face and belt still apply around its own dyes.
 				// Follow the grain and retain the ink, badges and painted fold highlights.
 				vec3 base = custom_primary.a > 0.0 ? thread_tint(custom_primary.rgb, lum) : c.rgb;
 				vec3 trim = custom_secondary.a > 0.0 ? thread_tint(accent,lum) : c.rgb;

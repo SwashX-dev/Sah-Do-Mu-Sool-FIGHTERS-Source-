@@ -39,14 +39,14 @@ func run() -> void:
 	memory = MemorySave.new()
 	shop = Shop.new()
 	shop.save = memory
-	t.check(shop.errors.is_empty() and shop.categories().size() == 19, "catalog validates with all nineteen categories")
+	t.check(shop.errors.is_empty() and shop.categories().size() == 21, "catalog validates with badge and nameplate slots")
 	var catalog_count := 0
 	for category: Dictionary in shop.categories():
 		var rows := shop.items(str(category.id))
 		t.check(not rows.is_empty(), "%s has items" % category.id)
 		catalog_count += rows.size()
-	t.check(catalog_count == 211, "the 55 original entries, 66 additions and 90 mastery rewards are catalogued")
-	t.check(shop.items("weapon").size() == 15 and shop.items("skin", "kyle").size() == 21, "all fifteen weapons and twenty finishes plus the fighter's mastery finish")
+	t.check(catalog_count == 259, "the 211 existing entries and 48 exclusive rewards are catalogued")
+	t.check(shop.items("weapon").size() == 15 and shop.items("skin", "kyle").size() == 24, "all fifteen weapons, twenty shop finishes, three exclusive collections and one mastery finish")
 	var signature := shop.purchase("weapon", "dual_swords", shop.new_transaction_id(), "kaden")
 	t.check(signature.get("owned", false) and shop.coins() == 100_000 and not shop.owns("weapon", "dual_swords", "noel"), "signature weapons are free for their owner only")
 	for fighter: String in ["natalie", "jovanni", "mastergeorge", "annemarie", "younggeorge"]:
@@ -198,7 +198,7 @@ func _test_everything() -> void:
 	for category: Dictionary in shop.categories():
 		for row: Dictionary in shop.items(str(category.id)):
 			if int(row.price) == 0:
-				if row.has("mastery"):
+				if row.has("mastery") or row.has("exclusive"):
 					t.check(not shop.purchase(row.category, row.id).ok, "no sale of " + row.category + ":" + row.id)
 					store.profile.owned_items[row.category + ":" + row.id] = true
 				continue

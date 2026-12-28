@@ -11,9 +11,9 @@ const CONTACT_SPECIAL := {
 	"younggeorge": {"special_n": [1, 3], "special_s": [3]}, "mastergeorge": {"special_n": [2]}}
 const PROFILE := {
 	"jovanni": ["Jovanni", "SWAT Instructor", "Flashstep", [5, 4, 5, 6, 3, 4, 4, 5, 4, 4, 5]],
-	"natalie": ["Natalie", "High Honor SWAT Instructor", "High Honor", [5, 5, 4, 5, 4, 5, 5, 5, 4, 5, 5]],
-	"annemarie": ["Anne Marie", "SWAT Instructor", "Twin Tempest", [4, 4, 4, 5, 4, 5, 5, 4, 4, 5, 5]],
-	"younggeorge": ["Young George", "SWAT Instructor", "Rising Master", [5, 6, 5, 5, 5, 5, 5, 5, 5, 5, 5]],
+	"natalie": ["Natalie", "High Honor SWAT Instructor", "High Honor", [5, 5, 4, 5, 3, 5, 5, 5, 4, 5, 5]],
+	"annemarie": ["Anne Marie", "SWAT Instructor", "Twin Tempest", [4, 4, 4, 5, 3, 5, 5, 5, 4, 5, 5]],
+	"younggeorge": ["Young George", "SWAT Instructor", "Rising Master", [4, 6, 4, 4, 4, 4, 3, 4, 4, 5, 4]],
 	"mastergeorge": ["Master George", "Grandmaster", "Absolute Authority", [6, 7, 6, 6, 6, 6, 6, 6, 6, 6, 6]]}
 
 
@@ -68,7 +68,8 @@ func identity() -> void:
 	for id: String in ["younggeorge", "mastergeorge"]:
 		check(h.call(id) >= 195 and h.call(id) <= 203, "%s stands between 6'5\" and 6'8\"" % id)
 	check(total("natalie") > total("jovanni") and total("annemarie") == total("jovanni"), "Natalie outranks Jovanni, Anne Marie equals him")
-	check(total("jovanni") > total("jonathan") and total("jovanni") > total("kaden"), "Jovanni is stronger overall than Jonathan and Kaden")
+	check(total("jovanni") > total("jonathan") and total("kaden") == total("jovanni") + 1
+		and total("kaden") < total("natalie"), "Kaden's revised profile edges Jovanni by a star and stays below Natalie")
 	var sevens := PackedStringArray()
 	for id: String in ids:
 		for stat: String in Loadout.STATS:

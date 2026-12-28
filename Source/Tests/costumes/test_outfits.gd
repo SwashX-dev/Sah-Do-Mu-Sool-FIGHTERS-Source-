@@ -90,7 +90,7 @@ func check_roster() -> void:
 				var path := "res://Assets/Outfits/%s/%s" % [id, baked.get(sheet, "missing")]
 				check(baked.has(sheet) and (ResourceLoader.exists(path) or FileAccess.file_exists(path)), "%s %s %s is baked" % [id, outfit, sheet])
 		var stand: Dictionary = Bank.get_bank(id).anims.idle[0]
-		for outfit: String in ["white", "tank"]:
+		for outfit: String in ["white", "tank", "sleeveless"]:
 			var worn := Outfit.apply(id, {"outfit": outfit}, stand)
 			check(worn.tex != stand.tex and worn.get("outfit_id") == outfit, "%s wears %s" % [id, outfit])
 		var seen := {}
@@ -106,7 +106,7 @@ func check_roster() -> void:
 			for source: String in sheets:
 				var sets: Dictionary = Outfit.manifest(id).outfits
 				check(sets.white.has(source) and sets[fabric[0]].has(source), "%s %s has both mask sheets" % [row.id, source])
-		check(seen.size() == 13, "twelve distinct new fabrics and one mastery outfit for " + id)
+		check(seen.size() == 35, "twelve shop fabrics, twenty-two exclusives and one mastery outfit for " + id)
 		check(Outfit.normalized_id(id, {"outfit": "quarter_zip"}) == ("quarter_zip" if id == "kyle" else "classic"), id + " quarter zip rule")
 		Bank.clear()
 		Outfit.clear()

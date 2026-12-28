@@ -128,7 +128,7 @@ static func _new_staff(id: String) -> Dictionary:
 				["Turning Bamboo Drive",39,10,14,2,-120,149,55,72,39,650,1080,13,{"anim":"throw_f"}],
 				["Slip-Step Poke",33,8,11,8,-108,143,36,62,32,470,740,12,{"motion":[{"at":4,"vx":290}]}],
 				["Compact High Guard",30,7,11,-17,-214,105,131,58,83,575,420,14,{"cancel":_link(14,"",["jump","special_u"])}],
-				["Low Pivot Check",27,6,10,0,-42,137,41,49,70,380,310,14,{"cancel":_link(13,"",["weapon_light_up","jump"])}],
+				["Low Pivot Check",29,6,10,0,-42,131,41,47,70,380,310,14,{"cancel":_link(13,"",["weapon_light_up","jump"])}],
 				["Turning Staff Breaker",54,16,21,7,-120,154,49,132,39,740,1670,14,{"motion":[{"at":12,"vx":270}]}],
 				["Rising Bamboo Wheel",51,14,20,-40,-239,130,164,124,87,735,1570,14],
 				["Compact Low Orbit",50,15,21,-68,-57,217,56,120,47,670,1470,14],
@@ -296,15 +296,16 @@ static func _master_kit(id: String) -> Dictionary:
 		"spear":
 			# The point is listed first: when it and the shaft both touch, the point counts.
 			return _table([
-				["Lead Point",26,7,10,10,-134,148,32,33,16,115,40,21],
+				["Lead Point",25,6,10,10,-134,148,32,33,16,115,40,21],
 				["Drawn Point",30,8,12,8,-138,162,38,41,20,145,50,25,{"action":"thrust"}],
 				["Passing Lunge",46,12,17,8,-130,176,46,79,36,670,1130,14],
 				["Long Lunge",40,10,14,138,-120,68,34,76,30,505,860,13,{"motion":[{"at":5,"vx":250}],
+					"cancel":_link(24,"",["special_d","jump","block"]),
 					"also":[[10,14,12,-118,126,32,60,30,465,720,12]]}],
 				["Rising Spearhead",35,9,14,-22,-262,118,176,66,84,620,560,14,{"cancel":_link(17,"",["jump","special_u"])}],
-				["Low Spear Check",33,8,13,4,-52,174,48,56,68,425,380,14],
+				["Low Spear Check",32,7,12,4,-52,174,48,56,68,425,380,14],
 				["Committed Thrust",61,19,24,132,-140,74,46,156,38,810,1880,15,{"motion":[{"at":15,"vx":250}],
-					"also":[[19,24,10,-138,122,44,128,39,745,1640,14]]}],
+					"also":[[19,24,10,-138,122,44,115,39,705,1540,14]]}],
 				["Skyward Spear",58,18,24,-34,-284,126,198,137,88,785,1730,15],
 				["Wide Spear Reap",59,18,24,-118,-62,278,61,132,44,725,1590,15],
 				["Turning Shaft",38,8,14,-88,-138,222,62,73,48,490,950,12],
@@ -314,18 +315,18 @@ static func _master_kit(id: String) -> Dictionary:
 				["Falling Spear",48,13,19,-16,-70,64,152,108,280,530,1190,15]])
 		"fans":
 			return _fan_keys(_table([
-				["Opening Fan",20,5,8,6,-138,104,46,30,18,110,35,18,{"action":"swing"}],
-				["Alternating Fan",24,6,9,4,-142,114,54,38,23,140,45,22],
-				["Twin Crescent",39,9,14,-16,-146,146,74,74,43,645,1080,13,{"anim":"throw_f","action":"spin"}],
-				["Flowing Fan Step",34,7,10,6,-136,120,52,30,26,140,45,12,{"action":"swing","motion":[{"at":4,"vx":285}],
-					"also":[[13,16,8,-132,124,56,44,34,490,760,12,1]]}],
+				["Opening Fan",20,4,8,6,-138,110,46,30,18,110,35,20,{"action":"swing"}],
+				["Alternating Fan",24,5,9,4,-142,120,54,38,23,140,45,24],
+				["Twin Crescent",39,9,14,-16,-146,154,74,74,43,645,1080,13,{"anim":"throw_f","action":"spin"}],
+				["Flowing Fan Step",33,6,9,6,-136,127,52,30,26,140,45,14,{"action":"swing","motion":[{"at":3,"vx":285}],
+					"also":[[12,15,8,-132,132,56,44,34,490,760,12,1]]}],
 				["Lifting Breeze",31,7,12,-34,-228,126,150,60,84,585,500,14,{"cancel":_link(14,"",["jump","special_u"])}],
 				["Low Fan Circle",29,7,11,-56,-50,180,50,50,72,395,330,14,{"cancel":_link(14,"",["weapon_light_up","jump"])}],
 				["Folding Fan Strike",54,16,21,4,-144,134,64,136,40,760,1740,15,{"action":"cross","motion":[{"at":12,"vx":230}]}],
 				["Twin Fan Ascent",52,15,21,-58,-250,148,172,129,88,765,1660,14],
 				["Ring of Fans",51,15,21,-104,-64,220,64,122,50,695,1500,14],
 				["Floating Fan Wheel",34,6,13,-86,-140,188,74,68,50,470,890,11,{"extra":{"float":[4,15,55]}}],
-				["Fan Glide Cut",38,8,13,5,-136,126,58,83,37,550,1140,12],
+				["Fan Glide Cut",37,7,12,5,-136,133,58,83,37,550,1140,12,{"landing_lag":8}],
 				["Rear Fan Sweep",37,8,13,-124,-138,120,58,87,142,570,1220,12],
 				["Skyward Fan",35,7,14,-52,-234,126,144,75,86,520,970,11],
 				["Settling Fans",43,11,17,-34,-74,92,138,98,281,495,1100,14]]))
@@ -541,8 +542,8 @@ static func _extended_staff() -> Dictionary:
 		"light_down": _move("Skimming Sweep", "light_down", "sweep", 27, [
 			_hit(6, 8, [0, -34, 186, 34], 42, 72, 405, 280, 13)],
 			{"cancel": _link(12, "", ["weapon_light_up", "jump", "special_n"])}),
-		"heavy_side": _move("Long Staff Breaker", "light2", "thrust", 54, [
-			_hit(17, 20, [14, -135, 218, 45], 122, 39, 740, 1770, 14)],
+		"heavy_side": _move("Long Staff Breaker", "light2", "thrust", 57, [
+			_hit(18, 21, [14, -135, 218, 45], 116, 39, 720, 1660, 14)],
 			{"motion": [{"at": 14, "vx": 295}]}),
 		"heavy_up": _move("Spiral Lift", "throw_u", "rise", 51, [
 			_hit(14, 16, [-70, -170, 191, 101], 28, 89, 195, 60, 12),
@@ -794,25 +795,25 @@ static func _vaulting_staff() -> Dictionary:
 static func _training_staff() -> Dictionary:
 	return {
 		"light1": _move("Staff Tap", "light1", "thrust", 24, [
-			_hit(6, 8, [8, -137, 104, 34], 34, 18, 150, 45, 16)],
+			_hit(5, 8, [8, -137, 112, 36], 34, 18, 150, 45, 18)],
 			{"cancel": _link(11, COMBO[1], ["weapon_light_down", "grab"])}),
 		"light2": _move("Return Tap", "light2", "swing", 28, [
-			_hit(7, 10, [4, -130, 118, 42], 40, 22, 170, 65, 21)],
+			_hit(7, 10, [4, -130, 125, 42], 40, 22, 170, 65, 23)],
 			{"motion": [{"at": 4, "vx": 205}], "cancel": _link(13, COMBO[2], ["weapon_light_up", "special_n"])}),
 		"light3": _move("Two-Handed Push", "grab", "thrust", 43, [
-			_hit(11, 15, [6, -132, 130, 46], 78, 38, 655, 1110, 13)],
+			_hit(11, 15, [6, -132, 138, 46], 78, 38, 660, 1140, 13)],
 			{"motion": [{"at": 8, "vx": 300}]}),
-		"light_side": _move("Long Poke", "grab", "thrust", 35, [
-			_hit(10, 13, [10, -122, 132, 33], 66, 36, 475, 785, 11)],
-			{"motion": [{"at": 6, "vx": 240}]}),
+		"light_side": _move("Long Poke", "grab", "thrust", 33, [
+			_hit(8, 12, [10, -122, 142, 38], 69, 36, 500, 810, 12)],
+			{"motion": [{"at": 4, "vx": 240}]}),
 		"light_up": _move("Staff Lift", "light_up", "rise", 34, [
 			_hit(9, 13, [-12, -236, 86, 142], 65, 81, 605, 600, 12)],
 			{"cancel": _link(17, "", ["jump", "special_u"])}),
 		"light_down": _move("Ankle Tap", "light_down", "sweep", 32, [
 			_hit(8, 11, [2, -39, 121, 38], 54, 69, 420, 390, 13)]),
-		"heavy_side": _move("Braced Thrust", "light2", "thrust", 58, [
-			_hit(19, 23, [10, -141, 142, 46], 143, 41, 775, 1830, 15)],
-			{"motion": [{"at": 16, "vx": 235}]}),
+		"heavy_side": _move("Braced Thrust", "light2", "thrust", 56, [
+			_hit(17, 22, [10, -141, 151, 46], 143, 41, 775, 1830, 15)],
+			{"motion": [{"at": 14, "vx": 235}]}),
 		"heavy_up": _move("Overhead Press", "throw_u", "rise", 55, [
 			_hit(17, 22, [-32, -255, 104, 174], 135, 87, 780, 1740, 14)]),
 		"heavy_down": _move("Low Staff Swing", "light_down", "sweep", 54, [

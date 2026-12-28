@@ -417,14 +417,14 @@ func _borrowed_ultimates(out: PackedStringArray) -> void:
 			var worked := false
 			for t: int in 150:
 				var bits := cpu.think(sim)
-				var steering := ult == "jonathan" and bits & ~(C.IN_LEFT | C.IN_RIGHT) == 0
+				var steering := ult in ["jonathan", "kaden"] and bits & ~(C.IN_LEFT | C.IN_RIGHT) == 0
 				if at(sim, 0, C.F.ULT_STAGE) and bits and not steering:
 					stray.append("%s with %s" % [body, ult])
 				sim.step(PackedInt32Array([bits, 0]))
 				if at(sim, 0, C.F.ULT_USES) == 0:
 					continue
 				match ult:
-					"mason": worked = at(sim, 0, C.F.DAMAGE) == 50
+					"mason": worked = at(sim, 0, C.F.DAMAGE) == 0
 					"gavin", "logan": worked = at(sim, 0, C.F.ULT_T) > 0
 					_: worked = worked or sim.events.any(func(e: Array) -> bool: return e[0] == C.Ev.ULT_IMPACT) and at(sim, 1, C.F.DAMAGE) > 0
 				if worked:

@@ -26,6 +26,9 @@ const PALETTES := {
 	"celestial_glass": ["334b97", "59cedf", "f8ffff", "c7a6ff", "252647"],
 	"dragon_embroidery": ["2c122b", "97303c", "ffdf75", "ffad23", "17393d"],
 	"antique_bronze": ["343027", "b1703e", "ffdb91", "56a18b", "482c23"],
+	"og": ["512716", "f1a432", "fff6ac", "171326", "24152c"],
+	"engraved": ["132333", "638399", "ebf8fa", "ffd387", "162c3b"],
+	"crimson_lightning": ["2d092a", "be0d39", "ffd1de", "ff5967", "260d21"],
 }
 
 
@@ -74,6 +77,22 @@ static func surface(skin: String, value: float, point: Vector2, colors: Dictiona
 			col = col.lerp(p.light, smoothstep(0.92, 1.0, sin(point.x * 0.14 + point.y * 0.08)) * 0.48)
 		"antique_bronze":
 			col = col.lerp(p.accent, smoothstep(0.53, 0.9, grain) * (1.0 - v))
+		"og":
+			# Two black enamel inlays separated by a bevel of pale gold.
+			var band := absf(fposmod(point.x + point.y * 0.63, 32.0) - 16.0)
+			col = col.lerp(p.accent, (1.0 - smoothstep(0.78, 1.55, absf(band - 2.5))) * 0.94)
+			col = col.lerp(p.light, (1.0 - smoothstep(0.5, 1.4, band)) * 0.78)
+		"engraved":
+			# Interlocking chiselled lozenges, with a gold lip on one face.
+			var cut := absf(fposmod(point.x, 21.0) - 10.5) + absf(fposmod(point.y, 12.0) - 6.0) * 1.75
+			col = col.lerp(p.shadow, (1.0 - smoothstep(0.4, 2.2, absf(cut - 9.0))) * 0.9)
+			col = col.lerp(p.accent, (1.0 - smoothstep(0.5, 1.7, absf(cut - 11.5))) * 0.94)
+		"crimson_lightning":
+			var arc := point.y + point.x * 0.23 + absf(fposmod(point.x, 22.0) - 11.0) * 0.73
+			var fork := absf(fposmod(arc - point.x * 0.6, 29.0) - 14.5)
+			var bolt := minf(fork * 1.75, absf(fposmod(arc, 13.0) - 6.5))
+			col = col.lerp(p.accent, 1.0 - smoothstep(0.8, 3.7, bolt))
+			col = col.lerp(p.light, 1.0 - smoothstep(0.28, 1.25, bolt))
 	return col
 
 

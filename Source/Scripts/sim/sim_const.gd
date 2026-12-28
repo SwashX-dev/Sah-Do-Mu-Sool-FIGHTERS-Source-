@@ -59,7 +59,10 @@ enum Ev {
 	SUDDEN_DEATH, ## timer ran out on an exact tie
 	ULTIMATE, WEAPON_SPAWN, PICKUP, DISCARD, MARK, MARK_USED, ULT_IMPACT,
 	WEAPON_BREAK, ## equipped durability reached zero; fighter = owner
-	PROJECTILE_END ## fighter = owner. a = arrow id, b = End reason, c = victim or -1
+	PROJECTILE_END, ## fighter = owner. a = arrow id, b = End reason, c = victim or -1
+	MARK_FADE, ## fighter = marked target. a = owner, b = remaining KOs after this fall
+	BLESSING, ## fighter = Mason, a = blast side
+	EVADE ## fighter = dodger, a = attacker whose contact was avoided
 }
 ## Why an arrow stopped flying.
 enum End { FADED, TERRAIN, HIT, BLOCKED, DEFLECTED }
@@ -117,6 +120,11 @@ enum F {
 	COMBO_TARGET, ## attacker combo ownership, prevents cross-victim chains
 	WIND_T, ## ticks of disrupted air control (Twin Tempest)
 	AIM, ## bow tilt in degrees, local to the facing, positive is down
+	MARKS, ## two bits per Holy Spin owner, remaining falls. MARK is the visible owner + 1.
+	AERIAL_KOS, RECOVERIES, DODGES, ## per-fighter totals for match results
+	AERIAL_HIT, ## last credited hit came from an aerial (on the victim)
+	OFFSTAGE, EVADED, ## awaiting a safe return, already credited this dodge
+	AIR_SHOTS, ## bit per live arrow slot launched in the air
 	SIZE
 }
 

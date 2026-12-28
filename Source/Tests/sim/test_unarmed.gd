@@ -117,8 +117,8 @@ func expansion_contract() -> void:
 	var catalog: Dictionary = content.read_json("res://Animations/catalog.json")
 	var expected_heights := {"nolan": 152, "mason": 150, "owen": 175, "jonathan": 195}
 	var expected_stats := {
-		"nolan": [4, 3, 3, 4, 2, 3, 4, 3, 3, 4, 2],
-		"mason": [4, 3, 3, 4, 2, 4, 4, 4, 3, 5, 2],
+		"nolan": [5, 4, 4, 5, 3, 4, 5, 4, 4, 5, 3],
+		"mason": [4, 4, 4, 5, 3, 5, 4, 5, 4, 5, 3],
 		"owen": [4, 5, 3, 3, 5, 4, 3, 3, 5, 4, 3],
 		"jonathan": [4, 4, 5, 4, 3, 3, 4, 4, 4, 4, 6]}
 	var previous_moves := {}

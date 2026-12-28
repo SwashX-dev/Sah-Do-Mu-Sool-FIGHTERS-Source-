@@ -8,6 +8,13 @@ const Preview := preload("res://UI/Screens/shop_preview.gd")
 const ItemRow := preload("res://UI/Screens/shop_item.gd")
 const Kit := preload("res://UI/Screens/select_kit.gd")
 const Modal := preload("res://UI/widgets/modal.gd")
+const EventsLink := preload("res://UI/Screens/events_link.gd")
+const FILTERS := {
+	"all": "All items", "favorites": "Favorites", "owned": "Owned", "unowned": "Unowned",
+	"event": "Event exclusive", "achievement": "Achievement exclusive", "developer": "Developer granted",
+	"recent": "Recent · Last 7 days", "compatible": "Fits this fighter",
+}
+const RECENT_SECONDS := 7 * 24 * 60 * 60
 const MODES := {"idle":"Stance", "run":"Running", "jump":"Jumping", "attack":"Attack", "weapon":"Weapon", "weapon_attack":"Weapon attack", "intro":"Introduction", "victory":"Victory", "ultimate":"Ultimate cast", "walk":"Walking", "fall":"Falling", "land":"Landing", "spotdodge":"Dodge", "block":"Block", "launch":"Knockback", "defeat":"Defeat", "knockout":"Knockout"}
 const STAT_NAMES := {"stamina":"Stamina", "defense":"Defense", "attack_speed":"Attack speed", "power":"Power", "agility":"Agility", "move_speed":"Movement speed", "recovery":"Recovery", "knockback":"Knockback"}
 
@@ -33,6 +40,10 @@ var _preview: Preview
 var _character: OptionButton
 var _variants: OptionButton
 var _category: OptionButton
+var _filter: OptionButton
+var _favorite: Button
+var _empty: VBoxContainer
+var _right: VBoxContainer
 var _animation: OptionButton
 var _compare: Button
 var _name: Label
@@ -75,13 +86,20 @@ func enter(args: Dictionary) -> void:
 	_refresh_characters()
 	_preview.process_mode = Node.PROCESS_MODE_INHERIT
 	_refresh_variants(str(args.get("rarity", "")))
-	_show_category(category)
+	_filter.select(0)
+	_show_category(category, str(args.get("item", "")))
 	_layout()
 
 
 func _build() -> void:
 	theme = T.theme()
-	header("Shop", true)
+	var heading := header("Shop", true)
+	var event := EventsLink.make(true)
+	var redeem := _button("REDEEM CODE", func() -> void: App.goto(&"redeem"))
+	for link: Button in [event, redeem]:
+		link.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		heading.add_child(link)
+		heading.move_child(link, heading.get_child_count() - 2)
 	_shell = T.vbox(18)
 	body(0.0, 176.0).add_child(_shell)
 	var toolbar := T.hbox(12)
@@ -125,14 +143,31 @@ func _build() -> void:
 	columns.add_child(_rail_scroll)
 	_catalog = T.vbox(12)
 	_count = T.label("", &"small", T.PAPER_MUTE)
+	_count.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_count.add_theme_font_size_override(&"font_size", mini(T.scaled(20), 24))
 	_catalog.add_child(_count)
+	_filter = _option("Filter this category for the selected fighter")
+	_filter.add_theme_font_size_override(&"font_size", mini(T.scaled(21), 24))
+	for key: String in FILTERS:
+		_filter.add_item(FILTERS[key])
+		_filter.set_item_metadata(_filter.item_count - 1, key)
+	_filter.item_selected.connect(_change_filter)
+	_catalog.add_child(_filter)
 	_list = T.vbox(8)
 	_list_scroll = T.scroll(_list)
 	_catalog.add_child(_list_scroll)
 	columns.add_child(_catalog)
-	var right := T.vbox(12)
-	right.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	columns.add_child(right)
+	_empty = T.vbox(12)
+	_empty.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_empty.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_empty.add_child(_paragraph("No matching items in this category.", &"h2", T.PAPER))
+	var clear := _button("Show all items", _change_filter.bind(0))
+	clear.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	_empty.add_child(clear)
+	columns.add_child(_empty)
+	_right = T.vbox(12)
+	_right.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	columns.add_child(_right)
 	_detail = T.vbox(12)
 	var preview_tools := T.hbox(12)
 	_compare = _button("Show current", _toggle_compare, &"ghost")
@@ -145,6 +180,8 @@ func _build() -> void:
 		_animation.set_item_metadata(_animation.item_count - 1, mode)
 	_animation.item_selected.connect(func(index: int) -> void: _preview.play_mode(str(_animation.get_item_metadata(index))))
 	preview_tools.add_child(_animation)
+	_favorite = _button("Favorite", _toggle_favorite)
+	preview_tools.add_child(_favorite)
 	_detail.add_child(preview_tools)
 	_split = BoxContainer.new()
 	_split.add_theme_constant_override(&"separation", 24)
@@ -172,16 +209,16 @@ func _build() -> void:
 	facts.add_child(_comparison)
 	_detail_scroll = T.scroll(_detail)
 	_detail_scroll.resized.connect(_layout)
-	right.add_child(_detail_scroll)
+	_right.add_child(_detail_scroll)
 	_availability = _paragraph("", &"small", T.PAPER_MUTE)
-	right.add_child(_availability)
+	_right.add_child(_availability)
 	var actions := T.hbox(12)
 	_buy = _button("Buy", _activate, &"primary")
 	_buy.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_default = _button("Restore default", _restore_default)
 	actions.add_child(_buy)
 	actions.add_child(_default)
-	right.add_child(actions)
+	_right.add_child(actions)
 	footer([[&"nav", "Move"], [&"ui_accept", "Choose"], [&"menu_tab_prev", "Scroll up", _scroll_details.bind(-1)], [&"menu_tab_next", "Scroll down", _scroll_details.bind(1)], [&"ui_cancel", "Back", App.back]])
 
 
@@ -300,14 +337,70 @@ func _change_character(index: int) -> void:
 		character_id = _custom.base
 	_refresh_variants()
 	var previous := str(selected.get("id", ""))
-	_show_category(category)
-	if not follow_equipped and _item_buttons.has(previous) and shop.eligible(category, previous, character_id):
-		_select_item(previous)
-		_list_scroll.ensure_control_visible.call_deferred(_item_buttons[previous])
+	_show_category(category, previous if not follow_equipped and shop.eligible(category, previous, _owner()) else "")
 
 
-func _show_category(id: String) -> void:
+func _change_filter(index: int) -> void:
+	_filter.select(index)
+	_show_category(category, str(selected.get("id", "")))
+	_filter.grab_focus()
+
+
+func _filter_key() -> String:
+	return "all" if category == "token" else str(_filter.get_item_metadata(_filter.selected))
+
+
+func _is_favorite(id: String) -> bool:
+	return Save.profile.get("favorites", {}).get("cosmetic:" + category + ":" + id) == true
+
+
+func _toggle_favorite() -> void:
+	if _busy or selected.is_empty() or category == "token":
+		return
+	var before := Save.profile.duplicate(true)
+	var key := "cosmetic:" + category + ":" + str(selected.id)
+	if _is_favorite(selected.id):
+		Save.profile.favorites.erase(key)
+	else:
+		Save.profile.favorites[key] = true
+	if not Save.commit():
+		Save.profile = before
+		_show_error({"error": "save"})
+
+
+func _filtered_rows() -> Array[Dictionary]:
+	var key := _filter_key()
+	var rows := shop.items(category, _owner())
+	if key == "all":
+		return rows
+	var acquired: Dictionary = Save.profile.get("item_acquired", {})
+	var now := int(Time.get_unix_time_from_system())
+	var matches: Array[Dictionary] = []
+	for row: Dictionary in rows:
+		var include := false
+		match key:
+			"favorites":
+				include = _is_favorite(row.id)
+			"owned", "unowned":
+				include = shop.owns(category, row.id, _owner()) == (key == "owned")
+			"compatible":
+				include = shop.eligible(category, row.id, _owner())
+			"recent":
+				var stamp := int(acquired.get(category + ":" + row.id, 0))
+				include = stamp > now - RECENT_SECONDS and stamp <= now and shop.owns(category, row.id, _owner())
+			_:
+				include = row.get("exclusive") == key
+		if include:
+			matches.append(row)
+	if key == "recent":
+		matches.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+			return acquired[category + ":" + a.id] > acquired[category + ":" + b.id])
+	return matches
+
+
+func _show_category(id: String, preferred := "") -> void:
 	category = id
+	_filter.visible = category != "token"
 	for i in _category.item_count:
 		if _category.get_item_metadata(i) == id:
 			_category.select(i)
@@ -317,21 +410,26 @@ func _show_category(id: String) -> void:
 		_list.remove_child(child)
 		child.queue_free()
 	_item_buttons.clear()
-	var rows := shop.items(category, character_id)
+	var rows := _filtered_rows()
 	var caption := _category.get_item_text(_category.selected) if _category.selected >= 0 else id
-	_count.text = "%02d ITEMS  /  %s" % [rows.size(), caption.to_upper()]
+	_count.text = "%s  /  %02d" % [caption.to_upper(), rows.size()]
 	var equipped_id := shop.effective_id(_owner(), category, _gear())
-	selected = shop.item(category, equipped_id)
-	if not selected.is_empty():
+	selected = {}
+	var equipped := shop.item(category, equipped_id)
+	if _filter_key() != "recent" and equipped in rows:
 		# Put the equipped row in view before layout, including with large text.
 		# Keep every other item in catalog order and never move a focused row.
-		rows.erase(selected)
-		rows.push_front(selected)
-	elif not rows.is_empty():
+		rows.erase(equipped)
+		rows.push_front(equipped)
+	if not rows.is_empty():
 		selected = rows[0]
+		if not preferred.is_empty():
+			var requested := shop.item(category, preferred)
+			if requested in rows:
+				selected = requested
 	for row: Dictionary in rows:
 		var b := ItemRow.new()
-		b.configure(row, _status(row), row == selected)
+		b.configure(row, _status(row, equipped_id), row == selected, _is_favorite(row.id))
 		b.pressed.connect(_select_item.bind(str(row.id)))
 		b.focus_entered.connect(_select_item.bind(str(row.id)))
 		_list.add_child(b)
@@ -343,14 +441,24 @@ func _show_category(id: String) -> void:
 	_refresh_detail()
 	_detail_scroll.scroll_vertical = 0
 	_list_scroll.scroll_vertical = 0
+	if _item_buttons.has(preferred):
+		_reveal_selection.call_deferred()
+
+
+func _reveal_selection() -> void:
+	# A filter or profile update can replace the rows before layout finishes.
+	if is_inside_tree() and _item_buttons.has(selected.get("id")):
+		_list_scroll.ensure_control_visible(_item_buttons[selected.id])
 
 
 func _select_item(id: String) -> void:
-	if str(selected.get("id", "")) == id:
+	if str(selected.get("id", "")) == id or not _item_buttons.has(id):
 		return
+	if not selected.is_empty():
+		_item_buttons[selected.id].set_selected(false)
 	selected = shop.item(category, id)
+	_item_buttons[id].set_selected(true)
 	_compare.button_pressed = false
-	_refresh_rows()
 	_set_default_animation()
 	_refresh_detail()
 	_detail_scroll.scroll_vertical = 0
@@ -371,35 +479,43 @@ func _set_default_animation() -> void:
 	_preview.mode = mode
 
 
-func _status(row: Dictionary) -> String:
+func _status(row: Dictionary, equipped_id: String) -> String:
 	var id := str(row.id)
-	if not shop.eligible(category, id, character_id):
+	if not shop.eligible(category, id, _owner()):
 		return "KYLE EXCLUSIVE"
 	if category == "token":
 		return "%s coins  ·  %d owned" % [Kit.comma(int(row.price)), shop.token_count(id)]
-	if shop.effective_id(_owner(), category, _gear()) == id:
+	if equipped_id == id:
 		return "EQUIPPED" if _can_equip() else "CHARACTER DEFAULT"
 	if shop.owns(category, id, _owner()):
 		return "OWNED" if not _can_equip() else "OWNED  ·  FREE TO EQUIP"
+	if row.has("exclusive"):
+		return str(row.exclusive).to_upper() + "  ·  LOCKED"
 	if row.has("mastery"):
 		return "MASTERY LEVEL %d" % int(row.mastery)
 	return "%s coins" % Kit.comma(int(row.price))
 
 
 func _refresh_rows() -> void:
-	for row: Dictionary in shop.items(category, character_id):
-		if _item_buttons.has(row.id):
-			_item_buttons[row.id].configure(row, _status(row), row.id == selected.get("id"))
+	var equipped_id := shop.effective_id(_owner(), category, _gear())
+	for id: String in _item_buttons:
+		var row := shop.item(category, id)
+		_item_buttons[id].configure(row, _status(row, equipped_id), id == selected.get("id"), _is_favorite(id))
 
 
 func _refresh_detail() -> void:
+	_right.visible = not selected.is_empty()
+	_empty.visible = selected.is_empty()
+	_loadouts.disabled = _busy or not Save.owns(character_id) or not _custom.is_empty()
 	if selected.is_empty():
 		_buy.disabled = true
 		_default.disabled = true
+		_favorite.disabled = true
+		_preview.fighter.set_process(false)
 		return
 	var id := str(selected.id)
 	var owned := shop.owns(category, id, _owner())
-	var eligible := shop.eligible(category, id, character_id)
+	var eligible := shop.eligible(category, id, _owner())
 	var current_gear := _gear()
 	var next := current_gear.duplicate(true)
 	if eligible and category in Shop.GEAR_KEYS:
@@ -426,7 +542,12 @@ func _refresh_detail() -> void:
 	_preview.show_item(character_id, _rarity, current_gear if showing_current else next, preview_row, showing_current, _custom)
 	_default.visible = category != "token"
 	_default.disabled = _busy or not current_gear.has(category) or not _can_equip()
-	_loadouts.disabled = _busy or not Save.owns(character_id) or not _custom.is_empty()
+	var favorite := _is_favorite(id)
+	_favorite.visible = category != "token"
+	_favorite.disabled = _busy
+	_favorite.text = "Favorited" if favorite else "Favorite"
+	_favorite.tooltip_text = "Remove from favorites" if favorite else "Add to favorites"
+	_favorite.add_theme_color_override(&"font_color", T.GOLD if favorite else T.PAPER)
 	_buy.disabled = _busy or not eligible
 	if category == "token":
 		_buy.text = "Buy one · %s coins" % Kit.comma(int(selected.price))
@@ -434,6 +555,9 @@ func _refresh_detail() -> void:
 	elif owned:
 		_buy.text = ("Equipped" if equipped else "Equip for free") if _can_equip() else "Fighter locked"
 		_buy.disabled = _buy.disabled or equipped or not _can_equip()
+	elif selected.has("exclusive"):
+		_buy.text = "Locked"
+		_buy.disabled = true
 	elif selected.has("mastery"):
 		_buy.text = "Mastery level %d" % int(selected.mastery)
 		_buy.disabled = true
@@ -443,6 +567,10 @@ func _refresh_detail() -> void:
 	if not eligible:
 		_buy.text = "Kyle exclusive"
 		_availability.text = "Kyle's quarter-zip is exclusive to Kyle."
+	elif selected.has("exclusive"):
+		_availability.text = "%s  ·  %s" % [FILTERS[selected.exclusive], selected.unlock]
+		if owned and not _can_equip():
+			_availability.text += " Unlock this fighter to equip."
 	elif selected.has("mastery"):
 		_availability.text = "Earned with %s at mastery level %d. Exclusive to this fighter." % [Kit.char_name(character_id), int(selected.mastery)]
 	elif not owned and shop.coins() < int(selected.price):
@@ -497,6 +625,8 @@ func _activate() -> void:
 	if cat != "token" and shop.owns(cat, id, char_id):
 		result = shop.equip_custom(_custom_slot, cat, id) if not _custom.is_empty() else shop.equip(char_id, cat, id)
 		_custom = Custom.slot(_custom_slot)
+	elif row.has("exclusive") or row.has("mastery"):
+		result = {"ok": false, "error": "owned"}
 	else:
 		var tx := shop.new_transaction_id()
 		var details := "%s\n\n%s golden coins\nBalance after purchase: %s\n\n%s" % [row.name, Kit.comma(int(row.price)), Kit.comma(shop.coins() - int(row.price)), "One single-use token will be added to your inventory." if cat == "token" else "Purchased once for all eligible fighters. Equipping is free."]
@@ -538,6 +668,15 @@ func _refresh_from_profile() -> void:
 		return
 	_refresh_characters()
 	_refresh_variants(_rarity)
+	if _filter_key() in ["favorites", "owned", "unowned", "recent"]:
+		var focus := get_viewport().gui_get_focus_owner()
+		var was_row := focus in _item_buttons.values()
+		_show_category(category, str(selected.get("id", "")))
+		if was_row and not selected.is_empty():
+			_item_buttons[selected.id].grab_focus()
+		elif _empty.visible or (focus is Button and focus.disabled):
+			_filter.grab_focus()
+		return
 	_refresh_rows()
 	_refresh_detail()
 

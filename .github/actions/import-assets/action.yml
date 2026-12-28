@@ -1,0 +1,36 @@
+name: Import Godot assets
+description: Reuse imported resources and regenerate editor state from the current checkout
+inputs:
+  test-part:
+    description: Test shard such as 1/3. Leave empty for an export, which only accepts exact cache hits.
+    required: false
+    default: ""
+runs:
+  using: composite
+  steps:
+    - name: Identify the checked-out assets
+      id: inputs
+      shell: bash
+      run: |
+        # These jobs run immediately after checkout. Hash paths and blob IDs instead of reading gigabytes per job.
+        set -eo pipefail
+        assets="$(git ls-files --stage -z -- Tools/build/setup_godot.py Source/project.godot \
+          'Source/*.import' 'Source/*.webp' 'Source/*.png' 'Source/*.ogg' 'Source/*.wav' \
+          'Source/*.mp3' 'Source/*.ttf' 'Source/*.otf' 'Source/*.svg' | git hash-object --stdin)"
+        echo "key=godot-imports-4.7.2-$RUNNER_OS-$RUNNER_ARCH-$assets" >> "$GITHUB_OUTPUT"
+    - name: Restore imported resources
+      id: assets
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: Source/.godot/imported
+        key: ${{ steps.inputs.outputs.key }}
+    - name: Import and verify the current project
+      shell: bash
+      run: python3 Tools/build/package.py import --godot "$GODOT"
+    - name: Save verified imports from one test shard per platform
+      if: steps.assets.outputs.cache-hit != 'true' && startsWith(inputs.test-part, '1/')
+      continue-on-error: true
+      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: Source/.godot/imported
+        key: ${{ steps.inputs.outputs.key }}

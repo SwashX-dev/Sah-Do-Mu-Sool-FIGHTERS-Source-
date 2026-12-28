@@ -32,7 +32,7 @@ func run() -> void:
 	screen.call("enter", {"char":"noel"})
 	await process_frame
 	await process_frame
-	t.check(screen.shop.categories().size() == 19 and screen._category.item_count == 19, "all nineteen categories are reachable")
+	t.check(screen.shop.categories().size() == 21 and screen._category.item_count == 21, "all categories including badges and nameplates are reachable")
 	t.check(screen._character.item_count == root.get_node("Content").call("character_ids").size(), "all installed fighters can be previewed")
 	t.check(screen._rail_scroll.visible and not screen._category.visible, "wide screen shows category rail")
 	t.check(screen._preview.fighter.char_id == "noel" and screen._preview.fighter.rarity_id == "standard", "preview uses shared fighter and rarity rendering")

@@ -56,7 +56,7 @@ func same_everywhere(group: Array) -> bool:
 
 
 func wire() -> void:
-	check(Proto.PROTOCOL == 5, "protocol 5")
+	check(Proto.PROTOCOL >= 5, "room rules require protocol 5 or newer")
 	var base := Proto.clean_settings({}, {}, PackedStringArray())
 	check(base.no_george == 1 and base.custom_fighters == false, "a new room excludes Master George and custom fighters")
 	check(Proto.clean_settings({"no_george": 2, "custom_fighters": true}, base, PackedStringArray()).no_george == 2, "both rules can be changed")

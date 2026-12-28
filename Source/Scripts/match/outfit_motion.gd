@@ -3,6 +3,7 @@ extends RefCounted
 ## hitboxes, input or fighter state. Each pose uses this fighter's own paintings.
 
 const Catalog = preload("res://Scripts/mastery/mastery_catalog.gd")
+const Gear = preload("res://Scripts/match/legacy_gear.gd")
 
 
 static func _clip(clips: Dictionary, name: String, progress: float, angle := 0.0) -> Dictionary:
@@ -64,6 +65,9 @@ static func select(bank: Dictionary, gear: Dictionary, animation: String, index:
 					result.index = 0
 				result.shift = Vector2(-0.6, 0.8 + breath * 0.3)
 	elif animation == "victory" and clips.has("victory"):
+		var id := str(gear.get("victory", ""))
+		if id in Gear.VICTORIES:
+			return _reward(clips, id, 2.0 if reduce_motion else seconds)
 		var count := (clips.victory as Array).size()
 		var winner := Catalog.char_of(str(gear.get("victory", "")))
 		if not winner.is_empty():
@@ -89,3 +93,38 @@ static func select(bank: Dictionary, gear: Dictionary, animation: String, index:
 				if t > 3.25:
 					result.index = maxi(0, count - 1 - floori((t - 3.25) / 0.95 * count))
 	return result
+
+
+## Seekable beats, sampled from the equipped fighter's real painted clips.
+## The match holds the final pose. FighterView loops the whole act in previews.
+static func _reward(clips: Dictionary, id: String, t: float) -> Dictionary:
+	match id:
+		"grandmaster_slayer":
+			if t < 0.31:
+				return _clip(clips, "block", 1.0 - t / 0.31)
+			if t < 0.92:
+				return _clip(clips, "light2", (t - 0.31) / 0.61)
+			return _clip(clips, "victory", 0.0 if t < 1.19 else 0.33)
+		"brothers_in_arms":
+			# A shared count, a fist extended toward a teammate and a bow.
+			if t < 0.28:
+				return _clip(clips, "idle", 0.0)
+			if t < 1.05:
+				return _clip(clips, "light1", 0.48 * smoothstep(0.28, 0.49, t) + 0.51 * smoothstep(0.83, 1.05, t))
+			return _clip(clips, "victory", 0.0)
+		"og":
+			if t < 0.42:
+				return _clip(clips, "block", 1.0 - t / 0.42)
+			return _clip(clips, "victory", minf(0.47, (t - 0.42) * 0.83))
+		"legend":
+			if t < 0.86:
+				return _clip(clips, "light1" if t < 0.43 else "light2", fmod(t, 0.43) / 0.43)
+			if t < 1.21:
+				return _clip(clips, "block", 1.0 - (t - 0.86) / 0.35)
+			return _clip(clips, "victory", minf(1.0, (t - 1.21) * 1.6))
+		"obsidian":
+			if t < 0.45:
+				return _clip(clips, "crouch", 0.95)
+			if t < 1.0:
+				return _clip(clips, "block", 1.0 - (t - 0.45) / 0.55)
+	return _clip(clips, "victory", 0.0)

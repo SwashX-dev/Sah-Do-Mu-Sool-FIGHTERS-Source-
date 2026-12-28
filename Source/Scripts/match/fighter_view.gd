@@ -12,6 +12,8 @@ const Belt = preload("res://Scripts/match/belt.gd")
 const Weapon = preload("res://Scripts/match/equipped_weapon.gd")
 const PaintedWeaponPose = preload("res://Scripts/match/kaden_weapon_pose.gd")
 const Outfit = preload("res://Scripts/match/outfit.gd")
+const LegacyGear = preload("res://Scripts/match/legacy_gear.gd")
+const VictoryArt = preload("res://Scripts/match/legacy_victory.gd")
 const OutfitMotion = preload("res://Scripts/match/outfit_motion.gd")
 const WeaponSkin = preload("res://Scripts/match/weapon_skin.gd")
 const UltimateTimeline = preload("res://Scripts/match/ultimate_timeline.gd")
@@ -140,6 +142,7 @@ var _hip_offset := Vector2.ZERO
 var _arm_swing := Vector2.ZERO
 var _running_mesh := false
 var _bow_angle := 0.0
+var _victory_time := 0.0
 var _run_indices := PackedInt32Array()
 var _run_vertices := PackedVector2Array()
 var _run_uv := PackedVector2Array()
@@ -504,7 +507,7 @@ func _sample_showcase() -> void:
 	var duration := int(UltimateTimeline.SHOWCASE.get(ultimate_id, 90))
 	_ult_age = int(_solo_t * C.TICK_RATE) % (duration + 32)
 	_ult_stage = 1 if _ult_age < duration else 0
-	if ultimate_id == "owen" and _ult_age >= 27 and _ult_age <= 66:
+	if ultimate_id == "owen" and _ult_age >= 38 and _ult_age <= UltimateTimeline.OWEN_THROW:
 		_ult_stage = 3
 	_pose_angle = 0
 	_pose_shift = Vector2.ZERO
@@ -877,19 +880,6 @@ func _ultimate_pose() -> void:
 		"kyle":
 			anim = "light3"
 			frame_index = _key_frame([[0, 0], [7, 1], [12, 2], [20, 3], [27, 4], [36, 5]], t)
-		"kaden":
-			if t < 34:
-				anim = "jump"
-				frame_index = _key_frame([[0, 0], [12, 1], [22, 2]], t)
-			elif t < 44:
-				anim = "special_d"
-				frame_index = 0 # fists overhead at the apex
-			elif t < 56:
-				anim = "special_d"
-				frame_index = 1 if t < 47 else 2
-			else:
-				anim = "special_d"
-				frame_index = _key_frame([[56, 3], [68, 4], [75, 5]], t)
 		"isaiah":
 			anim = "heavy_side"
 			frame_index = _key_frame([[0, 0], [9, 1], [24, 2], [36, 3], [48, 4]], t)
@@ -915,9 +905,6 @@ func _cast_motion() -> void:
 		_pose_shift = hero.get("shift", Vector2.ZERO)
 		return
 	match ultimate_id:
-		"kaden":
-			_pose_shift.y = 4.0 * smoothstep(0.0, 11.0, t) * (1.0 - smoothstep(11.0, 13.0, t))
-			_pose_angle = 0.23 * smoothstep(44.0, 50.0, t) * (1.0 - smoothstep(54.0, 56.0, t))
 		"isaiah", "kyle", "noel":
 			var at := 24.0 if ultimate_id == "isaiah" else (12.0 if ultimate_id == "kyle" else 18.0)
 			var turn := smoothstep(0.0, at - 3.0, t) * (1.0 - smoothstep(at - 3.0, at, t))
@@ -1000,6 +987,8 @@ func _present(delta: float, pos: Vector2, jitter: Vector2) -> void:
 	var pose_time := _solo_t if _solo else (float(_state_t) / 60.0 if anim in ["victory", "defeat"] else _time)
 	if anim == "intro" and _intro_time >= 0:
 		pose_time = _intro_time
+	if anim == "victory" and _solo and _solo_loop and gear.get("victory", "") in LegacyGear.VICTORIES:
+		pose_time = fmod(pose_time, 4.2)
 	var cosmetic := OutfitMotion.select(bank, gear if _ult_stage == 0 else {}, anim, frame_index, pose_time, _reduce_motion)
 	_bow_angle = 0.0
 	if anim == "victory" and _ult_stage == 0 and bank.anims.has("victory"):
@@ -1078,7 +1067,8 @@ func _present(delta: float, pos: Vector2, jitter: Vector2) -> void:
 	_far_arm.visible = _body.visible and char_id == "kaden" and _cur.get("source_pose", "") == "a4"
 	if _far_arm.visible:
 		_far_arm.queue_redraw()
-	_aura.visible = not hidden_body and (_rar_level != 0 or _solo_ultimate)
+	_aura.visible = not hidden_body and (_rar_level != 0 or _solo_ultimate or gear.get("outfit") == "grandmaster_slayer" \
+			or (anim == "victory" and gear.get("victory", "") in LegacyGear.VICTORIES))
 	_shadow.visible = show_shadow and not hidden_body
 	var r: Rect2 = _cur["rect"]
 	var ts := (_cur["tex"] as Texture2D).get_size()
@@ -1088,6 +1078,10 @@ func _present(delta: float, pos: Vector2, jitter: Vector2) -> void:
 	var marks: Array = _cur.get("patches", [])
 	# Menu previews mirror the whole node instead of setting `facing`.
 	var mirrored := facing * global_transform.determinant() < 0.0
+	var badge := str(gear.get("badge", ""))
+	LegacyGear.bind_badge(_mat, char_id, _cur, badge, mirrored)
+	if not badge.is_empty() or LegacyGear.FABRICS.has(gear.get("outfit", "")):
+		_mat.set_shader_parameter(&"cloth_time", 0.0 if _reduce_motion else _time)
 	_mat.set_shader_parameter(&"patches", marks[0].size() if mirrored and not marks.is_empty() else 0)
 	if mirrored and not marks.is_empty():
 		_mat.set_shader_parameter(&"patch_a", marks[0])
@@ -1120,6 +1114,7 @@ func _present(delta: float, pos: Vector2, jitter: Vector2) -> void:
 ## Hold the finish in a match. Only a looping menu preview stands back up.
 func _victory_pose(pose: Dictionary, seconds: float) -> void:
 	var t := fmod(seconds, 4.2) if _solo and _solo_loop else seconds
+	_victory_time = 2.0 if _reduce_motion else t
 	if _reduce_motion:
 		t = 1.0
 	match str(gear.get("victory", "")):
@@ -1134,6 +1129,15 @@ func _victory_pose(pose: Dictionary, seconds: float) -> void:
 			# Owen's fist, Nolan's salute and Jonathan's flex precede the last frame.
 			var finish := 2 if char_id in ["owen", "nolan"] else (1 if char_id == "jonathan" else 3)
 			pose.index = 0 if t < 0.24 else finish
+		"brothers_in_arms":
+			if not _reduce_motion:
+				_bow_angle = 0.25 * smoothstep(1.08, 1.46, t) * (1.0 - smoothstep(1.73, 2.15, t))
+		"og":
+			if t >= 0.91:
+				pose.index = 2 if char_id in ["owen", "nolan"] else (1 if char_id == "jonathan" else 3)
+		"obsidian":
+			if t >= 1.0:
+				_bow_angle = 0.11 * (1.0 if _reduce_motion else smoothstep(1.0, 1.56, t))
 		"bow":
 			var depth := smoothstep(0.18, 0.76, t)
 			if _solo and _solo_loop:
@@ -1405,7 +1409,7 @@ func _draw_showcase(ci: Canvas) -> void:
 		"kyle":
 			Strokes.holy_spin(ci, Vector2.ZERO, facing, age, false, detail)
 		"kaden":
-			Strokes.heavenfall(ci, Vector2.ZERO, 0, age, detail)
+			Strokes.heavenfall(ci, Vector2.ZERO, 0, age, detail, not _reduce_motion, strength)
 		"isaiah", "noel":
 			Strokes.thrust(ci, Vector2.ZERO, facing, age, ultimate_id == "isaiah", detail)
 		"logan":
@@ -1420,6 +1424,7 @@ func _draw_showcase(ci: Canvas) -> void:
 		"mason":
 			Expansion.rosary(ci, Vector2.ZERO, height, age, 480, false, detail, not _reduce_motion, strength)
 		"owen":
+			Expansion.tackle_warning(ci, Vector2.ZERO, facing, age, player_color, not _reduce_motion)
 			Expansion.touchdown(ci, Vector2.ZERO, age, 0, player_color, detail, not _reduce_motion, strength, false)
 			Expansion.touchdown(ci, Vector2.ZERO, age, 0, player_color, detail, not _reduce_motion, strength, true)
 		"jonathan":
@@ -1441,6 +1446,11 @@ func _aura_power() -> float:
 func _draw_aura(ci: Canvas) -> void:
 	if _solo_ultimate and _ult_stage > 0:
 		_draw_showcase(ci)
+	var strength := _density * (0.44 if _reduce_aura else 1.0)
+	if gear.get("outfit") == "grandmaster_slayer" and not _reduce_motion:
+		VictoryArt.embers(ci, height, _time, strength)
+	if anim == "victory" and _ult_stage == 0 and gear.get("victory", "") in LegacyGear.VICTORIES:
+		VictoryArt.draw(ci, gear.victory, height, _victory_time, strength, _reduce_motion, _reduce_flash or _reduce_aura)
 	if is_grandmaster():
 		Aura.crimson(ci, height, _time, velocity, _aura_power(), _density, _reduce_aura, not _reduce_motion, not _reduce_flash)
 		return

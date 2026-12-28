@@ -28,7 +28,7 @@ const MOVE_IDS: PackedStringArray = [
 const STATS: PackedStringArray = [
 	"speed", "power", "jump", "agility", "weight", "defense", "attack_speed", "recovery", "knockback", "stamina", "reach"]
 const GEAR_KEYS := ["outfit", "weapon", "skin", "animation", "style", "attribute", "effect", "victory", "banner",
-	"intro", "defeat", "trail", "knockout", "frame", "title", "hair", "accessory", "icon"]
+	"intro", "defeat", "trail", "knockout", "frame", "title", "hair", "accessory", "icon", "badge", "nameplate"]
 const BONUS_STATS := ["power", "defense", "attack_speed", "speed", "move_speed", "agility", "stamina", "recovery", "guard", "knockback", "counter", "kick"]
 
 

@@ -37,17 +37,23 @@ const CLANK_RANGE := 90
 # pixels relative to the feet. Heavenfall's circular hit uses distance instead.
 const ULT_DURATION := {"gavin": 20 * C.TICK_RATE, "logan": 30 * C.TICK_RATE,
 	"kyle": 44, "isaiah": 60, "noel": 47, "kaden": 80,
-	"nolan": 510, "mason": 900, "owen": 150, "jonathan": 100,
+	"nolan": 630, "mason": 18 * C.TICK_RATE, "owen": 150, "jonathan": 100,
 	"jovanni": Arts.DURATION.jovanni, "natalie": Arts.DURATION.natalie, "annemarie": Arts.DURATION.annemarie,
 	"younggeorge": Arts.DURATION.younggeorge, "mastergeorge": Arts.DURATION.mastergeorge}
 const ULT_INTRO := {"gavin": 18, "logan": 36}
-const HEAVENFALL_RADIUS := 560 * SUB
+const HEAVENFALL_RADIUS := 680 * SUB
+const HEAVENFALL_CORE := 135 * SUB
+const HEAVENFALL_ASSIST := 360 * SUB
 const HEAVENFALL_LAND := 56
+const HEAVENFALL_END := 68
 const SLUR_PULSE := 30
-const SLUR_RADIUS := 440 * SUB
+const SLUR_RADIUS := 550 * SUB
 const ROSARY_RADIUS := 440 * SUB
+const TOUCHDOWN_START := 24
+const TOUCHDOWN_LAST := 53
 const TOUCHDOWN_THROW := 66
 const TOUCHDOWN_IMPACT := 112
+const TOUCHDOWN_MISS_LAG := 12
 const TOUCHDOWN_FALL := 26 * SUB ## per tick, when the charge runs off a platform
 const JUDGMENT_LOCK := 56
 const JUDGMENT_LAND := 72
@@ -181,7 +187,7 @@ enum M {
 }
 enum HB { FROM, TO, X, Y, W, H, DMG, ANGLE, BASE, GROWTH, STUN, GROUP }
 const ULT_BOXES := {
-	"kyle": [12, 19, -115, -179, 320, 150, 265, 32, 1060, 1380, 15, 0],
+	"kyle": [12, 19, -115, -179, 320, 150, 265, 32, 1430, 1870, 15, 0],
 	"isaiah": [24, 30, 0, -164, 210, 110, 340, 9, MAX_KB, 0, 26, 0],
 	"noel": [18, 24, 0, -151, 255, 138, 230, 37, 1040, 1570, 14, 0]}
 const K_GROUND := 0
@@ -357,7 +363,7 @@ func _mask(list: Array, index: Dictionary) -> int:
 func _compile_loadout(l: Dictionary) -> void:
 	_p.append(l["p"])
 	var profiles := {}
-	for pct: int in [15, 60, 110, 120, 130]:
+	for pct: int in [15, 60, 115, 120, 130]:
 		var profile: PackedInt32Array = l["p"].duplicate()
 		for stat: int in [L.P.WALK, L.P.RUN, L.P.SPRINT, L.P.ACCEL, L.P.FRICTION, L.P.AIR_SPEED,
 				L.P.AIR_ACCEL, L.P.AIR_FRICTION, L.P.ROLL_V, L.P.AIRDODGE_V]:
@@ -549,6 +555,37 @@ func ultimate_id(i: int) -> String:
 	return _ult[i]
 
 
+func stats(i: int) -> Dictionary:
+	var b := HS + i * FS
+	return {"aerial_kos": S[b + C.F.AERIAL_KOS], "recoveries": S[b + C.F.RECOVERIES],
+		"dodges": S[b + C.F.DODGES], "longest_combo": S[b + F_MAX_COMBO]}
+
+
+## Remaining falls for one Kyle, or the most recent visible mark if no owner is specified.
+func mark_remaining(victim: int, owner: int = -1) -> int:
+	var b := HS + victim * FS
+	if owner < 0:
+		owner = S[b + C.F.MARK] - 1
+	return (S[b + C.F.MARKS] >> (2 * owner)) & 3 if owner >= 0 and owner < n else 0
+
+
+func _set_mark(victim: int, owner: int, remaining: int) -> void:
+	var b := HS + victim * FS
+	var shift := 2 * owner
+	S[b + C.F.MARKS] = (S[b + C.F.MARKS] & ~(3 << shift)) | (remaining << shift)
+	if remaining == 2:
+		S[b + C.F.MARK] = owner + 1
+		_ev(C.Ev.MARK, victim, owner, 2)
+		return
+	if remaining == 0 and S[b + C.F.MARK] == owner + 1:
+		S[b + C.F.MARK] = 0
+		for i in n:
+			if mark_remaining(victim, i) > 0:
+				S[b + C.F.MARK] = i + 1
+				break
+	_ev(C.Ev.MARK_FADE, victim, owner, remaining)
+
+
 ## Arrows in the air: {id, owner, kind, x, y, vx, vy, gravity, age, life} in sub-units and ticks.
 func projectiles() -> Array[Dictionary]:
 	return Arrows.list(S, n)
@@ -721,6 +758,8 @@ func _match_flow() -> void:
 			_release_grab(i, b)
 			_clear_stock(i, b)
 			_clear_ultimate(b)
+			S[b + C.F.MARKS] = 0
+			S[b + C.F.MARK] = 0
 			S[b + F_FLAGS] = 0
 			S[b + F_HITLAG] = 0
 			S[b + F_HITSTUN] = 0
@@ -780,6 +819,7 @@ func _end_match(winner: int, reason: int) -> void:
 		_clear_ultimate(b)
 		S[b + C.F.DRAW_T] = 0
 		S[b + C.F.MARK] = 0
+		S[b + C.F.MARKS] = 0
 		S[b + C.F.ULT_AUX2] = 0
 		S[b + C.F.RATE_ACCUM] = 0
 		S[b + C.F.SLOW_T] = 0
@@ -824,7 +864,54 @@ func _blast_check() -> void:
 		elif y < _blast[1] and (st == TUMBLE or st == HITSTUN):
 			side = 2
 		if side >= 0:
-			_ko(i, b, side)
+			if not _blessing(i, b, side):
+				_ko(i, b, side)
+		elif S[H_PHASE] == C.Ph.FIGHT:
+			_track_recovery(b, st)
+
+
+## A blessing breaks a lethal launch once. Mason still has to get back from
+## the boundary. Walking off, falling and guaranteed throws cannot spend it.
+func _blessing(i: int, b: int, side: int) -> bool:
+	if _ult[i] != "mason" or S[b + C.F.ULT_T] <= 0 or S[b + C.F.ULT_AUX] != 1:
+		return false
+	if side == 3 or S[b + F_FLAGS] & C.FL_ABSOLUTE or S[b + F_STATE] not in [TUMBLE, HITSTUN]:
+		return false
+	S[b + C.F.ULT_AUX] = 0
+	S[b + F_X] = clampi(S[b + F_X], _blast[0] + 24 * SUB, _blast[2] - 24 * SUB)
+	S[b + F_Y] = maxi(S[b + F_Y], _blast[1] + _p[i][L.P.HEIGHT])
+	S[b + F_VX] = (1 - side * 2) * 9 * SUB if side != 2 else 0
+	S[b + F_VY] = -10 * SUB if side != 2 else 3 * SUB
+	S[b + F_GROUNDED] = 0
+	S[b + F_PLATFORM] = -1
+	S[b + F_FLAGS] &= C.FL_EXHAUSTED
+	S[b + F_HITSTUN] = 0
+	S[b + F_HITLAG] = 0
+	S[b + F_JUMPS] = maxi(1, S[b + F_JUMPS])
+	_enter(b, AIR, 0)
+	_ev(C.Ev.BLESSING, i, side)
+	return true
+
+
+## Start an excursion only when no floor or pass-through platform is below
+## the fighter. A ledge catch and its subsequent climb are one return.
+func _track_recovery(b: int, st: int) -> void:
+	if S[b + F_GROUNDED] or st == LEDGE:
+		if S[b + C.F.OFFSTAGE]:
+			S[b + C.F.RECOVERIES] += 1
+			S[b + C.F.OFFSTAGE] = 0
+		return
+	if S[b + C.F.OFFSTAGE] or S[b + F_LEDGE_N] or S[b + C.F.ULT_STAGE] or st == LEDGE_CLIMB:
+		return
+	var x := S[b + F_X]
+	var y := S[b + F_Y]
+	for k in range(0, _solids.size(), 4):
+		if y <= _solids[k + 1] and x >= _solids[k] and x <= _solids[k + 2]:
+			return
+	for k in range(0, _plats.size(), 3):
+		if y <= _plats[k + 1] and x >= _plats[k] and x <= _plats[k + 2]:
+			return
+	S[b + C.F.OFFSTAGE] = 1
 
 
 func _ko(i: int, b: int, side: int) -> void:
@@ -840,6 +927,12 @@ func _ko(i: int, b: int, side: int) -> void:
 		S[b + F_FALLS] += 1
 		if by >= 0:
 			S[HS + by * FS + F_KOS] += 1
+			S[HS + by * FS + C.F.AERIAL_KOS] += S[b + C.F.AERIAL_HIT]
+		if S[b + C.F.MARKS]:
+			for owner in n:
+				var remaining := mark_remaining(i, owner)
+				if remaining:
+					_set_mark(i, owner, remaining - 1 if S[b + F_STOCKS] > 0 else 0)
 	events.append([C.Ev.KO, i, S[b + F_X], S[b + F_Y], side, by, S[b + F_STOCKS]])
 	_release_grab(i, b)
 	_clear_stock(i, b)
@@ -1076,7 +1169,9 @@ func _combat_inputs(inputs: PackedInt32Array) -> void:
 		if not press & (C.IN_ULTIMATE | C.IN_WEAPON):
 			continue
 		var ground := S[b + F_STATE] <= CROUCH and S[b + F_GROUNDED] == 1
-		if bool(cfg.get("ultimates", true)) and ground and press & C.IN_ULTIMATE and S[b + C.F.ULT_METER] >= C.ULT_MAX and S[b + C.F.ULT_T] == 0:
+		# High Honor can answer directly from a steady guard, before blockstun.
+		var can_cast := ground or (_ult[i] == "natalie" and S[b + F_STATE] == BLOCK and S[b + F_GROUNDED] == 1)
+		if bool(cfg.get("ultimates", true)) and can_cast and press & C.IN_ULTIMATE and S[b + C.F.ULT_METER] >= C.ULT_MAX and S[b + C.F.ULT_T] == 0:
 			if ULT_DURATION.has(_ult[i]):
 				_start_ultimate(i, b, inputs[i])
 				continue
@@ -1129,7 +1224,8 @@ func _start_ultimate(i: int, b: int, inp: int) -> void:
 	S[b + C.F.ULT_MASK] = 0
 	S[b + C.F.ULT_USES] += 1
 	if id == "mason":
-		S[b + F_DAMAGE] = maxi(0, S[b + F_DAMAGE] - 250)
+		S[b + C.F.ULT_AUX] = 1
+		S[b + F_DAMAGE] = maxi(0, S[b + F_DAMAGE] - 350)
 		for v in n:
 			var vb := HS + v * FS
 			if are_allies(i, v) and S[vb + F_STOCKS] > 0 and S[vb + F_STATE] < RESPAWN:
@@ -1137,6 +1233,9 @@ func _start_ultimate(i: int, b: int, inp: int) -> void:
 				var dy := S[vb + F_Y] - S[b + F_Y]
 				if dx * dx + dy * dy <= ROSARY_RADIUS * ROSARY_RADIUS:
 					S[vb + C.F.GUARD_T] = maxi(S[vb + C.F.GUARD_T], 480)
+	elif id == "kaden":
+		S[b + C.F.ULT_TARGET] = _ultimate_target(i, inp)
+		_aim_heavenfall(i, b, 0, inp)
 	elif id == "jonathan":
 		S[b + C.F.ULT_AUX] = S[b + F_Y]
 		S[b + C.F.ULT_TARGET] = _ultimate_target(i, inp)
@@ -1176,7 +1275,9 @@ func _clear_stock(i: int, b: int) -> void:
 	S[b + C.F.SLOW_T] = 0
 	S[b + C.F.GUARD_T] = 0
 	S[b + F_WIND] = 0
-	S[b + C.F.MARK] = 0
+	S[b + C.F.AERIAL_HIT] = 0
+	S[b + C.F.OFFSTAGE] = 0
+	S[b + C.F.EVADED] = 0
 	S[b + C.F.ULT_STAGE] = 0
 	S[b + C.F.RATE_ACCUM] = 0
 	# Field effects survive a respawn for the remainder of their original
@@ -1185,9 +1286,8 @@ func _clear_stock(i: int, b: int) -> void:
 		_clear_ultimate(b)
 	if S[b + F_STOCKS] <= 0:
 		for v in n:
-			var vb := HS + v * FS
-			if S[vb + C.F.MARK] == i + 1:
-				S[vb + C.F.MARK] = 0
+			if mark_remaining(v, i):
+				_set_mark(v, i, 0)
 
 
 func _advance_ultimate(i: int, b: int, inp: int = 0) -> void:
@@ -1204,7 +1304,7 @@ func _advance_ultimate(i: int, b: int, inp: int = 0) -> void:
 		if age >= int(ULT_INTRO[id]):
 			S[b + C.F.ULT_STAGE] = 0
 	elif id == "kaden":
-		_heavenfall(i, b, age)
+		_heavenfall(i, b, age, inp)
 	elif id == "nolan":
 		S[b + C.F.ULT_STAGE] = 1 if age < SLUR_PULSE else (2 if age < 42 else 0)
 	elif id == "mason":
@@ -1221,11 +1321,36 @@ func _advance_ultimate(i: int, b: int, inp: int = 0) -> void:
 		S[b + C.F.ULT_STAGE] = 1 if age < box[HB.FROM] else (2 if age <= box[HB.TO] else 3)
 
 
-func _heavenfall(i: int, b: int, age: int) -> void:
+## Assist is bounded around the launch point. Once diving, steering wins
+## over tracking, and the final six ticks are committed to the shown point.
+func _aim_heavenfall(i: int, b: int, age: int, inp: int) -> void:
+	var target := S[b + C.F.ULT_TARGET]
+	var x := S[b + C.F.ULT_X]
+	var y := S[b + C.F.ULT_Y]
+	var dir := (1 if inp & IN_RIGHT else 0) - (1 if inp & IN_LEFT else 0)
+	if age >= 34 and dir:
+		x += dir * 8 * SUB
+	elif can_target(i, target):
+		var vb := HS + target * FS
+		if S[vb + F_INVULN] <= HEAVENFALL_LAND - age:
+			var rate := HEAVENFALL_ASSIST if age == 0 else (5 if age < 44 else 2) * SUB
+			x += clampi(S[vb + F_X] - x, -rate, rate)
+			if age < 44:
+				y = S[vb + F_Y]
+	if age < 44:
+		x = clampi(x, S[b + F_X] - HEAVENFALL_ASSIST, S[b + F_X] + HEAVENFALL_ASSIST)
+	var point := _landing_point(x, y)
+	if absi(point[0] - x) <= 40 * SUB:
+		S[b + C.F.ULT_X] = point[0]
+		S[b + C.F.ULT_Y] = point[1]
+
+
+func _heavenfall(i: int, b: int, age: int, inp: int) -> void:
 	if age < 12 or age > HEAVENFALL_LAND:
 		return
+	if age <= 50:
+		_aim_heavenfall(i, b, age, inp)
 	var start := S[b + C.F.ULT_AUX]
-	# Travel back to the launch surface, passing through overhead platforms.
 	# Even the top of the sprite stays below the upper blast line.
 	var height := clampi(start - _blast[1] - _p[i][L.P.HEIGHT] - 24 * SUB, 0, 740 * SUB)
 	var y := start - height
@@ -1241,9 +1366,11 @@ func _heavenfall(i: int, b: int, age: int) -> void:
 	elif age < HEAVENFALL_LAND:
 		S[b + C.F.ULT_STAGE] = 3
 		var dive := age - 43
-		y += height * dive * dive / (13 * 13)
+		S[b + F_X] += (S[b + C.F.ULT_X] - S[b + F_X]) / (14 - dive)
+		y += (S[b + C.F.ULT_Y] - y) * dive * dive / (13 * 13)
 	else:
-		y = start
+		y = S[b + C.F.ULT_Y]
+		S[b + F_X] = S[b + C.F.ULT_X]
 		_enter(b, IDLE, 0)
 		S[b + C.F.ULT_STAGE] = 4
 		S[b + F_GROUNDED] = 1
@@ -1296,11 +1423,13 @@ func _ultimate_target(i: int, inp: int) -> int:
 
 func _touchdown(i: int, b: int, age: int) -> void:
 	var victim := S[b + C.F.ULT_TARGET]
-	if age < 18:
+	if age < TOUCHDOWN_START:
 		S[b + C.F.ULT_STAGE] = 1
 	elif age <= TOUCHDOWN_THROW:
-		S[b + C.F.ULT_STAGE] = 3 if victim >= 0 else (2 if age <= 47 else 3)
-		if age <= 47 or victim >= 0:
+		S[b + C.F.ULT_STAGE] = 3 if victim >= 0 else (2 if age <= TOUCHDOWN_LAST else 4)
+		if age == TOUCHDOWN_LAST + 1 and victim < 0:
+			S[b + C.F.ULT_T] += TOUCHDOWN_MISS_LAG
+		if age <= TOUCHDOWN_LAST or victim >= 0:
 			var point := _landing_point(S[b + F_X] + S[b + F_FACING] * touchdown_speed(age), S[b + F_Y], false)
 			S[b + F_VX] = 0
 			# The nearest safe landing can switch sides across a gap. Move
@@ -1320,9 +1449,9 @@ func _touchdown(i: int, b: int, age: int) -> void:
 			_touchdown_settle(b, _landing_point(S[b + F_X], S[b + F_Y], false)[1])
 
 
-## Forward sub-units covered by the charge on one tick (ages 18..66).
+## Forward sub-units covered by the charge on one tick. No auto-turn.
 static func touchdown_speed(age: int) -> int:
-	return mini(32, 8 + (age - 18) * 2) * SUB
+	return mini(32, 8 + (age - TOUCHDOWN_START) * 2) * SUB if age >= TOUCHDOWN_START else 0
 
 
 ## Drop to the floor below over a few ticks instead of snapping down to it.
@@ -1424,7 +1553,7 @@ func movement_pct(i: int) -> int:
 	var b := HS + i * FS
 	if S[b + C.F.ULT_T] > 0:
 		if _ult[i] == "mason":
-			return 110
+			return 115
 		if _ult[i] == "nolan" and S[b + C.F.ULT_AGE] >= SLUR_PULSE:
 			return 120
 	return 100
@@ -1433,9 +1562,10 @@ func movement_pct(i: int) -> int:
 func attack_pct(i: int) -> int:
 	if _gavin_active(i):
 		return 120 # immune to every enemy slow, Nolan's included
-	if S[HS + i * FS + C.F.SLOW_T] > 0:
+	var b := HS + i * FS
+	if S[b + C.F.SLOW_T] > 0 or _opposing_field(i, "gavin"):
 		return 75
-	return 75 if _opposing_field(i, "gavin") else 100
+	return 115 if _ult[i] == "nolan" and S[b + C.F.ULT_AGE] >= SLUR_PULSE else 100
 
 
 func resistance_pct(i: int, knockback: bool = false) -> int:
@@ -1445,7 +1575,7 @@ func resistance_pct(i: int, knockback: bool = false) -> int:
 		pct = 100
 	if S[b + C.F.ULT_T] > 0:
 		if _ult[i] == "mason":
-			pct = 70 if knockback else 65
+			pct = 60 if knockback else 55
 		elif Arts.has(_ult[i]):
 			pct = mini(pct, Arts.resistance(_ult[i], S[b + C.F.ULT_STAGE], knockback))
 	return pct
@@ -1491,6 +1621,7 @@ func _ev(type: int, i: int, a: int = 0, c: int = 0, d: int = 0) -> void:
 
 
 func _enter(b: int, st: int, dur: int) -> void:
+	S[b + C.F.EVADED] = 0
 	if st > CROUCH and st != AIR and st != LAND:
 		S[b + C.F.DRAW_T] = 0
 	S[b + F_STATE] = st
@@ -2780,7 +2911,7 @@ func _can_hit(ab: int, v: int, vb: int) -> bool:
 		return false
 	if S[vb + C.F.ULT_STAGE]:
 		if _ult[v] == "kaden":
-			return S[vb + C.F.ULT_AGE] > HEAVENFALL_LAND
+			return S[vb + C.F.ULT_AGE] > HEAVENFALL_END
 		if _ult[v] == "mason":
 			return true
 		if _ult[v] == "owen":
@@ -2791,6 +2922,20 @@ func _can_hit(ab: int, v: int, vb: int) -> bool:
 			return Arts.exposed(_ult[v], S[vb + C.F.ULT_STAGE])
 		return S[vb + C.F.ULT_STAGE] == 3
 	return true
+
+
+## Only call after testing the contact shape. A single dodge can avoid many
+## overlapping frames or opponents but earns just one successful evasion.
+func _contact(ab: int, v: int, vb: int) -> bool:
+	if _can_hit(ab, v, vb):
+		return true
+	if S[vb + F_INVULN] == 1 and not S[vb + C.F.EVADED] and S[vb + F_STATE] in [ROLL, SPOTDODGE, AIRDODGE]:
+		var a := (ab - HS) / FS
+		if are_opponents(a, v):
+			S[vb + C.F.EVADED] = 1
+			S[vb + C.F.DODGES] += 1
+			_ev(C.Ev.EVADE, v, a)
+	return false
 
 
 func _ultimate_contacts(settling: bool = false) -> void:
@@ -2813,7 +2958,7 @@ func _ultimate_contacts(settling: bool = false) -> void:
 			_judgment_contacts(a, ab)
 			continue
 		if id == "kaden":
-			if S[ab + C.F.ULT_AGE] == HEAVENFALL_LAND:
+			if S[ab + C.F.ULT_AGE] >= HEAVENFALL_LAND and S[ab + C.F.ULT_AGE] <= HEAVENFALL_END:
 				_shockwave(a, ab)
 			continue
 		if S[ab + C.F.ULT_STAGE] != 2 or (id == "isaiah" and S[ab + F_HIT_MASK] != 0):
@@ -2827,12 +2972,12 @@ func _ultimate_contacts(settling: bool = false) -> void:
 		var distance := 1 << 40
 		for v in n:
 			var vb := HS + v * FS
-			if S[ab + F_HIT_MASK] & (1 << v) or not _can_hit(ab, v, vb):
+			if S[ab + F_HIT_MASK] & (1 << v) or not can_damage(a, v):
 				continue
 			var dx := (S[vb + F_X] - S[ab + F_X]) * S[ab + F_FACING]
 			if id == "isaiah" and (dx < 0 or dx >= distance):
 				continue
-			if not _overlaps_hurt(v, vb, l, t, l + h[HB.W], t + h[HB.H]):
+			if not _overlaps_hurt(v, vb, l, t, l + h[HB.W], t + h[HB.H]) or not _contact(ab, v, vb):
 				continue
 			if id == "isaiah":
 				nearest = v
@@ -2840,9 +2985,8 @@ func _ultimate_contacts(settling: bool = false) -> void:
 				continue
 			S[ab + F_HIT_MASK] |= 1 << v
 			if _damage(a, v, h, 1000, ULT_HIT):
-				if id == "kyle":
-					S[vb + C.F.MARK] = a + 1
-					_ev(C.Ev.MARK, v, a)
+				if id == "kyle" and are_opponents(a, v):
+					_set_mark(v, a, 2)
 				_ev(C.Ev.ULT_IMPACT, a, v)
 		if nearest >= 0:
 			# One defender per kick, even when the nearest opponent blocks.
@@ -2853,15 +2997,15 @@ func _ultimate_contacts(settling: bool = false) -> void:
 
 func _slur(a: int, ab: int) -> void:
 	_ev(C.Ev.ULT_IMPACT, a, -1)
-	var h := PackedInt64Array([0, 0, 0, 0, 0, 0, 120, 38, 650, 650, 20, 0])
+	var h := PackedInt64Array([0, 0, 0, 0, 0, 0, 120, 38, 880, 820, 28, 0])
 	for v in n:
 		var vb := HS + v * FS
-		if not are_opponents(a, v) or not _can_hit(ab, v, vb):
+		if not are_opponents(a, v):
 			continue
 		var dx := S[vb + F_X] - S[ab + F_X]
 		var dy := S[vb + F_Y] - S[ab + F_Y]
-		if dx * dx + dy * dy <= SLUR_RADIUS * SLUR_RADIUS and _damage(a, v, h, 1000, ULT_HIT):
-			S[vb + C.F.SLOW_T] = maxi(S[vb + C.F.SLOW_T], 480)
+		if dx * dx + dy * dy <= SLUR_RADIUS * SLUR_RADIUS and _contact(ab, v, vb) and _damage(a, v, h, 1000, ULT_HIT):
+			S[vb + C.F.SLOW_T] = maxi(S[vb + C.F.SLOW_T], ULT_DURATION.nolan - SLUR_PULSE)
 			S[ab + C.F.ULT_MASK] |= 1 << v
 
 
@@ -2871,24 +3015,29 @@ func _touchdown_contacts(a: int, ab: int) -> void:
 		# This mask belongs to the activation, not the victim's current stock.
 		# The tackle victim remains excluded after an early manual respawn too.
 		events.append([C.Ev.ULT_IMPACT, a, S[ab + C.F.ULT_X], S[ab + C.F.ULT_Y], -1, 0, 0])
-		var h := PackedInt64Array([0, 0, 0, 0, 0, 0, 250, 42, 1250, 1250, 18, 0])
+		var h := PackedInt64Array([0, 0, 0, 0, 0, 0, 250, 42, 1100, 1100, 18, 0])
 		for v in n:
 			var vb := HS + v * FS
-			if S[ab + C.F.ULT_MASK] & (1 << v) or not are_opponents(a, v) or not _can_hit(ab, v, vb):
+			if S[ab + C.F.ULT_MASK] & (1 << v) or not are_opponents(a, v) or not _contact(ab, v, vb):
 				continue
 			_damage(a, v, h, 1000, ULT_HIT)
 		return
-	if age < 18 or age > 47 or S[ab + C.F.ULT_TARGET] >= 0:
+	if age < TOUCHDOWN_START or age > TOUCHDOWN_LAST or S[ab + C.F.ULT_TARGET] >= 0:
 		return
 	var victim := -1
 	var distance := 1 << 62
 	for v in n:
 		var vb := HS + v * FS
-		if S[ab + C.F.ULT_MASK] & (1 << v) or not can_target(a, v) or not _can_hit(ab, v, vb) or S[vb + F_GRAB_OTHER] >= 0:
+		if S[ab + C.F.ULT_MASK] & (1 << v) or not can_target(a, v) or S[vb + F_GRAB_OTHER] >= 0:
 			continue
 		var x := S[ab + F_X]
-		var l := x - 35 * SUB if S[ab + F_FACING] > 0 else x - 155 * SUB
-		if not _overlaps_hurt(v, vb, l, S[ab + F_Y] - 185 * SUB, l + 190 * SUB, S[ab + F_Y] + 25 * SUB):
+		# Narrow the capture corridor and never pull an opponent in from behind.
+		if (S[vb + F_X] - x) * S[ab + F_FACING] < 0:
+			continue
+		var l := x if S[ab + F_FACING] > 0 else x - 145 * SUB
+		if not _overlaps_hurt(v, vb, l, S[ab + F_Y] - 175 * SUB, l + 145 * SUB, S[ab + F_Y] + 18 * SUB):
+			continue
+		if not _contact(ab, v, vb):
 			continue
 		var d := absi(S[vb + F_X] - x)
 		if d < distance:
@@ -2914,7 +3063,7 @@ func _judgment_contacts(a: int, ab: int) -> void:
 		_ev(C.Ev.ULT_IMPACT, a, -1)
 	for v in n:
 		var vb := HS + v * FS
-		if S[ab + C.F.ULT_MASK] & (1 << v) or not are_opponents(a, v) or not _can_hit(ab, v, vb):
+		if S[ab + C.F.ULT_MASK] & (1 << v) or not are_opponents(a, v):
 			continue
 		var h := PackedInt64Array([0, 0, 0, 0, 0, 0, 320, 270, 1650, 1700, 26, 0])
 		if age < JUDGMENT_LAND:
@@ -2929,26 +3078,45 @@ func _judgment_contacts(a: int, ab: int) -> void:
 			h[HB.DMG] = 250
 			h[HB.ANGLE] = 58 if S[vb + F_GROUNDED] else 270
 			h[HB.BASE] = 1200
+		if not _contact(ab, v, vb):
+			continue
 		S[ab + C.F.ULT_MASK] |= 1 << v
 		if _damage(a, v, h, 1000, ULT_HIT) and age < JUDGMENT_LAND:
 			_ev(C.Ev.ULT_IMPACT, a, v)
 
 
+static func heavenfall_radius(age: int) -> int:
+	if age < HEAVENFALL_LAND:
+		return 0
+	var progress := mini(age, HEAVENFALL_END) - HEAVENFALL_LAND
+	return HEAVENFALL_CORE + (HEAVENFALL_RADIUS - HEAVENFALL_CORE) * progress / (HEAVENFALL_END - HEAVENFALL_LAND)
+
+
 func _shockwave(a: int, ab: int) -> void:
-	_ev(C.Ev.ULT_IMPACT, a, -1)
+	var age := S[ab + C.F.ULT_AGE]
+	var direct := age == HEAVENFALL_LAND
+	if direct:
+		_ev(C.Ev.ULT_IMPACT, a, -1)
+	var radius := heavenfall_radius(age)
+	var back := maxi(0, heavenfall_radius(age - 1) - 32 * SUB)
 	for v in n:
 		var vb := HS + v * FS
-		if not _can_hit(ab, v, vb):
+		if S[ab + C.F.ULT_MASK] & (1 << v) or not can_damage(a, v):
 			continue
 		var dx := S[vb + F_X] - S[ab + F_X]
 		var dy := S[vb + F_Y] - S[ab + F_Y]
 		var d2 := dx * dx + dy * dy
-		if d2 > HEAVENFALL_RADIUS * HEAVENFALL_RADIUS:
+		if d2 > radius * radius or d2 < back * back:
 			continue
-		var d := _isqrt(d2)
-		var power := (HEAVENFALL_RADIUS - d) * 1000 / HEAVENFALL_RADIUS
-		var h := PackedInt64Array([0, 0, 0, 0, 0, 0, 140 + 225 * power / 1000, 42 + 24 * power / 1000,
-			720 + 870 * power / 1000, 1200 + 700 * power / 1000, 18, 0])
+		# A block, counter or dodge also exhausts the one contact per target.
+		S[ab + C.F.ULT_MASK] |= 1 << v
+		if not _contact(ab, v, vb):
+			continue
+		var power := (HEAVENFALL_RADIUS - _isqrt(d2)) * 1000 / HEAVENFALL_RADIUS
+		var h := PackedInt64Array([0, 0, 0, 0, 0, 0, 180 + 155 * power / 1000, 39 + 15 * power / 1000,
+			990 + 580 * power / 1000, 1300 + 490 * power / 1000, 21, 0])
+		if direct:
+			h = PackedInt64Array([0, 0, 0, 0, 0, 0, 405, 57, 1950, 2240, 26, 0])
 		_damage(a, v, h, 1000, ULT_HIT)
 
 
@@ -2990,7 +3158,7 @@ func _resolve_hits() -> void:
 			if ast == GRAB_TRY and S[HS + v * FS + F_GRAB_OTHER] < 0 and S[HS + v * FS + F_HITSTUN] == 0 and not Arts.answer(self, v, a):
 				_grab_start(a, v)
 			continue
-		_damage(a, v, _hits[a][q[2]][q[4]], 1000 + S[HS + a * FS + F_CHARGE], 1)
+		_damage(a, v, _hits[a][q[2]][q[4]], 1000 + S[HS + a * FS + F_CHARGE], 1, 0, q[5])
 
 
 func _find_hits(a: int, found: Array[PackedInt64Array]) -> void:
@@ -3004,7 +3172,7 @@ func _find_hits(a: int, found: Array[PackedInt64Array]) -> void:
 	var hits: Array = _hits[a][mi]
 	for v in n:
 		var vb := HS + v * FS
-		if not _can_hit(ab, v, vb):
+		if not can_damage(a, v):
 			continue
 		var vst := S[vb + F_STATE]
 		if grab and (S[vb + F_GRAB_IMM] > 0 or vst == GRABBED or vst == HITSTUN or vst == TUMBLE or vst == DOWN or vst == LEDGE):
@@ -3021,9 +3189,10 @@ func _find_hits(a: int, found: Array[PackedInt64Array]) -> void:
 			var r := l + h[HB.W]
 			var t := ay + h[HB.Y]
 			var d := t + h[HB.H]
-			if _overlaps_hurt(v, vb, l, t, r, d):
+			if _overlaps_hurt(v, vb, l, t, r, d) and _contact(ab, v, vb):
 				used |= bit
-				found.append(PackedInt64Array([a, v, mi, 1 if grab else 0, hk]))
+				# A simultaneous trade can lift the other attacker before their hit resolves.
+				found.append(PackedInt64Array([a, v, mi, 1 if grab else 0, hk, int(S[ab + F_GROUNDED] == 0)]))
 		S[ab + F_HIT_MASK] |= used
 
 
@@ -3093,7 +3262,7 @@ func _charge_meter(b: int, gain: int) -> void:
 
 ## Returns true only for a damaging hit. Mode 0 = throw, 1 = strike, 2 = ultimate, 3 = arrow.
 ## `dir` is the side to launch to, for hits that do not simply go where the attacker looks.
-func _damage(a: int, v: int, h: PackedInt64Array, charge: int, mode: int, dir: int = 0) -> bool:
+func _damage(a: int, v: int, h: PackedInt64Array, charge: int, mode: int, dir: int = 0, aerial: int = -1) -> bool:
 	if not can_damage(a, v):
 		return false
 	var ab := HS + a * FS
@@ -3113,9 +3282,10 @@ func _damage(a: int, v: int, h: PackedInt64Array, charge: int, mode: int, dir: i
 	if dir != 0:
 		side = dir
 	elif mode == ULT_HIT and _ult[a] in ["kaden", "kyle", "nolan", "owen", "jonathan"]:
-		side = -1 if S[vb + F_X] < S[ab + F_X] else 1
-		if _ult[a] == "owen":
-			side = -1 if S[vb + F_X] < S[ab + C.F.ULT_X] else 1
+		# Assisted landings can center exactly on the victim. Keep facing on a tie.
+		var origin_x := S[ab + C.F.ULT_X] if _ult[a] == "owen" else S[ab + F_X]
+		if S[vb + F_X] != origin_x:
+			side = signi(S[vb + F_X] - origin_x)
 	# The archer may be anywhere by now. Whoever defends turns to the arrow, and the archer feels nothing.
 	var arrow := mode == ARROW_HIT
 	var toward := -side if arrow else (1 if S[ab + F_X] >= S[vb + F_X] else -1)
@@ -3164,12 +3334,11 @@ func _damage(a: int, v: int, h: PackedInt64Array, charge: int, mode: int, dir: i
 	dmg = maxi(1, dmg * vp[L.P.TAKEN_PCT] / 100)
 	dmg = maxi(1, dmg * pct / 100)
 	dmg = maxi(1, dmg * resistance_pct(v) / 100)
-	# Only an existing mark can be spent. Holy Spin applies its new mark
-	# after damage, so the kick never consumes the mark it just granted.
-	if S[vb + C.F.MARK] == a + 1:
+	# Apply exactly once to each damaging hit, including a refreshing kick.
+	# A blocked/countered strike never reaches this point. Only falls expire it.
+	if S[vb + C.F.MARKS] and mark_remaining(v, a) > 0:
 		dmg = dmg * 3 / 2
-		S[vb + C.F.MARK] = 0
-		_ev(C.Ev.MARK_USED, v, a)
+		_ev(C.Ev.MARK_USED, v, a, mark_remaining(v, a))
 	var brace := resistance_pct(v, true)
 	var held := mode != 0 and not absolute and S[vb + C.F.ULT_STAGE] > 0 and Arts.armored(_ult[v], S[vb + C.F.ULT_STAGE])
 	if not held:
@@ -3200,6 +3369,7 @@ func _damage(a: int, v: int, h: PackedInt64Array, charge: int, mode: int, dir: i
 	S[ab + F_DEALT] += dmg
 	S[vb + F_LAST_BY] = a
 	S[vb + F_LAST_T] = CREDIT_TICKS
+	S[vb + C.F.AERIAL_HIT] = aerial if aerial >= 0 else int(S[ab + F_GROUNDED] == 0)
 
 	var tumble := kb >= TUMBLE_KB
 	if held and not tumble:
@@ -3279,6 +3449,8 @@ func _release_arrow(i: int, b: int, mi: int, h: PackedInt64Array) -> void:
 	var o := _arrows + id * Arrows.A.SIZE
 	if S[o + Arrows.A.LIVE] == 1:
 		_end_arrow(id, C.End.FADED)
+	if not S[b + F_GROUNDED]:
+		S[b + C.F.AIR_SHOTS] |= 1 << slot
 	for k in Arrows.A.SIZE:
 		S[o + k] = shot[k]
 	var f := S[b + F_FACING]
@@ -3301,6 +3473,7 @@ func _release_arrow(i: int, b: int, mi: int, h: PackedInt64Array) -> void:
 
 func _end_arrow(id: int, reason: int, victim: int = -1) -> void:
 	var o := _arrows + id * Arrows.A.SIZE
+	S[HS + (id / Arrows.SLOTS) * FS + C.F.AIR_SHOTS] &= ~(1 << (id % Arrows.SLOTS))
 	events.append([C.Ev.PROJECTILE_END, id / Arrows.SLOTS, S[o + Arrows.A.X], S[o + Arrows.A.Y], id, reason, victim])
 	for k in Arrows.A.SIZE:
 		S[o + k] = 0
@@ -3308,6 +3481,8 @@ func _end_arrow(id: int, reason: int, victim: int = -1) -> void:
 
 func _clear_arrows() -> void:
 	if _arrows > 0:
+		for i in n:
+			S[HS + i * FS + C.F.AIR_SHOTS] = 0
 		for k in range(_arrows, S.size()):
 			S[k] = 0
 
@@ -3354,7 +3529,7 @@ func _arrow_meets(id: int, o: int, l: int, t: int, r: int, d: int) -> int:
 		var vb := HS + v * FS
 		if _strike_covers(v, vb, l, t, r, d) or Arts.repels_arrow(S, vb, _ult[v], S[o + Arrows.A.X], S[o + Arrows.A.Y]):
 			return C.End.DEFLECTED | (v + 1) << 3
-		if not _can_hit(ab, v, vb) or not _overlaps_hurt(v, vb, l, t, r, d):
+		if not _overlaps_hurt(v, vb, l, t, r, d) or not _contact(ab, v, vb):
 			continue
 		var gap := absi(S[vb + F_X] - (S[o + Arrows.A.X] - S[o + Arrows.A.VX]))
 		if gap < distance:
@@ -3368,7 +3543,8 @@ func _arrow_meets(id: int, o: int, l: int, t: int, r: int, d: int) -> int:
 	var dir := signi(S[o + Arrows.A.VX])
 	if dir == 0:
 		dir = 1 if S[HS + best * FS + F_X] >= S[o + Arrows.A.X] else -1
-	var hurt := _damage(a, best, h, 1000, ARROW_HIT, dir)
+	var aerial := (S[ab + C.F.AIR_SHOTS] >> (id % Arrows.SLOTS)) & 1
+	var hurt := _damage(a, best, h, 1000, ARROW_HIT, dir, aerial)
 	return (C.End.HIT if hurt else C.End.BLOCKED) | (best + 1) << 3
 
 

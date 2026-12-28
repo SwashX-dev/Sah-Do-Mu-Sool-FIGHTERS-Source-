@@ -6,6 +6,10 @@ func _ready() -> void:
 	Save.save_conflict.connect(_warn_conflict, CONNECT_DEFERRED)
 	if Save.load_status in ["unsupported", "migration_failed", "recovery_failed"]:
 		App.screen_changed.connect(_warn_profile)
+	else:
+		var synced := preload("res://Scripts/meta/achievements.gd").sync()
+		if not synced.saved:
+			App.toast.call_deferred("Achievement rewards could not be saved. Open Achievements to retry.", &"error")
 	App.goto(&"boot")
 
 

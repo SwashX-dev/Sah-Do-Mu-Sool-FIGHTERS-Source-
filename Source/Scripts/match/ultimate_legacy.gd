@@ -4,6 +4,7 @@ extends RefCounted
 const Atlas = preload("res://Scripts/match/fx_atlas.gd")
 const Strokes = preload("res://Scripts/match/ultimate_strokes.gd")
 const Expansion = preload("res://Scripts/match/ultimate_expansion.gd")
+const Arts = preload("res://Scripts/sim/ultimate_arts.gd")
 const C = preload("res://Scripts/sim/sim_const.gd")
 const ICE := Color("73caff")
 const GOLD := Color("ffcf70")
@@ -24,7 +25,7 @@ static func draw(ci: Node2D, id: String, at: Vector2, height: float, face: float
 		"natalie":
 			_high_honor(ci, mid, at, face, age, aux == 0, detail, motion, front)
 		"annemarie":
-			_tempest(ci, target - Vector2(0, 90), age, detail, motion, front)
+			_tempest(ci, target - Vector2(0, Arts.TEMPEST_CENTER), age, detail, motion, flash, front)
 		"younggeorge":
 			_rising(ci, mid, at, face, age, detail, motion, front)
 		"mastergeorge":
@@ -131,43 +132,59 @@ static func _high_honor(ci: Node2D, mid: Vector2, at: Vector2, face: float, age:
 				Atlas.draw(ci, "streak_1", Vector2(204, 0), Vector2(285, 18), Color(GOLD if i % 2 else ROYAL, burst))
 
 
-static func _tempest(ci: Node2D, center: Vector2, age: float, detail: float, motion: bool, front: bool) -> void:
+static func _tempest(ci: Node2D, center: Vector2, age: float, detail: float, motion: bool, flash: float, front: bool) -> void:
 	if age >= 152:
 		return
-	var strength := smoothstep(0, 23, age) * (1.0 - smoothstep(114, 145, age))
-	var converge := smoothstep(22, 103, age)
+	var release := age - Arts.TEMPEST_BURST_AGE
+	var strength := smoothstep(0, 23, age) * (1.0 - smoothstep(0, 19, release))
+	var converge := smoothstep(22, 107, age)
 	var t := age if motion else 0.0
+	var inner := float(Arts.TEMPEST_PULSE_RADIUS)
+	var outer := float(Arts.TEMPEST_PULL_RADIUS)
+	var burst := float(Arts.TEMPEST_BURST_RADIUS)
 	if not front:
-		# The thin perimeter shows the pull radius. The denser inner currents
-		# mark the smaller repeated contacts and then the larger launch zone.
-		if age < 114:
-			Atlas.draw(ci, "ring_thin", center, Vector2.ONE * 960, Color(WIND, 0.24 * strength))
-			Atlas.draw(ci, "ring", center, Vector2.ONE * 380, Color(SILVER, 0.41 * strength))
-		Atlas.draw(ci, "glow", center, Vector2(435, 366), Color(WIND, 0.49 * strength))
-		if age >= 44 and age <= 113:
-			var hit := fmod(age - 44, 14) / 14.0
-			Atlas.draw(ci, "ring_thin", center, Vector2.ONE * lerpf(196, 380, hit), Color(SILVER, (1.0 - hit) * 0.75))
-		Expansion.ground_wave(ci, center + Vector2(0, 90), age - 114, 34, 300, WIND)
+		if release < 0:
+			ci.draw_arc(center, outer, 0, TAU, 112, Color(WIND, 0.43 * strength), 2, true)
+			Atlas.draw(ci, "ring", center, Vector2.ONE * inner * 2, Color(SILVER, 0.41 * strength))
+			if age >= Arts.TEMPEST_PULSES[0]:
+				var hit := fmod(age - Arts.TEMPEST_PULSES[0], 14) / 14.0
+				Atlas.draw(ci, "ring_thin", center, Vector2.ONE * lerpf(inner, inner * 2, hit), Color(SILVER, (1.0 - hit) * 0.75))
+		Atlas.draw(ci, "glow", center, Vector2(435, 366), Color(WIND, 0.49 * strength * flash))
+		Expansion.ground_wave(ci, center + Vector2(0, Arts.TEMPEST_CENTER), release, 34, burst, WIND, flash)
+	# Separate the icy and violet fans in height as their two eyes converge.
+	# Mirroring the local axes spins the wind ribbons in opposite directions.
 	for side: float in [-1, 1]:
-		var core := center + Vector2(side * 190 * (1.0 - converge), 0)
-		ci.draw_set_transform(core, side * 0.32 * (1.0 - converge), Vector2(side, 1))
+		var tint := WIND if side < 0 else Color("c5a1ff")
+		var core := center + Vector2(side * 190 * (1.0 - converge), side * 40 * converge)
+		ci.draw_set_transform(core, side * 0.29, Vector2(side, 1))
 		for j: int in (1 if front else 3):
 			var turn: float = t * (0.115 + j * 0.02) + PI * j * 0.76 + (PI if side > 0 else 0)
-			var rad := Vector2(151 + 45 * converge + j * 17, 91 + j * 13)
+			var rad := Vector2(inner * 0.66 + 45 * converge + j * 17, 91 + j * 13)
 			if front:
 				turn = 1.5 + sin(turn) * 0.94
-			Strokes._crescent(ci, rad, turn, 1.73 if front else 2.96, 7 if front else 14, Color(SILVER if j == 0 else WIND, strength * (0.54 if front else 0.82)))
-		if not front:
-			for i in int(detail * 19):
+			Strokes._crescent(ci, rad, turn, 1.73 if front else 2.96, 7 if front else 14, Color(tint, strength * (0.64 if front else 0.93)))
+		if not front and release < 0:
+			ci.draw_set_transform(center, 0, Vector2(side, 1))
+			for i in int(detail * 21):
 				var u := fposmod(t * 0.021 + i * 0.618, 1)
-				var theta := u * 4.3 + i * 2.99
+				var theta := u * 2.44 - 1.22 + sin(i * 32.7) * 0.42
 				var v := Vector2.from_angle(theta)
-				var p := v * Vector2(1, 0.55) * lerpf(321, 65, u)
-				ci.draw_line(p, p + v.orthogonal() * (8 + 11 * u), Color(SILVER, strength * sin(u * PI)), 2.1, true)
-	if age >= 114 and not front:
-		var u := smoothstep(114, 137, age)
+				var p := v * lerpf(outer, 65, u)
+				ci.draw_line(p, p + (v + v.orthogonal()) * (13 + 13 * u), Color(tint, strength * sin(u * PI)), 3, true)
+	if release >= 0 and not front:
+		var u := smoothstep(0, 25, release)
+		var alpha := 1.0 - smoothstep(7, 34, release)
 		ci.draw_set_transform(center)
-		Atlas.draw(ci, "ring", Vector2.ZERO, Vector2.ONE * (262 + 338 * u), Color(SILVER, 0.88 * (1.0 - u)))
+		ci.draw_arc(Vector2.ZERO, burst, 0, TAU, 96, Color(SILVER, 0.68 * alpha), 3, true)
+		Atlas.draw(ci, "ring", Vector2.ZERO, Vector2.ONE * burst * (0.76 + 1.24 * u), Color(SILVER, alpha))
+		# Two fans flare open from the eye on the launch tick.
+		for side: float in [-1, 1]:
+			var tint := WIND if side < 0 else Color("c5a1ff")
+			ci.draw_set_transform(center, 0, Vector2(side, 1))
+			Strokes._crescent(ci, Vector2.ONE * burst * (0.71 + 0.29 * u), 0.96 + 0.28 * u, 2.35, 26, Color(tint, alpha))
+			for j in 9:
+				ci.draw_set_transform(center, (j - 4) * (0.26 if not motion else 0.15 + 0.15 * u) * side, Vector2(side, 1))
+				Atlas.draw(ci, "streak_1", Vector2(burst * (0.5 + 0.52 * u), 0), Vector2(227, 22 if j % 2 else 9), Color(tint if j % 2 else SILVER, alpha * flash))
 
 
 static func _rising(ci: Node2D, mid: Vector2, at: Vector2, face: float, age: float, detail: float, motion: bool, front: bool) -> void:

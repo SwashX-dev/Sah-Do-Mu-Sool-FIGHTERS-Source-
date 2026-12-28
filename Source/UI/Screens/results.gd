@@ -8,6 +8,8 @@ const Tabs = preload("res://UI/widgets/tabs.gd")
 const Data = preload("res://UI/Screens/results_data.gd")
 const Table = preload("res://UI/Screens/results_table.gd")
 const Fighter = preload("res://Scripts/match/fighter_view.gd")
+const Achievements = preload("res://Scripts/meta/achievements.gd")
+const MasteryStrip = preload("res://UI/widgets/mastery_strip.gd")
 
 const REASONS := {"time": "Time limit", "disconnect": "Player disconnected", "forfeit": "Match forfeited", "no_contest": "Match could not be verified"}
 const UNPAID := {
@@ -35,6 +37,7 @@ var _coin_box: Control
 var _coin: Coin
 var _coin_title: Label
 var _coin_lines: Label
+var _mastery: MasteryStrip
 var _footer_line: Control
 var _buttons: Array[Button] = []
 var _rematch: Button
@@ -58,6 +61,8 @@ func enter(args: Dictionary) -> void:
 	award = args.get("award", {}).duplicate(true)
 	cfg = args.get("cfg", {}).duplicate(true)
 	_data = Data.new(result, cfg)
+	if award.get("paid") == true and award.get("replayed") != true:
+		_data.collect_progress(award, Achievements.collection())
 	online = bool(args.get("online", _data.mode == "online"))
 	if _net == null:
 		_net = Kit.node("Net")
@@ -91,10 +96,10 @@ func enter(args: Dictionary) -> void:
 	add_child(_mvp)
 	_tabs = Tabs.new()
 	add_child(_tabs)
-	_tabs.setup(["Match stats", "Techniques"])
 	_table = Table.new()
 	add_child(_table)
 	_table.setup(_data)
+	_tabs.setup(_table.tabs)
 	_tabs.tab_changed.connect(_table.select_page)
 	_build_award()
 	_rematch = Btn.make("Rematch", &"primary", _on_rematch)
@@ -177,13 +182,10 @@ func _build_award() -> void:
 	_coin = Coin.make(false)
 	_coin_box.add_child(_coin)
 	var gain: Dictionary = award.get("mastery", {})
-	if int(gain.get("xp", 0)) > 0:
-		var strip: Control = load("res://UI/widgets/mastery_strip.gd").make()
-		_coin_box.add_child(strip)
-		strip.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
-		strip.offset_left = -440
-		strip.offset_bottom = 84
-		strip.call(&"show_gain", gain)
+	if int(gain.get("xp", 0)) > 0 and not gain.get("replayed", false):
+		_mastery = MasteryStrip.new()
+		_coin_box.add_child(_mastery)
+		_mastery.show_gain(gain)
 	var total := maxi(0, int(award.get("coins", 0)))
 	_coin_lines = T.label("", &"small", T.PAPER_DIM)
 	_coin_box.add_child(_coin_lines)
@@ -267,7 +269,13 @@ func _layout() -> void:
 	_place_label(_coin_title, Vector2.ZERO, Vector2(164, 32), &"small")
 	_coin.position = Vector2(174, -4)
 	_coin.scale = Vector2.ONE * minf(1.0, (30.0 if compact else 38.0) / maxf(1.0, _coin.get_combined_minimum_size().y))
-	_place_label(_coin_lines, Vector2(0, 32 if compact else 43), Vector2(cw - (460 if int(award.get("mastery", {}).get("xp", 0)) > 0 else 0), 24 if compact else 31), &"small")
+	var coin_w := cw
+	if _mastery:
+		_mastery.size = Vector2(460, 84)
+		_mastery.scale = Vector2.ONE * minf(_coin_box.size.y / 84.0, cw * 0.48 / 460.0)
+		_mastery.position = Vector2(cw - _mastery.size.x * _mastery.scale.x, 0)
+		coin_w = _mastery.position.x - 12
+	_place_label(_coin_lines, Vector2(0, 32 if compact else 43), Vector2(coin_w, 24 if compact else 31), &"small")
 	_table.position = Vector2(x, 202 if compact else 320)
 	_table.size = Vector2(cw, maxf(200, _coin_box.position.y - 16 - _table.position.y))
 	_footer_line.position = Vector2(margin, size.y - footer_h + 2)

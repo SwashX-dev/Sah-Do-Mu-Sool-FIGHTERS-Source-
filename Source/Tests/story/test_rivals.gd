@@ -1,0 +1,214 @@
+extends SceneTree
+## Isolated regression for story-only rules, the six chapter browser and real dialogue actions.
+## python qa111.py STORY210 res://Tests/story/test_rivals.gd
+const Harness := preload("res://Tests/meta/harness.gd")
+const Files := preload("res://Scripts/meta/user_files.gd")
+const Progress := preload("res://Scripts/story/story_progress.gd")
+const Setup := preload("res://Scripts/story/story_setup.gd")
+const Session := preload("res://Scripts/story/story_session.gd")
+const Custom := preload("res://Scripts/story/custom_fighter.gd")
+const Sim := preload("res://Scripts/sim/match_sim.gd")
+const C := preload("res://Scripts/sim/sim_const.gd")
+const Brain := preload("res://Scripts/ai/ai_brain.gd")
+const Pilot := preload("res://Tests/story/pilot.gd")
+
+var t := Harness.new()
+var content: Node
+var student: Dictionary
+
+
+func _initialize() -> void:
+	_run.call_deferred()
+
+
+func _run() -> void:
+	await process_frame
+	if not Files.is_temporary() or Progress.missions().size() != 90:
+		quit(2)
+		return
+	content = root.get_node("Content")
+	student = Setup.student({"base": "gavin", "name": "Student", "moveset": "kaden", "ultimate": "owen",
+		"stats": Custom.preset("Balanced Fighter"), "gear": {"weapon": "batons"}})
+	_rules()
+	var secret := _exam()
+	await _dialogue(secret)
+	Files.cleanup()
+	t.finish(self)
+
+
+func _start(id: String, index := 0, seed_value := 2137, difficulty := "normal") -> Session:
+	var mission := Progress.resolved(Progress.mission(id))
+	var cfg := Setup.config(content, mission, [student], difficulty, index, seed_value)
+	var sim := Sim.new()
+	sim.setup(cfg, content.loadouts_for(cfg), content.arena(cfg.arena))
+	var session := Session.new()
+	Setup.referee(session, Setup.part(mission, index), cfg)
+	session.start(sim, cfg)
+	return session
+
+
+func _rules() -> void:
+	var snapshot := student.duplicate(true)
+	var first := _start("c5m11")
+	var second := _start("c5m11", 1)
+	t.check(first.value(0, C.F.WEAPON) == 1 and second.value(0, C.F.WEAPON) == 1 and first.sim.loadouts[0].weapon.id == "bamboo_staff"
+		and second.sim.loadouts[0].weapon.id == "dual_swords", "the exchange lends two different compiled weapon kits")
+	var mirror := _start("c4m09")
+	t.check(mirror.sim.loadouts[0].custom.moveset == "nolan" and mirror.sim.loadouts[0].ultimate_id == "owen"
+		and student == snapshot, "borrowing a moveset or weapon never changes the saved fighter")
+	var duel := _start("c5m06")
+	t.check(not duel.sim.cfg.ultimates and not duel.sim.cfg.weapons, "Natalie's restrictions reach combat")
+	var tour := _start("c5m14", 2)
+	t.check(tour.sim.n == 2 and tour.value(0, C.F.STOCKS) == 1 and tour.value(1, C.F.STOCKS) == 1
+		and tour.value(0, C.F.DAMAGE) == 1200 and tour.value(1, C.F.DAMAGE) == 1200, "final sudden-death round starts fresh")
+	var guard := _start("c5m12")
+	t.check(guard.value(1, C.F.STOCKS) == 1 and guard.value(0, C.F.STOCKS) == 3, "only the instructor gets one stock")
+	guard.sim.S[C.H.PHASE] = C.Ph.FIGHT
+	guard.put(1, C.F.STOCKS, 0)
+	guard._watch()
+	t.check(guard.outcome == -1 and guard.reason == "ally", "instructor loss ends the mission")
+	var jumps := _start("c4m04")
+	jumps.sim.S[C.H.PHASE] = C.Ph.FIGHT
+	for i in jumps.jump_limit:
+		jumps._note([C.Ev.JUMP, 0])
+	jumps.sim.events = [[C.Ev.DJUMP, 0]]
+	jumps._watch()
+	t.check(jumps.outcome == -1 and jumps.reason == "jumps", "an extra double jump loses the trial")
+	var landing := _start("c4m03")
+	landing.put(0, C.F.X, roundi(landing.marker().x * C.SUB))
+	landing._watch_marker()
+	t.check(landing.amount() == 0, "walking into a landing target earns no credit")
+	var bell := _start("c5m03")
+	bell.put(0, C.F.X, roundi(bell.marker().x * C.SUB))
+	for tick in 90:
+		bell._watch_marker()
+	bell.put(0, C.F.GROUNDED, 0)
+	for tick in 30:
+		bell._watch_marker()
+	t.check(bell.bell_ticks == 90 and bell.amount() == 1, "air time and incomplete seconds cannot capture a bell")
+	var charged := _start("c6m09")
+	t.check(charged.value(1, C.F.ULT_METER) == C.ULT_MAX and charged.value(0, C.F.ULT_METER) == 0, "only Kaden opens with a charged ultimate")
+
+
+func _exam() -> bool:
+	var mission := Progress.resolved(Progress.mission("c6m15"))
+	var kinds: Array = []
+	for i in Setup.rounds(mission):
+		kinds.append(Setup.part(mission, i).kind)
+	t.check(kinds == ["survive", "riposte", "aerial", "assist", "survive"], "the exam has five distinct rounds")
+	var reply := _start("c6m15", 1)
+	reply._note([C.Ev.BLOCKED, 0, 0, 0, 1])
+	t.check(reply._opening == 0, "blocking an unrelated move does not pass the palm drill")
+	reply._note([C.Ev.SWING, 1, 0, 0, reply.sim.loadouts[1].move_index.special_n])
+	reply._note([C.Ev.BLOCKED, 0, 0, 0, 1])
+	reply._note_hit(200, 1)
+	reply._note_hit(200, 1)
+	t.check(reply.amount() == 1, "blocking Crimson Palm and answering scores once")
+	var last := _start("c6m15", 4)
+	last.sim.S[C.H.PHASE] = C.Ph.FIGHT
+	last.put(1, C.F.FALLS, 3)
+	last._watch()
+	t.check(not last.secret and last.outcome == 0 and last.phase == 0, "uncredited falls never give the secret victory")
+	last.fight_ticks = last.goal() * C.TICK_RATE
+	last._watch()
+	t.check(last.outcome == 1 and not last.secret, "endurance alone completes the ordinary ending")
+	# No state edits for the secret. Use a legal Heavy Hitter build on Casual.
+	# The regular Normal campaign run uses the balanced build and proves the other path.
+	var won := false
+	var original := student
+	for attempt in 12:
+		var style: String = ["kaden", "isaiah", "mastergeorge"][attempt % 3]
+		student = Setup.student({"base": "gavin", "name": "Student", "moveset": style, "ultimate": "owen",
+			"stats": Custom.preset("Heavy Hitter"), "gear": {}})
+		var fight := _start("c6m15", 4, 1000 + attempt, "easy")
+		var pilot := Pilot.new()
+		pilot.setup(fight, 140 + attempt)
+		var george := Brain.new()
+		george.setup(1, fight.sim.cfg.players[1].difficulty, 330 + attempt)
+		for tick in 80 * C.TICK_RATE:
+			fight.advance(PackedInt32Array([pilot.buttons(fight.sim), george.think(fight.sim)]))
+			fight.poll_events()
+			if fight.sim.S[C.H.PHASE] >= C.Ph.GAME_SET:
+				break
+		won = fight.outcome == 1 and fight.secret and fight.value(0, C.F.KOS) == 3
+		print("Final bell, style ", style, ", KOs ", fight.value(0, C.F.KOS), ", falls ", fight.value(0, C.F.FALLS))
+		if won:
+			print("Secret victory on attempt ", attempt + 1, ", ticks ", fight.fight_ticks)
+			break
+	student = original
+	t.check(won, "three real credited KOs before the bell open the secret ending")
+	return won
+
+
+func _dialogue(secret: bool) -> void:
+	var save := root.get_node("Save")
+	var ratings := {}
+	for mission: Dictionary in Progress.missions():
+		ratings[mission.id] = 1
+	save.profile.story = {"stars": ratings}
+	var screen = load("res://UI/Screens/story.tscn").instantiate()
+	screen.set_anchors_preset(Control.PRESET_TOP_LEFT)
+	root.add_child(screen)
+	screen.size = Vector2(1920, 1080)
+	screen.enter({"id": "c4m01"})
+	await process_frame
+	await process_frame
+	t.check(screen._tabs.size() == 6 and screen._tabs[3].position.y > screen._tabs[2].position.y, "chapter tabs use two rows")
+	for tab: Button in screen._tabs:
+		var width := tab.get_theme_font("font").get_string_size(tab.text, HORIZONTAL_ALIGNMENT_LEFT, -1, tab.get_theme_font_size("font_size")).x
+		t.check(width + 168 <= tab.size.x, "uncut chapter title " + tab.text)
+	t.check(ResourceLoader.exists(screen.PLATES), "illustration sheet was imported")
+	var panels := {}
+	var asides := 0
+	var choices := 0
+	var lines := 0
+	for mission: Dictionary in Progress.missions().slice(45):
+		screen._find_mission(mission.id)
+		await process_frame
+		await process_frame
+		var valid: bool = screen._read.visible and screen._play.text == "Replay Mission"
+		valid = valid and screen._play.get_global_rect().end.y <= 955 and screen._title.get_global_rect().end.y <= screen._art.get_global_rect().end.y
+		for after in [false, true]:
+			if after:
+				screen._begin_epilogue()
+			else:
+				screen._read.pressed.emit()
+			var expected: Array = screen._mission.after if after else screen._mission.dialogue
+			for i in expected.size():
+				if i:
+					screen._advance.pressed.emit()
+				valid = valid and screen._speech.text == expected[i].text and screen._speaker.text == str(expected[i].speaker).to_upper()
+				lines += 1
+				if screen._plate >= 0:
+					panels[screen._plate] = true
+			if not screen._question().is_empty():
+				choices += 1
+				valid = valid and not screen._skip.visible
+				screen._advance.pressed.emit()
+				if screen._mission.choice.flag == "honor":
+					valid = valid and screen._choice_box.get_child_count() == 2
+				screen._choice_box.get_child(-1).pressed.emit()
+				valid = valid and screen._answered and screen._speech.visible
+			if screen._aside.visible:
+				asides += 1
+				var old: String = screen._speech.text
+				screen._aside.pressed.emit()
+				valid = valid and screen._speech.text == screen._mission.aside[0].text
+				screen._skip.pressed.emit()
+				valid = valid and screen._speech.text == old and screen._conversation.visible
+			await process_frame
+			screen.handle_back()
+		t.check(valid, str(mission.id) + " brief, dialogue, choices and epilogue")
+	t.check(panels.size() == 4 and asides >= 5 and choices >= 5, "%d panels, %d side talks, %d choices and %d lines" % [panels.size(), asides, choices, lines])
+	t.check(not screen._ending.visible, "the ordinary clear leaves the secret scene locked")
+	if not secret:
+		screen.queue_free()
+		return
+	t.check(Progress.complete(Progress.mission("c6m15"), 1, secret), "secret replay saved")
+	save.load_profile()
+	screen._find_mission("c6m15")
+	t.check(screen._ending.visible, "a genuine secret receipt enables the ending replay")
+	screen._ending.pressed.emit()
+	t.check(screen._speech.text == screen._mission.secret_after[0].text and screen._lines != screen._mission.after, "secret dialogue replaces the standard ending")
+	screen.queue_free()
+	await process_frame

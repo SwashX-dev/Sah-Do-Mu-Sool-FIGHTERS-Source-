@@ -25,6 +25,7 @@ jobs:
           persist-credentials: false
           ref: ${{ github.event.workflow_run.head_sha }}
           sparse-checkout: |
+            .github/actions/import-assets
             Source
             Tools/build
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
@@ -43,9 +44,12 @@ jobs:
           codesign --verify --all-architectures --deep --strict "$app"
           python3 Tools/build/package.py check-macos --app "$app"
           python3 Tools/build/package.py smoke --arch arm64 --exe "$(ls -d "$app/Contents/MacOS/"*)"
-      - name: Run the full suite on Apple silicon
+      - name: Install Godot
         run: |
           python3 Tools/build/setup_godot.py --dir "$RUNNER_TEMP/godot" | tee setup.log
-          GODOT="$(tail -1 setup.log)"
-          python3 Tools/build/package.py import --godot "$GODOT"
-          python3 Tools/build/run_tests.py --godot "$GODOT" --part 1/1
+          echo "GODOT=$(tail -1 setup.log)" >> "$GITHUB_ENV"
+      - uses: ./.github/actions/import-assets
+        with:
+          test-part: "1/1"
+      - name: Run the full suite on Apple silicon
+        run: python3 Tools/build/run_tests.py --godot "$GODOT" --part 1/1

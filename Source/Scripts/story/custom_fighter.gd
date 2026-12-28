@@ -4,6 +4,7 @@ extends RefCounted
 
 const Loadout = preload("res://Scripts/sim/loadout.gd")
 const Profile = preload("res://Scripts/meta/save.gd")
+const Exclusive = preload("res://Scripts/meta/exclusive.gd")
 const Look = preload("res://Scripts/story/custom_look.gd")
 const SLOT_COUNT := 5
 const BUDGET := 44 # Jonathan 45, Kaden 43
@@ -76,9 +77,31 @@ static func slot(index: int) -> Dictionary:
 	var slots: Variant = _state().get("slots")
 	if not slots is Array or index >= slots.size() or not slots[index] is Dictionary:
 		return {}
-	return validated(slots[index])
+	return local_build(slots[index], _node("Save").profile)
 
 
+## Local gear must be earned on this profile. Ignore stale rewards on a copy
+## when loading so an otherwise usable fighter stays playable. Reject a new
+## draft containing a locked reward before writing anything to the slot.
+static func local_build(data: Variant, profile: Dictionary, reject_locked := false) -> Dictionary:
+	var fighter := validated(data)
+	if fighter.is_empty():
+		return {}
+	var owned: Variant = profile.get("owned_items")
+	for category: String in fighter.gear.keys():
+		var key := category + ":" + str(fighter.gear[category])
+		if not Exclusive.is_exclusive(key):
+			continue
+		if owned is Dictionary and owned.get(key) is bool and owned[key]:
+			continue
+		if reject_locked:
+			return {}
+		fighter.gear.erase(category)
+	return fighter
+
+
+## Previews and remote players are validated against content independently
+## of the local player's collection.
 static func validated(data: Variant) -> Dictionary:
 	if not data is Dictionary or not valid_stats(data.get("stats")):
 		return {}
@@ -124,7 +147,7 @@ static func save_slot(index: int, data: Dictionary) -> bool:
 	var save := _node("Save")
 	if save == null or index < 0 or index >= SLOT_COUNT:
 		return false
-	var fighter := validated(data)
+	var fighter := local_build(data, save.profile, true)
 	if fighter.is_empty():
 		return false
 	var before: Dictionary = save.profile.duplicate(true)

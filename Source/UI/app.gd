@@ -20,6 +20,8 @@ const MATCH_SCENE := "res://Scripts/match/match_view.tscn"
 const LOCAL_SESSION := "res://Scripts/match/local_session.gd"
 ## Fallback targets when there is no history.
 const PARENT: Dictionary = {
+	&"minigames": &"menu", &"profile": &"menu", &"achievements": &"menu",
+	&"events": &"menu", &"redeem": &"shop", &"gifts": &"menu",
 	&"boss": &"menu", &"mastery": &"menu", &"social": &"menu", &"voice": &"menu",
 	&"story": &"menu", &"creator": &"story", &"dojo_hub": &"menu", &"story_match": &"story",
 	&"daily": &"menu", &"patch_notes": &"menu",
@@ -314,8 +316,9 @@ func _change(id: StringName, args: Dictionary, going_back: bool) -> void:
 	screen_changed.emit(id)
 	await get_tree().process_frame
 	_busy = false
-	# A fighter link from Collection must win over the last focused mastery row.
-	if id == &"mastery" and args.has("char"):
+	# A remembered row would override the mission or reward selected by a direct link.
+	if id == &"story" or (id == &"mastery" and args.has("char")) or (
+			id == &"achievements" and args.has("id") and not going_back):
 		_focus_memory.erase(id)
 	_restore_focus()
 	if first:
@@ -685,7 +688,10 @@ func _on_match_finished(result: Dictionary) -> void:
 	match_ended.emit(result)
 	var award: Dictionary = {}
 	if String(match_cfg.get("mode", "")) != "training":
+		var previous := preload("res://Scripts/meta/achievements.gd").collection()
 		award = Economy.award_match(result)
+		if award.get("paid", false) and not award.get("replayed", false):
+			award["achievement_before"] = previous
 		award["mastery"] = load("res://Scripts/mastery/mastery.gd").award_match(result, award)
 	if _match_online:
 		Net.report_result(result)
@@ -768,7 +774,7 @@ func _on_match_aborted(reason: String) -> void:
 
 
 func _on_peer_left(reason: String) -> void:
-	if current == &"lounge" or Net.lobby.get("lounge", false):
+	if current in [&"lounge", &"minigames"] or Net.lobby.get("lounge", false) or Net.lobby.get("minigames", false):
 		return
 	if Net.state == Net.S.IN_MATCH and not Net.create_session().has_begun():
 		# No shared tick was played. Unwind the pending start without recording a result.
@@ -798,7 +804,7 @@ func _on_peer_left(reason: String) -> void:
 func _on_room_error(kind: String, message: String) -> void:
 	if current == &"lobby" and Net.state == Net.S.OFFLINE:
 		_close_room_dialogs()
-	if current in [&"online", &"lobby", &"lounge"]:
+	if current in [&"online", &"lobby", &"lounge", &"minigames"]:
 		return # Those screens show the message in place.
 	if current == &"select" and _args.get("mode") == "online" and Net.state == Net.S.OFFLINE:
 		clear_history()
@@ -809,7 +815,7 @@ func _on_room_error(kind: String, message: String) -> void:
 
 
 func _on_returned_to_lobby() -> void:
-	if current == &"lounge":
+	if current in [&"lounge", &"minigames", &"gifts"]:
 		return
 	if Net.state == Net.S.OFFLINE:
 		clear_history()

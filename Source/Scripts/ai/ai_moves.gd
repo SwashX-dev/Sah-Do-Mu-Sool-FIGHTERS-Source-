@@ -48,6 +48,7 @@ class Move extends RefCounted:
 	var recovery := false
 	var helpless := false
 	var counter := false
+	var counter_at := 0 ## first tick that answers a strike
 	var chargeable := false
 	var charge_max := 0
 	var sets_x := false
@@ -259,6 +260,8 @@ static func _move(m: Dictionary, p: PackedInt32Array, index: Dictionary) -> Move
 	out.recovery = bool(ex.get("recovery", false))
 	out.helpless = bool(ex.get("helpless", false))
 	out.counter = m.has("counter")
+	if out.counter:
+		out.counter_at = int(m["counter"][0])
 	if m.has("charge"):
 		out.chargeable = true
 		out.charge_max = int(m["charge"]["max"])

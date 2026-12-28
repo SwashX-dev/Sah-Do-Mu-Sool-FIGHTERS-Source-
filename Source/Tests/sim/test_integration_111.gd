@@ -140,22 +140,22 @@ func rules_and_durability() -> void:
 func nolan() -> void:
 	var sim := battle(["nolan", "noel", "mason", "kyle", "gavin"], {}, [1, 0, 0, 1, 0])
 	for i in sim.n:
-		place(sim, i, [0, 180, 441, -160, -440][i], -1 if i else 1)
+		place(sim, i, [0, 180, 551, -160, -550][i], -1 if i else 1)
 	ready(sim, 0)
 	go(sim, 0, 0, 29)
 	check(g(sim, 1, C.F.DAMAGE) == 0 and g(sim, 1, C.F.SLOW_T) == 0, "Nolan pulse does not happen before age 30")
 	go(sim, 0)
-	check(g(sim, 1, C.F.SLOW_T) == 480 and g(sim, 4, C.F.SLOW_T) == 480 \
+	check(g(sim, 1, C.F.SLOW_T) == 600 and g(sim, 4, C.F.SLOW_T) == 600 \
 		and g(sim, 2, C.F.SLOW_T) == 0 and g(sim, 3, C.F.SLOW_T) == 0 \
-		and has_event(sim, C.Ev.ULT_IMPACT, 0), "Nolan exact 440px pulse affects only nearby opponents")
-	check(sim.movement_pct(0) == 120 and sim.attack_pct(1) == 75, "Nolan speed/attack-rate modifiers apply on contact")
+		and has_event(sim, C.Ev.ULT_IMPACT, 0), "Nolan exact 550px pulse affects only nearby opponents")
+	check(sim.movement_pct(0) == 120 and sim.attack_pct(0) == 115 and sim.attack_pct(1) == 75, "Nolan speed/attack-rate modifiers apply on contact")
 	put(sim, 1, C.F.HITLAG, 40)
 	go(sim, 0, 0, 12)
-	check(g(sim, 0, C.F.ULT_STAGE) == 0 and g(sim, 1, C.F.SLOW_T) == 468, "Nolan exits pose at age 42 and slow clock advances in hitlag")
-	go(sim, 0, 0, 467)
+	check(g(sim, 0, C.F.ULT_STAGE) == 0 and g(sim, 1, C.F.SLOW_T) == 588, "Nolan exits pose at age 42 and slow clock advances in hitlag")
+	go(sim, 0, 0, 587)
 	check(sim.attack_pct(1) == 75 and g(sim, 1, C.F.SLOW_T) == 1 and g(sim, 0, C.F.ULT_T) == 1, "Nolan buffs last through the final tick")
 	go(sim, 0)
-	check(g(sim, 0, C.F.ULT_T) == 0 and sim.movement_pct(0) == 100 and sim.attack_pct(1) == 100, "Nolan buff/debuff expire at age 510")
+	check(g(sim, 0, C.F.ULT_T) == 0 and sim.movement_pct(0) == 100 and sim.attack_pct(0) == 100 and sim.attack_pct(1) == 100, "Nolan buff/debuff expire at age 630")
 
 
 func mason() -> void:
@@ -165,17 +165,17 @@ func mason() -> void:
 			place(sim, i, [0, -180, 441, 240, -260, 0][i], -1 if i else 1)
 		put(sim, caster, C.F.DAMAGE, 400)
 		ready(sim, caster)
-		check(g(sim, caster, C.F.DAMAGE) == 150 and g(sim, caster, C.F.ULT_T) == 900 \
-			and sim.resistance_pct(caster) == 65 and sim.resistance_pct(caster, true) == 70 \
-			and sim.movement_pct(caster) == 110, "Mason slot %d heals 25%% and gains partial protection for 900 ticks" % caster)
+		check(g(sim, caster, C.F.DAMAGE) == 50 and g(sim, caster, C.F.ULT_T) == 1080 \
+			and sim.resistance_pct(caster) == 55 and sim.resistance_pct(caster, true) == 60 \
+			and sim.movement_pct(caster) == 115, "Mason slot %d heals 35%% and gains partial protection for 1080 ticks" % caster)
 		check(g(sim, 1, C.F.GUARD_T) == 480 and g(sim, 2, C.F.GUARD_T) == 0 and g(sim, 3, C.F.GUARD_T) == 0 \
 			and g(sim, 4, C.F.GUARD_T) == 0, "Mason slot %d only buffs nearby positive-team allies, without slot-order tick loss" % caster)
 		go(sim, 0, 0, 30)
 		check(g(sim, caster, C.F.ULT_STAGE) == 0 and g(sim, 1, C.F.GUARD_T) == 450, "Mason prayer ends at age 30")
 		go(sim, 0, 0, 450)
-		check(g(sim, 1, C.F.GUARD_T) == 0 and sim.resistance_pct(1) == 100 and sim.resistance_pct(caster) == 65, "ally guard expires before Mason's personal protection")
-		go(sim, 0, 0, 420)
-		check(g(sim, caster, C.F.ULT_T) == 0 and sim.resistance_pct(caster) == 100, "Mason protection expires at age 900")
+		check(g(sim, 1, C.F.GUARD_T) == 0 and sim.resistance_pct(1) == 100 and sim.resistance_pct(caster) == 55, "ally guard expires before Mason's personal protection")
+		go(sim, 0, 0, 600)
+		check(g(sim, caster, C.F.ULT_T) == 0 and sim.resistance_pct(caster) == 100, "Mason protection expires at age 1080")
 	var impacts: Array = []
 	for protected_: bool in [false, true]:
 		var sim := battle(["mason", "noel"])
@@ -192,7 +192,7 @@ func mason() -> void:
 		if protected_:
 			check(hit and g(sim, 0, C.F.ULT_STAGE) == 0 and g(sim, 0, C.F.ULT_T) > 0 \
 				and g(sim, 0, C.F.DMG_AVOIDED) > 0, "Mason remains hittable during prayer; interruption keeps protection and records avoided damage")
-	check(impacts.size() == 2 and impacts[0] > 0 and impacts[1] == impacts[0] * 65 / 100, "Mason actual jab damage is reduced, not nullified: %s" % [impacts])
+	check(impacts.size() == 2 and impacts[0] > 0 and impacts[1] == impacts[0] * 55 / 100, "Mason actual jab damage is reduced, not nullified: %s" % [impacts])
 
 
 func owen() -> void:
@@ -211,7 +211,7 @@ func owen() -> void:
 		var visible := false
 		for age in range(1, 181):
 			# Mash only once caught. Before contact a dodge avoids the tackle, checked below.
-			step_slot(sim, victim, (C.IN_JUMP | C.IN_DODGE | C.IN_LEFT | C.IN_UP | C.IN_LIGHT) if age > 18 else 0)
+			step_slot(sim, victim, (C.IN_JUMP | C.IN_DODGE | C.IN_LEFT | C.IN_UP | C.IN_LIGHT) if age > 24 else 0)
 			if age == 59:
 				check(sim.S[C.H.TIME_LEFT] == 0 and sim.S[C.H.PHASE] == C.Ph.FIGHT, "Owen slot %d committed sequence survives the timer bell" % caster)
 			if age == 65:
@@ -231,7 +231,7 @@ func owen() -> void:
 	var caught := false
 	var fell := false
 	for age in range(1, 181):
-		step_slot(missed, 1, C.IN_JUMP | C.IN_DODGE | C.IN_LEFT | C.IN_UP if age < 18 else 0)
+		step_slot(missed, 1, C.IN_JUMP | C.IN_DODGE | C.IN_LEFT | C.IN_UP if age >= 12 and age < 24 else 0)
 		caught = caught or has_event(missed, C.Ev.THROW)
 		fell = fell or has_event(missed, C.Ev.ULT_IMPACT)
 	check(not caught and fell and g(missed, 0, C.F.STOCKS) == 3, "an air dodge avoids the tackle and the football still falls")

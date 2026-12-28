@@ -46,9 +46,29 @@ Switch tabs with **Q / E**, the **left and right arrows**, or the controller **s
 | Play | Dojo | Collection | More |
 | --- | --- | --- | --- |
 | Story Mode, online and solo | Dojo Hall, Grandmaster Trial and mastery | My Fighters, creator and daily reward | The Velvet Lounge, text and voice chat |
-| Local multiplayer and custom matches | Tutorial, training and statistics | Crates and shop | Patch notes, settings and exit |
+| Local multiplayer, custom matches and minigames | Tutorial, training and statistics | Crates, shop, profile and achievements | Patch notes, settings and exit |
 
 ![Main menu showing Play, Dojo, Collection and More](Documentation/screenshots/menu.jpg)
+
+## Rivals & Legacy · 2.1
+
+**Story Mode** continues after the championship. Choose a training partner in *Friendly Competition*, capture the bell and exchange weapons in *The Instructor Games*, then take a team through *The Master’s Standard*. Earlier choices change who fights alongside you. The three new chapters add 45 missions.
+
+**Play → Minigames** opens King of the Dojo, Dodgeball, The Floor Is Lava and Staff Frenzy. Play locally with CPUs or share a private room code.
+
+<p align="center">
+  <a href="Documentation/screenshots/exchange.jpg"><img src="Documentation/screenshots/exchange.jpg" width="32%" alt="Chapter 5 weapon exchange"></a>
+  <a href="Documentation/screenshots/achievements.jpg"><img src="Documentation/screenshots/achievements.jpg" width="32%" alt="Grandmaster Slayer rewards"></a>
+  <a href="Documentation/screenshots/minigames.jpg"><img src="Documentation/screenshots/minigames.jpg" width="32%" alt="Minigame selection"></a>
+</p>
+
+**OG Founders** runs for exactly seven days from the public 2.1.0 release. Connect to check the deadline and claim 50,000 coins, ten targeting tokens and nine permanent cosmetics once per local profile. Equip the badge separately from your uniform. Restoring or copying a local save can also restore its claim history.
+
+**Collection → Player Profile** lets you pin three achievements. Open **Shop** to preview rewards and favorite a look. Solo and co-op Grandmaster victories have independent rewards. Redeem a promotional code in the shop or under **Settings → Game**. Local codes track uses on this profile. Keep codes and save files private.
+
+**Gold gifts** use gameplay currency with no cash value. In an online room, choose **Gift gold**, compare the displayed gift key with the intended player, and check the remaining balance before confirming. Names alone cannot prove identity. A pending gift stays deducted until the two profiles reconnect and confirm delivery or refusal. Lost profiles may leave a gift pending. There is no central ledger to prevent edited balances or restored saves.
+
+The update preserves earlier progress and archives the previous save as `profile.sav.pre-2.1.0`. All online players need the same version.
 
 ## The Legacy Update · 2.0
 
@@ -69,7 +89,7 @@ Switch tabs with **Q / E**, the **left and right arrows**, or the controller **s
   <a href="Documentation/screenshots/grandmaster.jpg"><img src="Documentation/screenshots/grandmaster.jpg" width="48%" alt="Master George's Grandmaster reveal staged in a test profile"></a>
 </p>
 
-Open **Play → Story Mode** to begin your first day at the dojo. Pick a sparring partner, learn the ropes and fight for a place in the championship. The three chapters include **45 missions**, from team defenses and recovery drills to an instructor gauntlet. Replay missions to improve your stars.
+Open **Play → Story Mode** to begin your first day at the dojo. Pick a sparring partner, learn the ropes and fight for a place in the championship. The six chapters include **90 missions**, from team defenses and recovery drills to an instructor gauntlet. Replay missions to improve your stars.
 
 - **Dojo** houses the walkable hall, Grandmaster Trial, tutorial, training and fighter mastery.
 - **Collection → Create Fighter** lets you save five builds. Distribute 44 stars, then choose your appearance, moveset and ultimate independently.

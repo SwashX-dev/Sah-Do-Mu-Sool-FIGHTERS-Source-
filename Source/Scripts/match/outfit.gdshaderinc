@@ -12,10 +12,13 @@ uniform vec3 cloth_edge;
 uniform vec2 cloth_origin;
 uniform vec2 cloth_axis;
 uniform vec3 cloth_head;
+uniform float cloth_time = 0.0;
 
 float fabric_line(float dist, float width) {
 	return 1.0 - smoothstep(width, width + 0.009, abs(dist));
 }
+
+#include "res://Scripts/match/legacy_cloth.gdshaderinc"
 
 vec3 outfit_paint(vec3 source, vec2 uv, vec2 texel) {
 	vec2 d = uv / texel - cloth_origin;
@@ -49,6 +52,10 @@ vec3 outfit_paint(vec3 source, vec2 uv, vec2 texel) {
 		shade = clamp(ink.g * 3.4 + 0.17, 0.12, 1.33);
 	}
 	float jacket = 1.0 - smoothstep(0.002, 0.071, y);
+	if (cloth_style >= 11) {
+		vec3 dyed = legacy_cloth(p, jacket);
+		return mix(source, clamp(dyed * shade, vec3(0.0), vec3(1.0)), mask);
+	}
 	float front = jacket * (cloth_back ? 0.0 : smoothstep(-0.52, -0.41, y));
 	float trim = 0.0;
 	vec3 top = cloth_top;

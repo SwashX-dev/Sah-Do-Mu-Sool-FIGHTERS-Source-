@@ -1,0 +1,18 @@
+{
+  "name": "dojo-guardian",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Optional Discord helper that answers questions about Sah Do Mu Sool: FIGHTERS from the game's own files.",
+  "type": "module",
+  "engines": {
+    "node": ">=22.12"
+  },
+  "scripts": {
+    "start": "node --env-file-if-exists=.env src/bot.js",
+    "register": "node --env-file-if-exists=.env src/register.js",
+    "test": "node --test"
+  },
+  "dependencies": {
+    "discord.js": "14.29.0"
+  }
+}

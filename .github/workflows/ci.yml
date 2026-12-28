@@ -32,7 +32,7 @@ jobs:
           - os: macos-26-intel
             part: "1/1"
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 45
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -44,21 +44,8 @@ jobs:
       - name: Check the build tools and the generated documents
         if: startsWith(matrix.part, '1/')
         run: python3 -m unittest discover -s Tools/build -p 'test_*.py' -v
-      - name: Reuse the imported assets of an earlier run
-        id: assets
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      - uses: ./.github/actions/import-assets
         with:
-          path: Source/.godot
-          key: godot-4.7.2-${{ runner.os }}-${{ hashFiles('Tools/build/setup_godot.py', 'Source/project.godot', 'Source/**/*.import', 'Source/**/*.webp', 'Source/**/*.png', 'Source/**/*.ogg', 'Source/**/*.wav', 'Source/**/*.mp3', 'Source/**/*.ttf', 'Source/**/*.otf', 'Source/**/*.svg') }}
-          restore-keys: godot-4.7.2-${{ runner.os }}-
-      - name: Import the assets (only what the cache does not hold, by checksum)
-        run: python3 Tools/build/package.py import --godot "$GODOT" --keep-going
-      - name: Keep the imported assets for later runs
-        if: steps.assets.outputs.cache-hit != 'true' && startsWith(matrix.part, '1/')
-        continue-on-error: true
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: Source/.godot
-          key: ${{ steps.assets.outputs.cache-primary-key }}
+          test-part: ${{ matrix.part }}
       - name: Run the headless tests
         run: python3 Tools/build/run_tests.py --godot "$GODOT" --part ${{ matrix.part }}

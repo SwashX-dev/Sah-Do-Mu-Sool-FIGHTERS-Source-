@@ -4,6 +4,9 @@ extends Node2D
 
 signal cue(sound: StringName, at: Vector2, volume: float)
 
+const Sim = preload("res://Scripts/sim/match_sim.gd")
+const Arts = preload("res://Scripts/sim/ultimate_arts.gd")
+const LegacyGear = preload("res://Scripts/match/legacy_gear.gd")
 const C = preload("res://Scripts/sim/sim_const.gd")
 const Fighter = preload("res://Scripts/match/fighter_view.gd")
 const Fx = preload("res://Scripts/match/fx.gd")
@@ -129,6 +132,8 @@ func status_for(slot: int) -> Dictionary:
 	var left := int(_s[b + C.F.ULT_T])
 	var id := _actors[slot].ultimate_id
 	return {"attack_slow": int(_s[b + C.F.SLOW_T]),
+		"blessing": id == "mason" and left > 0 and _s[b + C.F.ULT_AUX] == 1,
+		"mark": _s[b + C.F.MARK], "mark_counts": _s[b + C.F.MARKS],
 		"protection": maxi(int(_s[b + C.F.GUARD_T]), left if id in ["mason", "natalie"] else 0),
 		"wind": int(_s[b + C.F.WIND_T]),
 		"movement_boost": left if id == "mason" or (id == "nolan" and _s[b + C.F.ULT_AGE] >= 30) else 0}
@@ -235,14 +240,14 @@ func sync(s: PackedInt64Array, fraction: float, done: bool) -> void:
 				zoom_to = 1.19 if age < 30 else 0.93
 				_light[i] = 0.25 * smoothstep(0, 27, left) + 0.48 * weight
 			"annemarie":
-				var eye := Vector2(s[b + C.F.ULT_X], s[b + C.F.ULT_Y]) / C.SUB - Vector2(0, 90)
+				var eye := Vector2(s[b + C.F.ULT_X], s[b + C.F.ULT_Y]) / C.SUB - Vector2(0, Arts.TEMPEST_CENTER)
 				weight = ramp * (1.0 - smoothstep(114, 138, age))
 				mid = mid.lerp(eye, 0.58 * smoothstep(15, 38, age))
 				zoom_to = lerpf(1.18, 0.94, smoothstep(13, 40, age))
 				_light[i] = weight * 0.63
 				if age >= 24 and age <= 128:
-					_camera_points.append(eye - Vector2(300, 0))
-					_camera_points.append(eye + Vector2(300, 0))
+					_camera_points.append(eye - Vector2(Arts.TEMPEST_PULL_RADIUS, 0))
+					_camera_points.append(eye + Vector2(Arts.TEMPEST_PULL_RADIUS, 0))
 			"younggeorge":
 				weight = ramp * (1.0 - smoothstep(99, 122, age))
 				zoom_to = 1.1 + 0.12 * smoothstep(81, 95, age)
@@ -269,17 +274,23 @@ func sync(s: PackedInt64Array, fraction: float, done: bool) -> void:
 				_light[i] = slow * 0.45
 				marked = marked or age < 66
 			"kaden":
-				weight = ramp * (1.0 - smoothstep(57.0, 78.0, age))
-				var rise := smoothstep(9, 16, age) * (1.0 - smoothstep(51, 65, age))
-				mid.x = at.x
-				mid.y += clampf(f.velocity.y * 0.06, -76, 212)
-				# Only lift the ceiling by the space the pose actually needs. At
-				# the apex, the floor and the opponent should still clear the HUD.
-				headroom = maxf(headroom, minf(300 * rise, _cam.bounds.position.y - at.y + f.height + 84.0))
-				zoom_to = lerpf(1.13, 0.91, rise)
-				if age >= 56:
-					var u := clampf((age - 56) / 23.0, 0.0, 1.0)
-					_ripple = Vector4(at.x, at.y, 650 * (1.0 - pow(1.0 - u, 2)), 0.018 * (1.0 - u))
+				var landing := Vector2(s[b + C.F.ULT_X], s[b + C.F.ULT_Y]) / C.SUB
+				var rise := smoothstep(7, 17, age) * (1.0 - smoothstep(44, 57, age))
+				var dive := smoothstep(37, 54, age)
+				weight = ramp * (1.0 - smoothstep(63, 79, age))
+				mid = (at - Vector2(0, f.height * 0.5)).lerp(landing, 0.22 * rise + 0.48 * dive)
+				mid.y -= 114 * rise
+				# Pan up from the compression and anticipate the return. Include
+				# the target throughout, even when there is nobody at the marker.
+				headroom = maxf(headroom, minf(340 * rise, _cam.bounds.position.y - at.y + f.height + 106.0))
+				zoom_to = 1.22 - 0.38 * rise - 0.27 * dive
+				var span := lerpf(float(Sim.HEAVENFALL_CORE), Sim.HEAVENFALL_RADIUS, smoothstep(46, 62, age)) / C.SUB
+				span *= 1 - smoothstep(69, 80, age)
+				_camera_points.append(landing - Vector2(span, 0))
+				_camera_points.append(landing + Vector2(span, 0))
+				if age >= Sim.HEAVENFALL_LAND:
+					_impact_hold = _impact_hold or age < 59
+					_ripple = Vector4(landing.x, landing.y, Strokes.wave_radius(age), 0.017 * (1.0 - smoothstep(56, 74, age)))
 				_light[i] = weight
 			"isaiah":
 				weight = ramp * (1.0 - smoothstep(24, 38, age))
@@ -287,7 +298,7 @@ func sync(s: PackedInt64Array, fraction: float, done: bool) -> void:
 				mid.x += f.facing * 67
 			"nolan":
 				weight = ramp * (1.0 - smoothstep(30, 43, age))
-				zoom_to = 1.23 if age < 30 else 0.97
+				zoom_to = lerpf(1.2, 0.95, smoothstep(12, 29, age))
 				_light[i] = maxf(weight * 0.7, 0.18 * smoothstep(0, 35, left))
 				marked = marked or age < 62
 			"mason":
@@ -295,11 +306,13 @@ func sync(s: PackedInt64Array, fraction: float, done: bool) -> void:
 				if s[b + C.F.ULT_STAGE] == 0:
 					weight *= 1.0 - smoothstep(30, 38, age)
 				_holy_veil = maxf(_holy_veil, weight * 0.18)
-				_light[i] = 0.38 * smoothstep(0, 10, age + 1) * smoothstep(0, 45, left)
+				_light[i] = (0.5 + 0.4 * _guard_response(b)) * smoothstep(0, 10, age + 1) * smoothstep(0, 45, left)
 			"owen":
 				var landing := Vector2(s[b + C.F.ULT_X], s[b + C.F.ULT_Y]) / C.SUB
 				weight = ramp * (1.0 - smoothstep(116, 138, age))
-				zoom_to = 1.1 if age < 18 else 0.92
+				zoom_to = lerpf(1.1, 0.92, smoothstep(11, Sim.TOUCHDOWN_START, age))
+				if age < Sim.TOUCHDOWN_START:
+					_camera_points.append(at + Vector2(360 * f.facing, 0))
 				if age >= Timeline.FOOTBALL_SHOW:
 					var ball := Timeline.football(landing, age, i)
 					if not ball.is_empty():
@@ -446,6 +459,12 @@ func _draw_sky(ci: Node2D) -> void:
 				Atlas.draw(ci, "glow", pos + Vector2(4, -6), Vector2.ONE * 48, Color(Strokes.MINT, alpha * 0.4))
 
 
+func _guard_response(b: int) -> float:
+	if _s[b + C.F.STATE] not in [C.St.HITSTUN, C.St.TUMBLE, C.St.BLOCKSTUN]:
+		return 0.0
+	return smoothstep(0, 5, _s[b + C.F.HITLAG])
+
+
 func _draw_under(ci: Node2D) -> void:
 	var t := _tick if _motion else 0.0
 	for pickup: Dictionary in _pickups:
@@ -475,7 +494,8 @@ func _draw_under(ci: Node2D) -> void:
 			"kyle":
 				Strokes.holy_spin(ci, f.position, f.facing, age, false, _density)
 			"kaden":
-				Strokes.heavenfall(ci, f.position, float(_s[b + C.F.ULT_AUX]) / C.SUB, age, _density)
+				var landing := Vector2(_s[b + C.F.ULT_X], _s[b + C.F.ULT_Y]) / C.SUB
+				Strokes.heavenfall(ci, f.position, float(_s[b + C.F.ULT_AUX]) / C.SUB, age, _density, _motion, _flash, landing, _surfaces)
 			"isaiah", "noel":
 				Strokes.thrust(ci, f.position, f.facing, age, f.ultimate_id == "isaiah", _density)
 			"logan":
@@ -485,15 +505,18 @@ func _draw_under(ci: Node2D) -> void:
 				_draw_pixels(ci, mid, t)
 			"nolan":
 				Expansion.nolan_pulse(ci, f.position, f.height, age, _density, _motion, _flash)
+				if age >= Timeline.NOLAN_PULSE:
+					Expansion.tempo(ci, f.position, age, _s[b + C.F.ULT_T], _motion)
 				if age >= 42 and absf(f.velocity.x) > 80 and _density > 0 and _motion:
 					Strokes.launch(ci, f.position - Vector2(0, 12), f.velocity * 0.5, Expansion.ROSE, _density * 0.45)
 			"mason":
-				Expansion.rosary(ci, f.position, f.height, age, _s[b + C.F.ULT_T], false, _density, _motion, _flash)
+				Expansion.rosary(ci, f.position, f.height, age, _s[b + C.F.ULT_T], false, _density, _motion, _flash,
+					false, _s[b + C.F.ULT_AUX] == 1, _guard_response(b))
 			"owen":
 				var landing := Vector2(_s[b + C.F.ULT_X], _s[b + C.F.ULT_Y]) / C.SUB
 				Expansion.touchdown(ci, landing, age, i, f.player_color, _density, _motion, _flash, false)
-				if age >= 18 and age < 67 and _motion:
-					Strokes.launch(ci, mid, f.velocity, Expansion.AMBER, _density)
+				if _s[b + C.F.ULT_STAGE] in [2, 3] and _motion:
+					Strokes.launch(ci, mid, _charge_velocity(f, age), Expansion.AMBER, _density)
 			"jonathan":
 				var landing := Vector2(_s[b + C.F.ULT_X], _s[b + C.F.ULT_Y]) / C.SUB
 				Expansion.judgment_arc(ci, f.position, f.height, f.facing, landing, age, _density, _motion, _flash)
@@ -523,6 +546,11 @@ func _draw_pixels(ci: Node2D, mid: Vector2, t: float) -> void:
 			ci.draw_line(p, p + Vector2(46, 0), col, 1.5)
 
 
+# The scripted charge and dive change position directly, leaving VX at zero.
+func _charge_velocity(f: Fighter, age: float) -> Vector2:
+	return Vector2(f.facing * Sim.touchdown_speed(floori(age)) * C.TICK_RATE / C.SUB, 0)
+
+
 func _draw_ghosts(ci: Node2D) -> void:
 	for i in _actors.size():
 		var f := _actors[i]
@@ -530,7 +558,12 @@ func _draw_ghosts(ci: Node2D) -> void:
 		var velocity := f.velocity
 		var age := _strip.ages[i]
 		var dash := f.ultimate_id == "jovanni" and age >= 18 and age < 84 and fmod(age - 18, 12.0) < 8
-		if dash:
+		if f.ultimate_id == "owen" and _s[b + C.F.ULT_STAGE] in [2, 3]:
+			velocity = _charge_velocity(f, age)
+		elif f.ultimate_id == "kaden" and age >= 44 and age < Sim.HEAVENFALL_LAND:
+			var remaining := Sim.HEAVENFALL_LAND - floori(age)
+			velocity.x = float(_s[b + C.F.ULT_X] - _s[b + C.F.X]) / C.SUB * C.TICK_RATE / remaining
+		elif dash:
 			# Flashstep advances X/Y directly, with zero physics velocity.
 			var gap := Vector2(_s[b + C.F.ULT_X], _s[b + C.F.ULT_Y]) / C.SUB - f.position
 			velocity = gap.normalized() * 2060.0 if gap.length() > 2 else Vector2(-f.facing * 1510.0, 0)
@@ -585,10 +618,15 @@ func _draw_over(ci: Node2D) -> void:
 		match f.ultimate_id:
 			"kyle":
 				Strokes.holy_spin(ci, f.position, f.facing, age, true, _density)
+			"kaden":
+				var landing := Vector2(_s[b + C.F.ULT_X], _s[b + C.F.ULT_Y]) / C.SUB
+				Strokes.landing_mark(ci, landing, age, f.player_color, _motion)
 			"mason":
-				Expansion.rosary(ci, f.position, f.height, age, _s[b + C.F.ULT_T], true, _density, _motion, _flash)
+				Expansion.rosary(ci, f.position, f.height, age, _s[b + C.F.ULT_T], true, _density, _motion, _flash,
+					false, _s[b + C.F.ULT_AUX] == 1, _guard_response(b))
 			"owen":
 				var landing := Vector2(_s[b + C.F.ULT_X], _s[b + C.F.ULT_Y]) / C.SUB
+				Expansion.tackle_warning(ci, f.position, f.facing, age, f.player_color, _motion)
 				Expansion.touchdown(ci, landing, age, i, f.player_color, _density, _motion, _flash, true)
 			"jonathan":
 				var landing := Vector2(_s[b + C.F.ULT_X], _s[b + C.F.ULT_Y]) / C.SUB
@@ -606,6 +644,31 @@ func _draw_over(ci: Node2D) -> void:
 		Legacy.arrow(ci, shot, _actors[shot.owner].player_color, _tick - _s[C.H.TICK], _motion)
 
 
+## One book shared by all owners, with a small player-coloured base for
+## each independent pair of golden pips. The marker below remains visible.
+func _draw_mark(ci: Node2D, head: Vector2, packed: int) -> void:
+	var time := _tick if _motion else 0.0
+	Marks.bible(ci, head - Vector2(0, 24), time)
+	var owners := 0
+	for i in _actors.size():
+		if packed & (3 << (i * 2)):
+			owners += 1
+	var center := head + Vector2((1 - owners) * 15, -40 + sin(time * 0.075) * 2)
+	for i in _actors.size():
+		var left := (packed >> (i * 2)) & 3
+		if left == 0:
+			continue
+		var wing := Vector2(7, 0)
+		ci.draw_line(center - wing, center + wing, Color(T.INK, 0.93), 15, true)
+		ci.draw_line(center - wing + Vector2(0, 7), center + wing + Vector2(0, 7), _actors[i].player_color, 4, true)
+		for j in left:
+			var p := center + Vector2((j - (left - 1) * 0.5) * 11, 0)
+			Atlas.draw(ci, "glow", p, Vector2.ONE * 21, Color(Strokes.SUN, _flash * 0.83))
+			ci.draw_circle(p, 4.3, Strokes.SUN, true, -1, true)
+			ci.draw_circle(p - Vector2(0.9, 1), 2.1, Color.WHITE, true, -1, true)
+		center.x += 30
+
+
 func _draw_labels(ci: Node2D) -> void:
 	for i in _actors.size():
 		var f := _actors[i]
@@ -615,13 +678,13 @@ func _draw_labels(ci: Node2D) -> void:
 		var age := _strip.ages[i]
 		var marked := _s[b + C.F.MARK] != 0
 		if marked:
-			Marks.bible(ci, f.head_pos(), _tick if _motion else 0.0)
+			_draw_mark(ci, f.head_pos(), _s[b + C.F.MARKS])
 		if age >= 0 and age < 66 and f.ultimate_id == "logan":
-			Marks.mumble(ci, f.head_pos() - Vector2(0, 48 if marked else 0), age, f.facing, not _motion)
+			Marks.mumble(ci, f.head_pos() - Vector2(0, 75 if marked else 0), age, f.facing, not _motion)
 		if age >= 0 and f.ultimate_id == "nolan":
-			Expansion.censorship(ci, f.head_pos() - Vector2(0, 45 if marked else 0), f.facing, age, not _motion, i)
+			Expansion.censorship(ci, f.head_pos() - Vector2(0, 75 if marked else 0), f.facing, age, not _motion, i)
 		if _s[b + C.F.SLOW_T] > 0:
-			Expansion.slow_symbols(ci, f.head_pos() - Vector2(0, 77 if marked else 18), _tick, _s[b + C.F.SLOW_T], i, _motion)
+			Expansion.slow_symbols(ci, f.head_pos() - Vector2(0, 101 if marked else 18), _tick, _s[b + C.F.SLOW_T], i, _motion)
 
 
 ## Invoke from the confirmed event route only. A true return means this method
@@ -640,7 +703,41 @@ func present_event(event: Array, snapshot: PackedInt64Array = PackedInt64Array()
 		var owner := int(event[5]) if event.size() > 5 else -1
 		var item := str(_gears[owner if owner >= 0 and owner < _gears.size() else slot].get("knockout", ""))
 		var view := _cam.view_rect().grow(-16)
-		_accent(at.clamp(view.position, view.end), item, true)
+		if item == "og":
+			LegacyGear.knockout(_fx, at.clamp(view.position + Vector2(60, 60), view.end - Vector2(60, 60)), _cam.reduce_motion)
+		else:
+			_accent(at.clamp(view.position, view.end), item, true)
+		return false
+	if type in [C.Ev.MARK, C.Ev.MARK_USED, C.Ev.MARK_FADE, C.Ev.BLESSING]:
+		# Blast-line events usually occur beyond the visible world. Resolve
+		# them on the same edge of the shot, clear of the stock plates.
+		var view := _cam.view_rect()
+		var inset := 1.0 / maxf(0.1, _cam.current_zoom())
+		var edge := view.grow_individual(-55 * inset, -105 * inset, -55 * inset, -196 * inset)
+		var spot := at - Vector2(0, f.height + 90)
+		if type == C.Ev.MARK_FADE:
+			spot = spot.clamp(edge.position, edge.end)
+		if type == C.Ev.BLESSING:
+			spot = (at - Vector2(0, f.height * 0.5)).clamp(edge.position, edge.end)
+			_fx.counter(spot, Expansion.GOLD)
+			_fx.holy_motes(spot, true)
+			cue.emit(&"respawn", spot, 0.68)
+		elif type == C.Ev.MARK_FADE:
+			var expired: bool = event.size() > 5 and event[5] == 0
+			_fx.holy_motes(spot, expired)
+			cue.emit(&"guard_break" if expired else &"ledge", spot, 0.48)
+		elif type == C.Ev.MARK:
+			_fx.holy_motes(spot, false)
+			cue.emit(&"ledge", spot, 0.54)
+		else:
+			_fx.spawn(Fx.L.ADD, Atlas.region("glint"), spot, Vector2(65, 39), 0.15, Strokes.SUN, Fx.Cv.POP)
+		return true
+	if type == C.Ev.HIT and f.ultimate_id == "mason":
+		var b := C.H.SIZE + slot * C.F.SIZE
+		if snapshot.size() >= b + C.F.SIZE and snapshot[b + C.F.ULT_T] > 0:
+			var shield := at - Vector2(0, f.height * 0.52)
+			_fx.spawn(Fx.L.FRONT, Atlas.region("ring_thin"), shield, Vector2(205, 252), 0.28, Expansion.GOLD, Fx.Cv.RING)
+			cue.emit(&"block", shield, 0.42)
 		return false
 	if type == C.Ev.PROJECTILE:
 		cue.emit(&"whoosh_light", at, 0.45)
@@ -677,6 +774,11 @@ func present_event(event: Array, snapshot: PackedInt64Array = PackedInt64Array()
 		if snapshot.size() >= base + C.F.SIZE:
 			target = Vector2(snapshot[base + C.F.X], snapshot[base + C.F.Y]) / C.SUB
 		spot = target - Vector2(0, _actors[victim].height * 0.32)
+	if type == C.Ev.ULT_IMPACT and f.ultimate_id == "annemarie":
+		var b := C.H.SIZE + slot * C.F.SIZE
+		if snapshot.size() >= b + C.F.SIZE and snapshot[b + C.F.ULT_T] > 0:
+			at = Vector2(snapshot[b + C.F.ULT_X], snapshot[b + C.F.ULT_Y]) / C.SUB
+			spot = at - Vector2(0, Arts.TEMPEST_CENTER)
 	if effect in ["aurora", "sunburst"]:
 		_accent(spot, effect, type == C.Ev.ULT_IMPACT)
 	else:
@@ -684,9 +786,16 @@ func present_event(event: Array, snapshot: PackedInt64Array = PackedInt64Array()
 	if f.ultimate_id in Timeline.LEGACY:
 		_legacy_event(f, type, at, spot, victim, int(event[5]) if event.size() > 5 else 0)
 		return true
+	if type == C.Ev.ULT_IMPACT and f.ultimate_id == "kaden":
+		cue.emit(&"ground_impact", at, 0.92)
+		cue.emit(&"dive", at, 0.43)
+		return false
 	if f.ultimate_id not in Timeline.NEW_FIGHTERS:
 		return false
 	if type == C.Ev.ULTIMATE:
+		if f.ultimate_id == "mason":
+			_fx.holy_motes(at - Vector2(0, f.height * 0.5), false)
+			cue.emit(&"ledge", at, 0.42)
 		if f.ultimate_id != "nolan":
 			cue.emit(&"burst", at, 0.6 if f.ultimate_id == "mason" else 0.75)
 		return true

@@ -4,9 +4,10 @@ extends RefCounted
 
 const PATH := "res://Data/shop.json"
 const Custom := preload("res://Scripts/story/custom_fighter.gd")
+const Exclusive := preload("res://Scripts/meta/exclusive.gd")
 const GEAR_KEYS: PackedStringArray = [
 	"outfit", "weapon", "skin", "attribute", "animation", "style", "effect", "victory", "banner",
-	"intro", "defeat", "trail", "knockout", "frame", "title", "hair", "accessory", "icon",
+	"intro", "defeat", "trail", "knockout", "frame", "title", "hair", "accessory", "icon", "badge", "nameplate",
 ]
 const STATS: PackedStringArray = ["", "stamina", "defense", "attack_speed", "power", "agility", "move_speed", "recovery", "knockback"]
 const COIN_LIMIT := 999_999_999
@@ -73,7 +74,15 @@ func reload_catalog() -> void:
 		if row.has("mastery") and (int(row.price) != 0 or row.get("eligible", []).size() != 1 or row.id != "mastery_" + str(row.eligible[0])):
 			errors.append("Invalid mastery reward: " + key)
 			continue
+		if row.has("exclusive") or row.has("reward") or Exclusive.is_exclusive(key):
+			if not Exclusive.valid_row(key, row):
+				errors.append("Invalid exclusive reward: " + key)
+				continue
 		_items[key] = row.duplicate(true)
+	for group: String in Exclusive.GROUPS:
+		for key: String in Exclusive.GROUPS[group]:
+			if not _items.has(key):
+				errors.append("Missing exclusive reward: " + key)
 	# Partial catalogs must not sell something the rest of the game cannot describe.
 	if not errors.is_empty():
 		_items.clear()
@@ -101,7 +110,7 @@ func eligible(category: String, id: String, char_id: String) -> bool:
 
 
 func _included(row: Dictionary, char_id: String) -> bool:
-	if char_id.is_empty():
+	if char_id.is_empty() or row.has("exclusive"):
 		return false
 	if row.category == "weapon":
 		return row.id == _weapons.get(char_id, _weapons.get("default", ""))
@@ -142,6 +151,9 @@ func purchase(category: String, id: String, transaction_id: String = "", char_id
 	var row := item(category, id)
 	if row.is_empty():
 		return _error("content")
+	# No sale or receipt replay for a claim-only reward, even if already owned.
+	if row.has("exclusive"):
+		return _error("exclusive")
 	if save == null:
 		return _error("save")
 	if not char_id.is_empty() and not eligible(category, id, char_id):
@@ -186,6 +198,9 @@ func purchase(category: String, id: String, transaction_id: String = "", char_id
 	else:
 		next.owned_items = _dict(next.get("owned_items"))
 		next.owned_items[key] = true
+		next.item_acquired = _dict(next.get("item_acquired"))
+		if not next.item_acquired.has(key):
+			next.item_acquired[key] = int(Time.get_unix_time_from_system())
 	next.shop_sequence = int(sequence) + 1
 	next.shop_transactions = ledger.duplicate(true)
 	next.shop_transactions[transaction_id] = {"item": key, "price": int(row.price), "sequence": int(next.shop_sequence)}
@@ -241,7 +256,7 @@ func equip_custom(slot: int, category: String, id: String) -> Dictionary:
 	var slots: Variant = state.get("slots")
 	if slot < 0 or slot >= Custom.SLOT_COUNT or not slots is Array or slot >= slots.size():
 		return _error("slot")
-	var fighter := Custom.validated(slots[slot])
+	var fighter := Custom.local_build(slots[slot], _profile())
 	if fighter.is_empty() or category not in GEAR_KEYS:
 		return _error("category")
 	var owner := str(fighter.moveset if category == "weapon" else fighter.base)

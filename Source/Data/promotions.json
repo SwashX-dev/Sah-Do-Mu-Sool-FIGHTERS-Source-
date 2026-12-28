@@ -1,0 +1,135 @@
+{
+  "version": 1,
+  "vouchers": {
+    "40694fc86c0432c5fc879688271baae24a71e91f1822ec4d3964603f7a8dacc6": {
+      "items": [
+        "outfit:blackout"
+      ],
+      "coins": 0,
+      "tokens": {},
+      "starts": 0,
+      "expires": 0,
+      "disabled": false,
+      "max_per_account": 1,
+      "max_global": 0,
+      "account": ""
+    },
+    "1bbcefa6672e437cb7582b84380af9cdda1b9c267765e052ce76fd72992cb20a": {
+      "items": [
+        "outfit:imperial_crimson"
+      ],
+      "coins": 0,
+      "tokens": {},
+      "starts": 0,
+      "expires": 0,
+      "disabled": false,
+      "max_per_account": 1,
+      "max_global": 0,
+      "account": ""
+    },
+    "ec464b51195a42a330ff552f27b5c0b758e935bd70d8643cd7b44edeadca1143": {
+      "items": [
+        "outfit:white_phantom"
+      ],
+      "coins": 0,
+      "tokens": {},
+      "starts": 0,
+      "expires": 0,
+      "disabled": false,
+      "max_per_account": 1,
+      "max_global": 0,
+      "account": ""
+    },
+    "4f13c1e5b63dcd102d0885077c267eae70863849f5f635ad5e41a7c876952417": {
+      "items": [
+        "outfit:golden_dragon"
+      ],
+      "coins": 0,
+      "tokens": {},
+      "starts": 0,
+      "expires": 0,
+      "disabled": false,
+      "max_per_account": 1,
+      "max_global": 0,
+      "account": ""
+    },
+    "489aa85a4d3d4da0e14e5381b6d9dcdded1633851baec5efce4c655723d19e04": {
+      "items": [
+        "outfit:midnight_sovereign"
+      ],
+      "coins": 0,
+      "tokens": {},
+      "starts": 0,
+      "expires": 0,
+      "disabled": false,
+      "max_per_account": 1,
+      "max_global": 0,
+      "account": ""
+    },
+    "74c61feb4f109cf8e7fe78184746649637088626f2d5ecec2428a3115838d53e": {
+      "items": [
+        "outfit:emerald_specter"
+      ],
+      "coins": 0,
+      "tokens": {},
+      "starts": 0,
+      "expires": 0,
+      "disabled": false,
+      "max_per_account": 1,
+      "max_global": 0,
+      "account": ""
+    },
+    "92c826589179b3640171e3d1772cf190507bd8b830a059849bfdd6ff7565904e": {
+      "items": [
+        "skin:crimson_lightning"
+      ],
+      "coins": 0,
+      "tokens": {},
+      "starts": 0,
+      "expires": 0,
+      "disabled": false,
+      "max_per_account": 1,
+      "max_global": 0,
+      "account": ""
+    },
+    "2000bfea6e219794b3a25ee2c268b41fc6c61659d69296939026f1acc76114bb": {
+      "items": [
+        "frame:developers_choice"
+      ],
+      "coins": 0,
+      "tokens": {},
+      "starts": 0,
+      "expires": 0,
+      "disabled": false,
+      "max_per_account": 1,
+      "max_global": 0,
+      "account": ""
+    },
+    "83dd6f91e0c754217e775efe330907ad03ad1fa44b3c3d8904ed162c394e1ab9": {
+      "items": [
+        "badge:founder_approved"
+      ],
+      "coins": 0,
+      "tokens": {},
+      "starts": 0,
+      "expires": 0,
+      "disabled": false,
+      "max_per_account": 1,
+      "max_global": 0,
+      "account": ""
+    },
+    "dcf891744431089f6f0c2814372b5ff94443e8ba89f50aad10803b09b4dcc795": {
+      "items": [
+        "victory:obsidian"
+      ],
+      "coins": 0,
+      "tokens": {},
+      "starts": 0,
+      "expires": 0,
+      "disabled": false,
+      "max_per_account": 1,
+      "max_global": 0,
+      "account": ""
+    }
+  }
+}

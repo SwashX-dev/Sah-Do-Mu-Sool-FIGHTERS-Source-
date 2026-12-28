@@ -175,6 +175,7 @@ func _defend_multiple() -> void:
 	place(sim, 1, 90)
 	place(sim, 2, -45)
 	sim.S[H + F + C.F.MARK] = 1
+	sim.S[H + F + C.F.MARKS] = 2
 	sim.S[H + 2 * F + C.F.FACING] = 1
 	sim.S[H + 2 * F + C.F.STATE] = C.St.GRAB_TRY
 	sim.S[H + 2 * F + C.F.MOVE] = sim.loadouts[2].move_index.grab
@@ -273,7 +274,7 @@ func _new_ultimates() -> void:
 		if sim.S[H + C.F.ULT_USES] != 1:
 			missed.append(id + " activation")
 		if id == "mason":
-			if sim.S[H + C.F.DAMAGE] != 50 or sim.S[H + C.F.ULT_T] <= 0:
+			if sim.S[H + C.F.DAMAGE] != 0 or sim.S[H + C.F.ULT_T] <= 0:
 				missed.append(id + " healing")
 		elif sim.S[H + C.F.HITS] == 0:
 			missed.append(id + " hit")
@@ -395,6 +396,7 @@ func _downtime() -> void:
 	crowd.S[H + F + C.F.GRAB_OTHER] = 0
 	crowd.S[H + F + C.F.DAMAGE] = 1500
 	crowd.S[H + 2 * F + C.F.MARK] = 1
+	crowd.S[H + 2 * F + C.F.MARKS] = 2
 	var hands := brain(crowd)
 	check(hands._foe_slot == 2 and hands._last & (C.IN_LEFT | C.IN_RIGHT) != 0, "a damaged captive is thrown off the stage even while another enemy is the target")
 

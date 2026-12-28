@@ -1,0 +1,787 @@
+{
+  "id": "c5",
+  "order": 5,
+  "title": "The Instructor Games",
+  "tagline": "Keep a hand free for the bell.",
+  "summary": "Master George opens the floor to challengers. Earn a place opposite Natalie and Anne Marie in the High Honor Exhibition.",
+  "arena": "palace",
+  "badge": {
+    "name": "Bell Keeper",
+    "text": "Earned the ribbon in the High Honor Exhibition"
+  },
+  "missions": [
+    {
+      "id": "c5m01",
+      "title": "The Announcement",
+      "kind": "demo",
+      "goal": 4,
+      "opponents": ["noel"],
+      "arena": "dojo",
+      "objective": "Follow Noel's four calls to open the Instructor Games.",
+      "bonus": "Connect a 3-hit combo",
+      "bonus_rule": "combo",
+      "bonus_goal": 3,
+      "reward": 390,
+      "dialogue": [
+        {"speaker": "Master George", "text": "Welcome to the Instructor Games. Would the three gentlemen who asked for this please step forward?"},
+        {"speaker": "Kaden", "text": "I thought we asked for one more round."},
+        {"speaker": "Master George", "text": "You did. This one lasts a week."},
+        {"speaker": "Natalie", "text": "Each instructor gets a turn setting the rules. Win your way to the exhibition and you can take the ribbon off that bell."},
+        {"speaker": "Noel", "text": "First rule. Everybody does the opening drill, including the champion."}
+      ],
+      "after": [
+        {"speaker": "Noel", "text": "I had to call that last move twice for Jonathan."},
+        {"speaker": "Jonathan", "text": "You were looking at me when you called Kaden's name."},
+        {"speaker": "Noel", "text": "That's going to matter in the next event."}
+      ],
+      "steps": [
+        {"do": "light", "count": 3, "text": "Land 3 light attacks", "say": ["Noel", "Three quick ones to start."]},
+        {"do": "heavy", "count": 2, "text": "Land 2 heavy attacks", "say": ["Noel", "Plant your feet. Two with some weight."]},
+        {"do": "air", "count": 2, "text": "Land 2 jumping attacks", "say": ["Noel", "Off the floor for the next two."]},
+        {"do": "special", "count": 1, "text": "Land a special", "say": ["Noel", "Something of your own to finish."]}
+      ],
+      "seconds": 175,
+      "music": "first_steps",
+      "aside": [
+        {"speaker": "You", "text": "I thought the bell was bigger."},
+        {"speaker": "Master George", "text": "It used to hang above the door. I could tell who was late by how slowly it rang."},
+        {"speaker": "Logan", "text": "Can we put it back after the Games?"},
+        {"speaker": "Master George", "text": "You have improved your timing, Logan."}
+      ]
+    },
+    {
+      "id": "c5m02",
+      "title": "Unexpected Teams",
+      "kind": "team",
+      "goal": 1,
+      "opponents": ["noel", "logan"],
+      "arena": "harbor",
+      "objective": "Pair with {invite} and beat Noel and Logan. One stock each.",
+      "bonus": "Land 7 hits yourself",
+      "bonus_rule": "hits",
+      "bonus_goal": 7,
+      "reward": 410,
+      "dialogue": [
+        {"speaker": "Natalie", "text": "I've got Noel and Logan as the top seed."},
+        {"speaker": "Jonathan", "text": "After one afternoon?"},
+        {"speaker": "Noel", "text": "A very good afternoon."},
+        {"speaker": "Natalie", "text": "Pick a rival to call you in. Your training partner and today's pick can both sign for the exhibition."},
+        {"speaker": "You", "text": "And if I pick the same person?"},
+        {"speaker": "Natalie", "text": "Then we invite the next name down. Kaden, Jonathan, Jovanni, back to Kaden."}
+      ],
+      "after": [
+        {"speaker": "Noel", "text": "Logan, I called you three times."},
+        {"speaker": "Logan", "text": "And every time you did, I had two people waiting for me."},
+        {"speaker": "You", "text": "You called him just before you switched. We could hear it from the bench yesterday."},
+        {"speaker": "Noel", "text": "All right. Tomorrow we learn a second word."}
+      ],
+      "ally": "$invite",
+      "weapons": false,
+      "stocks": 1,
+      "seconds": 175,
+      "music": "friendly_rivalry",
+      "choice": {
+        "flag": "invite",
+        "when": "before",
+        "ask": "Who calls you in?",
+        "options": [
+          {
+            "value": "kaden",
+            "label": "Kaden. Draw Logan up high.",
+            "reply": [
+              {"speaker": "Kaden", "text": "Logan won't leave me alone up there. That gives you Noel."},
+              {"speaker": "You", "text": "Come down if it gets crowded."}
+            ]
+          },
+          {
+            "value": "jonathan",
+            "label": "Jonathan. Split the pair.",
+            "reply": [
+              {"speaker": "Jonathan", "text": "If I keep them apart, Noel has to raise his voice."},
+              {"speaker": "You", "text": "I'll listen for the first syllable."}
+            ]
+          },
+          {
+            "value": "jovanni",
+            "label": "Jovanni. Cross behind them.",
+            "reply": [
+              {"speaker": "Jovanni", "text": "I'll follow Logan until he turns. Then you take over."},
+              {"speaker": "You", "text": "Give me a shout before you cross."}
+            ]
+          }
+        ]
+      },
+      "variants": {
+        "invite": {
+          "kaden": {"bonus": "Land 2 jumping attacks", "bonus_rule": "air", "bonus_goal": 2},
+          "jonathan": {"bonus": "Block 2 attacks", "bonus_rule": "block", "bonus_goal": 2},
+          "jovanni": {"bonus": "Throw either opponent", "bonus_rule": "throw", "bonus_goal": 1}
+        }
+      }
+    },
+    {
+      "id": "c5m03",
+      "title": "Capture the Training Bell",
+      "kind": "bell",
+      "goal": 10,
+      "opponents": ["jovanni"],
+      "arena": "courtyard",
+      "objective": "Stand in the bell zone for 10 seconds total while Jovanni tries to move you.",
+      "bonus": "Launch your opponents twice",
+      "bonus_rule": "launch",
+      "bonus_goal": 2,
+      "reward": 430,
+      "dialogue": [
+        {"speaker": "Jovanni", "text": "Shall we see who gets to the bell first?"},
+        {"speaker": "Natalie", "text": "Read the line underneath that one."},
+        {"speaker": "Jovanni", "text": "Oh. Who can stay there."},
+        {"speaker": "You", "text": "I thought you liked changing direction."},
+        {"speaker": "Jovanni", "text": "I do. Usually mine. Today it's yours."}
+      ],
+      "after": [
+        {"speaker": "Jonathan", "text": "Wait. If you step off the mark, you keep the time you've earned?"},
+        {"speaker": "You", "text": "Yes. That's why I didn't mind chasing you."},
+        {"speaker": "Kaden", "text": "Can we have the chalk? We might need an arrow that goes both ways."}
+      ],
+      "seconds": 115,
+      "stocks": 4,
+      "music": "jade_wind",
+      "stages": [
+        {
+          "kind": "bell",
+          "goal": 7,
+          "opponents": ["jonathan"],
+          "seconds": 95,
+          "stocks": 3,
+          "objective": "Hold the bell zone for 7 more seconds against Jonathan's reach.",
+          "say": ["Jonathan", "I'm going to stand just outside the line. You'll see why."]
+        }
+      ],
+      "aside": [
+        {"speaker": "Anne Marie", "text": "I tie the ribbon low so the bell barely makes a sound when it swings."},
+        {"speaker": "You", "text": "Is that how you and Natalie practice?"},
+        {"speaker": "Anne Marie", "text": "We did at first. Now I can tell she's coming by the way everyone else moves."}
+      ]
+    },
+    {
+      "id": "c5m04",
+      "title": "Owen's Charging Course",
+      "kind": "traverse",
+      "goal": 8,
+      "opponents": ["owen"],
+      "arena": "market",
+      "objective": "Reach 8 course markers in 100 seconds with Owen charging through your path.",
+      "bonus": "Dodge 2 attacks on the course",
+      "bonus_rule": "dodge",
+      "bonus_goal": 2,
+      "reward": 440,
+      "dialogue": [
+        {"speaker": "Owen", "text": "I had the course all laid out. Nice straight run."},
+        {"speaker": "You", "text": "Who put the turns in?"},
+        {"speaker": "Jovanni", "text": "I did. You can see the exact spot where Owen found the first one."},
+        {"speaker": "Owen", "text": "The tape came up. Nobody tripped. Ready?"}
+      ],
+      "after": [
+        {"speaker": "Owen", "text": "I keep aiming for where you'll be when I get there. You keep slowing down."},
+        {"speaker": "You", "text": "You watch my feet when I slow down."},
+        {"speaker": "Owen", "text": "So?"},
+        {"speaker": "You", "text": "You just walked past the turn again."}
+      ],
+      "seconds": 100,
+      "stocks": 4,
+      "ultimates": false,
+      "music": "neon_current",
+      "stages": [
+        {
+          "kind": "limited_jump",
+          "goal": 6,
+          "opponents": ["owen"],
+          "jumps": 3,
+          "seconds": 145,
+          "ultimates": false,
+          "objective": "Land 6 hits on Owen using at most 3 jumps.",
+          "say": ["Owen", "All right, let's see you turn with both feet on the floor."]
+        }
+      ]
+    },
+    {
+      "id": "c5m05",
+      "title": "Isaiah's Knockback Challenge",
+      "kind": "launch",
+      "goal": 4,
+      "opponents": ["isaiah"],
+      "arena": "glacier",
+      "objective": "Launch Isaiah 4 times. Everyone starts at 60% damage.",
+      "bonus": "Finish both halves in 105 seconds",
+      "bonus_rule": "time",
+      "bonus_goal": 105,
+      "reward": 450,
+      "dialogue": [
+        {"speaker": "Isaiah", "text": "Owen marked the spot where he stopped. I marked the spot where his pad stopped."},
+        {"speaker": "You", "text": "That's a fair way past the line."},
+        {"speaker": "Isaiah", "text": "I'm giving you a head start. Get me moving four times."},
+        {"speaker": "Owen", "text": "And give me my pad back, please."}
+      ],
+      "after": [
+        {"speaker": "You", "text": "You put the tape on both sides."},
+        {"speaker": "Isaiah", "text": "Good launches are easy to see. I wanted you to see how far back you could come from, too."},
+        {"speaker": "Kaden", "text": "Can I keep those marks for my round?"},
+        {"speaker": "Isaiah", "text": "Sure. Just give Owen the pad."}
+      ],
+      "start_damage": 60,
+      "seconds": 140,
+      "stocks": 4,
+      "music": "ember_court",
+      "stages": [
+        {
+          "kind": "recovery",
+          "goal": 2,
+          "opponents": ["isaiah"],
+          "seconds": 145,
+          "stocks": 5,
+          "objective": "Go beyond the edge and recover to the stage twice.",
+          "say": ["Isaiah", "My turn to launch. Keep a jump in reserve."]
+        }
+      ]
+    },
+    {
+      "id": "c5m06",
+      "title": "Natalie Sets the Rules",
+      "kind": "no_ultimate",
+      "goal": 1,
+      "opponents": ["natalie"],
+      "arena": "summit",
+      "objective": "Beat Natalie in a two-stock bout without ultimates or weapons.",
+      "bonus": "Land 2 counters after blocking or dodging",
+      "bonus_rule": "counter",
+      "bonus_goal": 2,
+      "reward": 460,
+      "dialogue": [
+        {"speaker": "Natalie", "text": "I've heard three complaints about the bell round. One person thinks the circle's too small. One thinks it's too big."},
+        {"speaker": "You", "text": "And the third?"},
+        {"speaker": "Natalie", "text": "Would like a circle in the air."},
+        {"speaker": "Kaden", "text": "That's a reasonable request."},
+        {"speaker": "Natalie", "text": "Here's the whole floor. No ultimates, no weapons. Try to get me off it."}
+      ],
+      "after": [
+        {"speaker": "You", "text": "You kept stepping to the same side. Were you doing that on purpose?"},
+        {"speaker": "Natalie", "text": "What did Anne Marie do when I stepped?"},
+        {"speaker": "You", "text": "I wasn't watching her."},
+        {"speaker": "Natalie", "text": "That's your second assignment."}
+      ],
+      "stocks": 2,
+      "weapons": false,
+      "ultimates": false,
+      "seconds": 230,
+      "music": "high_honor",
+      "phases": [
+        {"falls": 1, "skill": 1, "say": "You know which way I'm going. Can you get there first?"}
+      ],
+      "aside": [
+        {"speaker": "You", "text": "Does your clipboard say what happens if we disagree with a call?"},
+        {"speaker": "Natalie", "text": "It does. You get to officiate the next round."},
+        {"speaker": "You", "text": "I agree with the call."},
+        {"speaker": "Natalie", "text": "So does everybody else."}
+      ]
+    },
+    {
+      "id": "c5m07",
+      "title": "Anne Marie's Fan Exhibition",
+      "kind": "demo",
+      "goal": 3,
+      "opponents": ["natalie"],
+      "arena": "blossoms",
+      "objective": "Play as Anne Marie. Open with light strikes, pick up the fans and use Twin Tempest.",
+      "bonus": "Mix in 2 jumping attacks",
+      "bonus_rule": "air",
+      "bonus_goal": 2,
+      "reward": 470,
+      "dialogue": [
+        {"speaker": "Anne Marie", "text": "Watch Natalie's left shoulder. There's a little dip just before she moves."},
+        {"speaker": "Natalie", "text": "I thought you were watching my feet."},
+        {"speaker": "Anne Marie", "text": "I was, until you started doing that with your shoulder."},
+        {"speaker": "You", "text": "Do you ever practice without telling each other everything?"},
+        {"speaker": "Anne Marie", "text": "All the time. Watch the fans. You're taking my part today."}
+      ],
+      "after": [
+        {"speaker": "You", "text": "You both move left. I thought one of you would have to move right."},
+        {"speaker": "Anne Marie", "text": "That's my left and her left. We face each other when we practice."},
+        {"speaker": "Natalie", "text": "Took us a month to realize we were both calling it the same thing."}
+      ],
+      "hero": "annemarie",
+      "weapons": true,
+      "stocks": 4,
+      "seconds": 210,
+      "music": "jade_wind",
+      "steps": [
+        {"do": "light", "count": 3, "text": "Land 3 light attacks", "say": ["Anne Marie", "Show her the first hand."]},
+        {"do": "armed", "count": 3, "text": "Pick up the fans and land 3 hits", "say": ["Anne Marie", "Get the fans. Hide the second hand."]},
+        {"do": "ultimate", "count": 1, "text": "Use Twin Tempest", "say": ["Anne Marie", "Both hands now. Open them wide."]}
+      ],
+      "stages": [
+        {
+          "kind": "weapon",
+          "goal": 1,
+          "opponents": ["natalie"],
+          "stocks": 1,
+          "weapons": true,
+          "seconds": 170,
+          "objective": "As Anne Marie, win one stock against Natalie with weapons enabled.",
+          "say": ["Natalie", "Let me see that again at match speed."]
+        }
+      ]
+    },
+    {
+      "id": "c5m08",
+      "title": "The Unarmed Round",
+      "kind": "technique",
+      "goal": 3,
+      "opponents": ["gavin"],
+      "arena": "temple",
+      "objective": "Land 2 throws, interrupt Gavin with 3 light attacks, then counter once.",
+      "bonus": "Block 3 strikes with empty hands",
+      "bonus_rule": "block",
+      "bonus_goal": 3,
+      "reward": 460,
+      "dialogue": [
+        {"speaker": "Gavin", "text": "Are we finished borrowing things?"},
+        {"speaker": "You", "text": "I gave the fans back."},
+        {"speaker": "Gavin", "text": "Good. I've got a new partner for you."},
+        {"speaker": "You", "text": "Who?"},
+        {"speaker": "Gavin", "text": "Whoever can pry my hands off your sleeve."}
+      ],
+      "after": [
+        {"speaker": "Gavin", "text": "Somebody's been working on escapes."},
+        {"speaker": "Mason", "text": "I gave the whole class extra practice on Tuesday."},
+        {"speaker": "You", "text": "Did you know they were coming?"},
+        {"speaker": "Mason", "text": "I knew after the third person grabbed my sleeve."}
+      ],
+      "weapons": false,
+      "seconds": 165,
+      "stocks": 4,
+      "music": "evening_practice",
+      "steps": [
+        {"do": "throw", "count": 2, "text": "Throw Gavin twice"},
+        {"do": "light", "count": 3, "text": "Land 3 light attacks", "say": ["Gavin", "A little room now. Use it."]},
+        {"do": "counter", "count": 1, "text": "Block or dodge and hit back", "say": ["Gavin", "Wait for me to commit."]}
+      ],
+      "stages": [
+        {
+          "kind": "unarmed",
+          "goal": 1,
+          "opponents": ["mason"],
+          "weapons": false,
+          "ultimates": false,
+          "stocks": 1,
+          "seconds": 180,
+          "objective": "Take one stock from Mason, empty-handed. No ultimates.",
+          "say": ["Mason", "My turn. Let's see you get a hold of me."]
+        }
+      ]
+    },
+    {
+      "id": "c5m09",
+      "title": "Gavin Changes the Rules",
+      "kind": "damage",
+      "goal": 85,
+      "opponents": ["gavin"],
+      "arena": "falls",
+      "objective": "Deal 85% damage to Gavin in a 45-second scoring round.",
+      "bonus": "Deal 160% damage across both rounds",
+      "bonus_rule": "dealt",
+      "bonus_goal": 160,
+      "reward": 470,
+      "dialogue": [
+        {"speaker": "Gavin", "text": "I get a turn with the rule sheet. Forty-five seconds. Beat my damage score and you get first pick."},
+        {"speaker": "You", "text": "First pick of what?"},
+        {"speaker": "Gavin", "text": "Partners for round two. Score eighty-five and I'll tell you who you want."},
+        {"speaker": "Mason", "text": "That's usually the bit the winner gets to decide."}
+      ],
+      "after": [
+        {"speaker": "You", "text": "You planned to be on my team the whole time."},
+        {"speaker": "Gavin", "text": "Sure. I wanted to see what those elbows look like from the other side."},
+        {"speaker": "Mason", "text": "And?"},
+        {"speaker": "Gavin", "text": "Harder to watch than I expected."}
+      ],
+      "seconds": 45,
+      "to_the_bell": true,
+      "stocks": 4,
+      "ultimates": false,
+      "music": "ember_court",
+      "stages": [
+        {
+          "kind": "team",
+          "goal": 1,
+          "opponents": ["mason", "isaiah"],
+          "ally": "gavin",
+          "start_damage": 100,
+          "weapons": false,
+          "stocks": 1,
+          "seconds": 135,
+          "objective": "Partner with Gavin. Everyone starts at 100% damage with one stock.",
+          "say": ["Gavin", "Pick me. Mason and Isaiah have been practicing together all week."]
+        }
+      ]
+    },
+    {
+      "id": "c5m10",
+      "title": "Logan Takes His Time",
+      "kind": "survive",
+      "goal": 35,
+      "opponents": ["logan"],
+      "arena": "rooftop",
+      "objective": "Last 35 seconds. Logan starts with Procrastinate ready.",
+      "bonus": "Block 3 attacks before the last bell",
+      "bonus_rule": "block",
+      "bonus_goal": 3,
+      "reward": 480,
+      "dialogue": [
+        {"speaker": "Logan", "text": "Can you give me a minute?"},
+        {"speaker": "You", "text": "We're on in ten seconds."},
+        {"speaker": "Logan", "text": "I can stretch that out."},
+        {"speaker": "Natalie", "text": "He's starting with Procrastinate ready. Watch the clock."},
+        {"speaker": "You", "text": "Who let Logan near the clock?"},
+        {"speaker": "Master George", "text": "I did. I wanted to see what he could do with half a minute."}
+      ],
+      "after": [
+        {"speaker": "Logan", "text": "I watched you wait up there while I ran around below you."},
+        {"speaker": "You", "text": "It looked like a good place to catch my breath."},
+        {"speaker": "Logan", "text": "It is. That's where I go when they're moving the mats."}
+      ],
+      "first_ultimate": true,
+      "stocks": 3,
+      "music": "midnight_training",
+      "stages": [
+        {
+          "kind": "landing",
+          "goal": 3,
+          "opponents": ["logan"],
+          "seconds": 75,
+          "stocks": 4,
+          "ultimates": false,
+          "objective": "Land on 3 targets in 75 seconds. Logan can still get in your way.",
+          "say": ["Logan", "You get the rest of my time. Hit the mark with your feet."]
+        }
+      ],
+      "aside": [
+        {"speaker": "You", "text": "You got here early today."},
+        {"speaker": "Logan", "text": "I like the first ten minutes before anyone else shows up."},
+        {"speaker": "You", "text": "Quiet?"},
+        {"speaker": "Logan", "text": "You can hear the bell from the other side of the river."}
+      ]
+    },
+    {
+      "id": "c5m11",
+      "title": "The Weapon Exchange",
+      "kind": "exchange",
+      "goal": 2,
+      "opponents": ["jonathan", "jovanni"],
+      "arena": "bridge",
+      "objective": "Use the loaned weapons. Land one staff hit, then one hit with dual swords.",
+      "bonus": "Complete the exchange and return in 110 seconds",
+      "bonus_rule": "time",
+      "bonus_goal": 110,
+      "reward": 490,
+      "dialogue": [
+        {"speaker": "Natalie", "text": "{invite}, take the weapon rack. You're on loan duty."},
+        {"speaker": "$invite", "text": "Staff first. Then the swords. I'll keep your usual gear safe."},
+        {"speaker": "You", "text": "Can you hand me the one I want if I get in trouble?"},
+        {"speaker": "Natalie", "text": "Absolutely. After the bell."}
+      ],
+      "after": [
+        {"speaker": "$invite", "text": "Open your hand a second. See that mark across your thumb?"},
+        {"speaker": "You", "text": "I was worried I'd drop the swords."},
+        {"speaker": "$invite", "text": "You were still squeezing that hard when I gave you your own gear back."},
+        {"speaker": "You", "text": "Can we do the handoff one more time?"}
+      ],
+      "seconds": 125,
+      "stocks": 4,
+      "music": "jade_wind",
+      "variants": {
+        "invite": {
+          "kaden": {
+            "opponents": ["jonathan", "jovanni"],
+            "stages": [
+              {
+                "kind": "armed",
+                "goal": 3,
+                "opponents": ["kaden"],
+                "seconds": 140,
+                "weapons": true,
+                "stocks": 4,
+                "objective": "Use your own weapon again. Pick it up and land 3 hits on {invite}.",
+                "say": ["Kaden", "Let's see how quickly you can get back in the air with your own gear."]
+              }
+            ]
+          },
+          "jonathan": {
+            "opponents": ["kaden", "jovanni"],
+            "stages": [
+              {
+                "kind": "armed",
+                "goal": 3,
+                "opponents": ["jonathan"],
+                "seconds": 140,
+                "weapons": true,
+                "stocks": 4,
+                "objective": "Use your own weapon again. Pick it up and land 3 hits on {invite}.",
+                "say": ["Jonathan", "Your turn to take the long side. I'll try to close the distance."]
+              }
+            ]
+          },
+          "jovanni": {
+            "opponents": ["kaden", "jonathan"],
+            "stages": [
+              {
+                "kind": "armed",
+                "goal": 3,
+                "opponents": ["jovanni"],
+                "seconds": 140,
+                "weapons": true,
+                "stocks": 4,
+                "objective": "Use your own weapon again. Pick it up and land 3 hits on {invite}.",
+                "say": ["Jovanni", "Same footwork, new grip. Try it on me."]
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "id": "c5m12",
+      "title": "Protect the Instructor",
+      "kind": "guard",
+      "goal": 25,
+      "opponents": ["gavin", "kyle"],
+      "arena": "palace",
+      "objective": "Protect Natalie for 25 seconds. She has just one stock. You both have to stay in.",
+      "bonus": "Launch an attacker 3 times",
+      "bonus_rule": "launch",
+      "bonus_goal": 3,
+      "reward": 510,
+      "dialogue": [
+        {"speaker": "Natalie", "text": "I need both hands to get that ribbon untied."},
+        {"speaker": "Anne Marie", "text": "You've had the knot for a week. Give it here."},
+        {"speaker": "Natalie", "text": "I can do it. I just need a little time."},
+        {"speaker": "Kyle", "text": "Did anybody tell her Gavin and I have already checked in?"},
+        {"speaker": "You", "text": "I see you. Natalie, take the end with the little loop."}
+      ],
+      "after": [
+        {"speaker": "Natalie", "text": "Got it."},
+        {"speaker": "You", "text": "Really? I thought you were busy fighting."},
+        {"speaker": "Natalie", "text": "I was. Anne Marie, was this a slipknot the whole time?"},
+        {"speaker": "Anne Marie", "text": "It was when I tied it."},
+        {"speaker": "Natalie", "text": "All right. I'll keep it loose for the exhibition."}
+      ],
+      "ally": "natalie",
+      "stocks": 3,
+      "skill": -1,
+      "ultimates": false,
+      "weapons": false,
+      "music": "instructors_trial",
+      "aside": [
+        {"speaker": "Anne Marie", "text": "Natalie always takes the outside when she feels crowded. I leave her a way out."},
+        {"speaker": "You", "text": "She taught me to guard the line."},
+        {"speaker": "Anne Marie", "text": "Good. Leave her a little bit of it."}
+      ]
+    },
+    {
+      "id": "c5m13",
+      "title": "Six Fighters, One Winner",
+      "kind": "ffa",
+      "goal": 1,
+      "opponents": ["kaden", "jonathan", "jovanni", "nolan", "owen"],
+      "arena": "observatory",
+      "objective": "Be the last of six standing. One stock each, no teams or weapons.",
+      "bonus": "Land 9 hits in the free-for-all",
+      "bonus_rule": "hits",
+      "bonus_goal": 9,
+      "reward": 525,
+      "dialogue": [
+        {"speaker": "Nolan", "text": "I made a list of who's likely to go after whom."},
+        {"speaker": "Owen", "text": "How come I've got an arrow to everybody?"},
+        {"speaker": "Nolan", "text": "You drew it yourself."},
+        {"speaker": "Jonathan", "text": "Are we agreed that on the first bell we split up?"},
+        {"speaker": "Jovanni", "text": "You know it's a free-for-all?"},
+        {"speaker": "Kaden", "text": "He wants us to promise we won't start next to him."}
+      ],
+      "after": [
+        {"speaker": "Nolan", "text": "Hang on. Who was on your side?"},
+        {"speaker": "You", "text": "Nobody. Why?"},
+        {"speaker": "Nolan", "text": "I kept seeing openings for you exactly where you needed them."},
+        {"speaker": "Owen", "text": "That was me. I was trying to hit you."}
+      ],
+      "weapons": false,
+      "stocks": 1,
+      "seconds": 220,
+      "start_damage": 30,
+      "music": "the_championship",
+      "skill": -1
+    },
+    {
+      "id": "c5m14",
+      "title": "The Last Qualifier",
+      "kind": "tournament",
+      "goal": 1,
+      "opponents": ["noel", "kyle", "isaiah"],
+      "arena": "citadel",
+      "objective": "Win 3 sudden-death bouts. Each starts at 120% damage with one stock.",
+      "bonus": "Win all three bouts in 85 seconds",
+      "bonus_rule": "time",
+      "bonus_goal": 85,
+      "reward": 560,
+      "dialogue": [
+        {"speaker": "Noel", "text": "Blank line under the exhibition pair. Ready to put your name on it?"},
+        {"speaker": "You", "text": "I thought I just did."},
+        {"speaker": "Kyle", "text": "You got to the front of the line. There's still the three of us."},
+        {"speaker": "Isaiah", "text": "One fall per match. Try to take your time."},
+        {"speaker": "Kyle", "text": "Please don't take your time."}
+      ],
+      "after": [
+        {"speaker": "Isaiah", "text": "I took my own advice. Should've gone with Kyle's."},
+        {"speaker": "Natalie", "text": "Put your name here. Two instructors have signed next to it."},
+        {"speaker": "You", "text": "There used to be a line between your name and Anne Marie's."},
+        {"speaker": "Natalie", "text": "She rubbed it out the first time we won together. We write across it now."}
+      ],
+      "start_damage": 120,
+      "stocks": 1,
+      "weapons": false,
+      "ultimates": false,
+      "seconds": 100,
+      "music": "final_stock"
+    },
+    {
+      "id": "c5m15",
+      "title": "High Honor Exhibition",
+      "kind": "assist",
+      "goal": 10,
+      "opponents": ["natalie", "annemarie"],
+      "arena": "palace",
+      "objective": "With {honor} beside you, land 10 hits of your own on Natalie and Anne Marie.",
+      "bonus": "Land 4 jumping attacks in the exhibition",
+      "bonus_rule": "air",
+      "bonus_goal": 4,
+      "reward": 750,
+      "dialogue": [
+        {"speaker": "Natalie", "text": "We used to ask challengers to take turns against us."},
+        {"speaker": "Anne Marie", "text": "But then you never saw the part we'd spent all that time practicing."},
+        {"speaker": "You", "text": "When you both go left?"},
+        {"speaker": "Anne Marie", "text": "That's one of them."},
+        {"speaker": "Natalie", "text": "You have two names on your card. Call one, and we'll show you the rest."}
+      ],
+      "after": [
+        {"speaker": "Kaden", "text": "I came down early. You were already there."},
+        {"speaker": "You", "text": "I saw Anne Marie glance up. I knew you'd have to."},
+        {"speaker": "Natalie", "text": "You got us to watch the same person. That left nobody watching you."},
+        {"speaker": "Anne Marie", "text": "Here, Kaden. Tie one end around your partner's wrist."},
+        {"speaker": "Kaden", "text": "The other end goes on mine?"},
+        {"speaker": "Anne Marie", "text": "If you like. There's just enough room to bow."},
+        {"speaker": "Master George", "text": "Keep that ribbon handy. Tomorrow we draw the final bracket."}
+      ],
+      "ally": "$honor",
+      "stocks": 4,
+      "seconds": 165,
+      "music": "high_honor",
+      "boss": true,
+      "weapons": false,
+      "choice": {
+        "flag": "honor",
+        "when": "before",
+        "ask": "Who shares the exhibition?",
+        "options": [
+          {
+            "value": "kaden",
+            "label": "Kaden. Bring them both up high.",
+            "reply": [
+              {"speaker": "You", "text": "Can you make them both look up?"},
+              {"speaker": "Kaden", "text": "Probably. What do I do if one of them comes with me?"},
+              {"speaker": "You", "text": "Come down early. I'll be there."}
+            ]
+          },
+          {
+            "value": "jonathan",
+            "label": "Jonathan. Open a path between them.",
+            "reply": [
+              {"speaker": "You", "text": "Can you draw Natalie a step farther out?"},
+              {"speaker": "Jonathan", "text": "Half a step. You'll have to turn sideways."},
+              {"speaker": "You", "text": "Half's enough."}
+            ]
+          },
+          {
+            "value": "jovanni",
+            "label": "Jovanni. Switch on my call.",
+            "reply": [
+              {"speaker": "Jovanni", "text": "You can take my spot if I lose Anne Marie."},
+              {"speaker": "You", "text": "I'll take it before you lose her. Listen for your name."}
+            ]
+          }
+        ]
+      },
+      "stages": [
+        {
+          "kind": "team",
+          "goal": 1,
+          "opponents": ["natalie", "annemarie"],
+          "ally": "$honor",
+          "stocks": 2,
+          "weapons": true,
+          "seconds": 250,
+          "phases": [
+            {"falls": 1, "skill": 0, "say": "Anne Marie, take my left. The other left!", "ultimate": true}
+          ],
+          "objective": "Win the exhibition with {honor}. Two stocks each, weapons in play.",
+          "say": ["Anne Marie", "Now for the part we practice after everyone goes home."]
+        }
+      ],
+      "variants": {
+        "honor": {
+          "kaden": {
+            "aside": [
+              {"speaker": "Kaden", "text": "I gave Natalie a copy of the drawing."},
+              {"speaker": "You", "text": "The one with your flight path on it?"},
+              {"speaker": "Kaden", "text": "She asked nicely. We'll have to draw a different one."}
+            ]
+          },
+          "jonathan": {
+            "bonus": "Counter 3 attacks during the exhibition",
+            "bonus_rule": "counter",
+            "bonus_goal": 3,
+            "aside": [
+              {"speaker": "Jonathan", "text": "See the chalk where Natalie stands?"},
+              {"speaker": "You", "text": "A little crescent."},
+              {"speaker": "Jonathan", "text": "That's how far she'll move for Anne Marie. I measured it after practice."}
+            ],
+            "after": [
+              {"speaker": "Jonathan", "text": "How much of that gap did you end up using?"},
+              {"speaker": "You", "text": "All of it. I think I brushed your sleeve."},
+              {"speaker": "Anne Marie", "text": "You made Natalie step over the line she drew. I'll be hearing about that for weeks."},
+              {"speaker": "Natalie", "text": "Give them the ribbon. Would you two mind staying for a minute?"},
+              {"speaker": "Jonathan", "text": "To show you how we did it?"},
+              {"speaker": "Natalie", "text": "To put the line back. I want to try it myself."},
+              {"speaker": "Master George", "text": "Keep that ribbon handy. Tomorrow we draw the final bracket."}
+            ]
+          },
+          "jovanni": {
+            "bonus": "Make 2 throws during the exhibition",
+            "bonus_rule": "throw",
+            "bonus_goal": 2,
+            "aside": [
+              {"speaker": "Jovanni", "text": "I practiced calling your name at the top of my voice."},
+              {"speaker": "You", "text": "I know. I was in the next room."},
+              {"speaker": "Jovanni", "text": "Good. That was the test."}
+            ],
+            "after": [
+              {"speaker": "Jovanni", "text": "I heard you call my name. Then somebody took my spot before I could turn."},
+              {"speaker": "You", "text": "That was Anne Marie."},
+              {"speaker": "Anne Marie", "text": "I thought I could get between you. You both changed direction at once."},
+              {"speaker": "Natalie", "text": "Here. The ribbon goes to the pair who switched first."},
+              {"speaker": "Jovanni", "text": "Can we cut it in two?"},
+              {"speaker": "You", "text": "Leave it whole. I want to try that turn again with us holding the ends."},
+              {"speaker": "Master George", "text": "Keep that ribbon handy. Tomorrow we draw the final bracket."}
+            ]
+          }
+        }
+      }
+    }
+  ]
+}

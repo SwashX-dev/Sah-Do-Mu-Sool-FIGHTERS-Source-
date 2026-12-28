@@ -62,8 +62,8 @@ def build() -> str:
     price = {i["id"]: i["price"] for i in shop["items"] if i["category"] == "token"}
     out = ["# Shop, crates and odds", "",
            "<!-- Written by Tools/build/make_cosmetics.py from Source/Data. Change the data, then run it again. -->", "",
-           "Everything here is bought with golden coins, which come only from playing. The game has no real-money purchases.", "",
-           "- [Coins](#coins)", "- [Shop](#shop)", "- [Mastery](#mastery)", "- [Rarities](#rarities)", "- [Crates](#crates)", "- [Guarantees](#guarantees)",
+           "Shop purchases use golden coins. Exclusive cosmetics come from achievements, events and promotional rewards. The game has no real-money purchases.", "",
+           "- [Coins](#coins)", "- [Shop](#shop)", "- [Exclusive cosmetics](#exclusive-cosmetics)", "- [Mastery](#mastery)", "- [Rarities](#rarities)", "- [Crates](#crates)", "- [Guarantees](#guarantees)",
            "- [Duplicates](#duplicates)", "- [Tokens](#tokens)", "", "## Coins", ""]
     solo, online = economy["rewards"]["solo"], economy["rewards"]["online"]
     out += table(["Match", "Win", "Loss or draw"], [["Against the computer", solo["win"], solo["loss"]], ["Online", online["win"], online["loss"]]], (1, 2))
@@ -81,7 +81,7 @@ def build() -> str:
     default = {"except_kyle": "Free for everyone except Kyle", "kyle": "Kyle only, always owned"}
     kit = {w["id"]: w for w in weapons["weapons"]}
     for category in shop["categories"]:
-        items = [i for i in shop["items"] if i["category"] == category["id"] and not i.get("mastery")]
+        items = [i for i in shop["items"] if i["category"] == category["id"] and not i.get("mastery") and not i.get("exclusive")]
         if category["id"] == "token" or not items:
             continue
         out += [f"### {category['name']}", ""]
@@ -106,6 +106,9 @@ def build() -> str:
             out += table(["Item", "Coins", "Bonus"] + ([] if blank else ["Note"]), [r[:3] if blank else r for r in rows], (1,))
         else:
             out += ["Looks only.", ""] + table(["Item", "Coins"], [[i["name"], i["price"]] for i in items], (1,))
+    out += ["## Exclusive cosmetics", "", "These items have no stat bonuses and cannot be bought with coins.", ""]
+    out += table(["Item", "Category", "How to unlock"],
+                 [[i["name"], kind_name[i["category"]], i["unlock"]] for i in shop["items"] if i.get("exclusive")])
     levels = {}
     for m in load("mastery.json")["milestones"]:
         levels.setdefault(m["level"], []).append(kind_name[m["category"]])

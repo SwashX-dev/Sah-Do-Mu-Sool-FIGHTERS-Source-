@@ -29,6 +29,8 @@ func _run() -> void:
 	controls = root.get_node("Controls")
 	for path: String in ["res://UI/Screens/boss.tscn", "res://UI/Screens/story.tscn", "res://UI/Screens/dojo_hub.tscn", "res://UI/Screens/story_match.tscn"]:
 		var node: Node = (load(path) as PackedScene).instantiate()
+		# Let _ready adopt the dojo room before freeing its screen.
+		root.add_child(node)
 		t.check(node.get_script() != null and node.has_method("enter"), "%s opens" % path)
 		node.free()
 	Custom.save_slot(0, {"base": "gavin", "name": "Student", "moveset": "kaden", "ultimate": "owen", "stats": Custom.preset("Balanced Fighter"), "gear": {}})
@@ -178,7 +180,7 @@ func check_hub() -> void:
 	var missions := Story.missions()
 	var seen := {}
 	var offered := {}
-	for cleared: int in [0, 2, 5, 9, 16, 24, 31, 43, 45]:
+	for cleared: int in [0, 2, 5, 9, 16, 24, 31, 43, 45, 60, 75, 90]:
 		while Story.cleared() < cleared:
 			Story.complete(missions[Story.cleared()], 1)
 		var hub: Control = load("res://UI/Screens/dojo_hub.tscn").instantiate()

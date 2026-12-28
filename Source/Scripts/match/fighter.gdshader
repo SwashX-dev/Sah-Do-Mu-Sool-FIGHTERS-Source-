@@ -18,6 +18,9 @@ uniform float aura = 0.0;
 uniform int patches = 0;
 uniform vec4 patch_a[3];
 uniform vec4 patch_b[3];
+uniform sampler2D badge_enamel : filter_linear_mipmap, repeat_disable;
+uniform vec4 badge_box = vec4(0.0);
+uniform bool badge_mirror = false;
 
 #define BOXED(uv) (step(region.x, (uv).x) * step(region.y, (uv).y) * step((uv).x, region.z) * step((uv).y, region.w))
 #define COVER(uv) (texture(TEXTURE, (uv)).a * BOXED(uv))
@@ -62,6 +65,25 @@ void fragment() {
 	c.a *= in_box.x * in_box.y;
 	if (custom_enabled) {
 		c = custom_paint(c, TEXTURE, UV, TEXTURE_PIXEL_SIZE, region);
+	}
+	// Use the original, unreflected cloth coordinate, even inside another
+	// print's lettering box. UVs also follow body proportions and both meshes.
+	if (badge_box.zw != vec2(0.0)) {
+		vec2 d = sample_uv / TEXTURE_PIXEL_SIZE - badge_box.xy;
+		vec2 p = vec2(dot(d, badge_box.zw), dot(d, vec2(-badge_box.w, badge_box.z)) / 0.75);
+		p.x *= badge_mirror ? -1.0 : 1.0;
+		vec2 dx = dFdx(p);
+		vec2 dy = dFdy(p);
+		if (max(abs(p.x), abs(p.y)) < 0.5 && c.a > 0.5) {
+			vec4 pin = textureGrad(badge_enamel, p + 0.5, dx, dy);
+			// Preserve the foreground arm when a bare fist crosses the chest.
+			if (custom_bare) {
+				pin.a *= 1.0 - smoothstep(0.28, 0.56, textureLod(custom_arms, sample_uv, 0.0).r);
+			}
+			float glint = 1.0 - smoothstep(0.0, 0.12, abs(p.x + p.y * 0.46 + 1.4 - mod(cloth_time * 0.64, 3.6)));
+			pin.rgb += vec3(0.19, 0.18, 0.15) * pin.r * glint;
+			c.rgb = mix(c.rgb, pin.rgb, pin.a);
+		}
 	}
 
 	// average of a ring of samples: a soft, even line instead of a stair-stepped one

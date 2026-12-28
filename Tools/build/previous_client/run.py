@@ -3,11 +3,11 @@
 
 After publication, against the real release feed:
 
-    python3 Tools/build/previous_client/run.py --previous 1.1.2 --expected 2.0.0
+    python3 Tools/build/previous_client/run.py --previous 2.0.0 --expected 2.1.0
 
 Before publication, against finished but unpublished files. The folder holds the new zip and its update.json:
 
-    python3 Tools/build/previous_client/run.py --previous 1.1.2 --expected 2.0.0 --candidate dist
+    python3 Tools/build/previous_client/run.py --previous 2.0.0 --expected 2.1.0 --candidate dist
 
 Use windows-2025 or macos-26-intel. No editor, token or local install path is needed. Only the OLD zip is fetched
 here. The old client's boot screen, updater and installer do the rest. With --candidate the probe points the old
@@ -53,23 +53,31 @@ PREVIOUS = {
         "Windows": "cacee80f830880675502425b4d218a4cb8956edd5dce6036fcd77dc095e4a719",
         "macOS": "e4f4236d17a3dfec3db8112c539e8fc3cab42085f4e7795099b5664c634ef6de",
     },
+    "2.0.0": {
+        "Windows": "c221b9338935af5299ae0d22c717f040f70ed4b0ee8ee6496a2d421a28dcf980",
+        "macOS": "5d61e24c174fe773b9013764db6130633f4acc9e6b869672b1704439f5639e37",
+    },
 }
 UPGRADES = {
     "1.1.0": ("1.0.0",),
     "1.1.1": ("1.1.0", "1.0.0"),
     "1.1.2": ("1.1.1", "1.1.0", "1.0.0"),
     "2.0.0": ("1.1.2", "1.1.1", "1.1.0", "1.0.0"),
+    "2.1.0": ("2.0.0", "1.1.2", "1.1.1", "1.1.0", "1.0.0"),
 }
 
 
 def plan(version: str) -> dict:
     """The upgrades CI tries for a release, newest previous version first. "rehearsal" runs before anything is published:
-    every upgrade on Windows and, because Mac machines are scarce, the newest one on macOS. "previous" runs afterwards."""
+    every upgrade on Windows and the latest client of each major version on macOS. "previous" runs afterwards."""
     if not UPGRADES.get(version):
         sys.exit(f"Add {version} and the versions it replaces to UPGRADES in Tools/build/previous_client/run.py")
     older = list(UPGRADES[version])
+    mac = {}
+    for v in older:
+        mac.setdefault(v.split(".")[0], v)
     return {"previous": older, "rehearsal": [{"os": "windows-2025", "previous": v} for v in older]
-            + [{"os": "macos-26-intel", "previous": older[0]}]}
+            + [{"os": "macos-26-intel", "previous": v} for v in mac.values()]}
 
 
 class Candidate:

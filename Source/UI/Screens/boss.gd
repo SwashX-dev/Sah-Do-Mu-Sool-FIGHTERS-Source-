@@ -3,6 +3,7 @@ extends "res://UI/widgets/screen.gd"
 ## Challenge the Grandmaster. Four ways to face Master George without owning him. Nothing here unlocks him.
 
 const Boss := preload("res://Scripts/story/boss_progress.gd")
+const Achievements := preload("res://Scripts/meta/achievements.gd")
 const Setup := preload("res://Scripts/story/story_setup.gd")
 const Custom := preload("res://Scripts/story/custom_fighter.gd")
 const Kit := preload("res://UI/Screens/select_kit.gd")
@@ -22,6 +23,7 @@ var _name: Label
 var _about: Label
 var _objective: Label
 var _record: Label
+var _rewards: Button
 var _coop: VBoxContainer
 var _start: Button
 var _badge_row: Control
@@ -36,9 +38,18 @@ func _ready() -> void:
 func enter(args: Dictionary = {}) -> void:
 	AudioDirector.play_music(&"instructors_trial" if ResourceLoader.exists("res://Audio/Music/instructors_trial.ogg") else &"temple")
 	_modes = Boss.modes()
+	Achievements.sync()
 	var total := Boss.totals()
 	var top := header("Challenge the Grandmaster")
-	top.add_child(T.label("%d fights   %d won" % [total["attempts"], total["wins"]], &"small", T.PAPER_DIM))
+	var heading := top.get_child(0) as Label
+	heading.add_theme_font_size_override(&"font_size", Kit.fit_px(T.font(&"poster"), heading.text, T.fs(&"title"), 1000))
+	var stats := T.label("%d fights   %d won" % [total["attempts"], total["wins"]], &"small", T.PAPER_DIM)
+	stats.add_theme_font_size_override(&"font_size", Kit.fit_px(T.font(&"body"), stats.text, T.fs(&"small"), 230))
+	top.add_child(stats)
+	_rewards = Btn.make("Trial Rewards", &"secondary", _show_rewards)
+	_rewards.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_rewards.add_theme_font_size_override(&"font_size", mini(T.fs(&"button"), 36))
+	top.add_child(_rewards)
 	var columns := T.hbox(26)
 	body(0, 166).add_child(columns)
 	var left := T.vbox(10)
@@ -98,10 +109,17 @@ func enter(args: Dictionary = {}) -> void:
 			wanted = i
 	_selected = -1
 	_select(wanted)
+	_buttons[0].focus_neighbor_top = _buttons[0].get_path_to(_rewards)
+
+
+func _show_rewards() -> void:
+	var id := "coop" if _modes[_selected]["id"] == "coop" else "solo"
+	App.goto(&"achievements", {"id": id})
 
 
 func _wrapped(style: StringName, color: Color) -> Label:
 	var l := T.label("", style, color)
+	l.add_theme_font_size_override(&"font_size", mini(T.fs(style), 50 if style == &"h2" else 32))
 	l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	return l
@@ -161,11 +179,22 @@ func _select(index: int) -> void:
 		(_buttons[i] as Btn).set_kind(&"primary" if i == index else &"secondary")
 		_buttons[i].focus_neighbor_right = _buttons[i].get_path_to(_start)
 	_start.focus_neighbor_left = _start.get_path_to(_buttons[index])
+	_rewards.focus_neighbor_bottom = _rewards.get_path_to(_buttons[index])
 	var m: Dictionary = _modes[index]
 	_name.text = str(m["title"]).to_upper()
 	_about.text = str(m["about"])
 	_objective.text = str(m["objective"])
 	_record.text = _record_text(m)
+	if m.id in ["duel", "coop"]:
+		var solo: bool = m.id == "duel"
+		var earned := Achievements.is_unlocked("solo" if solo else "coop")
+		_about.text = "Three stocks. Full strength. Eight minutes." if solo else "Bring a local friend or a dojo partner. Take all three stocks."
+		if not solo:
+			_objective.text = "One reward per profile, shared on this device."
+		var uniform := "Grandmaster Slayer" if solo else "Twin Crimson"
+		var amount := "50,000" if solo else "25,000"
+		var reward := "%s set earned" % uniform if earned else "First win   +%s coins and the %s set" % [amount, uniform]
+		_record.text = reward + "\n" + _record.text
 	_coop.visible = m.get("partner") == true
 	_scenery = null
 	var stage := Content.arena(str(m["arena"]))

@@ -2,6 +2,7 @@ extends RefCounted
 ## Original vector ink, beadwork and leather shading. Persistent effects use only
 ## the supplied snapshot age, so seeking/rollback never leaves orphaned emitters.
 
+const Sim = preload("res://Scripts/sim/match_sim.gd")
 const Atlas = preload("res://Scripts/match/fx_atlas.gd")
 const Strokes = preload("res://Scripts/match/ultimate_strokes.gd")
 const Timeline = preload("res://Scripts/match/ultimate_timeline.gd")
@@ -58,17 +59,35 @@ static func ground_wave(ci: Node2D, at: Vector2, age: float, duration: float,
 
 static func nolan_pulse(ci: Node2D, at: Vector2, height: float, age: float, density: float,
 		motion: bool, flash: float) -> void:
-	ground_wave(ci, at, age - Timeline.NOLAN_PULSE, 26, 440, ROSE, flash)
+	var radius := float(Sim.SLUR_RADIUS) / Sim.SUB
+	if age >= 12 and age < 38:
+		var warning := smoothstep(12, 27, age) * (1 - smoothstep(30, 38, age))
+		ci.draw_arc(at, radius, -PI, PI, 96, Color(ROSE, warning * 0.5), 3, true)
+		for side: float in [-1, 1]:
+			var edge := at + Vector2(radius * side, 0)
+			ci.draw_line(edge - Vector2(0, 26), edge + Vector2(0, 6), Color(PAPER, warning), 4, true)
+	ground_wave(ci, at, age - Timeline.NOLAN_PULSE, 26, radius, ROSE, flash)
 	if age < 30 or age >= 61:
 		return
 	var u := (age - 30) / 31.0
 	var alpha := 1.0 - smoothstep(0.45, 1.0, u)
 	var spread := smoothstep(0, 1, u) if motion else 0.65
 	const SYMBOLS := ["*", "#", "!", "@", "%", "*", "!", "*"]
-	for j in int(8 * density):
-		var angle := -PI + j * PI / 7.0
-		var pos := at + Vector2(0, -height * 0.7) + Vector2(cos(angle) * 340, sin(angle) * 195 - 35) * spread
+	var count := mini(SYMBOLS.size(), ceili(10 * density))
+	for j in count:
+		var angle := -PI + j * PI / maxf(1, count - 1)
+		var pos := at + Vector2(0, -height * 0.7) + Vector2(cos(angle) * radius * 0.89, sin(angle) * 195 - 35) * spread
 		_glyph(ci, pos, SYMBOLS[j], 23 + j % 3 * 4, Color(PAPER if j % 2 else ROSE, alpha))
+
+
+## The twin speed lines last as long as the caster's boost, even at rest.
+static func tempo(ci: Node2D, at: Vector2, age: float, left: int, motion: bool) -> void:
+	var alpha := smoothstep(30, 46, age) * smoothstep(0, 30, left)
+	var angle := age * 0.073 if motion else 0.0
+	ci.draw_set_transform(at - Vector2(0, 9), -0.06)
+	for j in 2:
+		Strokes._crescent(ci, Vector2(67, 13), angle + j * PI, 2.37, 5, Color(ROSE, alpha * 0.85))
+	ci.draw_set_transform(Vector2.ZERO)
 
 
 ## The bubble contains punctuation only. No dialogue is hidden behind the beep.
@@ -102,43 +121,51 @@ static func slow_symbols(ci: Node2D, head: Vector2, tick: float, left: float, sl
 ## Behind/in front of the fighter on separate layers. An upright prayer rosary
 ## settles into a waist orbit without hiding the face or implying invincibility.
 static func rosary(ci: Node2D, at: Vector2, height: float, age: float, left: float,
-		front: bool, density: float, motion: bool, flash: float, ally: bool = false) -> void:
+		front: bool, density: float, motion: bool, flash: float, ally: bool = false, blessed: bool = true, guard: float = 0.0) -> void:
 	var show := smoothstep(0, 13, age + 1) if not ally else 1.0
 	var dissolve := 1.0 - smoothstep(0, 45, left)
 	var alpha := show * (1.0 - dissolve)
 	var intro := (1.0 - smoothstep(23, 43, age)) if not ally else 0.0
 	var center := at - Vector2(0, height * 0.53)
-	var rx := (58.0 if ally else 75.0) + 8.0 * intro
-	var ry := lerpf(19.0, height * 0.61, intro)
+	var rx := (58.0 if ally else 79.0) + 8.0 * intro + guard * 13.0
+	var ry := lerpf(23.0, height * 0.54, intro) + 11.0 * guard
 	var count := 12 if ally else 24
-	var turn := (age * 0.019 if motion else 0.0) * (1.0 - intro)
+	var clock := age if motion else 0.0
+	var turn := (clock * 0.026 + 0.13 * sin(clock * 0.072)) * (1.0 - intro)
+	var tilt := sin(clock * 0.047) * (1.0 - intro) * 0.18
+	if not front and guard > 0:
+		Atlas.draw(ci, "ring", center, Vector2(rx, height * 0.59) * 2.5, Color(GOLD, alpha * guard))
+		Atlas.draw(ci, "glow", center, Vector2.ONE * 275, Color(PAPER, guard * flash * 0.75))
 	if not front and not ally:
 		for j in 3:
 			var offset := (j - 1) * 53.0
-			Atlas.draw(ci, "shaft", center + Vector2(offset, -155), Vector2(38 + j * 11, 540), Color(GOLD, intro * 0.24 * flash))
-		Atlas.draw(ci, "glow", center, Vector2(190, height * 1.65), Color(GOLD, alpha * 0.12 * flash))
-		ground_wave(ci, at, age - 18, 32, 440, GOLD, flash)
+			Atlas.draw(ci, "shaft", center + Vector2(offset, -155), Vector2(38 + j * 11, 540), Color(GOLD, intro * alpha * 0.38 * flash))
+		Atlas.draw(ci, "glow", center, Vector2(250, height * 1.74), Color(GOLD, alpha * (0.32 + intro * 0.35) * flash))
+		ground_wave(ci, at, age - 18, 32, float(Sim.ROSARY_RADIUS) / Sim.SUB, GOLD, flash)
 	for j in count:
 		var angle := j * TAU / count + turn
 		var next_angle := (j + 1) * TAU / count + turn
 		var near := sin(angle) >= 0
 		if near != front:
 			continue
-		var offset := Vector2(cos(angle) * rx, sin(angle) * ry)
+		var offset := Vector2(cos(angle) * rx, sin(angle) * ry).rotated(tilt)
 		var p := center + offset + Vector2(cos(angle) * dissolve * 35, -dissolve * (20 + j % 5 * 6))
-		var next := center + Vector2(cos(next_angle) * rx, sin(next_angle) * ry)
+		var next := center + Vector2(cos(next_angle) * rx, sin(next_angle) * ry).rotated(tilt)
 		if dissolve < 0.2:
-			ci.draw_line(p, next, Color(GOLD, alpha * 0.48), 1.2, true)
-		var size := (3.0 if ally else (4.4 if j % 6 else 6.2)) * (1.0 - dissolve * 0.55)
-		ci.draw_circle(p, size + 1.3, Color(INK, alpha * 0.48), true, -1, true)
+			ci.draw_line(p, next, Color(GOLD, alpha * 0.76), 1.8, true)
+		elif density > 0 and j % 2 == 0:
+			Atlas.draw(ci, "glint", p, Vector2.ONE * (34 * sin(PI * dissolve)), Color(GOLD, flash * alpha))
+		var size := (3.0 if ally else (5.1 if j % 6 else 7.2)) * (1.0 - dissolve * 0.55)
+		ci.draw_circle(p, size + 1.6, Color(INK, alpha * 0.74), true, -1, true)
 		ci.draw_circle(p, size, Color(GOLD, alpha), true, -1, true)
 		ci.draw_circle(p + Vector2(-size * 0.24, -size * 0.3), size * 0.4, Color(PAPER, alpha), true, -1, true)
 		if j % 6 == 0 and density > 0:
-			Atlas.draw(ci, "glow", p, Vector2.ONE * size * 5, Color(GOLD, alpha * 0.24 * flash))
-	if front and not ally and intro > 0:
+			Atlas.draw(ci, "glow", p, Vector2.ONE * size * 6, Color(GOLD, alpha * 0.55 * flash))
+	# The pendant breaks away on a rescue. The orbit and protection remain.
+	if front and not ally and blessed:
 		var cross_at := center + Vector2(0, ry + 24)
-		ci.draw_line(center + Vector2(0, ry), cross_at - Vector2(0, 15), Color(GOLD, intro * alpha), 1.5, true)
-		_cross(ci, cross_at, 23, intro * alpha)
+		ci.draw_line(center + Vector2(0, ry), cross_at - Vector2(0, 15), Color(GOLD, alpha), 1.5, true)
+		_cross(ci, cross_at, 19 + 5 * intro, alpha)
 	if not front and density > 0 and not ally:
 		for j in int(8 * density):
 			var u := fposmod(j * 0.381 + (age * 0.008 if motion else 0), 1.0)
@@ -186,6 +213,27 @@ static func football_object(ci: Node2D, center: Vector2, size: Vector2, alpha: f
 		var x := (j - 2) * size.x * 0.067
 		ci.draw_line(Vector2(x + 1, -size.y * 0.15), Vector2(x - 1, size.y * 0.05), Color(INK, alpha), maxf(3, size.x * 0.022), true)
 		ci.draw_line(Vector2(x, -size.y * 0.15), Vector2(x - 2, size.y * 0.035), Color(PAPER, alpha), maxf(2, size.x * 0.013), true)
+	ci.draw_set_transform(Vector2.ZERO)
+
+
+## Sideline dashes and a row of chevrons point along the locked charge.
+static func tackle_warning(ci: Node2D, at: Vector2, face: float, age: float, owner: Color, motion: bool) -> void:
+	if age >= Sim.TOUCHDOWN_START:
+		return
+	var alpha := smoothstep(0, 5, age + 1)
+	var progress := age / Sim.TOUCHDOWN_START
+	ci.draw_set_transform(at - Vector2(0, 26), 0, Vector2(face, 1))
+	var path := PackedVector2Array([Vector2(53, -11), Vector2(339, -11), Vector2(373, 0), Vector2(339, 11), Vector2(53, 11)])
+	ci.draw_colored_polygon(path, Color(INK, alpha * 0.64))
+	ci.draw_line(Vector2(53, 14), Vector2(53 + 295 * progress, 14), Color(owner.lightened(0.32), alpha), 5, true)
+	for j in 9:
+		var x := 67 + j * 31
+		ci.draw_line(Vector2(x, -16), Vector2(x, -10), Color(PAPER, alpha * 0.84), 3, true)
+	for j in 4:
+		var x: float = 93 + 73 * j + (33 * progress if motion else 0)
+		var tip := PackedVector2Array([Vector2(x, -17), Vector2(x + 20, 0), Vector2(x, 17)])
+		ci.draw_polyline(tip, Color(INK, alpha), 11, true)
+		ci.draw_polyline(tip, Color(PAPER if j <= progress * 4 else AMBER, alpha), 6, true)
 	ci.draw_set_transform(Vector2.ZERO)
 
 

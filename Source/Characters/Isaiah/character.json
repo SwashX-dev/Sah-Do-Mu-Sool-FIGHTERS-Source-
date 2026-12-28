@@ -14,7 +14,7 @@
   "description": "Plant your feet and launch rivals with heavy kicks. The staff trades knockback for reach.",
   "style": "Power-focused Sah Do Mu Sool",
   "signature": {"name": "Highest knockback", "text": "Charge a turning back side kick to send opponents flying. Unarmed kicks launch farthest."},
-  "stats": {"speed": 3, "power": 4, "jump": 3, "agility": 3, "weight": 4, "defense": 4, "attack_speed": 3, "recovery": 3, "knockback": 6, "stamina": 3, "reach": 4},
+  "stats": {"speed": 3, "power": 4, "jump": 3, "agility": 4, "weight": 4, "defense": 4, "attack_speed": 3, "recovery": 4, "knockback": 6, "stamina": 4, "reach": 4},
   "theme": {"primary": "#a24e20", "accent": "#ffe1bb"},
   "hurtboxes": {"stand": [[-16, -165, 33, 37], [-22, -130, 44, 70], [-23, -62, 46, 62]], "crouch": [[-26, -104, 52, 104]], "air": [[-20, -162, 40, 56], [-23, -108, 46, 86]], "down": [[-75, -34, 150, 34]]},
   "movement": {"half_width": 22},

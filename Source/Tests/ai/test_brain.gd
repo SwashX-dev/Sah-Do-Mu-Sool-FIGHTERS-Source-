@@ -276,6 +276,7 @@ func _ultimates(arenas: PackedStringArray) -> void:
 			for tick: int in 100:
 				var bits := brain.think(sim)
 				var adjusting := id == "jonathan" and sim.S[HS + C.F.ULT_AGE] >= 43 and sim.S[HS + C.F.ULT_AGE] < MatchSim.JUDGMENT_LOCK - 1 and bits & ~(C.IN_LEFT | C.IN_RIGHT) == 0
+				adjusting = adjusting or id == "kaden" and sim.S[HS + C.F.ULT_AGE] >= Brain.HEAVENFALL_STEER and sim.S[HS + C.F.ULT_AGE] < Brain.HEAVENFALL_COMMIT and bits & ~(C.IN_LEFT | C.IN_RIGHT) == 0
 				if bits & C.IN_WEAPON or (sim.S[HS + C.F.ULT_STAGE] and bits != 0 and not adjusting):
 					early.append(id + " " + arena)
 					break
@@ -288,7 +289,7 @@ func _ultimates(arenas: PackedStringArray) -> void:
 				if MatchSim.ULT_INTRO.has(id):
 					hit = sim.movement_pct(1) < 100 and sim.S[HS + C.F.HITS] > 0
 				if id == "mason":
-					hit = sim.S[HS + C.F.ULT_T] > 0 and sim.movement_pct(0) == 110
+					hit = sim.S[HS + C.F.ULT_T] > 0 and sim.movement_pct(0) == 115
 				if hit:
 					break
 			if casts != 1 or not hit:

@@ -8,10 +8,12 @@ const TITLES := {
 	"1.1.1": "Sah Do Mu Sool: FIGHTERS — The Expansion & Customization Update",
 	"1.1.2": "Sah Do Mu Sool: FIGHTERS — Completion & Stability Update",
 	"2.0.0": "Sah Do Mu Sool: FIGHTERS — The Legacy Update",
+	"2.1.0": "Sah Do Mu Sool: FIGHTERS — Rivals & Legacy",
 }
-const SAVE_SCHEMAS := {"1.0.0": 2, "1.1.0": 2, "1.1.1": 3, "1.1.2": 3, "2.0.0": 4}
+const SAVE_SCHEMAS := {"1.0.0": 2, "1.1.0": 2, "1.1.1": 3, "1.1.2": 3, "2.0.0": 4, "2.1.0": 5}
 ## The copy of the old profile that the first save of each version keeps.
-const MIGRATION_BACKUPS := {"1.1.1": "profile.sav.pre-1.1.1", "1.1.2": "profile.sav.pre-1.1.1", "2.0.0": "profile.sav.pre-2.0.0"}
+const MIGRATION_BACKUPS := {"1.1.1": "profile.sav.pre-1.1.1", "1.1.2": "profile.sav.pre-1.1.1",
+	"2.0.0": "profile.sav.pre-2.0.0", "2.1.0": "profile.sav.pre-2.1.0"}
 const FIRST_FIGHTERS: Array[String] = ["noel", "kyle", "kaden", "gavin", "isaiah", "logan"]
 const EXPANSION_FIGHTERS: Array[String] = ["nolan", "mason", "owen", "jonathan"]
 const LEGACY_FIGHTERS: Array[String] = ["jovanni", "natalie", "annemarie", "younggeorge", "mastergeorge"]
@@ -34,7 +36,8 @@ func _write(message: String) -> void:
 
 func _fail(message: String) -> void:
 	_write("FAIL " + message)
-	get_tree().quit(1)
+	if is_inside_tree():
+		get_tree().quit(1)
 
 
 func _ready() -> void:
@@ -79,6 +82,9 @@ func _ready() -> void:
 	if _has_shop(_previous) and not _seed_expansion(save, controls):
 		_fail("Could not seed the shipped shop, collection and controller profile")
 		return
+	if _previous == "2.0.0" and not _seed_legacy(save):
+		_fail("Could not save a 2.0 fighter and story victory")
+		return
 	save.record_match({"mode": "solo", "winner": 0, "players": [{"char": "kaden", "kos": 3}]})
 	save.equip("kaden", "legendary")
 	save.profile.first_crate_opened = true
@@ -118,7 +124,24 @@ func _ready() -> void:
 
 
 func _has_shop(version: String) -> bool:
-	return version in ["1.1.1", "1.1.2"]
+	return version in ["1.1.1", "1.1.2", "2.0.0"]
+
+
+## These scripts first shipped in 2.0. Loading them only on that path keeps the observer usable by 1.x.
+func _seed_legacy(save: Node) -> bool:
+	var custom: GDScript = load("res://Scripts/story/custom_fighter.gd")
+	var story: GDScript = load("res://Scripts/story/story_progress.gd")
+	var draft := {"name": "Rival", "base": "gavin", "moveset": "kaden", "ultimate": "owen",
+		"stats": custom.preset("Balanced Fighter"), "gear": {"outfit": "tank"}}
+	return save.grant("jovanni", "ethereal") and custom.save_slot(2, draft) and story.complete(story.mission("c1m01"), 3)
+
+
+func _verify_legacy() -> bool:
+	var custom: GDScript = load("res://Scripts/story/custom_fighter.gd")
+	var story: GDScript = load("res://Scripts/story/story_progress.gd")
+	var fighter: Dictionary = custom.active()
+	return custom.active_slot() == 2 and fighter.get("name") == "Rival" and fighter.get("gear", {}).get("outfit") == "tank" \
+			and story.stars("c1m01") == 3 and story.unlocked("c1m02")
 
 
 ## Use the shipped shop service, including its real purchase receipts. Older PCKs
@@ -313,11 +336,17 @@ func _verify_profile(save: Node, settings: Node, controls: Node) -> bool:
 			return false
 		_write("Schema %d to %d, purchases, preset, token, favorite and controller profile verified" % [
 			SAVE_SCHEMAS[_previous], SAVE_SCHEMAS[_expected]])
+	if _previous == "2.0.0":
+		if not _verify_legacy():
+			_fail("Custom fighter, mission rating or unlocked next mission lost")
+			return false
+		_write("Active custom fighter, gear, story stars and next mission verified")
 	return true
 
 
-func _verify_content() -> bool:
-	var content := get_node("/root/Content")
+func _verify_content(content: Node = null) -> bool:
+	if content == null:
+		content = get_node("/root/Content")
 	var fighters := FIRST_FIGHTERS.duplicate()
 	var arenas := 0
 	var rarities := 0
@@ -327,10 +356,12 @@ func _verify_content() -> bool:
 		arenas = 19 if _expected == "1.1.1" else 22
 		rarities = 12
 		screens = ["shop", "battle", "lounge", "tutorial"]
-	if _expected == "2.0.0":
+	if _expected in ["2.0.0", "2.1.0"]:
 		fighters += LEGACY_FIGHTERS
 		rarities = 19
 		screens += ["story", "dojo_hub", "creator", "mastery", "social", "voice", "daily", "patch_notes"] as Array[String]
+	if _expected == "2.1.0":
+		screens += ["events", "achievements", "redeem", "minigames", "profile", "gifts"] as Array[String]
 	if arenas > 0 and (content.character_ids().size() != fighters.size() or content.arena_ids().size() != arenas
 			or content.rarity_ids().size() != rarities):
 		_fail("Expected %d fighters, %d maps and %d rarities, found %d, %d and %d" % [fighters.size(), arenas, rarities,
@@ -344,7 +375,7 @@ func _verify_content() -> bool:
 		if content.character(id).is_empty():
 			_fail("Missing fighter " + id)
 			return false
-	if _expected == "2.0.0" and (content.rarity_ids().has("grandmaster") or content.rarity("grandmaster").is_empty()):
+	if _expected in ["2.0.0", "2.1.0"] and (content.rarity_ids().has("grandmaster") or content.rarity("grandmaster").is_empty()):
 		_fail("Grandmaster must exist outside the ordinary rarities")
 		return false
 	return true

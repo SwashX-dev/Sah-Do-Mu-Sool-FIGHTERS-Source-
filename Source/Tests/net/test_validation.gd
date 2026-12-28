@@ -139,6 +139,7 @@ func _init() -> void:
 	snapshot[C.H.SIZE + C.F.DMG_DEALT] = 180
 	check(Proto.state_ok(snapshot, ref, []), "match counters within the elapsed time are accepted")
 	_test_combat_state(snapshot, ref)
+	_test_marks_and_stats()
 	for field: int in [C.H.TICK, C.H.SIZE + C.F.KOS, C.H.SIZE + C.F.DMG_DEALT, C.H.SIZE + C.F.MAX_COMBO]:
 		var invalid := snapshot.duplicate()
 		invalid[field] = 1 << 60
@@ -201,6 +202,7 @@ func _test_combat_state(snapshot: PackedInt64Array, ref: PackedInt64Array) -> vo
 	state[b + C.F.ULT_AGE] = 1
 	state[b + C.F.ULT_STAGE] = 1
 	state[b + C.F.MARK] = 2
+	state[b + C.F.MARKS] = 2 << 2
 	state[b + C.F.SIZE + C.F.ULT_AUX2] = 15
 	var packet := Proto.encode_state(1, 1, state[C.H.TICK], state)
 	var decoded := Proto.decode_state(packet, ref.size())
@@ -218,3 +220,41 @@ func _test_combat_state(snapshot: PackedInt64Array, ref: PackedInt64Array) -> vo
 	check(not Proto.state_ok(state, ref, fighters, {}, off), "disabled room rejects equipped weapons")
 	state[b + C.F.WEAPON] = 0
 	check(Proto.state_ok(state, ref, fighters, {}, off), "disabled room still supports ultimates")
+
+
+func _test_marks_and_stats() -> void:
+	var s := PackedInt64Array()
+	s.resize(Proto.Arrows.offset(6))
+	s[C.H.COUNT] = 6
+	s[C.H.TICK] = 90
+	s[C.H.PHASE] = C.Ph.FIGHT
+	for slot: int in C.PICKUP_SLOTS:
+		s[C.H.PICKUP_T + slot] = -1
+	for i in 6:
+		s[C.H.SIZE + i * C.F.SIZE + C.F.FACING] = 1
+	var ref := s.duplicate()
+	var rules := {"weapons": false}
+	var fighters := [{"id": "kyle"}, {"id": "mason"}, {"id": "noel"}, {"id": "owen"}, {"id": "nolan"}, {"id": "custom", "ultimate_id": "kyle"}]
+	var b := C.H.SIZE + C.F.SIZE
+	s[b + C.F.MARK] = 6
+	s[b + C.F.MARKS] = 1 | (2 << 10)
+	s[b + C.F.KOS] = 2
+	s[b + C.F.AERIAL_KOS] = 2
+	s[b + C.F.DODGES] = 1
+	s[b + C.F.RECOVERIES] = 2
+	var decoded := Proto.decode_state(Proto.encode_state(77, 1, 90, s), ref.size())
+	check(decoded.get("state") == s and Proto.state_ok(s, ref, fighters, {}, rules), "six seats retain two independent marks, custom ultimate and result counters")
+	for change: Array in [[C.F.MARK, 0], [C.F.MARK, 3], [C.F.MARKS, 0], [C.F.MARKS, 1], [C.F.MARKS, -1],
+			[C.F.MARKS, 3 << 10], [C.F.MARKS, (2 << 10) | 4], [C.F.MARKS, (2 << 10) | 16], [C.F.MARKS, (2 << 10) | (1 << 12)],
+			[C.F.AERIAL_KOS, 3], [C.F.AERIAL_KOS, -1], [C.F.DODGES, 91], [C.F.RECOVERIES, 91], [C.F.AERIAL_HIT, 2],
+			[C.F.OFFSTAGE, -1], [C.F.EVADED, 2], [C.F.AIR_SHOTS, 8], [C.F.AIR_SHOTS, -1]]:
+		var bad := s.duplicate()
+		bad[b + change[0]] = change[1]
+		check(not Proto.state_ok(bad, ref, fighters, {}, rules), "invalid combat field %d = %d rejected" % change)
+	s[C.H.PHASE] = C.Ph.GAME_SET
+	check(not Proto.state_ok(s, ref, fighters, {}, rules), "no marks after game set")
+	s[b + C.F.MARK] = 0
+	s[b + C.F.MARKS] = 0
+	check(Proto.state_ok(s, ref, fighters, {}, rules), "final statistics survive clearing both marks")
+	for event: int in [C.Ev.MARK_FADE, C.Ev.BLESSING, C.Ev.EVADE]:
+		check(event in Rollback.HELD_EVENTS, "event %d waits for confirmed input" % event)

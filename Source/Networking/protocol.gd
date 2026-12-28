@@ -8,7 +8,8 @@ const Arrows := preload("res://Scripts/sim/arrows.gd")
 ## Raise when any message, packet or signaling format changes.
 ## 3: six seats, host relay, teams, gear, lounge and expanded snapshots. 4: the welcome names the running match.
 ## 5: George and custom fighter rules, custom fighters in seats, room text and voice.
-const PROTOCOL := 5
+## 6: targeted gifts, minigame rooms, badges, nameplates and expanded combat snapshots.
+const PROTOCOL := 6
 const DEFAULT_SETTINGS := {"stocks": 3, "time": 420, "arena": "dojo", "balanced": false, "weapons": true, "weapon_interval": 20,
 	"ultimates": true, "bonuses": true, "friendly_fire": false, "difficulty": "normal",
 	"no_george": 1, "custom_fighters": false}
@@ -23,7 +24,7 @@ const NAME_MAX := 16
 const MAX_PLAYERS := 6
 const DIFFICULTIES := ["easy", "normal", "hard", "expert", "nightmare"]
 const GEAR_KEYS := ["outfit", "weapon", "skin", "animation", "style", "attribute", "effect", "victory", "banner",
-	"intro", "defeat", "trail", "knockout", "frame", "title", "hair", "accessory", "icon"]
+	"intro", "defeat", "trail", "knockout", "frame", "title", "hair", "accessory", "icon", "badge", "nameplate"]
 
 const CTL_MAX := 32768
 ## Limits by message type. A lobby can hold six custom fighters with a full set of gear.
@@ -78,11 +79,31 @@ const SCHEMA := {
 	"peer_state": {"slot": ["i", 1, 5], "state": ["i", 0, 5]},
 	"votes": {"mid": ["i", 1, 65535]},
 	"lounge": {"message": ["j"]},
+	"gift": {"target": ["h", 16], "message": ["gift"]}, # guest to host
+	"gift_from": {"target": ["h", 16], "id": ["h", 16], "message": ["gift"]}, # host to recipient
+	"minigame": {"message": ["minigame"]},
 	# aud: audience() the line was written for, empty when it is for the whole room.
 	"say": {"text": ["s", TEXT_MAX], "team": ["b"], "aud": ["s", 16]}, # to the host
 	"said": {"id": ["h", 16], "text": ["s", TEXT_MAX], "team": ["b"], "aud": ["s", 16]}, # from the host, id = who wrote it
 	"unsaid": {"why": ["id", 16]}, # from the host: the last team line reached nobody
 	"voice": {"on": ["b"]},
+}
+
+const TRANSFER := {"tx": ["h", 32], "from": ["h", 64], "to": ["h", 64], "amount": ["i", 1, 999999999], "sig": ["s", 344]}
+const GIFT_SCHEMA := {
+	"challenge": {"nonce": ["h", 32]},
+	"identity": {"nonce": ["h", 32], "pub": ["s", 512], "sig": ["s", 344]},
+	"give": TRANSFER, "receipt": TRANSFER, "decline": TRANSFER,
+}
+const ROUND_ID := ["i", 1, 2147483647]
+const HOST_OPS := ["setup", "start", "frame"]
+const MINIGAME_SCHEMA := {
+	"setup": {"id": ROUND_ID, "mode": ["id", 5], "teams": ["b"], "ready": ["i", 0, 63]},
+	"start": {"id": ROUND_ID, "seed": ROUND_ID},
+	"frame": {"id": ROUND_ID, "data": ["ia", 210, -2147483648, 2147483647]},
+	"input": {"id": ROUND_ID, "bits": ["i", 0, 32767]},
+	"ready": {"id": ROUND_ID, "yes": ["b"]},
+	"hello": {},
 }
 
 const SIGNAL_SCHEMA := {
@@ -197,13 +218,14 @@ static func utf8_ok(b: PackedByteArray) -> bool:
 
 
 ## Returns a new dictionary holding only known fields, or {} when any field is wrong.
-static func validate(data: Variant, schema: Dictionary) -> Dictionary:
+static func validate(data: Variant, schema: Dictionary, tag: String = "t") -> Dictionary:
 	if not (data is Dictionary):
 		return {}
-	var t: Variant = (data as Dictionary).get("t")
+	var t: Variant = (data as Dictionary).get(tag)
 	if not (t is String) or not schema.has(t):
 		return {}
-	var out := {"t": t}
+	var out := {}
+	out[tag] = t
 	var fields: Dictionary = schema[t]
 	for k: String in fields:
 		if not (data as Dictionary).has(k):
@@ -244,6 +266,10 @@ static func validate(data: Variant, schema: Dictionary) -> Dictionary:
 				if not lounge_ok(v):
 					return {}
 				v = _whole_numbers(v)
+			"gift", "minigame":
+				v = clean_gift(v) if rule[0] == "gift" else clean_minigame(v)
+				if (v as Dictionary).is_empty():
+					return {}
 		out[k] = v
 	# Everything below belongs to the room messages. The global chat has types of the same name with other fields.
 	if not is_same(schema, SCHEMA):
@@ -284,6 +310,46 @@ static func validate(data: Variant, schema: Dictionary) -> Dictionary:
 				return {}
 		out["votes"] = votes.duplicate()
 	return out
+
+
+## Only the gift service verifies signed identities, receipts and the durable transaction ledger.
+## Keep its payload exact. Never relay private keys or let extensions change what the parties sign.
+static func clean_gift(raw: Variant) -> Dictionary:
+	var msg := validate(raw, GIFT_SCHEMA, "kind")
+	if msg.is_empty() or msg.size() != raw.size():
+		return {}
+	if msg.has("sig") and not _base64_ok(msg.sig):
+		return {}
+	if msg.kind == "identity":
+		const BEGIN := "-----BEGIN PUBLIC KEY-----\n"
+		const END := "\n-----END PUBLIC KEY-----"
+		var pem: String = msg.pub.replace("\r\n", "\n").trim_suffix("\n")
+		if not pem.begins_with(BEGIN) or not pem.ends_with(END) or not _base64_ok(pem.trim_prefix(BEGIN).trim_suffix(END).replace("\n", "")):
+			return {}
+	if msg.has("tx") and msg.from == msg.to:
+		return {}
+	return msg
+
+
+static func _base64_ok(value: String) -> bool:
+	if value.is_empty() or value.length() % 4 != 0:
+		return false
+	for ch in value.trim_suffix("=").trim_suffix("="):
+		if ch not in "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/":
+			return false
+	return true
+
+
+## The game additionally checks round IDs and the mode-specific layout of each frame.
+static func clean_minigame(raw: Variant) -> Dictionary:
+	var msg := validate(raw, MINIGAME_SCHEMA, "op")
+	if msg.is_empty() or msg.size() != raw.size():
+		return {}
+	if msg.op == "setup" and msg.mode not in ["dojo", "dodge", "lava", "staff"]:
+		return {}
+	if msg.op == "frame" and msg.data.is_empty():
+		return {}
+	return msg
 
 
 static func gear_shape_ok(raw: Variant) -> bool:
@@ -471,7 +537,10 @@ static func clean_lobby(raw: Variant) -> Dictionary:
 				"voice": p.get("voice") == true})
 		if p.has("custom"):
 			players[-1]["custom"] = _whole_numbers(p.custom)
-	var out := {"code": "", "host_slot": 0, "settings": clean_settings(st, {}, PackedStringArray()), "players": players, "lounge": d.get("lounge") == true}
+	if not (d.get("lounge", false) is bool) or not (d.get("minigames", false) is bool) or (d.get("lounge", false) and d.get("minigames", false)):
+		return {}
+	var out := {"code": "", "host_slot": 0, "settings": clean_settings(st, {}, PackedStringArray()), "players": players,
+			"lounge": d.get("lounge", false), "minigames": d.get("minigames", false)}
 	if d.has("you"):
 		if not is_int(d.you, 1, players.size() - 1) or players[int(d.you)].kind != "human":
 			return {}
@@ -605,6 +674,23 @@ static func ultimate_of(loadout: Dictionary, fallback: String = "") -> String:
 	return str(loadout.get("ultimate_id", loadout.get("id", fallback)))
 
 
+## MARK names the visible owner plus one. MARKS holds two bits per owner for the remaining knockouts.
+static func _marks_ok(mark: int, marks: int, victim: int, count: int, ended: bool, loadouts: Array) -> bool:
+	if marks == 0:
+		return mark == 0
+	if ended or marks < 0 or marks >= (1 << (2 * count)) or mark < 1 or mark > count:
+		return false
+	for owner in count:
+		var left := (marks >> (2 * owner)) & 3
+		if left == 0:
+			if mark == owner + 1:
+				return false
+			continue
+		if left > 2 or owner == victim or (owner < loadouts.size() and ultimate_of(loadouts[owner], "kyle") != "kyle"):
+			return false
+	return true
+
+
 ## Range check for a state sent by the host before it is loaded into the local simulation.
 static func state_ok(s: PackedInt64Array, reference: PackedInt64Array, loadouts: Array, arena: Dictionary = {}, rules: Dictionary = {}) -> bool:
 	if s.size() != reference.size():
@@ -664,12 +750,16 @@ static func state_ok(s: PackedInt64Array, reference: PackedInt64Array, loadouts:
 			return false
 		if not is_int(s[o + C.F.ULT_AUX], -MAX_POSITION, MAX_POSITION) or not is_int(s[o + C.F.ULT_AUX2], 0, 200) or not is_int(s[o + C.F.RATE_ACCUM], 0, 1000):
 			return false
-		var mark := s[o + C.F.MARK] # slot plus one of the fighter with Kyle's ultimate, zero when unmarked.
-		if mark < 0 or mark > count or mark == i + 1 or (ended and mark != 0):
+		if not _marks_ok(s[o + C.F.MARK], s[o + C.F.MARKS], i, count, ended, loadouts):
 			return false
-		if mark > 0 and mark <= loadouts.size() and ultimate_of(loadouts[mark - 1], "kyle") != "kyle":
+		for flag: int in [C.F.AERIAL_HIT, C.F.OFFSTAGE, C.F.EVADED]:
+			if not is_int(s[o + flag], 0, 1):
+				return false
+		if not is_int(s[o + C.F.AIR_SHOTS], 0, (1 << Arrows.SLOTS) - 1):
 			return false
 		# These values can reach the permanent profile through the results screen.
+		if not is_int(s[o + C.F.AERIAL_KOS], 0, s[o + C.F.KOS]) or not is_int(s[o + C.F.RECOVERIES], 0, ticks) or not is_int(s[o + C.F.DODGES], 0, ticks):
+			return false
 		for stat: int in [C.F.KOS, C.F.FALLS, C.F.HITS, C.F.MAX_COMBO, C.F.COMBO_HITS]:
 			if s[o + stat] < 0 or s[o + stat] > ticks * count:
 				return false

@@ -44,28 +44,29 @@ const HONOR_RADIAL_AGE := 120
 const HONOR_RADIUS := 330
 const HONOR_RADIAL := [120, 120, 0, 0, 0, 0, 205, 42, 1200, 1450, 18, 0]
 const HONOR_COUNTER_UNTIL := 119 ## the first attack up to this age is answered
-const HONOR_COUNTER_REACH := 320
+const HONOR_COUNTER_REACH := 340
 const HONOR_COUNTER := [0, 0, 0, 0, 0, 0, 120, 48, 760, 500, 20, 0]
 # ---- Twin Tempest
 const TEMPEST_AHEAD := 160 ## vortex foot in front of her
 const TEMPEST_CENTER := 90 ## vortex centre above the floor
 const TEMPEST_PULL_FROM := 30
 const TEMPEST_PULL_TO := 113
-const TEMPEST_PULL_RADIUS := 480
-const TEMPEST_PULL := 5 ## px per tick at full strength. Anybody can outrun it, nobody can outwalk it.
+const TEMPEST_PULL_RADIUS := 570
+const TEMPEST_PULL := 7 ## px per tick at full strength
 const TEMPEST_PULSES := [44, 58, 72, 86, 100]
-const TEMPEST_PULSE_RADIUS := 190
+const TEMPEST_PULSE_RADIUS := 220
 const TEMPEST_PULSE := [0, 0, 0, 0, 0, 0, 30, 78, 180, 0, 16, 0]
 const TEMPEST_BURST_AGE := 114
-const TEMPEST_BURST_RADIUS := 300
-const TEMPEST_BURST := [114, 114, 0, 0, 0, 0, 185, 45, 1200, 1450, 18, 0]
+const TEMPEST_BURST_RADIUS := 345
+const TEMPEST_BURST := [114, 114, 0, 0, 0, 0, 185, 45, 1340, 1610, 18, 0]
 const TEMPEST_ARROW_RADIUS := 220
 # ---- Rising Master
 const RISING_STRIKES := [
 	[20, 22, 0, -170, 150, 115, 26, 75, 200, 0, 20, 0],
 	[28, 30, 0, -170, 150, 115, 26, 75, 200, 0, 20, 0],
 	[36, 38, 0, -170, 150, 115, 26, 75, 200, 0, 20, 0],
-	[44, 46, 0, -170, 155, 120, 28, 72, 230, 0, 22, 0],
+	# The longest pause before the kicks needs enough lift to hold a four-star weight in the air.
+	[44, 46, 0, -170, 155, 120, 28, 72, 280, 0, 22, 0],
 	[58, 60, 0, -180, 175, 150, 46, 72, 260, 0, 24, 0],
 	[70, 72, 0, -180, 175, 150, 46, 72, 260, 0, 24, 0],
 	[82, 84, -10, -195, 195, 180, 56, 78, 420, 0, 28, 0],
@@ -211,7 +212,7 @@ static func _high_honor(sim: RefCounted, i: int, b: int, age: int) -> void:
 			if v >= 0:
 				var vb := C.H.SIZE + v * C.F.SIZE
 				_turn_to(S, b, vb)
-				_walk_to(sim, b, vb, 90, 6)
+				_walk_to(sim, b, vb, 90, 7)
 
 
 static func _rising_master(sim: RefCounted, i: int, b: int, age: int) -> void:
@@ -253,9 +254,9 @@ static func _strike(sim: RefCounted, a: int, ab: int, id: String, box: Array, in
 	var t := S[ab + C.F.Y] + h[3] * SUB
 	for v: int in sim.n:
 		var vb := C.H.SIZE + v * C.F.SIZE
-		if S[ab + C.F.ULT_MASK] & (1 << v) or not sim.are_opponents(a, v) or not sim._can_hit(ab, v, vb):
+		if S[ab + C.F.ULT_MASK] & (1 << v) or not sim.are_opponents(a, v):
 			continue
-		if not sim._overlaps_hurt(v, vb, l, t, l + h[4] * SUB, t + h[5] * SUB):
+		if not sim._overlaps_hurt(v, vb, l, t, l + h[4] * SUB, t + h[5] * SUB) or not sim._contact(ab, v, vb):
 			continue
 		S[ab + C.F.ULT_MASK] |= 1 << v
 		if sim._damage(a, v, h, 1000, sim.ULT_HIT, _away(S, ab, vb, S[ab + C.F.X])):
@@ -270,7 +271,7 @@ static func _area(sim: RefCounted, a: int, ab: int, x: int, y: int, radius: int,
 	var struck := 0
 	for v: int in sim.n:
 		var vb := C.H.SIZE + v * C.F.SIZE
-		if not sim.are_opponents(a, v) or not sim._can_hit(ab, v, vb) or not _within(S, vb, x, y, radius):
+		if not sim.are_opponents(a, v) or not _within(S, vb, x, y, radius) or not sim._contact(ab, v, vb):
 			continue
 		var dir := _away(S, ab, vb, x)
 		if sim._damage(a, v, PackedInt64Array(hit), 1000, sim.ULT_HIT, -dir if inward else dir):
@@ -317,8 +318,8 @@ static func _draw_in(sim: RefCounted, vb: int, x: int, pull: int) -> void:
 		if sim._surface(nx, S[vb + C.F.Y]):
 			S[vb + C.F.X] = nx
 			S[vb + C.F.PLATFORM] = -1 if sim._on_solid(nx, S[vb + C.F.Y]) else sim._platform_at(nx, S[vb + C.F.Y])
-	elif S[vb + C.F.VX] * dir < 6 * SUB:
-		S[vb + C.F.VX] += dir * mini(90, 6 * SUB - S[vb + C.F.VX] * dir)
+	elif S[vb + C.F.VX] * dir < TEMPEST_PULL * SUB:
+		S[vb + C.F.VX] += dir * mini(pull / 12, TEMPEST_PULL * SUB - S[vb + C.F.VX] * dir)
 
 
 static func _authority(sim: RefCounted, a: int, ab: int, age: int) -> void:
@@ -329,7 +330,7 @@ static func _authority(sim: RefCounted, a: int, ab: int, age: int) -> void:
 	var back := front - (AUTHORITY_SPEED + 24) * SUB
 	for v: int in sim.n:
 		var vb := C.H.SIZE + v * C.F.SIZE
-		if S[ab + C.F.ULT_MASK] & (1 << v) or not sim.are_opponents(a, v) or not sim._can_hit(ab, v, vb):
+		if S[ab + C.F.ULT_MASK] & (1 << v) or not sim.are_opponents(a, v):
 			continue
 		var d := absi(S[vb + C.F.X] - S[ab + C.F.ULT_X])
 		if d > front or d < back:
@@ -340,6 +341,8 @@ static func _authority(sim: RefCounted, a: int, ab: int, age: int) -> void:
 			var height := below[1] - S[vb + C.F.Y]
 			if absi(below[0] - S[vb + C.F.X]) > 40 * SUB or height < 0 or height > AUTHORITY_HEIGHT * SUB:
 				continue
+		if not sim._contact(ab, v, vb):
+			continue
 		S[ab + C.F.ULT_MASK] |= 1 << v
 		var h := PackedInt64Array(AUTHORITY_WAVE)
 		h[6] += AUTHORITY_NEAR * maxi(0, AUTHORITY_FADE * SUB - d) / (AUTHORITY_FADE * SUB)
@@ -386,7 +389,7 @@ static func answer(sim: RefCounted, v: int, a: int) -> bool:
 	var ab := C.H.SIZE + a * C.F.SIZE
 	_turn_to(S, vb, ab)
 	sim._ev(C.Ev.COUNTER, v, a)
-	if sim._can_hit(vb, a, ab) and _within(S, ab, S[vb + C.F.X], S[vb + C.F.Y], HONOR_COUNTER_REACH):
+	if _within(S, ab, S[vb + C.F.X], S[vb + C.F.Y], HONOR_COUNTER_REACH) and sim._contact(vb, a, ab):
 		if sim._damage(v, a, PackedInt64Array(HONOR_COUNTER), 1000, sim.ULT_HIT, _away(S, vb, ab, S[vb + C.F.X])):
 			sim._ev(C.Ev.ULT_IMPACT, v, a, 4)
 	return true

@@ -21,11 +21,14 @@ import sys
 import numpy as np
 import cv2
 from PIL import Image, ImageDraw
+import bare_arms
 
 ROOT = Path(__file__).resolve().parents[2]
 ART = ROOT / 'ArtSource/Outfits'
 OUT = ROOT / 'Source/Assets/Outfits'
-VERSION = 7
+VERSION = 8
+SINGLE_PAINT = {'jovanni', 'natalie', 'annemarie', 'younggeorge', 'mastergeorge'}
+STAFF = {'kyle', 'logan', 'isaiah', 'gavin', 'mason', 'owen', 'nolan', 'noel'}
 OUTFITS = ('classic', 'tank', 'hoodie', 'sleeveless', 'white', 'red', 'midnight', 'dragon', 'tee', 'elite')
 PREVIEW = ('idle', 'run', 'light1', 'air_u', 'heavy_down', 'armed', 'victory')
 HEIGHTS = {'kyle': 170, 'kaden': 186, 'gavin': 175, 'isaiah': 165, 'logan': 168, 'noel': 170,
@@ -135,7 +138,7 @@ BROWN = ('gavin', 'isaiah')  # coloured belts are found by colour, black ones by
 LONG = ('kyle',)            # painted with sleeves to the wrist
 CURLS = {'nolan': .27, 'isaiah': .19}     # reach of the hair round the nose, in body heights
 PRINTED = ('gavin', 'isaiah', 'kaden')   # white lettering round a gold crown on the back
-UNDER = {'tank': [88, 92, 102], 'sleeveless': [134, 137, 144], 'tee': [62, 80, 118]}     # long undersleeve below these three
+UNDER = {'tee': [62, 80, 118]}
 
 
 def soft(mask, sigma): return cv2.GaussianBlur(mask.astype(np.float32), (0, 0), sigma)
@@ -483,21 +486,41 @@ def whole_staff(mask):
 
 
 def dress(name, crop, f, rig, cm, ppu, materials, wanted):
-    """All outfits of one pose. Alpha is never touched, so an outfit cannot tear a hole in the painted figure."""
+    """All cuts share the same hand, belt, elbow, and weapon sockets."""
     if rig.get('points'):      # single joints corrected by hand
         rig = dict(rig, landmarks=[list(q) for q in rig['landmarks']])
         for k, q in rig['points'].items(): rig['landmarks'][int(k)][:2] = q
-    if name.lower() != 'kaden' and rig.get('_weapon_mask') is not None: rig = dict(rig, _weapon_mask=whole_staff(rig['_weapon_mask']))      # he carries swords
-    seg = segmentation(crop, f, rig, name, cm, ppu); joints = np.asarray(rig['landmarks'], np.float32)[:, :2]
-    return {o: paint(crop, seg, o, materials, joints) for o in wanted}
+    if name.lower() in STAFF and rig.get('_weapon_mask') is not None:
+        rig = dict(rig, _weapon_mask=whole_staff(rig['_weapon_mask']))
+    joints = np.asarray(rig['landmarks'], np.float32)[:, :2]
+    dressed = {}
+    if any(o in bare_arms.CUTS for o in wanted):
+        dressed = bare_arms.tailor(crop, name.lower(), f, rig, joints)
+    if any(o not in dressed for o in wanted):
+        seg = segmentation(crop, f, rig, name, cm, ppu)
+        for o in wanted:
+            if o not in dressed:
+                dressed[o] = paint(crop, seg, o, materials, joints)
+    return dressed
 
 
 def dress_job(job):
     cv2.setNumThreads(1); return dress(*job)
 
 
+def fighter_folder(name):
+    return next(p for p in (ROOT/'Source/Characters').iterdir() if p.name.lower() == name.lower())
+
+
+def fitted_cuts(name):
+    if name.lower() in SINGLE_PAINT:
+        return bare_arms.CUTS
+    return [o for o in OUTFITS if o != 'classic' or name.lower() == 'kyle']
+
+
 def bake(name,args,fitter,materials,pool=None):
-    name=name.capitalize(); directory=ROOT/'Source/Characters'/name/'sprites'
+    directory=fighter_folder(name)/'sprites'
+    name=directory.parent.name
     character=directory.parent/'character.json'
     if not (directory/'sprites.json').exists():
         print(f'{name}: sprites not ready',flush=True); return False
@@ -506,15 +529,21 @@ def bake(name,args,fitter,materials,pool=None):
     rigs=json.loads(rigfile.read_text()) if rigfile.exists() else {'schema':1,'poses':{}}
     overrides=ART/'overrides'/f'{name.lower()}.json'
     override=json.loads(overrides.read_text()) if overrides.exists() else {}
-    manifest={'schema':1,'version':VERSION,'character':name.lower(),'outfits':{},'sources':{},'poses':0,'fallbacks':[]}
+    manifest={'schema':1,'version':VERSION,'character':name.lower(),'outfits':{},'sources':{},'poses':0,'fallbacks':[],'arms':{}}
     thumbnails={key:[] for key in OUTFITS}
     target=OUT/name.lower(); target.mkdir(parents=True,exist_ok=True)
-    before=target/'manifest.json'; before=json.loads(before.read_text()) if args.sheets and before.exists() else {}
+    before=target/'manifest.json'; before=json.loads(before.read_text()) if before.exists() else {}
+    selected=bare_arms.CUTS if args.arms_only or args.masks_only else fitted_cuts(name)
+    if args.arms_only:
+        manifest['outfits']={o:files for o,files in before.get('outfits',{}).items() if o not in bare_arms.CUTS}
+    adjustments=ART/'arms'/f'{name.lower()}.json'
+    fit_notes=json.loads(adjustments.read_text()) if adjustments.exists() else {}
     for path,frames,ppu in source_sets(directory):
         content=path.read_bytes(); stamp=digest(content)
         source=np.array(Image.open(path).convert('RGBA'))
         manifest['sources'][path.name]=stamp
-        selected=[o for o in OUTFITS if not (o=='classic' and name!='Kyle')]
+        if args.arms_only and name.lower() not in SINGLE_PAINT and before.get('sources',{}).get(path.name)!=stamp:
+            raise RuntimeError(f'{name}: other costumes also need a new {path.name}, run a full bake')
         atlases={o:source.copy() for o in selected}
         weapon_mask=np.zeros(source.shape[:2],bool)
         maskfile=ROOT/'Source/Assets/Gear/weapon_masks.json'
@@ -525,6 +554,7 @@ def bake(name,args,fitter,materials,pool=None):
                 for wy,wx,count in entry.get('runs',[]): weapon_mask[wy,wx:wx+count]=True
         rendered={}
         order=[]
+        changed=False
         for anim,index,f in frames:
             x,y,w,h=f['rect']; crop=source[y:y+h,x:x+w]
             key=f'{path.stem}/{anim}/{index}'
@@ -535,13 +565,16 @@ def bake(name,args,fitter,materials,pool=None):
                     raise RuntimeError(f'{name} {key}: new art needs --model; refusing a stale outfit bake')
                 rig=fitter.fit(crop,f,cm,ppu); rig['source']=signature
                 rigs['poses'][key]=rig
+                changed=True
             fitted=dict(rig); fitted.update(override.get(key,{}))
+            if key in fit_notes:
+                fitted['arm_adjustments']=fit_notes[key]
             fitted['_weapon_mask']=weapon_mask[y:y+h,x:x+w]
             if fitted.get('needs_review'): manifest['fallbacks'].append(key)
             order.append((anim,index,f,crop,fitted))
             manifest['poses']+=1
-        write_json(rigfile,rigs)
-        keep=bool(args.sheets) and path.stem not in args.sheets      # this sheet stays as it was baked
+        if changed: write_json(rigfile,rigs)
+        keep=args.masks_only or (bool(args.sheets) and path.stem not in args.sheets)
         if keep:
             files={o:target/o/path.name for o in selected}
             if before.get('version')!=VERSION or before.get('sources',{}).get(path.name)!=stamp or not all(p.exists() for p in files.values()):
@@ -564,14 +597,30 @@ def bake(name,args,fitter,materials,pool=None):
             manifest['outfits'].setdefault(outfit,{})[path.name]=f'{outfit}/{path.name}'
             if keep: continue
             dest=target/outfit/path.name; dest.parent.mkdir(parents=True,exist_ok=True)
-            replace_file(dest,lambda p: Image.fromarray(atlas).save(p,'WEBP',quality=84,method=4,exact=True))
+            quality=89 if outfit in bare_arms.CUTS else 84
+            replace_file(dest,lambda p: Image.fromarray(atlas).save(p,'WEBP',quality=quality,method=4,exact=True))
+        mask_path=target/'tank'/f'{path.stem}_skin.png'
+        manifest['arms'][path.name]=f'tank/{mask_path.name}'
+        if not keep or args.masks_only:
+            body=np.array(Image.open(target/'sleeveless'/path.name).convert('RGBA'))
+            matte=np.zeros(source.shape[:2],np.uint8)
+            seen=set()
+            for anim,index,f,crop,fitted in order:
+                x,y,w,h=f['rect']
+                if (x,y) in seen: continue
+                seen.add((x,y))
+                matte[y:y+h,x:x+w]=bare_arms.coverage(body[y:y+h,x:x+w],name.lower(),fitted)
+            small=cv2.resize(matte,((matte.shape[1]+3)//4,(matte.shape[0]+3)//4),interpolation=cv2.INTER_AREA)
+            replace_file(mask_path,lambda p: Image.fromarray(small).save(p,'PNG'))
+        elif not mask_path.is_file():
+            raise RuntimeError(f'{name}: missing arm mask {mask_path.name}, run --masks-only')
         if not keep: print(f'{name} {path.name}: fitted {len(frames)} poses x {len(selected)} costumes',flush=True)
     write_json(target/'manifest.json',manifest)
     if args.preview:
         pv=ROOT/'build/outfit_preview'; pv.mkdir(parents=True,exist_ok=True)
         cols=len(PREVIEW); cw,ch=210,300
-        sheet=Image.new('RGB',(cw*cols,ch*len(OUTFITS)),(30,34,43)); dr=ImageDraw.Draw(sheet)
-        for row,outfit in enumerate(OUTFITS):
+        sheet=Image.new('RGB',(cw*cols,ch*len(selected)),(30,34,43)); dr=ImageDraw.Draw(sheet)
+        for row,outfit in enumerate(selected):
             for anim,im in thumbnails[outfit]:
                 col=PREVIEW.index(anim); im.thumbnail((cw-16,ch-32),Image.Resampling.LANCZOS)
                 sheet.paste(im,(col*cw+(cw-im.width)//2,row*ch+ch-26-im.height),im)
@@ -584,7 +633,7 @@ def bake(name,args,fitter,materials,pool=None):
 def check(names):
     failures=[]
     for name in names:
-        directory=ROOT/'Source/Characters'/name.capitalize()/'sprites'
+        directory=fighter_folder(name)/'sprites'
         mpath=OUT/name.lower()/'manifest.json'
         if not mpath.exists(): failures.append(f'{name}: no costume manifest'); continue
         manifest=json.loads(mpath.read_text())
@@ -594,12 +643,25 @@ def check(names):
             if path.name=='weapon.webp':
                 entry=json.loads((ROOT/'Source/Assets/Gear/weapon_masks.json').read_text())['atlases'].get(f'res://Characters/{directory.parent.name}/sprites/weapon.webp',{})
                 if entry.get('source')!=digest(path.read_bytes()): failures.append(f'{name}: weapon mask made from another weapon.webp, run bake_weapon_gear.py')
-            for outfit in OUTFITS:
-                if outfit=='classic' and name.lower()!='kyle': continue
+            alpha=np.asarray(Image.open(path).convert('RGBA').getchannel('A'))
+            mask=mpath.parent/manifest.get('arms',{}).get(path.name,'')
+            expected=((alpha.shape[1]+3)//4,(alpha.shape[0]+3)//4)
+            if not mask.is_file() or Image.open(mask).size!=expected:
+                failures.append(f'{name}: missing or wrong arm mask {path.name}')
+            for outfit in fitted_cuts(name):
                 rel=manifest['outfits'].get(outfit,{}).get(path.name)
                 if not rel or not (mpath.parent/rel).exists(): failures.append(f'{name}: missing {outfit}/{path.name}')
-                elif Image.open(mpath.parent/rel).size!=Image.open(path).size: failures.append(f'{name}: size mismatch {rel}')
-                elif Image.open(mpath.parent/rel).convert('RGBA').getchannel('A').tobytes()!=Image.open(path).convert('RGBA').getchannel('A').tobytes(): failures.append(f'{name}: outline changed {rel}')
+                else:
+                    dressed=np.asarray(Image.open(mpath.parent/rel).convert('RGBA').getchannel('A'))
+                    if dressed.shape!=alpha.shape: failures.append(f'{name}: size mismatch {rel}')
+                    elif outfit in bare_arms.CUTS:
+                        if np.array_equal(dressed,alpha): failures.append(f'{name}: sleeves never recut {rel}')
+                        for anim,index,f in frames:
+                            x,y,w,h=f['rect']
+                            ratio=dressed[y:y+h,x:x+w].sum()/max(1,alpha[y:y+h,x:x+w].sum())
+                            if not .73 < ratio < 1.07:
+                                failures.append(f'{name}: check silhouette {rel} {anim}/{index} ({ratio:.2f})')
+                    elif not np.array_equal(dressed,alpha): failures.append(f'{name}: outline changed {rel}')
         print(f'{name}: {manifest.get("poses",0)} poses / {len(manifest.get("outfits",{}))} baked outfits',flush=True)
     for failure in failures: print('FAIL',failure)
     return not failures
@@ -614,16 +676,19 @@ def main():
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--characters',nargs='+')
     parser.add_argument('--all',action='store_true')
+    parser.add_argument('--arms-only',action='store_true',help='only replace the tank and sleeveless cuts')
+    parser.add_argument('--masks-only',action='store_true',help='refresh the shared exposed arm coverage maps')
     parser.add_argument('--sheets',nargs='+',help='bake only these sheets (atlas_2 weapon); the others must be current')
     parser.add_argument('--jobs',type=int,default=1,help='poses dressed at the same time')
     parser.add_argument('--model',type=Path)
     parser.add_argument('--check',action='store_true')
     parser.add_argument('--preview',action='store_true')
     args=parser.parse_args()
+    if args.masks_only: args.arms_only=True
     names=args.characters or [p.name for p in sorted((ROOT/'Source/Characters').iterdir()) if (p/'sprites/sprites.json').exists()]
     cv2.setNumThreads(1)
     if args.check: return 0 if check(names) else 1
-    fitter=PoseFitter(args.model); materials=load_materials()
+    fitter=PoseFitter(args.model); materials=None if args.arms_only else load_materials()
     pool=ProcessPoolExecutor(args.jobs) if args.jobs>1 else None
     try:
         for name in names: bake(name,args,fitter,materials,pool)

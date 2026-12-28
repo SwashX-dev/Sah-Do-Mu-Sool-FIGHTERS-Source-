@@ -1,5 +1,5 @@
 extends SceneTree
-## Upgrades to 2.0.0 from files written by the real save code of every published release (see fixtures/),
+## Upgrades from files written by the real save code of each 1.x release (see fixtures/),
 ## plus the 19 ordinary rarities, the separate Grandmaster form and recovery from the migration archive.
 const Harness = preload("res://Tests/meta/harness.gd")
 const SaveScript = preload("res://Scripts/meta/save.gd")
@@ -60,8 +60,8 @@ func _upgrade(release: String) -> void:
 	var old: Dictionary = SaveScript._whole_numbers(SaveScript._read_document(path))
 	t.check(old["coins"] == 7654 and old["schema"] == (2 if release < "1.1.1" else 3), release + ": the fixture is a valid file of that release")
 	var s := boot(at)
-	t.check(s.load_status == "ok" and s.profile["schema"] == 4 and s.profile["revision"] == old["revision"] + 1, release + ": upgrades once")
-	t.check(Files.read_text(path + ".pre-2.0.0") == original and Files.read_text(path + ".bak1") == original, release + ": the exact old file is kept twice")
+	t.check(s.load_status == "ok" and s.profile["schema"] == SaveScript.SCHEMA and s.profile["revision"] == old["revision"] + 1, release + ": upgrades once")
+	t.check(Files.read_text(path + SaveScript.MIGRATION_BACKUP) == original and Files.read_text(path + ".bak1") == original, release + ": the exact old file is kept twice")
 	var kept := true
 	for key: String in old:
 		if not key in ["schema", "revision", "stats"] and s.profile.get(key) != old[key]:
@@ -84,7 +84,7 @@ func _upgrade(release: String) -> void:
 	Files.remove_dir(at)
 
 
-## The main file is damaged on the first start of 2.0.0, so the upgrade has to begin from an old backup.
+## The main file is damaged on first start, so the upgrade has to begin from an old backup.
 func _upgrade_from_backup(release: String) -> void:
 	var at := base + release + "-backup/"
 	var original := Files.read_text(FIXTURES % release)
@@ -93,7 +93,7 @@ func _upgrade_from_backup(release: String) -> void:
 	var s := boot(at)
 	t.check(s.load_status == "recovered" and s.profile["coins"] == 7654 and s.owns("kaden", "mythical") and s.equipped() == {"char": "kyle", "rarity": "epic"},
 		release + ": upgrades from a backup when the main file is damaged")
-	t.check(Files.read_text(at + SaveScript.FILE + ".pre-2.0.0") == original and Files.read_text(at + SaveScript.FILE + ".bak1") == original,
+	t.check(Files.read_text(at + SaveScript.FILE + SaveScript.MIGRATION_BACKUP) == original and Files.read_text(at + SaveScript.FILE + ".bak1") == original,
 		release + ": the backup that was used is archived and not overwritten")
 	s.free()
 	Files.remove_dir(at)

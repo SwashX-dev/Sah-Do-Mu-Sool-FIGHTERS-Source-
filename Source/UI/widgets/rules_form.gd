@@ -4,6 +4,9 @@ extends VBoxContainer
 const T := preload("res://UI/theme/ui_theme.gd")
 const Cycler := preload("res://UI/widgets/cycler.gd")
 const Model := preload("res://Scripts/meta/match_rules.gd")
+const Btn := preload("res://UI/widgets/button.gd")
+const Modal := preload("res://UI/widgets/modal.gd")
+const Field := preload("res://UI/widgets/text_field.gd")
 
 signal rules_changed(settings: Dictionary)
 signal preset_applied(id: String)
@@ -18,6 +21,9 @@ var _list: VBoxContainer
 var _scroll: ScrollContainer
 var _editable := true
 var _preset := "custom"
+var _actions: HBoxContainer
+var _apply: Button
+var _delete: Button
 
 
 static func arena_options() -> Array:
@@ -67,10 +73,21 @@ func load_rules(settings: Dictionary, editable: bool = true) -> void:
 				(_rows.weapons as Control).grab_focus())
 		add_child(_scroll)
 		_row("weapons", "Weapons", [[true, "On"], [false, "Off - unarmed"]])
-		var presets := Cycler.make("Ruleset", [["custom", "Custom"], ["classic", "Classic"], ["unarmed", "Unarmed"],
-			["competitive", "Competitive"], ["chaos", "Chaos - six fighters"]], _preset, _apply_preset) as Cycler
+		# Browsing must not broadcast changes or add five CPUs on the way to another preset.
+		var presets := Cycler.make("Ruleset", _options(), _preset, func(id: String) -> void:
+			_preset = id
+			_refresh()) as Cycler
 		_rows.preset = presets
 		_list.add_child(presets)
+		_actions = T.hbox(6)
+		_list.add_child(_actions)
+		_apply = Btn.make("Apply", &"secondary", func() -> void: _apply_preset(_preset))
+		_delete = Btn.make("Delete", &"ghost", _delete_preset)
+		for button: Button in [_apply, Btn.make("Save rules", &"secondary", _save_preset), _delete]:
+			button.clip_text = true
+			button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			button.add_theme_font_size_override(&"font_size", mini(T.fs(&"button"), 26))
+			_actions.add_child(button)
 		_row("no_george", "No George Mode", Model.GEORGE_MODES)
 		_row("custom_fighters", "Custom fighters", Model.CUSTOM_MODES)
 		_row("ultimates", "Ultimates", [[true, "On"], [false, "Off"]])
@@ -93,6 +110,9 @@ func load_rules(settings: Dictionary, editable: bool = true) -> void:
 
 
 func _refresh() -> void:
+	_actions.visible = _editable
+	_apply.disabled = _preset == "custom"
+	_delete.visible = _preset.begins_with("slot_")
 	for key: String in _rows:
 		var c: Cycler = _rows[key]
 		if key == "preset":
@@ -103,6 +123,76 @@ func _refresh() -> void:
 				c.options.append([rules.time, time_text(rules.time)])
 			c.select(rules[key])
 		c.disabled = not _editable or (key == "weapon_interval" and not rules.weapons)
+
+
+func _options() -> Array:
+	var options := [["custom", "Custom"]]
+	for i in range(1, Model.PRESET_SLOTS + 1):
+		var record := Model.saved_preset(i, online)
+		if not record.is_empty():
+			options.append(["slot_%d" % i, "%d · %s" % [i, record.name]])
+	options.append_array(Model.PRESETS)
+	return options
+
+
+func _save_preset() -> void:
+	if not _editable:
+		return
+	var selected := _preset.trim_prefix("slot_").to_int() if _preset.begins_with("slot_") else 0
+	var slots := []
+	for i in range(1, Model.PRESET_SLOTS + 1):
+		var record := Model.saved_preset(i, online)
+		slots.append([i, "%d · %s" % [i, record.get("name", "Empty")]])
+		if selected == 0 and record.is_empty():
+			selected = i
+	var snapshot := rules.duplicate()
+	var dialog := Modal.new()
+	dialog.setup("Save current rules", "Use these rules offline or in a private room. Players and teams stay separate.",
+		[["Save", true, &"primary"], ["Cancel", false]], 780)
+	var field := Field.make("Optional name", Model.PRESET_NAME_LIMIT)
+	var picker := Cycler.make("Save slot", slots, maxi(1, selected)) as Cycler
+	dialog.content.add_child(picker)
+	dialog.content.add_child(field)
+	dialog._first = picker
+	App.push_modal(dialog)
+	var accepted: Variant = await dialog.answered
+	var slot := int(picker.value())
+	var title := field.text.strip_edges()
+	App.close_modal(dialog)
+	if accepted != true or not _editable:
+		return
+	var previous := Model.saved_preset(slot, online)
+	if not previous.is_empty():
+		if not await App.confirm("Replace preset?", "Replace %s with the current rules?" % previous.name, "Replace"):
+			return
+		if title.is_empty():
+			title = previous.name
+	if not _editable:
+		return
+	if not Model.save_preset(slot, title, snapshot, online):
+		App.toast("Could not save preset.")
+		return
+	_rows.preset.options = _options()
+	_preset = "slot_%d" % slot
+	_refresh()
+	App.toast("Saved %s" % Model.saved_preset(slot, online).name)
+
+
+func _delete_preset() -> void:
+	if not _editable or not _preset.begins_with("slot_"):
+		return
+	var slot := _preset.trim_prefix("slot_").to_int()
+	var record := Model.saved_preset(slot, online)
+	if record.is_empty() or not await App.confirm("Delete preset?", "Remove %s from your saved rules?" % record.name, "Delete"):
+		return
+	if not _editable:
+		return
+	if not Model.delete_preset(slot):
+		App.toast("Could not delete preset.")
+		return
+	_rows.preset.options = _options()
+	_preset = "custom"
+	_refresh()
 
 
 func _row(key: String, label_text: String, options: Array) -> void:
@@ -130,3 +220,5 @@ func _apply_preset(id: String) -> void:
 	_refresh()
 	rules_changed.emit(rules.duplicate(true))
 	preset_applied.emit(id)
+	if is_inside_tree():
+		App.toast("Rules applied")

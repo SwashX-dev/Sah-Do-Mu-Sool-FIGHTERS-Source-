@@ -213,7 +213,15 @@ func flashstep() -> void:
 # ---------------------------------------------------------------- Natalie
 
 func high_honor() -> void:
-	var sim := duel("natalie", "noel", 120, 300)
+	var sim := duel("natalie", "noel", 330)
+	tick(sim, {0: C.IN_BLOCK}, 5)
+	check(g(sim, 0, C.F.STATE) == C.St.BLOCK, "Natalie is guarding before High Honor")
+	cast(sim, 0, {0: C.IN_BLOCK})
+	check(has_event(sim, C.Ev.ULTIMATE, 0), "High Honor can start directly from a held guard")
+	sim._damage(1, 0, PackedInt64Array([0, 0, 0, 0, 0, 0, 100, 40, 300, 200, 12, 0]), 1000, 1)
+	check(has_event(sim, C.Ev.COUNTER, 0) and g(sim, 1, C.F.DAMAGE) > 0, "counter reaches an attacker at 330 px")
+
+	sim = duel("natalie", "noel", 120, 300)
 	cast(sim)
 	var hits := record(sim, 131, [C.Ev.ULT_IMPACT])
 	var order := hits.map(func(e: Array) -> int: return e[6])
@@ -272,7 +280,16 @@ func high_honor() -> void:
 # ---------------------------------------------------------------- Anne Marie
 
 func twin_tempest() -> void:
-	var sim := duel("annemarie", "noel", 420, 300)
+	var sim := duel("annemarie", "noel", 600)
+	place(sim, 0, -240, 1)
+	place(sim, 1, 470, -1)
+	cast(sim)
+	tick(sim, {}, 40)
+	check(g(sim, 1, C.F.X) < 470 * C.SUB and g(sim, 1, C.F.WIND_T) > 0, "the outer current pulls from 550 px")
+	tick(sim, {}, 74)
+	check(has_event(sim, C.Ev.HIT, 1) and g(sim, 1, C.F.WIND_T) == 30, "the outer current feeds a stationary target to the burst")
+
+	sim = duel("annemarie", "noel", 420, 300)
 	cast(sim)
 	var foot := g(sim, 0, C.F.ULT_X)
 	var before := absi(g(sim, 1, C.F.X) - foot)
@@ -286,10 +303,15 @@ func twin_tempest() -> void:
 	tick(sim, {}, 25)
 	check(side == 0 or signi(g(sim, 1, C.F.X) - foot) == side, "outward")
 
-	# It can be outrun, but not walked away from.
+	# The stronger inner pulses can catch a runner. Further out there is still an escape.
+	sim = duel("annemarie", "noel", 330)
+	cast(sim)
+	tick(sim, {}, 34)
+	tick(sim, {1: C.IN_RIGHT}, 24)
+	check(g(sim, 1, C.F.DMG_TAKEN) > 0, "running from inside the inner current can no longer slip through the pulse")
 	var left := {}
 	for way: int in [C.IN_RIGHT, C.IN_RIGHT | C.IN_WALK]:
-		sim = duel("annemarie", "noel", 330)
+		sim = duel("annemarie", "noel", 450)
 		cast(sim)
 		tick(sim, {}, 34)
 		var x := g(sim, 1, C.F.X)
@@ -578,7 +600,8 @@ func bows() -> void:
 		check(g(back, 0, C.F.FACING) == 1 and g(back, 0, C.F.X) < 0, "%s: walking back keeps the aim" % bow)
 		# Range, measured where nothing is in the way.
 		var free := archer(bow, 1200, "noel")
-		air(free, 1, 600, -900)
+		# Leave the target out of collision for the full flight, independent of fall speed.
+		put(free, 1, C.F.INVULN, 200)
 		var x := g(free, 0, C.F.X) / C.SUB
 		var flown := shoot(free)
 		data[bow + "_range"] = int(flown.at) - x
@@ -857,7 +880,10 @@ func rollback() -> void:
 					if t % 64 == C.DRAW_TICKS + 1:
 						for i in chars.size():
 							if setup[1][i] in C.BOW_KINDS:
-								volley[i] = C.IN_LIGHT | (C.IN_LEFT if i == 0 else C.IN_RIGHT)
+								# Aim across the canyon. Shooting outwards hits the adjacent
+								# fighter before the first eight-tick snapshot on this stage.
+								var left := (i != 0) if setup[2] == "canyon" else (i == 0)
+								volley[i] = C.IN_LIGHT | (C.IN_LEFT if left else C.IN_RIGHT)
 					rows.append(volley)
 					continue
 				row = row.duplicate()

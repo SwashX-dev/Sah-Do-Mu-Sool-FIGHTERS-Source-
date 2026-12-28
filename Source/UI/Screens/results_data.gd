@@ -9,12 +9,17 @@ const PAGES: Array = [
 ]
 const MVP_RULE := "MVP on the winning side: most knockouts, then damage dealt, then fewest falls, then successful combos. Exact ties share MVP. Draws compare all fighters."
 const PERCENT_STATS := ["damage", "damage_taken", "damage_avoided"]
+const HIGHLIGHTS := [["damage", "Most damage"], ["kos", "Most knockouts"], ["recoveries", "Best recovery"],
+	["max_combo", "Longest combo"], ["dodges", "Most dodges"]]
 
 var result: Dictionary
 var cfg: Dictionary
 var players: Array[Dictionary] = []
 var winners: Array[int] = []
 var mvps: Array[int] = []
+var leaders := {}
+var progress: Array[Dictionary] = []
+var cosmetics: Array[Dictionary] = []
 var winner_team := 0
 var local_slot := 0
 var mode := "solo"
@@ -46,6 +51,54 @@ func _init(match_result: Dictionary = {}, config: Dictionary = {}) -> void:
 		if (winner_team > 0 and players[i].team == winner_team) or (winner_team == 0 and i == winner):
 			winners.append(i)
 	_find_mvps()
+	if str(result.get("reason", "")) not in ["forfeit", "disconnect"]:
+		for row: Array in HIGHLIGHTS:
+			var key := str(row[0])
+			var best := 0.0
+			for p in players:
+				best = maxf(best, stat(p, key))
+			if best > 0.0:
+				leaders[key] = best
+
+
+## Compare the settled receipt to its pre-match snapshot. Never grant or claim
+## rewards here, even when the same results screen is opened more than once.
+func collect_progress(award: Dictionary, achievements: Array) -> void:
+	progress.clear()
+	cosmetics.clear()
+	if award.get("paid") != true or award.get("replayed") == true or mode not in ["solo", "online"]:
+		return
+	var old := {}
+	for row: Dictionary in array_value(award.get("achievement_before")):
+		old[row.id] = int(row.progress)
+	var items := {}
+	var completed := 0
+	var advanced: Array[Dictionary] = []
+	for row: Dictionary in achievements:
+		var value := int(row.progress)
+		if row.unlocked:
+			completed += 1
+		if row.id in array_value(award.get("unlocked")) and row.unlocked:
+			progress.append({"type": "Achievement", "name": row.name, "value": "Unlocked", "new": true})
+			for item: String in row.items:
+				var parts := item.split(":", false, 1)
+				if parts.size() == 2:
+					items[item] = {"category": parts[0], "id": parts[1]}
+		elif not row.unlocked and value > int(old.get(row.id, value)):
+			advanced.append({"type": "Achievement", "name": row.name,
+				"value": "%d → %d / %d" % [old[row.id], value, row.goal], "ratio": float(value) / maxi(1, row.goal)})
+	if not old.is_empty() and not achievements.is_empty() and advanced.is_empty() and progress.is_empty():
+		progress.append({"type": "Achievements", "name": "Total completed",
+			"value": "%d / %d" % [completed, achievements.size()], "ratio": float(completed) / achievements.size()})
+	var gain: Dictionary = award.get("mastery", {})
+	if int(gain.get("xp", 0)) > 0 and not gain.get("replayed", false):
+		var after: Dictionary = gain.get("after", {})
+		progress.append({"type": "Mastery", "name": "%s  ·  Level %d" % [gain.get("name", "Fighter"), after.get("level", 1)],
+			"value": "+%d XP" % gain.xp, "ratio": float(after.get("ratio", 0.0))})
+		for reward: Dictionary in array_value(gain.get("rewards")):
+			items["%s:%s" % [reward.category, reward.id]] = reward
+	cosmetics.assign(items.values())
+	progress.append_array(advanced)
 
 
 static func array_value(value: Variant) -> Array:

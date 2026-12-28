@@ -10,20 +10,20 @@ const RANKS := {
 }
 const NAMES := {"annemarie": "Anne Marie", "younggeorge": "Young George", "mastergeorge": "Master George"}
 const RATINGS := {
-	"noel": [2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2],
+	"noel": [4, 4, 3, 4, 4, 4, 4, 4, 4, 4, 4],
 	"kyle": [4, 3, 4, 5, 2, 3, 6, 4, 3, 4, 2],
-	"kaden": [4, 4, 6, 3, 3, 3, 3, 5, 4, 4, 4],
-	"gavin": [3, 3, 3, 5, 3, 3, 4, 3, 2, 4, 3],
-	"isaiah": [3, 4, 3, 3, 4, 4, 3, 3, 6, 3, 4],
-	"logan": [3, 3, 4, 4, 3, 3, 3, 4, 3, 3, 3],
-	"nolan": [4, 3, 3, 4, 2, 3, 4, 3, 3, 4, 2],
-	"mason": [4, 3, 3, 4, 2, 4, 4, 4, 3, 5, 2],
+	"kaden": [5, 5, 6, 4, 4, 4, 4, 5, 5, 4, 4],
+	"gavin": [4, 4, 3, 5, 3, 4, 4, 4, 4, 4, 3],
+	"isaiah": [3, 4, 3, 4, 4, 4, 3, 4, 6, 4, 4],
+	"logan": [4, 4, 5, 4, 3, 4, 5, 5, 4, 4, 4],
+	"nolan": [5, 4, 4, 5, 3, 4, 5, 4, 4, 5, 3],
+	"mason": [4, 4, 4, 5, 3, 5, 4, 5, 4, 5, 3],
 	"owen": [4, 5, 3, 3, 5, 4, 3, 3, 5, 4, 3],
 	"jonathan": [4, 4, 5, 4, 3, 3, 4, 4, 4, 4, 6],
 	"jovanni": [5, 4, 5, 6, 3, 4, 4, 5, 4, 4, 5],
-	"natalie": [5, 5, 4, 5, 4, 5, 5, 5, 4, 5, 5],
-	"annemarie": [4, 4, 4, 5, 4, 5, 5, 4, 4, 5, 5],
-	"younggeorge": [5, 6, 5, 5, 5, 5, 5, 5, 5, 5, 5],
+	"natalie": [5, 5, 4, 5, 3, 5, 5, 5, 4, 5, 5],
+	"annemarie": [4, 4, 4, 5, 3, 5, 5, 5, 4, 5, 5],
+	"younggeorge": [4, 6, 4, 4, 4, 4, 3, 4, 4, 5, 4],
 	"mastergeorge": [6, 7, 6, 6, 6, 6, 6, 6, 6, 6, 6],
 }
 const NEW_ARENAS := ["blossoms", "caldera", "glacier", "reeds", "tide", "aurora", "mist", "canyon", "bridge", "citadel", "harbor", "palace", "market", "observatory", "skyline"]

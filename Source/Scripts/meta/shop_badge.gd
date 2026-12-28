@@ -3,12 +3,16 @@ extends RefCounted
 
 const Bank := preload("res://Scripts/match/sprite_bank.gd")
 const Catalog := preload("res://Scripts/mastery/mastery_catalog.gd")
+const Effects := preload("res://UI/Screens/profile_effects.gd")
+const T := preload("res://UI/theme/ui_theme.gd")
 const BANNERS := {"studio":"aaa193", "crimson":"b3121b", "dragon":"d9a441", "midnight":"57658e", "sunrise":"e47e51", "pine":"327e6d"}
 const FRAMES := {"bronze":"c88252", "laurel":"d7ab4e", "jade":"64cda8"}
 const TITLES := {"early_bird":"Early Bird", "steady_hand":"Steady Hand", "contender":"Contender"}
 
 
 static func banner(id: String) -> Color:
+	if Effects.BANNERS.has(id):
+		return Color(Effects.BANNERS[id])
 	return Color(BANNERS[id]) if BANNERS.has(id) else Color.TRANSPARENT
 
 
@@ -20,6 +24,25 @@ static func draw(ci: CanvasItem, rect: Rect2, gear: Dictionary, font: Font) -> v
 	var color := Color("e6c280")
 	var light := color.lightened(0.35)
 	var mastery := frame.begins_with("mastery_")
+	var backdrop := str(gear.get("banner", ""))
+	var time := 0.4
+	if mastery or Effects.FRAMES.has(frame) or title == "legend" or icon == "broken_cane" or backdrop == "rivalry":
+		if not T.reduced_motion():
+			time = Time.get_ticks_msec() * 0.001
+	# Small cards already contain portraits or text. Confine banner artwork to the trim there.
+	if Effects.BANNERS.has(backdrop):
+		if rect.size.y > 154:
+			Effects.banner(ci, rect, backdrop, time)
+		else:
+			var stripe := banner(backdrop)
+			if backdrop == "rivalry":
+				stripe = stripe.lerp(Color("669dff"), 0.5 + 0.5 * sin(time * 3.0))
+			ci.draw_line(rect.position + Vector2(4, 4), Vector2(rect.end.x - 4, rect.position.y + 4), stripe, 2)
+	if gear.get("nameplate") == "og":
+		var corner := Vector2(rect.end.x - 5, rect.position.y + 5)
+		var cut := minf(17, rect.size.y * 0.16)
+		ci.draw_colored_polygon([corner, corner + Vector2.DOWN * cut, corner + Vector2.LEFT * cut], T.GOLD)
+	Effects.frame(ci, rect, frame, time)
 	if FRAMES.has(frame):
 		color = Color(FRAMES[frame])
 		light = color.lightened(0.56)
@@ -29,6 +52,8 @@ static func draw(ci: CanvasItem, rect: Rect2, gear: Dictionary, font: Font) -> v
 		light = colors.get("b", light)
 	if title.begins_with("mastery_"):
 		label = Catalog.title(title)
+	if Effects.TITLES.has(title):
+		label = Effects.TITLES[title]
 	if FRAMES.has(frame) or mastery:
 		var cut := minf(10.0, rect.size.y * 0.12)
 		var p := rect.position
@@ -46,12 +71,14 @@ static func draw(ci: CanvasItem, rect: Rect2, gear: Dictionary, font: Font) -> v
 					var tip := corner + Vector2(offset.x * (2.4 + i), offset.y * 0.6)
 					ci.draw_line(tip, tip + Vector2(offset.x * 0.5, -offset.y * 0.35), light, 2, true)
 		if mastery:
-			var t := float(Time.get_ticks_msec() % 2800) / 2800.0
+			var t := fposmod(time, 2.8) / 2.8
 			var glint := Vector2(lerpf(p.x + cut, e.x, t), p.y)
 			ci.draw_circle(glint, 3, light, true, -1, true)
 	var stamp_size := minf(rect.size.x * 0.27, rect.size.y * 0.46)
 	var stamp := Rect2(rect.position + Vector2(5, 5), Vector2.ONE * stamp_size)
-	if icon in ["lotus", "sun"]:
+	if icon == "broken_cane":
+		Effects.cane(ci, stamp.get_center(), stamp_size * 0.46, time)
+	elif icon in ["lotus", "sun"]:
 		var center := stamp.get_center()
 		var r := stamp_size * 0.46
 		ci.draw_circle(center, r, Color("19151c"), true, -1, true)
@@ -78,4 +105,5 @@ static func draw(ci: CanvasItem, rect: Rect2, gear: Dictionary, font: Font) -> v
 		px -= 1
 	ci.draw_rect(bar, Color("171419ec"))
 	var baseline := bar.position + Vector2(0, (h - font.get_height(px)) * 0.5 + font.get_ascent(px))
-	ci.draw_string(font, baseline, label, HORIZONTAL_ALIGNMENT_CENTER, bar.size.x, px, light)
+	var tint := Effects.title_color(title, time) if Effects.TITLES.has(title) else light
+	ci.draw_string(font, baseline, label, HORIZONTAL_ALIGNMENT_CENTER, bar.size.x, px, tint)

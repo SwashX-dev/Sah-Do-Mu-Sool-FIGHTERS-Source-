@@ -14,6 +14,10 @@
     "Tests/net/test_multi_rooms111.gd": "uses public servers on the internet, run it by hand before a release"
   },
   "runs": {
+    "Tests/update/test_previous_client.gd": [
+      ["1.1.2"],
+      ["2.0.0"]
+    ],
     "Tests/meta/test_restart.gd": [
       [
         "--profile=restart_test",
@@ -34,13 +38,14 @@
       [
         "3"
       ],
+      ["rivals"],
       [
         "extras"
       ]
     ]
   },
   "seconds": {
-    "Tests/story/test_victories.gd": 155,
+    "Tests/story/test_victories.gd": 310,
     "Tests/ai/test_brain.gd": 150,
     "Tests/lounge/test_tables.gd": 142,
     "Tests/match/test_route.gd": 126,

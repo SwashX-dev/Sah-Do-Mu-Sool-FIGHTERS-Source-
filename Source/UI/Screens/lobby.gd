@@ -88,6 +88,8 @@ func _ready() -> void:
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		talk.add_child(b)
 	left.add_child(talk)
+	left.add_child(Btn.make("Gift gold", &"secondary", func() -> void: App.goto(&"gifts")))
+	left.add_child(preload("res://UI/widgets/community_link.gd").make())
 	left.add_child(Btn.make("Leave room", &"ghost", _ask_leave))
 	_board = Board.new()
 	_board.online = true

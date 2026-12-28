@@ -428,6 +428,7 @@ func _build_game() -> void:
 		if await NamePrompt.open():
 			_show(_section))
 	if not embedded: # Not from the pause menu: installing restarts the game in the middle of a match.
+		_button_row("Redeem code", "Open", "Claim a promotional reward.", func() -> void: App.goto(&"redeem"))
 		_button_row("Updates", _update_text(), "The game also checks for updates when it starts.", _check_updates)
 		_button_row("Credits and licenses", "Open", "Software and fonts used in this game.", func() -> void: App.goto(&"credits"))
 	_button_row("Reset all settings", "Reset", "Every setting returns to its default. Your profile and buttons stay.", func() -> void:

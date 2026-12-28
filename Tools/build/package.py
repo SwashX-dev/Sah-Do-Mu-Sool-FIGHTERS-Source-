@@ -117,15 +117,16 @@ def missing_imports() -> list:
 
 
 def import_project(godot: str, strict: bool = True) -> None:
-    """Imports the assets. With a complete .godot folder from an earlier run this takes seconds instead of minutes,
-    because Godot compares the checksum of every source file and repeats only what changed."""
+    """Reuse imported resources but always let Godot refresh the checkout's project state."""
     began = time.time()
-    # The first import of a clean checkout can end with an error code even though everything was imported.
-    passes = 1 if (SOURCE / ".godot" / "imported").is_dir() and not missing_imports() else 2
-    for number in range(passes):
+    # CI restores only imported assets. The first pass can still be initializing editor state or extensions.
+    warm = (SOURCE / ".godot" / "imported").is_dir() and not missing_imports()
+    for number in range(2):
         p = subprocess.run([godot, "--headless", "--path", str(SOURCE), "--import"], timeout=1500, stdout=subprocess.PIPE,
                            stderr=subprocess.STDOUT, text=True, encoding="utf-8", errors="replace")
-        print(f"import pass {number + 1} of {passes}: code {p.returncode}, {time.time() - began:.0f} s", flush=True)
+        print(f"import pass {number + 1}: code {p.returncode}, {time.time() - began:.0f} s", flush=True)
+        if warm and p.returncode == 0 and not missing_imports():
+            break
     detail = "\n".join([l for l in p.stdout.splitlines() if "ERROR" in l or l.lstrip().startswith("at:")][-20:])
     missing = missing_imports()
     if missing:
@@ -193,6 +194,13 @@ def cmd_export(args) -> None:
 
 def unpack_mac(archive: Path, out: Path) -> None:
     """Godot names the bundle after the project. Published bundles always have the same name."""
+    # A compressed ZIP or DMG can fit even when the game data inside it is over the limit.
+    with zipfile.ZipFile(archive) as source:
+        packs = [entry for entry in source.infolist() if entry.filename.endswith(".pck")]
+        if not packs:
+            fail("the macOS export has no .pck")
+        for entry in packs:
+            check_size(entry.filename, entry.file_size)
     if sys.platform == "darwin":
         subprocess.run(["ditto", "-x", "-k", str(archive), str(out)], check=True)
         archive.unlink()

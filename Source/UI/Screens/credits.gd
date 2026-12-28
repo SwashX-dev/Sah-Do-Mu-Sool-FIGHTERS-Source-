@@ -27,7 +27,7 @@ var _scroll: ScrollContainer
 
 func _ready() -> void:
 	bg = &"dim"
-	header("Credits")
+	header("Credits").add_child(preload("res://UI/widgets/community_link.gd").make())
 	var row := T.hbox(80)
 	body().add_child(row)
 	_list = T.vbox(0)

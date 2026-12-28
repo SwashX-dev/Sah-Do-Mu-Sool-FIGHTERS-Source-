@@ -159,12 +159,15 @@ static func _earn(char_id: String, parts: Array[Dictionary], stats: Dictionary, 
 	save.profile[KEY] = state
 	var owned := _dict(save.profile.get("owned_items"))
 	var rewards: Array[Dictionary] = []
+	var acquired := _dict(save.profile.get("item_acquired"))
 	for reward in Catalog.rewards(char_id):
 		var key := "%s:%s" % [reward["category"], reward["id"]]
 		if int(after["level"]) >= int(reward["level"]) and owned.get(key) != true:
 			owned[key] = true
+			acquired[key] = int(Time.get_unix_time_from_system())
 			rewards.append(reward)
 	save.profile["owned_items"] = owned
+	save.profile["item_acquired"] = acquired
 	if not save.commit():
 		save.profile = snapshot
 		return _nothing("save")

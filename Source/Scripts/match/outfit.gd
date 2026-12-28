@@ -1,25 +1,26 @@
 extends RefCounted
-## Original full-pose atlases remain the source of both the 1.x costumes and
-## their cloth masks. Extra fabrics reuse those masks in the body shader.
+## Tank and sleeveless use fitted paintings on every body. Other fabrics
+## can reuse a long-sleeved cut, with a paired cloth mask when available.
 ## Cache lifetime belongs to the SceneTree; no GPU objects outlive the game.
 
 const Bank = preload("res://Scripts/match/sprite_bank.gd")
 const Catalog = preload("res://Scripts/mastery/mastery_catalog.gd")
+const LegacyGear = preload("res://Scripts/match/legacy_gear.gd")
 const IDS := ["classic", "tank", "hoodie", "sleeveless", "white", "red", "midnight", "dragon", "tee", "elite"]
 const CACHE_LIMIT := 16
 static var _sockets: Dictionary = {}
 # Base tailoring, jacket, trousers, trim, weave. Each base retains its own
 # seams, underlayer, printed patches and collar on every atlas.
 const FABRICS := {
-	"traditional_white": ["sleeveless", "fff6df", "21202b", "32283b", 1],
+	"traditional_white": ["midnight", "fff6df", "21202b", "32283b", 1],
 	"crimson_instructor": ["dragon", "bc1835", "291d2a", "ffbc68", 2],
 	"midnight_competition": ["midnight", "283865", "1a203b", "91c3ff", 3],
-	"royal_blue": ["sleeveless", "345bd1", "243370", "e5e8fc", 1],
+	"royal_blue": ["midnight", "345bd1", "243370", "e5e8fc", 1],
 	"ceremonial_gold": ["dragon", "edbd55", "6b2931", "ffe99a", 2],
 	"long_sleeve": ["tee", "438681", "2d323d", "9aded0", 4],
 	"hooded_vest": ["hoodie", "b24742", "262633", "ede4ce", 5],
-	"sweatshirt": ["tank", "1e1e28", "343746", "848b97", 4],
-	"demonstration": ["sleeveless", "e1e0dc", "9d1a34", "d33348", 1],
+	"sweatshirt": ["tee", "1e1e28", "343746", "848b97", 4],
+	"demonstration": ["midnight", "e1e0dc", "9d1a34", "d33348", 1],
 	"winter_jacket": ["elite", "6589ac", "263041", "ddeafa", 6],
 	"lightweight": ["midnight", "5dbcb3", "193651", "d7f5e9", 3],
 	"embroidered": ["dragon", "7e396c", "321e40", "f8c65e", 7],
@@ -27,9 +28,7 @@ const FABRICS := {
 # Original collection on the Legacy cast. The standard jacket is always
 # the fighter's own unmodified drawing.
 const LEGACY := {
-	"tank": ["tank", "303342", "242730", "737989", 5],
 	"hoodie": ["hoodie", "505461", "393d46", "dad9d2", 8],
-	"sleeveless": ["sleeveless", "333544", "232431", "9c9eac", 5],
 	"white": ["white", "eeeae1", "e3ded7", "c82637", 1],
 	"red": ["red", "9d2033", "761829", "211f29", 1],
 	"midnight": ["midnight", "252e48", "1e2437", "788fb7", 3],
@@ -45,7 +44,7 @@ static func normalized_id(character_id: String, gear: Dictionary) -> String:
 		return "quarter_zip" if character_id == "kyle" else "classic"
 	if id == "quarter_zip" and character_id == "kyle":
 		return id
-	if id in IDS or FABRICS.has(id) or (id.begins_with("mastery_") and not character_id.is_empty() and Catalog.char_of(id) == character_id):
+	if id in IDS or FABRICS.has(id) or LegacyGear.FABRICS.has(id) or (id.begins_with("mastery_") and not character_id.is_empty() and Catalog.char_of(id) == character_id):
 		return id
 	return "quarter_zip" if character_id == "kyle" else "classic"
 
@@ -93,7 +92,7 @@ static func _fabric(character_id: String, id: String) -> Array:
 		if colors.is_empty():
 			return []
 		return ["dragon", colors.primary, colors.secondary, colors.trim, 7]
-	return FABRICS.get(id, LEGACY.get(id, []))
+	return LegacyGear.FABRICS.get(id, FABRICS.get(id, LEGACY.get(id, [])))
 
 
 static func _socket(character_id: String, frame: Dictionary) -> Array:
@@ -127,6 +126,11 @@ static func apply(character_id: String, gear: Dictionary, frame: Dictionary) -> 
 			return frame
 		result.tex = tex
 		result.outfit_path = path
+		if id in ["tank", "sleeveless"]:
+			var mask := str(manifest(character_id).get("arms", {}).get(sheet, ""))
+			if not mask.is_empty():
+				var mask_path := "res://Assets/Outfits/%s/%s" % [character_id, mask]
+				result.arm_mask = _atlas(mask_path, (size / 4.0).ceil())
 		if not tailored:
 			var white := str(sets.get("white", {}).get(sheet, ""))
 			var reference := _atlas("res://Assets/Outfits/%s/%s" % [character_id, white], size) if white != "" else null
@@ -145,6 +149,11 @@ static func apply(character_id: String, gear: Dictionary, frame: Dictionary) -> 
 ## The shader runs on the same UVs as all body meshes, including twisted
 ## recovery poses and mirrored throws. Never tint the separate belt or weapon.
 static func bind(material: ShaderMaterial, frame: Dictionary) -> void:
+	var arm_mask := frame.get("arm_mask") as Texture2D
+	if material.get_meta(&"arm_sheet_id", 0) != (arm_mask.get_instance_id() if arm_mask else 0):
+		material.set_shader_parameter(&"custom_bare", arm_mask != null)
+		material.set_shader_parameter(&"custom_arms", arm_mask)
+		material.set_meta(&"arm_sheet_id", arm_mask.get_instance_id() if arm_mask else 0)
 	var fabric: Array = frame.get("fabric", [])
 	var id := str(frame.get("outfit_id", "")) if not fabric.is_empty() else ""
 	if material.get_meta(&"fabric_id", "") != id:

@@ -48,6 +48,7 @@ func _ready() -> void:
 	_entry(0, "Single Player", "Fight the computer on five difficulty levels.", func() -> void: App.goto(&"select", {"mode": "solo", "slots": 1}))
 	_entry(0, "Local Multiplayer", "Two players on this computer.", func() -> void: App.goto(&"select", {"mode": "local", "slots": 2}))
 	_entry(0, "Custom Match", "Set up teams, CPUs and rules for up to six fighters.", func() -> void: App.goto(&"battle", {"mode": "local"}))
+	_entry(0, "Minigames", "Play four arena games locally or in a private room.", func() -> void: App.goto(&"minigames"))
 	_entry(1, "Dojo Hall", "Visit the dojo, meet a training partner or practice a drill.", func() -> void: App.goto(&"dojo_hub"))
 	_entry(1, "Grandmaster Trial", "Face Master George in a survival, damage or knockout challenge.", func() -> void: App.goto(&"boss"))
 	_entry(1, "Mastery", "Follow fighter milestones and unlock rewards.", func() -> void: App.goto(&"mastery"))
@@ -56,6 +57,8 @@ func _ready() -> void:
 	_entry(1, "Statistics", "Your matches, wins and best results.", func() -> void: App.goto(&"stats"))
 	_entry(2, "My Fighters", "View and equip the characters you own.", func() -> void: App.goto(&"collection"))
 	_entry(2, "Create Fighter", "Choose an appearance, moveset, ultimate and stats.", func() -> void: App.goto(&"creator"))
+	_entry(2, "Player Profile", "Showcase your fighter, badges and records.", func() -> void: App.goto(&"profile"))
+	_entry(2, "Achievements", "Track milestones and preview exclusive rewards.", func() -> void: App.goto(&"achievements"))
 	_entry(2, "Daily Reward", "Collect 1,000 coins once per day.", func() -> void: App.goto(&"daily"))
 	_entry(2, "Open Crates", "Spend coins on characters and rarities.", func() -> void: App.goto(&"crates"))
 	_entry(2, "Shop", "Try outfits, weapons and styles. Save three sets per fighter.", func() -> void: App.goto(&"shop"))
@@ -97,6 +100,7 @@ func _ready() -> void:
 	top.offset_top = 56
 	_update = Btn.make("Update available", &"primary", func() -> void: UpdatePrompt.open())
 	_update.visible = false
+	top.add_child(preload("res://UI/Screens/events_link.gd").make())
 	top.add_child(_update)
 	_reward = Btn.make("Claim 1,000", &"secondary", func() -> void: App.goto(&"daily"))
 	_reward.tooltip_text = "Daily reward available. Resets at midnight UTC."
@@ -114,6 +118,13 @@ func _ready() -> void:
 	plate.offset_right = -T.MARGIN_X
 	plate.offset_bottom = -(T.MARGIN_BOTTOM + 14)
 	add_child(plate)
+	var community := preload("res://UI/widgets/community_link.gd").make()
+	community.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
+	community.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	community.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	community.offset_right = -T.MARGIN_X
+	community.offset_bottom = -14
+	add_child(community)
 	footer([[&"nav", "Move"], [&"ui_accept", "Select"], [&"ui_cancel", "Title screen", App.back]])
 	Save.profile_changed.connect(_refresh)
 	Updater.state_changed.connect(func(_s: int) -> void: _refresh_update())

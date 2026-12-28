@@ -7,6 +7,11 @@ const Custom := preload("res://Scripts/story/custom_fighter.gd")
 ## Offline rules. Rooms start from Proto.DEFAULT_SETTINGS, where the host has to allow custom fighters.
 static var DEFAULTS: Dictionary = Proto.DEFAULT_SETTINGS.merged({"custom_fighters": true}, true)
 const MAX_PLAYERS := 6
+const PRESET_SLOTS := 8
+const PRESET_NAME_LIMIT := 18
+const PRESETS := [["standard", "Standard"], ["competitive", "Competitive"], ["no_george", "No George"],
+	["unarmed", "No weapons"], ["no_ultimates", "No ultimates"], ["chaos", "Six-player chaos"],
+	["training", "Training"], ["tournament", "Tournament rules"]]
 const LEVELS := ["easy", "normal", "hard", "expert", "nightmare"]
 const FORMATIONS := [["ffa", "Free-for-all"], ["ffa2", "1v1"], ["ffa3", "3-player FFA"],
 	["ffa4", "4-player FFA"], ["ffa5", "5-player FFA"], ["ffa6", "6-player FFA"],
@@ -23,16 +28,76 @@ static func normalize(settings: Dictionary, online: bool = false) -> Dictionary:
 
 static func preset(id: String, settings: Dictionary = {}, online: bool = false) -> Dictionary:
 	var out := normalize(settings, online)
-	if id not in ["classic", "unarmed", "competitive", "chaos"]:
+	if id.begins_with("slot_"):
+		return saved_preset(id.trim_prefix("slot_").to_int(), online).get("rules", out)
+	if id == "standard":
+		return normalize({}, online)
+	if id == "no_george":
+		out.no_george = 2
+		return out
+	if id == "no_ultimates":
+		out.ultimates = false
+		return out
+	if id == "training":
+		out.merge({"stocks": 10, "time": 0, "difficulty": "easy", "friendly_fire": false}, true)
+		return out
+	if id not in ["classic", "unarmed", "competitive", "chaos", "tournament"]:
 		return out
 	out.merge({"weapons": true, "ultimates": true, "balanced": false, "bonuses": true, "friendly_fire": false}, true)
-	if id in ["unarmed", "competitive"]:
+	if id in ["unarmed", "competitive", "tournament"]:
 		out.weapons = false
-	if id == "competitive":
+	if id in ["competitive", "tournament"]:
 		out.balanced = true
 		out.bonuses = false
 		out.no_george = maxi(1, out.no_george)
+	if id == "tournament":
+		out.merge({"stocks": 3, "time": 480, "ultimates": false, "custom_fighters": false}, true)
 	return out
+
+
+## Presets are private profile data. Only the same normalized rules as a manual
+## edit go to the room, never the name, room code, players or input devices.
+static func saved_preset(slot: int, online := false) -> Dictionary:
+	var slots: Variant = Save.profile.get("rule_presets")
+	if slot < 1 or slot > PRESET_SLOTS or not slots is Dictionary:
+		return {}
+	var record: Variant = slots.get(str(slot))
+	if not record is Dictionary or not record.get("rules") is Dictionary or record.rules.is_empty():
+		return {}
+	var title := _preset_name(record.get("name"), slot)
+	return {"name": title, "rules": normalize(record.rules, online)}
+
+
+static func _preset_name(value: Variant, slot: int) -> String:
+	var title := str(value).strip_escapes().strip_edges().left(PRESET_NAME_LIMIT) if value is String else ""
+	return title if not title.is_empty() else "Preset %d" % slot
+
+
+static func save_preset(slot: int, title: String, settings: Dictionary, online := false) -> bool:
+	return _write_preset(slot, {"name": _preset_name(title, slot), "rules": normalize(settings, online)})
+
+
+static func delete_preset(slot: int) -> bool:
+	return _write_preset(slot, {})
+
+
+static func _write_preset(slot: int, record: Dictionary) -> bool:
+	if slot < 1 or slot > PRESET_SLOTS:
+		return false
+	var before := Save.profile.duplicate(true)
+	var slots: Variant = Save.profile.get("rule_presets")
+	if not slots is Dictionary:
+		slots = {}
+	if record.is_empty():
+		if not slots.erase(str(slot)):
+			return false
+	else:
+		slots[str(slot)] = record
+	Save.profile["rule_presets"] = slots
+	if Save.commit():
+		return true
+	Save.profile = before
+	return false
 
 
 static func saved() -> Dictionary:

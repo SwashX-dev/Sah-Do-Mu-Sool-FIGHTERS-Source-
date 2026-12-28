@@ -39,6 +39,10 @@ func run() -> void:
 	var receipts := 0
 	for category: Dictionary in shop.categories():
 		for row: Dictionary in shop.items(category.id):
+			if row.has("exclusive"):
+				checks.check(not shop.purchase(category.id, row.id, shop.new_transaction_id()).ok
+					and not shop.owns(category.id, row.id), "Purchases never unlock %s/%s" % [category.id, row.id])
+				continue
 			if row.price == 0:
 				continue
 			var tx := shop.new_transaction_id()
@@ -86,8 +90,8 @@ func check_outfits(shop: Shop, who: String) -> void:
 	for row: Dictionary in shop.items("outfit"):
 		if not shop.eligible("outfit", row.id, who):
 			continue
-		if row.get("mastery", 0) > 0:
-			checks.check(not shop.owns("outfit", row.id, who), "Purchases never grant mastery for " + who)
+		if row.get("mastery", 0) > 0 or row.has("exclusive"):
+			checks.check(not shop.owns("outfit", row.id, who), "Purchases never grant %s to %s" % [row.id, who])
 			continue
 		checks.check(shop.owns("outfit", row.id, who), who + " owns " + row.id)
 		if row.id == Outfit.normalized_id(who, {}):

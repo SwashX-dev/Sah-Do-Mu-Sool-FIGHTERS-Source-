@@ -9,7 +9,8 @@ const C := preload("res://Scripts/sim/sim_const.gd")
 const Badge := preload("res://Scripts/meta/shop_badge.gd")
 const Legacy := preload("res://Scripts/match/ultimate_legacy.gd")
 const Atlas := preload("res://Scripts/match/fx_atlas.gd")
-const CARD := ["banner", "icon", "frame", "title"]
+const LegacyGear := preload("res://Scripts/match/legacy_gear.gd")
+const CARD := ["banner", "icon", "frame", "title", "nameplate"]
 const ARMED := ["weapon", "skin", "trail"]
 
 var fighter: Fighter
@@ -204,6 +205,9 @@ func _draw() -> void:
 			if gear.get("banner") == "dragon":
 				draw_line(banner.position + Vector2(7, banner.size.y - 4), banner.end - Vector2(7, 4), Color(accent, 0.7), 2)
 			Badge.draw(self, banner, gear, T.font(&"strong"))
+		if category == "badge" and gear.has("badge"):
+			var width := minf(size.x * 0.19, 80.0)
+			LegacyGear.draw_badge(self, Vector2(size.x - width * 0.6 - 12, 45 + width * 0.6), width, gear.badge)
 		if mode == "knockout" and gear.has("knockout"):
 			_draw_ko()
 		var name := str(_custom.get("name", Kit.char_name(character_id))) if not character_id.is_empty() else ""
@@ -212,7 +216,14 @@ func _draw() -> void:
 		while width > size.x * 0.46 and px > 13:
 			px -= 1
 			width = T.font(&"body").get_string_size(rarity_name, HORIZONTAL_ALIGNMENT_LEFT, -1, px).x
-		draw_string(T.font(&"strong"), Vector2(20, size.y - 27), name.to_upper(), HORIZONTAL_ALIGNMENT_LEFT, size.x - width - 49, px, T.PAPER)
+		var name_color := T.PAPER
+		if gear.get("nameplate") == "og":
+			name_color = T.GOLD
+			var plate := Rect2(13, size.y - 48, size.x - width - 41, 30)
+			draw_rect(plate, T.INK)
+			draw_rect(plate, T.GOLD_DEEP, false, 1)
+			draw_rect(Rect2(plate.position, Vector2(3, plate.size.y)), T.GOLD)
+		draw_string(T.font(&"strong"), Vector2(20, size.y - 27), name.to_upper(), HORIZONTAL_ALIGNMENT_LEFT, size.x - width - 49, px, name_color)
 		draw_string(T.font(&"body"), Vector2(size.x - width - 20, size.y - 27), rarity_name, HORIZONTAL_ALIGNMENT_LEFT, -1, px, Rarity.text_color(rarity_id))
 
 
@@ -222,6 +233,9 @@ func _draw_ko() -> void:
 	var origin := Vector2(size.x * 0.64, size.y * 0.5)
 	var t := 0.26 if T.reduced_motion() else fmod(_time, 1.35)
 	var scale := minf(size.x, size.y) / 392.0
+	if kind == "og":
+		LegacyGear.draw_ko(self, origin, t, scale, T.reduced_motion())
+		return
 	for i in ceili(22 * Kit.particles()):
 		var life := 0.42 + (i % 6) * 0.064
 		if t >= life:

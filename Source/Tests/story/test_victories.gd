@@ -2,7 +2,7 @@ extends SceneTree
 ## Plays every mission to its victory condition: real screen, real MatchView, real opponents, normal difficulty.
 ## The hero is a saved 44-star custom fighter driven by buttons only (pilot.gd). Every win must then open the next
 ## mission through the result screen's own save, so the campaign is proven to be completable from start to finish.
-##   python qa111.py STORY200 res://Tests/story/test_victories.gd 1      (chapter 1, 2, 3 or "extras")
+##   python qa111.py STORY210 res://Tests/story/test_victories.gd rivals      (chapter 1..6, "rivals" or "extras")
 const Harness = preload("res://Tests/meta/harness.gd")
 const Files = preload("res://Scripts/meta/user_files.gd")
 const Story = preload("res://Scripts/story/story_progress.gd")
@@ -31,15 +31,27 @@ func _run() -> void:
 		part = a
 	draft["stats"] = Custom.preset("Balanced Fighter")
 	t.check(Custom.save_slot(0, draft), "the student is saved")
-	var list: Array = Story.extras() if part == "extras" else Story.missions().filter(func(m: Dictionary) -> bool: return m["chapter"] == int(part))
+	var first := 4 if part == "rivals" else int(part)
+	var list: Array = Story.extras() if part == "extras" else Story.missions().filter(func(m: Dictionary) -> bool:
+		return m.chapter >= first if part == "rivals" else m.chapter == first)
+	t.check(list.size() >= (5 if part == "extras" else (45 if part == "rivals" else 15)), "loaded playable missions")
 	for m: Dictionary in Story.missions():
-		if part == "extras" or int(m["chapter"]) < int(part):
-			Story.complete(m, 1)
+		if part == "extras" or int(m["chapter"]) < first:
+			if not Story.complete(m, 1):
+				t.check(false, "could not prepare previous save at " + str(m.id))
+				Files.cleanup()
+				t.finish(self)
+				return
 	screen = load("res://UI/Screens/story_match.tscn").instantiate()
 	root.add_child(screen)
 	var save := root.get_node("Save")
 	for mission: Dictionary in list:
 		await play(mission, save)
+		if Story.stars(mission.id) == 0:
+			break # Later missions are locked. A cascade of invalid starts hides the original failure.
+	if part == "rivals":
+		save.load_profile()
+		t.check(Story.cleared() == 90 and Story.next_id() == "", "all three new chapters persisted through combat")
 	screen.leave()
 	screen.queue_free()
 	Files.cleanup()

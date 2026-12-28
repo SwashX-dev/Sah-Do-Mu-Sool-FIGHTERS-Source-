@@ -2,6 +2,7 @@ extends RefCounted
 ## Shared, seekable choreography. All ages are 60 Hz simulation ticks. No timers,
 ## animation players or side effects: prediction can revisit any point safely.
 
+const Sim = preload("res://Scripts/sim/match_sim.gd")
 const NEW_FIGHTERS := ["nolan", "mason", "owen", "jonathan"]
 const LEGACY := ["jovanni", "natalie", "annemarie", "younggeorge", "mastergeorge"]
 # End of the locked portion. For sustained fields the preview cycles only
@@ -9,12 +10,12 @@ const LEGACY := ["jovanni", "natalie", "annemarie", "younggeorge", "mastergeorge
 const SHOWCASE := {"kyle": 44, "kaden": 80, "isaiah": 60, "noel": 47, "gavin": 68, "logan": 66,
 	"nolan": 56, "mason": 62, "owen": 150, "jonathan": 100, "jovanni": 132,
 	"natalie": 168, "annemarie": 168, "younggeorge": 150, "mastergeorge": 150}
-const NOLAN_PULSE := 30
+const NOLAN_PULSE := Sim.SLUR_PULSE
 const MASON_RELEASE := 30
-const OWEN_THROW := 66
+const OWEN_THROW := Sim.TOUCHDOWN_THROW
 const FOOTBALL_SHOW := 67
 const FOOTBALL_DROP := 96
-const FOOTBALL_IMPACT := 112
+const FOOTBALL_IMPACT := Sim.TOUCHDOWN_IMPACT
 const JUDGMENT_LOCK := 56
 const JUDGMENT_IMPACT := 72
 const CENSOR_TICKS := 20
@@ -142,12 +143,35 @@ static func hero_pose(id: String, age: float, stage: int) -> Dictionary:
 			custom_frame = 0 if age < 6 else (1 if age < 13 else (2 if age < 24 else 3))
 			lean = 0.028 * smoothstep(0, 12, age)
 			shift.y = 2.0 * smoothstep(0, 12, age)
+		"kaden":
+			# Compress into the takeoff, hold fists overhead, then drive down.
+			# The pose is anchored to the same launch and impact ticks as the marker.
+			if age < 12:
+				anim = "crouch" if age < 10 else "jump"
+				frame = 1 if age >= 5 and age < 10 else 0
+				var coil := smoothstep(0, 8, age) * (1.0 - smoothstep(9, 12, age))
+				lean = 0.097 * coil
+				shift.y = 4.0 * coil
+			elif age < 34:
+				anim = "jump"
+				frame = 1 if age < 22 else 2
+				lean = -0.064 * (1.0 - smoothstep(16, 33, age))
+			else:
+				anim = "special_d"
+				if age < 44:
+					shift.y = -3 * sin(PI * (age - 34) / 10)
+				elif age < Sim.HEAVENFALL_LAND:
+					frame = 1 if age < 47 else 2
+					lean = 0.14 * smoothstep(44, 50, age) * (1.0 - smoothstep(54, 56, age))
+				else:
+					frame = 3 if age < 68 else (4 if age < 75 else 5)
+					shift.y = 5 * (1.0 - smoothstep(56, 64, age))
 		"owen":
-			if age < 18:
+			if age < Sim.TOUCHDOWN_START:
 				anim = "crouch"
 				preferred = "ult_tackle"
-				custom_frame = 0 if age < 10 else 1
-				lean = 0.055 * smoothstep(0, 18, age)
+				custom_frame = 0 if age < 12 else 1
+				lean = 0.085 * smoothstep(0, Sim.TOUCHDOWN_START, age)
 			elif stage == 3 and age < OWEN_THROW - 9:
 				anim = "hold"
 				preferred = "ult_carry"
@@ -159,11 +183,11 @@ static func hero_pose(id: String, age: float, stage: int) -> Dictionary:
 				preferred = "ult_throw"
 				custom_frame = frame
 				lean = lerpf(-0.045, 0.09, smoothstep(57, 66, age))
-			elif age < 48:
+			elif age < Sim.TOUCHDOWN_LAST + 1:
 				anim = "run"
-				frame = floori((age - 18) / 3) % 6
+				frame = floori((age - Sim.TOUCHDOWN_START) / 3) % 6
 				preferred = "ult_tackle"
-				custom_frame = 2 + floori(age / 4) % 4
+				custom_frame = 2 + floori((age - Sim.TOUCHDOWN_START) / 4) % 4
 				lean = 0.11
 			elif age < 67:
 				anim = "land"

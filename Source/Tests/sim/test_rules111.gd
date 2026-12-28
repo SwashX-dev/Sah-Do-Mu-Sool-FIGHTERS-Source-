@@ -217,8 +217,8 @@ func nolan() -> void:
 	tick(sim, [], 29)
 	check(g(sim, 1, C.F.SLOW_T) == 0, "Nolan debuff waits for pulse")
 	tick(sim)
-	check(has_event(sim, C.Ev.ULT_IMPACT, 0) and g(sim, 1, C.F.SLOW_T) == 480 and sim.attack_pct(1) == 75, "Nolan pulse applies exact eight-second attack slow")
-	check(g(sim, 2, C.F.SLOW_T) == 0 and g(sim, 2, C.F.DAMAGE) == 0 and sim.movement_pct(0) == 120, "Nolan spares allies and gains movement boost")
+	check(has_event(sim, C.Ev.ULT_IMPACT, 0) and g(sim, 1, C.F.SLOW_T) == 600 and sim.attack_pct(1) == 75, "Nolan pulse applies exact ten-second attack slow")
+	check(g(sim, 2, C.F.SLOW_T) == 0 and g(sim, 2, C.F.DAMAGE) == 0 and sim.movement_pct(0) == 120 and sim.attack_pct(0) == 115, "Nolan spares allies and gains movement and attack speed")
 	put(sim, 1, C.F.VX, 0)
 	put(sim, 1, C.F.VY, 0)
 	put(sim, 1, C.F.HITLAG, 0)
@@ -226,10 +226,10 @@ func nolan() -> void:
 	put(sim, 1, C.F.HITSTUN, 0)
 	place(sim, 1, 400, -1)
 	put(sim, 1, C.F.STATE, C.St.IDLE)
-	tick(sim, [], 479)
+	tick(sim, [], 599)
 	check(g(sim, 1, C.F.SLOW_T) == 1 and g(sim, 0, C.F.ULT_T) == 1, "Nolan timers remain active through last tick")
 	tick(sim)
-	check(sim.attack_pct(1) == 100 and sim.movement_pct(0) == 100 and g(sim, 0, C.F.ULT_USES) == 1, "Nolan effect expires exactly and activation counts once")
+	check(sim.attack_pct(1) == 100 and sim.attack_pct(0) == 100 and sim.movement_pct(0) == 100 and g(sim, 0, C.F.ULT_USES) == 1, "Nolan effect expires exactly and activation counts once")
 
 
 func mason() -> void:
@@ -238,18 +238,18 @@ func mason() -> void:
 	place(sim, 1, 600, -1)
 	place(sim, 2, -100, 1)
 	activate(sim, 0)
-	check(g(sim, 0, C.F.DAMAGE) == 550 and g(sim, 0, C.F.ULT_T) == 900, "Rosary immediately heals 25 percent and lasts 15 seconds")
-	check(sim.resistance_pct(0) == 65 and sim.resistance_pct(0, true) == 70 and sim.movement_pct(0) == 110, "Rosary damage, launch and movement percentages")
+	check(g(sim, 0, C.F.DAMAGE) == 450 and g(sim, 0, C.F.ULT_T) == 1080, "Rosary immediately heals 35 points and lasts 18 seconds")
+	check(sim.resistance_pct(0) == 55 and sim.resistance_pct(0, true) == 60 and sim.movement_pct(0) == 115, "Rosary damage, launch and movement percentages")
 	check(g(sim, 2, C.F.GUARD_T) == 480 and g(sim, 1, C.F.GUARD_T) == 0 and sim.resistance_pct(2) == 85, "nearby allied shield has reduced strength and excludes enemies")
 	check(sim._can_hit(C.H.SIZE + C.F.SIZE, 0, C.H.SIZE), "Rosary prayer does not grant invincibility")
 	var prev := g(sim, 0, C.F.DAMAGE)
 	damage(sim, 1, 0)
-	check(g(sim, 0, C.F.DAMAGE) > prev and g(sim, 0, C.F.ULT_T) == 900 and g(sim, 0, C.F.ULT_STAGE) == 0, "hitting Mason interrupts prayer but preserves timed resistance")
+	check(g(sim, 0, C.F.DAMAGE) > prev and g(sim, 0, C.F.ULT_T) == 1080 and g(sim, 0, C.F.ULT_STAGE) == 0, "hitting Mason interrupts prayer but preserves timed resistance")
 	var reduced := g(sim, 0, C.F.DAMAGE) - prev
 	put(sim, 0, C.F.ULT_T, 0)
 	prev = g(sim, 0, C.F.DAMAGE)
 	damage(sim, 1, 0)
-	check(reduced == (g(sim, 0, C.F.DAMAGE) - prev) * 65 / 100, "actual incoming damage is reduced by 35 percent")
+	check(reduced == (g(sim, 0, C.F.DAMAGE) - prev) * 55 / 100, "actual incoming damage is reduced by 45 percent")
 
 
 func owen() -> void:
@@ -266,7 +266,9 @@ func owen() -> void:
 			for event: Array in sim.events:
 				if event[0] == C.Ev.KO and event[1] == 1: kos += 1
 				if event[0] == C.Ev.ULT_IMPACT and event[1] == 0 and event[4] == -1: football += 1
-			if age == 18:
+			if age == 23:
+				check(g(sim, 0, C.F.ULT_TARGET) == -1 and g(sim, 0, C.F.X) == 0, "Owen warns before charging")
+			if age == 24:
 				check(g(sim, 0, C.F.ULT_TARGET) == 1 and g(sim, 1, C.F.STATE) == C.St.THROWN, "Owen captures one opponent, facing %d" % facing)
 			if age == 66:
 				check(g(sim, 1, C.F.FLAGS) & C.FL_ABSOLUTE != 0 and g(sim, 1, C.F.STOCKS) == 3, "Owen throws visibly before awarding knockout")

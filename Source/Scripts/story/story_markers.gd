@@ -7,6 +7,26 @@ var session: RefCounted
 var _clock := 0.0
 
 
+## Decorate the match instance, never the global arena used by other modes.
+## Hang the event colors behind the fighters, with lanterns at the final exam.
+static func dress_arena(view: Node2D, chapter: int, part: int) -> void:
+	if chapter < 4 or chapter > 6:
+		return
+	var stage: Node2D = view.get("arena_view")
+	var tint: Color = [Color("ffead6"), Color("f8f1ff"), Color("d8defa")][chapter - 4]
+	stage.modulate = tint.lerp(Color.WHITE, 0.4 if part % 2 == 0 else 0.12)
+	if T.reduced_motion():
+		return
+	var colors: Array = [["#932723", "#264463"], ["#553187", "#264590"], ["#851824", "#851824"]][chapter - 4]
+	for i in 2:
+		var x := -560 if i == 0 else 560
+		var flag := {"kind": "banner", "pos": [x, -780], "len": 392, "width": 76, "color": colors[i]}
+		stage.call(&"_part", Callable(stage, "_draw_prop").bind(flag), -9, 0.78, false)
+		if chapter == 6:
+			var lamp := {"kind": "lantern", "pos": [x * 0.8, -760], "len": 226, "scale": 1.3, "color": "#df5d37"}
+			stage.call(&"_part", Callable(stage, "_draw_prop").bind(lamp), -8, 0.8, false)
+
+
 func _ready() -> void:
 	z_index = 60
 
@@ -24,13 +44,24 @@ func _draw() -> void:
 		return
 	var still := T.reduced_motion()
 	var beat := 0.5 if still else 0.5 + 0.5 * sin(_clock * 4.0)
-	var center := at - Vector2(0, 78 + (0.0 if still else sin(_clock * 2.6) * 6.0))
+	var bell: bool = session.kind == "bell"
+	var ring: float = session.BELL_REACH if bell else session.MARKER_REACH
+	var center := at - Vector2(0, (235 if bell else 78) + (0.0 if still else sin(_clock * 2.6) * 6.0))
 	draw_line(at, center, Color(T.GOLD, 0.35), 3.0, true)
 	draw_set_transform(at, 0.0, Vector2(1.0, 0.24))
-	draw_arc(Vector2.ZERO, 66.0, 0.0, TAU, 40, Color(T.GOLD, 0.55 + 0.35 * beat), 7.0, true)
+	draw_arc(Vector2.ZERO, ring, 0.0, TAU, 40, T.PAPER if session.in_ring else Color(T.GOLD, 0.65 + 0.3 * beat), 7.0, true)
 	draw_set_transform(Vector2.ZERO)
 	draw_circle(center, 45.0 + 5.0 * beat, Color(T.GOLD, 0.16))
 	draw_circle(center, 31.0, Color(T.INK, 0.88))
 	draw_arc(center, 31.0, 0.0, TAU, 40, T.GOLD, 5.0, true)
+	if bell:
+		var captured := float(session.bell_ticks) / (60.0 * float(session.goal()))
+		draw_arc(center, 43.0, -PI / 2, TAU * captured - PI / 2, 64, T.PAPER, 6.0, true)
+		draw_circle(center + Vector2(0, 14), 4.0, T.GOLD)
+		draw_arc(center + Vector2(0, -11), 5, PI, TAU, 10, T.GOLD, 3, true)
+		draw_set_transform(center)
+		draw_colored_polygon(PackedVector2Array([Vector2(-18, 10), Vector2(-12, 2), Vector2(-10, -9),
+			Vector2(-5, -13), Vector2(5, -13), Vector2(10, -9), Vector2(12, 2), Vector2(18, 10)]), T.GOLD)
+		return
 	var number := str(int(session.call(&"amount")) + 1)
 	draw_string(T.font(&"num"), center + Vector2(-30, 13), number, HORIZONTAL_ALIGNMENT_CENTER, 60, 36, T.PAPER)

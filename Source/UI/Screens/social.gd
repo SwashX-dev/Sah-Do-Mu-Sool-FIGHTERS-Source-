@@ -148,6 +148,9 @@ func _build_roster(row: HBoxContainer) -> void:
 	col.add_child(Belt.make(0))
 	_people_hint = T.paragraph("", 0, &"small", T.PAPER_DIM)
 	col.add_child(_people_hint)
+	if not overlay:
+		col.add_child(Btn.make("Gift gold", &"secondary", func() -> void: App.goto(&"gifts")))
+	col.add_child(preload("res://UI/widgets/community_link.gd").make())
 
 
 func enter(args: Dictionary) -> void:

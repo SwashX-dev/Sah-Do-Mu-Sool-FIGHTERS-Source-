@@ -29,6 +29,8 @@ const FREE_STATES: Array[int] = [C.St.IDLE, C.St.WALK, C.St.RUN, C.St.SPRINT, C.
 
 var cfg: Dictionary = {}
 var sim: Sim
+## World-space goals supplied by a scenario. No simulation or network state.
+var objective_points := PackedVector2Array()
 var session: RefCounted
 var fighters: Array[FighterView] = []
 var gear: Array[Dictionary] = [] ## what each fighter wears and carries in this match
@@ -386,6 +388,10 @@ func _process(delta: float) -> void:
 			pts.append(p)
 			vels.append(f.velocity if f.state != C.St.TUMBLE else f.velocity * 0.5)
 			hs.append(f.height)
+	for goal in objective_points:
+		pts.append(goal)
+		vels.append(Vector2.ZERO)
+		hs.append(120.0)
 	for point in ultimate_fx.camera_points():
 		pts.append(point)
 		vels.append(Vector2.ZERO)
@@ -493,15 +499,11 @@ func _on_event(e: Array) -> void:
 		_sfx(&"whoosh_light", at.x, 0.45)
 	elif type == C.Ev.ULTIMATE and not cinematic and sim.loadouts[i].get("ultimate_id", sim.loadouts[i].id) != "logan":
 		_sfx(&"burst", at.x)
-	elif type == C.Ev.MARK_USED:
-		_sfx(&"guard_break", at.x, 0.75)
 	match type:
 		C.Ev.WEAPON_SPAWN, C.Ev.PICKUP, C.Ev.DISCARD:
 			if type == C.Ev.PICKUP and f:
 				at = Vector2(e[4], e[5]) / C.SUB
 			fx.weapon_burst(at, type == C.Ev.WEAPON_SPAWN, type == C.Ev.DISCARD)
-		C.Ev.MARK, C.Ev.MARK_USED:
-			fx.holy_motes(at - Vector2(0, f.height + 67), type == C.Ev.MARK_USED)
 		C.Ev.ULTIMATE:
 			if cinematic:
 				arena_view.stir(0.62)
@@ -519,8 +521,9 @@ func _on_event(e: Array) -> void:
 				arena_view.stir(1.4)
 				for other in fighters:
 					var push := other.position - at
-					if push.length() < 560.0:
-						other.belt.add_gust(Vector2(signf(push.x) * 6800, -6400) * (1.0 - push.length() / 560.0))
+					var radius := float(Sim.HEAVENFALL_RADIUS) / C.SUB
+					if push.length() < radius:
+						other.belt.add_gust(Vector2(signf(push.x) * 6800, -6400) * (1.0 - push.length() / radius))
 			elif victim >= 0 and victim < fighters.size():
 				var spot := _raw_pos(_cur, victim) - Vector2(0, fighters[victim].height * 0.55)
 				fx.finisher(spot, f.facing, f.ultimate_id, tint)
@@ -793,9 +796,12 @@ func _make_result(reason: String, winner: int) -> Dictionary:
 			"falls": int(_cur[b + C.F.FALLS]), "damage": roundi(_cur[b + C.F.DMG_DEALT] / 10.0), "hits": int(_cur[b + C.F.HITS]),
 			"max_combo": int(_cur[b + C.F.MAX_COMBO]), "stocks": int(_cur[b + C.F.STOCKS]),
 			"kind": pl.get("kind", "human"), "team": int(pl.get("team", 0)), "gear": gear[i].duplicate(true) if i < gear.size() else {},
+			"final_damage": floori(_cur[b + C.F.DAMAGE] / 10.0), "damage_taken_raw": int(_cur[b + C.F.DMG_TAKEN]),
+			"weapon": str(sim.loadouts[i].weapon.get("kind", "")) if cfg.get("weapons", true) else "",
 			"damage_taken": roundi(_cur[b + C.F.DMG_TAKEN] / 10.0), "damage_avoided": roundi(_cur[b + C.F.DMG_AVOIDED] / 10.0),
 			"signatures": _signatures[i], "ult_hits": _ult_hits[i], "custom": pl.get("custom", {}),
 			"combos": int(_cur[b + C.F.COMBOS]), "ult_uses": int(_cur[b + C.F.ULT_USES]), "pickups": int(_cur[b + C.F.PICKUPS])})
+		list[i].merge(sim.stats(i))
 	var team := int(players[winner].get("team", 0)) if winner >= 0 and winner < players.size() else 0
 	return {"mode": str(cfg.get("mode", "local")), "winner": winner, "winner_team": team, "local_slot": local_slot, "match_id": str(cfg.get("match_id", "")),
 		"duration_ticks": int(_cur[C.H.TICK]), "reason": reason, "difficulty": str(cfg.get("difficulty", "normal")), "players": list}
@@ -868,7 +874,8 @@ func reset_positions() -> void:
 		var b := C.H.SIZE + i * C.F.SIZE
 		for k: int in [C.F.VX, C.F.VY, C.F.KBX, C.F.KBY, C.F.HITLAG, C.F.HITSTUN, C.F.CHARGE, C.F.STATE_T, C.F.STATE_D, C.F.MOVE_T, C.F.COMBO_HITS, C.F.DAMAGE,
 				C.F.CD_N, C.F.CD_S, C.F.CD_U, C.F.CD_D, C.F.BUF_BTN, C.F.BUF_T, C.F.FLAGS, C.F.RECOVERY_USED, C.F.AIRDODGE_USED,
-				C.F.MARK, C.F.ULT_T, C.F.ULT_AGE, C.F.ULT_STAGE, C.F.ULT_AUX, C.F.ULT_AUX2, C.F.RATE_ACCUM, C.F.DRAW_T, C.F.DRAW_X, C.F.DRAW_Y,
+				C.F.AIR_SHOTS, C.F.OFFSTAGE, C.F.AERIAL_HIT, C.F.EVADED,
+				C.F.MARK, C.F.MARKS, C.F.ULT_T, C.F.ULT_AGE, C.F.ULT_STAGE, C.F.ULT_AUX, C.F.ULT_AUX2, C.F.RATE_ACCUM, C.F.DRAW_T, C.F.DRAW_X, C.F.DRAW_Y,
 				C.F.INVULN, C.F.GRAB_T, C.F.GRAB_IMM, C.F.HIT_MASK, C.F.LAST_HIT_T, C.F.DROP_T, C.F.FASTFALL,
 				C.F.ULT_X, C.F.ULT_Y, C.F.ULT_MASK, C.F.SLOW_T, C.F.GUARD_T, C.F.WIND_T, C.F.AIM, C.F.WEAPON_DROP_DUR, C.F.WEAPON_DROP_MAX]:
 			s[b + k] = 0

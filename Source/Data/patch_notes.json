@@ -2,6 +2,48 @@
   "schema": 1,
   "releases": [
     {
+      "version": "2.1.0",
+      "display_version": "2.1",
+      "name": "RIVALS & LEGACY",
+      "published": true,
+      "release_date": "2026-12-28",
+      "artwork": "res://Assets/UI/rivals_legacy.png",
+      "story": [
+        "Three new chapters add 45 missions, bringing Story Mode to 90. Pick a training partner in Friendly Competition, fight for the bell in The Instructor Games and face Master George in The Master’s Standard.",
+        "Train with Kaden, Jonathan or Jovanni. Your choice determines who fights at your side in the Chapter 4 finale."
+      ],
+      "event": [
+        "The OG Founders Event runs for seven days from the release of 2.1. Open the event timer and claim your rewards online before time runs out.",
+        "Collect 50,000 coins, five Gold Character Tokens, five Gold Rarity Tokens and nine exclusive cosmetics, including the OG uniform, weapon skin and knockout effect."
+      ],
+      "minigames": [
+        "Control the moving zone in King of the Dojo, catch a throw in Dodgeball, outlast the rising heat in The Floor Is Lava or trade blows in Staff Frenzy. Play locally or in a private room."
+      ],
+      "balance_changes": [
+        "Kyle’s Holy Spin Kick launches harder and marks a rival for two knockouts. Kyle deals 50% more damage on every follow-up hit. The kick itself can score the first knockout. A second kick refreshes the mark without stacking the bonus.",
+        "Kaden can steer Heavenfall toward its landing marker. Aim for the center for the strongest launch. The shockwave expands to a radius of 680 pixels, up from 560.",
+        "Mason’s Holy Rosary heals 35 percentage points and lasts 18 seconds, up from 15. He takes 45% less damage and 40% less knockback, moves 15% faster and gets one chance to survive a lethal launch.",
+        "Nolan’s shockwave reaches 550 pixels, up from 440. For 10 seconds, affected rivals attack 25% slower while Nolan moves 20% faster and attacks 15% faster.",
+        "Owen commits to a direction when he starts Touchdown. Dodge the tackle and you get 12 extra frames to punish a miss.",
+        "Anne Marie’s Twin Tempest pulls from 570 pixels away, up from 480. Its final burst reaches 345 pixels, up from 300.",
+        "Natalie can activate High Honor directly from a grounded block. Her counter reaches 340 pixels, up from 320."
+      ],
+      "rewards": [
+        "Your first solo Grandmaster Trial win pays 50,000 coins and unlocks Grandmaster Slayer gear and the Broken Cane icon. Clear Two Against the Master for 25,000 coins, Twin Crimson and Brothers in Arms rewards.",
+        "Track 17 achievements and showcase your rewards on your profile. Earn Skybreaker with 100 aerial knockouts or unlock The Original Rival by clearing all 45 new missions."
+      ],
+      "community": [
+        "Send gold to another player in your room and review your gift history. Redeem promotional codes from the Shop or Settings.",
+        "Use the Discord button above to join the official community, find sparring partners and share feedback."
+      ],
+      "bug_fixes": [
+        "Tank tops and sleeveless uniforms now show bare arms across the roster."
+      ],
+      "performance": [
+        "The menu, Shop and patch notes share one event clock. Switching screens reuses the latest countdown without a new network request."
+      ]
+    },
+    {
       "version": "2.0.0",
       "display_version": "2.0",
       "name": "The Legacy Update",

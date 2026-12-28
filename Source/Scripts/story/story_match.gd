@@ -22,7 +22,7 @@ const MASTERY_STRIP := "res://UI/widgets/mastery_strip.gd"
 const GAUNTLET_HEAL := 300 ## tenths of a percent recovered between gauntlet rounds
 const LOST := {
 	"stocks": "You ran out of stocks.", "ally": "Your partner ran out of stocks.", "time": "Time ran out before the objective was done.",
-	"limit": "You took too much damage.",
+	"limit": "You took too much damage.", "jumps": "You used too many jumps. Double jumps count too.",
 }
 
 enum Mode { IDLE, STARTING, PLAYING, PAUSED, RESULT }
@@ -131,11 +131,12 @@ func _build_hud() -> void:
 	_hud_box = panel
 	var rows := T.vbox(4)
 	panel.add_child(rows)
-	_title = T.label("", &"small", T.PAPER_MUTE)
+	_title = T.paragraph("", 480, &"small", T.PAPER_DIM)
 	rows.add_child(_title)
 	_objective = T.paragraph("", 480, &"small", T.PAPER)
 	rows.add_child(_objective)
-	_count = T.label("", &"h3", T.GOLD)
+	_count = T.paragraph("", 480, &"h3", T.GOLD)
+	_count.add_theme_font_size_override(&"font_size", mini(36, T.scaled(32)))
 	rows.add_child(_count)
 	_bonus_label = T.paragraph("", 480, &"small")
 	rows.add_child(_bonus_label)
@@ -147,7 +148,8 @@ func _build_hud() -> void:
 	_say_box.offset_top = 236
 	_say_box.visible = false
 	add_child(_say_box)
-	_say = T.label("", &"h3", T.PAPER)
+	_say = T.paragraph("", 880, &"h3", T.PAPER)
+	_say.add_theme_font_size_override(&"font_size", mini(34, T.scaled(30)))
 	_say.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_say_box.add_child(_say)
 
@@ -307,6 +309,10 @@ func _start_round() -> void:
 	view.call(&"setup", cfg, session)
 	view.connect(&"finished", _on_finished.bind(view), CONNECT_DEFERRED)
 	_viewport.add_child(view)
+	if _kind in ["bell", "landing"]:
+		_frame_target(session.marker())
+		session.target_changed.connect(_frame_target)
+	Markers.dress_arena(view, int(mission.get("chapter", 0)), _round)
 	view.call(&"set_paused", true)
 	var markers := Markers.new()
 	markers.session = session
@@ -315,10 +321,19 @@ func _start_round() -> void:
 	_hud_box.visible = true
 	_say_box.visible = false
 	_mode = Mode.STARTING
-	if _part.has("say"):
+	if _kind == "exchange":
+		_speak("Loan", "Bamboo staff" if _round == 0 else "Dual short swords")
+	elif _part.has("say"):
 		_speak(str(_part["say"][0]), str(_part["say"][1]), 5.5)
+	elif not session.steps.is_empty() and not session.steps[0]["say"].is_empty():
+		_speak(str(session.steps[0]["say"][0]), str(session.steps[0]["say"][1]), 5.5)
 	_play_focus.grab_focus()
 	_refresh_hud()
+
+
+## Keep the scoring floor visible even when both fighters are off to one side.
+func _frame_target(at: Vector2) -> void:
+	view.objective_points = PackedVector2Array([at])
 
 
 ## A trial changes pace each time the instructor loses a stock.
@@ -398,22 +413,28 @@ func _resume() -> void:
 		_begin()
 
 
-func _on_finished(_result: Dictionary, from: Node) -> void:
+func _on_finished(result: Dictionary, from: Node) -> void:
 	if from != view or session == null or session.sim == null or _mode == Mode.RESULT:
 		return
 	var won := session.outcome == 1
 	if session.outcome == 0 and session.steps.is_empty():
 		won = session.sim.is_winner(0)
+	if boss in ["duel", "coop"] and won:
+		var george := session.enemies[0]
+		won = result.get("reason") == "stocks" and session.sim.S[C.H.R1] == 0 and session.value(george, C.F.FALLS) == 3 and session.value(george, C.F.STOCKS) == 0
+		if not won:
+			session.reason = "time"
 	_secret = _secret or session.secret
 	var totals := _totals()
 	if won and _round + 1 < _rounds:
 		_carry = totals
 		_entry = totals.duplicate()
 		_round += 1
-		# Stocks and damage carry over inside a gauntlet. A new part starts fresh.
-		var same := _round < Setup.opening_rounds(mission)
+		# The rotation carries all damage. Only the gauntlet allows a breather.
+		var same := _round < Setup.opening_rounds(mission) and _kind in ["gauntlet", "rotation"]
 		_carry_stocks = maxi(1, session.value(0, C.F.STOCKS)) if same else 0
-		_carry_damage = maxi(0, session.value(0, C.F.DAMAGE) - GAUNTLET_HEAL) if same else 0
+		var heal := GAUNTLET_HEAL if _kind == "gauntlet" else 0
+		_carry_damage = maxi(0, session.value(0, C.F.DAMAGE) - heal) if same else 0
 		_start_round()
 		return
 	_show_result(won, totals)
@@ -462,7 +483,10 @@ func _show_result(won: bool, totals: Dictionary) -> void:
 	elif not won:
 		if _can_retry_part():
 			lines[0] = _heading()
-		lines.append(LOST.get(session.reason, LOST["stocks"]) if boss == "" else str(mission.get("objective", "")))
+		if boss in ["duel", "coop"] and session.reason == "time":
+			lines.append("Time expired. Take all three of Master George's stocks before the bell.")
+		else:
+			lines.append(LOST.get(session.reason, LOST["stocks"]) if boss == "" else str(mission.get("objective", "")))
 	lines.append("Hits %d   Best combo %d   Dealt %d%%   Taken %d%%   Time %s" % [totals["hits"], totals["combo"],
 		roundi(totals["dealt"] / 10.0), roundi(totals["taken"] / 10.0), _clock(int(totals["ticks"]) / C.TICK_RATE)])
 	_summary.text = "\n".join(lines)
@@ -487,7 +511,8 @@ func _show_result(won: bool, totals: Dictionary) -> void:
 func _save_result() -> void:
 	var text := "Progress saved."
 	if boss != "":
-		var saved := Boss.finish(boss, {"won": _outcome["won"], "ticks": _outcome["ticks"], "damage": int(_outcome["dealt"]) / 10})
+		var saved := Boss.finish(boss, {"won": _outcome["won"], "ticks": _outcome["ticks"],
+			"damage": int(_outcome["dealt"]) / 10, "run_id": _run_id}, view, session)
 		_unsaved = not saved["saved"]
 		var news := PackedStringArray()
 		for badge: Dictionary in saved["badges"]:
@@ -496,10 +521,15 @@ func _save_result() -> void:
 			news.append("New personal best")
 		text = "\n".join(news) if not news.is_empty() else "Result saved."
 	else:
-		_unsaved = not Progress.complete(mission, _stars, _secret)
+		var first := Progress.stars(str(mission.id)) == 0
+		_unsaved = not Progress.complete(mission, _stars, _secret, difficulty)
+		if first and not _unsaved:
+			var reward: Variant = mission.get("reward", 0)
+			text = "First clear  +%d coins" % int(reward.get("coins", 0) if reward is Dictionary else reward)
 	_note.text = "Progress was not saved. Retry the save before you leave." if _unsaved else text
 	_note.visible = true
 	_save_retry.visible = _unsaved
+	_retry.disabled = _unsaved
 	if not _unsaved:
 		if boss == "":
 			_award_mastery()
@@ -544,7 +574,7 @@ func _exit_to_story() -> void:
 		App.goto(&"dojo_hub")
 	else:
 		var after: bool = _mode == Mode.RESULT and _outcome.get("won") == true
-		App.goto(&"story", {"id": str(mission.get("id", "")), "after": after})
+		App.goto(&"story", {"id": str(mission.get("id", "")), "after": after, "secret": after and _secret})
 
 
 # ---------------------------------------------------------------- bonus
@@ -612,14 +642,30 @@ func _progress_text() -> String:
 		match str(now["do"]):
 			"survive":
 				text = "%s  %s" % ["Protect " + str(view.cfg["players"][1]["name"]) if session.protect else now["text"], _clock(goal - done)]
+				if session.exam and session.secret_falls > 0:
+					text += "\nYour KOs  %d / %d" % [session.value(0, C.F.KOS), session.secret_falls]
+			"bell":
+				text = "Bell  %.1f / %d s" % [float(session.bell_ticks) / C.TICK_RATE, goal]
 			"damage":
 				text = "%s  %d%% / %d%%" % [now["text"], done, goal]
+		match _kind:
+			"limited_jump":
+				text += "\nJumps  %d / %d" % [session.jumps, session.jump_limit]
+			"rotation":
+				text += "\nOpponent  %d / %d" % [_round + 1, Setup.opening_rounds(mission)]
+			"exchange":
+				text = "%s  •  %d / 2" % ["Staff" if _round == 0 else "Dual swords", _round + 1]
+			"riposte":
+				text = "Counter now!" if session._opening > 0 else "Counters  %d / %d" % [done, goal]
+			"demo":
+				if session.showing:
+					text = "Watch your instructor"
 		if session.steps.size() > 1:
 			text = "%d of %d:  %s" % [session.step + 1, session.steps.size(), text]
 		if session.limit > 0:
 			text += "\nDamage taken  %d%% / %d%%" % [session.value(0, C.F.DMG_TAKEN) / 10, session.limit]
 		return text
-	if _kind == "gauntlet":
+	if _kind in ["gauntlet", "tournament"]:
 		return "Opponent  %d / %d" % [_round + 1, Setup.opening_rounds(mission)]
 	var left := 0
 	for i in session.enemies:

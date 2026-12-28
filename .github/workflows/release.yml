@@ -1,6 +1,6 @@
 name: Release
 
-# Push a tag such as v2.0.0 to build, test and publish. A manual run builds and tests everything
+# Push a tag such as v2.1.0 to build, test and publish. A manual run builds and tests everything
 # and publishes only when "publish" is ticked. Pushing the branch "release-check" builds and tests without publishing.
 on:
   push:
@@ -73,34 +73,22 @@ jobs:
           - os: ${{ inputs.mac_runner || 'macos-26-intel' }}
             part: "1/1"
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 45
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
           sparse-checkout: |
+            .github/actions/import-assets
             Source
             Tools/build
       - name: Install Godot (pinned, checked by SHA-512)
         run: |
           python3 Tools/build/setup_godot.py --dir "$RUNNER_TEMP/godot" | tee setup.log
           echo "GODOT=$(tail -1 setup.log | tr -d '\r')" >> "$GITHUB_ENV"
-      - name: Reuse the imported assets of an earlier run
-        id: assets
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      - uses: ./.github/actions/import-assets
         with:
-          path: Source/.godot
-          key: godot-4.7.2-${{ runner.os }}-${{ hashFiles('Tools/build/setup_godot.py', 'Source/project.godot', 'Source/**/*.import', 'Source/**/*.webp', 'Source/**/*.png', 'Source/**/*.ogg', 'Source/**/*.wav', 'Source/**/*.mp3', 'Source/**/*.ttf', 'Source/**/*.otf', 'Source/**/*.svg') }}
-          restore-keys: godot-4.7.2-${{ runner.os }}-
-      - name: Import the assets (only what the cache does not hold, by checksum)
-        run: python3 Tools/build/package.py import --godot "$GODOT" --keep-going
-      - name: Keep the imported assets for later runs
-        if: steps.assets.outputs.cache-hit != 'true' && startsWith(matrix.part, '1/')
-        continue-on-error: true
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: Source/.godot
-          key: ${{ steps.assets.outputs.cache-primary-key }}
+          test-part: ${{ matrix.part }}
       - name: Run the headless tests (Windows and macOS)
         run: python3 Tools/build/run_tests.py --godot "$GODOT" --part ${{ matrix.part }}
 
@@ -119,20 +107,14 @@ jobs:
         with:
           persist-credentials: false
           sparse-checkout: |
+            .github/actions/import-assets
             Source
             Tools/build
       - name: Install Godot and templates (pinned, checked by SHA-512)
         run: |
           python3 Tools/build/setup_godot.py --dir "$RUNNER_TEMP/godot" --templates | tee setup.log
           echo "GODOT=$(tail -1 setup.log | tr -d '\r')" >> "$GITHUB_ENV"
-      - name: Reuse the imported assets of an earlier run
-        id: assets
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: Source/.godot
-          key: godot-4.7.2-${{ runner.os }}-${{ hashFiles('Tools/build/setup_godot.py', 'Source/project.godot', 'Source/**/*.import', 'Source/**/*.webp', 'Source/**/*.png', 'Source/**/*.ogg', 'Source/**/*.wav', 'Source/**/*.mp3', 'Source/**/*.ttf', 'Source/**/*.otf', 'Source/**/*.svg') }}
-      - name: Import assets
-        run: python3 Tools/build/package.py import --godot "$GODOT"
+      - uses: ./.github/actions/import-assets
       - name: Export and package the portable game
         run: |
           python3 Tools/build/package.py export --godot "$GODOT" --platform windows --out build/windows
@@ -180,20 +162,14 @@ jobs:
         with:
           persist-credentials: false
           sparse-checkout: |
+            .github/actions/import-assets
             Source
             Tools/build
       - name: Install Godot and templates (pinned, checked by SHA-512)
         run: |
           python3 Tools/build/setup_godot.py --dir "$RUNNER_TEMP/godot" --templates | tee setup.log
           echo "GODOT=$(tail -1 setup.log | tr -d '\r')" >> "$GITHUB_ENV"
-      - name: Reuse the imported assets of an earlier run
-        id: assets
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: Source/.godot
-          key: godot-4.7.2-${{ runner.os }}-${{ hashFiles('Tools/build/setup_godot.py', 'Source/project.godot', 'Source/**/*.import', 'Source/**/*.webp', 'Source/**/*.png', 'Source/**/*.ogg', 'Source/**/*.wav', 'Source/**/*.mp3', 'Source/**/*.ttf', 'Source/**/*.otf', 'Source/**/*.svg') }}
-      - name: Import assets
-        run: python3 Tools/build/package.py import --godot "$GODOT"
+      - uses: ./.github/actions/import-assets
       - name: Export
         run: python3 Tools/build/package.py export --godot "$GODOT" --platform macos --out build/macos
       - name: Add licences, sign ad hoc, verify the signature and the microphone rights

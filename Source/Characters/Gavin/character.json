@@ -14,7 +14,7 @@
   "description": "Pressure opponents with quick elbows and knees. Use a teep to open up space.",
   "style": "Muay Thai",
   "signature": {"name": "Close pressure", "text": "Chain a lead jab and cross into a roundhouse, or check a strike and answer with an elbow."},
-  "stats": {"speed": 3, "power": 3, "jump": 3, "agility": 5, "weight": 3, "defense": 3, "attack_speed": 4, "recovery": 3, "knockback": 2, "stamina": 4, "reach": 3},
+  "stats": {"speed": 4, "power": 4, "jump": 3, "agility": 5, "weight": 3, "defense": 4, "attack_speed": 4, "recovery": 4, "knockback": 4, "stamina": 4, "reach": 3},
   "theme": {"primary": "#167050", "accent": "#c1ffe3"},
   "hurtboxes": {"stand": [[-16, -175, 33, 38], [-21, -139, 42, 74], [-22, -67, 44, 67]], "crouch": [[-25, -110, 50, 110]], "air": [[-19, -172, 38, 58], [-22, -116, 44, 93]], "down": [[-80, -33, 160, 33]]},
   "movement": {"half_width": 21},
@@ -79,14 +79,14 @@
       ]},
     "special_n": {"name": "Elbow to Knee", "anim": "special_n", "total": 42, "iasa": 37, "keys": [[0, 0], [6, 1], [14, 2], [19, 3], [29, 4]], "motion": [{"at": 3, "vx": 260, "set": true}, {"at": 10, "vx": 280, "set": true}], "stamina": 140, "cooldown": 54, "extra": {"float": [0, 18, 50], "drift": 25}, "trail": "foot",
       "hits": [
-        {"from": 6, "to": 8, "box": [0, -147, 79, 49], "dmg": 40, "angle": 15, "base_kb": 112, "growth": 36, "hitstun": 14, "group": 0, "kind": "hand"},
-        {"from": 14, "to": 18, "box": [0, -134, 90, 74], "dmg": 72, "angle": 61, "base_kb": 601, "growth": 935, "hitstun": 12, "group": 1, "kind": "heavy"}
+        {"from": 6, "to": 8, "box": [0, -147, 86, 49], "dmg": 40, "angle": 15, "base_kb": 112, "growth": 36, "hitstun": 14, "group": 0, "kind": "hand"},
+        {"from": 14, "to": 18, "box": [0, -134, 99, 74], "dmg": 78, "angle": 61, "base_kb": 645, "growth": 1130, "hitstun": 12, "group": 1, "kind": "heavy"}
       ]},
-    "special_s": {"name": "Flying Knee", "anim": "special_s", "total": 44, "iasa": 39, "keys": [[0, 0], [5, 1], [11, 2], [17, 3], [25, 4], [34, 5]], "motion": [{"at": 0, "vx": 0, "set": true}, {"at": 5, "vx": 690, "vy": -392, "set": true}, {"at": 16, "vx": 235, "set": true}], "stamina": 130, "cooldown": 52, "cancel": {"from": 99, "into": [], "hit_from": 21, "hit_into": ["jump", "light_up"]}, "extra": {"drift": 15}, "trail": "foot",
+    "special_s": {"name": "Flying Knee", "anim": "special_s", "total": 44, "iasa": 39, "keys": [[0, 0], [5, 1], [11, 2], [17, 3], [25, 4], [34, 5]], "motion": [{"at": 0, "vx": 0, "set": true}, {"at": 5, "vx": 690, "vy": -392, "set": true}, {"at": 16, "vx": 235, "set": true}], "stamina": 130, "cooldown": 52, "cancel": {"from": 99, "into": [], "hit_from": 21, "hit_into": ["jump", "light_up"]}, "extra": {"drift": 25}, "trail": "foot",
       "hits": [
-        {"from": 11, "to": 16, "box": [0, -125, 90, 76], "dmg": 95, "angle": 48, "base_kb": 611, "growth": 1140, "hitstun": 12, "group": 0, "kind": "heavy"}
+        {"from": 11, "to": 16, "box": [0, -125, 90, 76], "dmg": 102, "angle": 48, "base_kb": 640, "growth": 1250, "hitstun": 12, "group": 0, "kind": "heavy"}
       ]},
-    "special_u": {"name": "Rising Knee", "anim": "special_u", "total": 45, "iasa": 45, "keys": [[0, 0], [5, 1], [8, 2], [18, 3], [28, 4]], "motion": [{"at": 0, "vx": 0, "vy": 0, "set": true}, {"at": 5, "vx": 235, "vy": -1520, "set": true}], "invuln": [4, 7], "stamina": 120, "cooldown": 0, "landing_lag": 17, "extra": {"recovery": true, "helpless": true, "drift": 53}, "trail": "foot",
+    "special_u": {"name": "Rising Knee", "anim": "special_u", "total": 45, "iasa": 45, "keys": [[0, 0], [5, 1], [8, 2], [18, 3], [28, 4]], "motion": [{"at": 0, "vx": 0, "vy": 0, "set": true}, {"at": 5, "vx": 235, "vy": -1520, "set": true}], "invuln": [4, 7], "stamina": 120, "cooldown": 0, "landing_lag": 17, "extra": {"recovery": true, "helpless": true, "drift": 65}, "trail": "foot",
       "hits": [
         {"from": 8, "to": 11, "box": [-13, -186, 86, 123], "dmg": 80, "angle": 79, "base_kb": 650, "growth": 830, "hitstun": 11, "group": 0, "kind": "heavy"},
         {"from": 12, "to": 17, "box": [-10, -183, 78, 114], "dmg": 53, "angle": 79, "base_kb": 535, "growth": 600, "hitstun": 9, "group": 0, "kind": "foot"}

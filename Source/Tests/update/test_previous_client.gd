@@ -1,6 +1,6 @@
 extends SceneTree
 ## Compile the external live observer and exercise its shop and save assertions
-## before publishing. The real old binaries still run in the post-release jobs.
+## before publishing. Hosted rehearsals and live checks use the real old binaries.
 
 const Files = preload("res://Scripts/meta/user_files.gd")
 const Smoke = preload("res://Scripts/update/smoke_test.gd")
@@ -27,17 +27,17 @@ func _run() -> void:
 	var probe: Node = script.new()
 	probe._events = Files.base() + "events.txt"
 	probe._snapshot = Files.base() + "seed.json"
-	probe._previous = "1.1.2"
-	probe._expected = "2.0.0"
-	probe.name = "Probe"
-	root.add_child(probe) # _ready refuses to run outside GitHub's machines and asks to quit, the checks below still run.
+	# Keep the probe detached. Only the hosted, packaged client may execute its _ready().
+	probe._previous = "1.1.2" if OS.get_cmdline_user_args().has("1.1.2") else "2.0.0"
+	probe._expected = Smoke.RELEASE_VERSION
 	_check(root.get_node("Updater").current_version() == Smoke.RELEASE_VERSION and probe.TITLES.has(Smoke.RELEASE_VERSION),
 		"the observer and the self-check know this version")
-	_check(_check_reload(probe), "1.1.2 purchases and a schema 3 save survive the migration and repeated loads")
-	_check(probe._verify_content(), "the observer finds the content of this version")
+	_check(_check_reload(probe), "%s purchases and progress survive migration and repeated loads" % probe._previous)
+	_check(probe._verify_content(root.get_node("Content")), "the observer finds the content of this version")
 	if _failed:
 		print(FileAccess.get_file_as_string(probe._events))
 	probe.free()
+	Files.cleanup()
 	quit(1 if _failed else 0)
 
 
@@ -54,8 +54,11 @@ func _check_reload(probe: Node) -> bool:
 		return false
 	save.profile.coins = 12345
 	save.grant("kyle", "rare")
-	if not probe._seed_expansion(save, controls) or not settings.save_file() or not controls.save_bindings() \
-			or not save.commit() or not _write_schema_3(save) or not probe._seed_snapshot(save, settings, controls):
+	if not probe._seed_expansion(save, controls) or not settings.save_file() or not controls.save_bindings():
+		return false
+	if probe._previous == "2.0.0" and not probe._seed_legacy(save):
+		return false
+	if not save.commit() or not _write_previous(save, probe.SAVE_SCHEMAS[probe._previous]) or not probe._seed_snapshot(save, settings, controls):
 		return false
 	for _i in 3:
 		save.load_profile()
@@ -66,14 +69,17 @@ func _check_reload(probe: Node) -> bool:
 	return true
 
 
-## Puts the same profile on disk the way 1.1.2 wrote it: schema 3, without the sections and gear slots of 2.0.
-func _write_schema_3(save: Node) -> bool:
+## Remove sections that did not exist in the previous save and recalculate the envelope checksum.
+func _write_previous(save: Node, schema: int) -> bool:
 	var old: Dictionary = save.profile.duplicate(true)
-	old.schema = 3
-	for section: String in ["story", "custom_fighters", "mastery", "daily_login", "social", "voice", "patch_notes"]:
+	old.schema = schema
+	for section: String in ["achievements", "gifts", "promotions", "showcase", "minigames", "item_acquired", "founders_claimed_at", "rule_presets"]:
 		old.erase(section)
+	if schema == 3:
+		for section: String in ["story", "custom_fighters", "mastery", "daily_login", "social", "voice", "patch_notes"]:
+			old.erase(section)
 	var data := JSON.stringify(old, "", true, true)
-	var envelope := {"format": save.FORMAT, "schema": 3, "sha256": save._digest(data), "data": data}
+	var envelope := {"format": save.FORMAT, "schema": schema, "sha256": save._digest(data), "data": data}
 	if not Files.write_atomic(save.dir + save.FILE, JSON.stringify(envelope)):
 		return false
 	save.profile = old

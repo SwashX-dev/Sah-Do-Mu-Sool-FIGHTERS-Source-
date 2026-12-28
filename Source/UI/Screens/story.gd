@@ -6,12 +6,19 @@ const Stars := preload("res://UI/widgets/stars.gd")
 const Cycler := preload("res://UI/widgets/cycler.gd")
 const Custom := preload("res://Scripts/story/custom_fighter.gd")
 const Setup := preload("res://Scripts/story/story_setup.gd")
+const PLATES := "res://Assets/Story/rivals.png"
+const MUSIC := {4: &"friendly_rivalry", 5: &"high_honor", 6: &"instructors_trial"}
 const MISSION_TYPES := {
 	"duel": "Duel", "sudden": "One-fall match", "hits": "Strike drill", "damage": "Damage target", "survive": "Survival",
 	"combo": "Combo drill", "recovery": "Recovery", "weapon": "Weapons match", "unarmed": "Unarmed match", "armed": "Weapon training",
 	"team": "Team battle", "ffa": "Free-for-all", "protect": "Protect your partner", "gauntlet": "Gauntlet",
 	"traverse": "Agility course", "counter": "Counter drill", "aerial": "Aerial drill", "precision": "Precision drill",
-	"launch": "Knockback trial", "technique": "Technique lesson", "evaluation": "Final evaluation"
+	"launch": "Knockback trial", "technique": "Technique lesson", "evaluation": "Final evaluation",
+	"bell": "Capture the Bell", "guard": "Protect the Instructor", "exchange": "Weapon Exchange",
+	"rotation": "Rotating Opponents", "limited_jump": "Limited Jump Challenge", "landing": "Precision Landing",
+	"demo": "Instructor Demonstration", "riposte": "Counterattack Trial", "team_survival": "Team Survival",
+	"tournament": "Sudden Death Tournament", "no_ultimate": "No Ultimate Challenge", "mirror": "Opponent Moveset Challenge",
+	"assist": "Partner drill",
 }
 
 static var _level := "normal"
@@ -38,6 +45,7 @@ var _bonus: Label
 var _reward: Label
 var _play: Button
 var _read: Button
+var _ending: Button
 var _difficulty: Control
 var _conversation: VBoxContainer
 var _scene: Control
@@ -55,6 +63,13 @@ var _epilogue := false
 var _answered := false
 var _choice_box: VBoxContainer
 var _skip: Button
+var _aside: Button
+var _return_lines: Array = []
+var _return_line := 0
+var _caption: VBoxContainer
+var _plate := -1
+var _wipe := 0.0
+var _transition: Tween
 
 
 func _ready() -> void:
@@ -78,8 +93,11 @@ func enter(args: Dictionary) -> void:
 	_heading = header("Story Mode")
 	_heading.add_child(T.label("%d / %d cleared" % [cleared, missions.size()], &"small", T.PAPER_DIM))
 	_heading.add_child(T.label("%d / %d stars" % [earned, missions.size() * 3], &"label", T.GOLD))
-	_heading.add_child(Btn.make("My Fighter", &"secondary", func() -> void: App.goto(&"creator")))
-	_heading.add_child(Btn.make("Dojo Hub", &"secondary", func() -> void: App.goto(&"dojo_hub")))
+	var creator := Btn.make("My Fighter", &"secondary", func() -> void: App.goto(&"creator"))
+	var hub := Btn.make("Dojo Hub", &"secondary", func() -> void: App.goto(&"dojo_hub"))
+	for button: Button in [creator, hub]:
+		button.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		_heading.add_child(button)
 	var content := body(0, 166)
 	_browser = T.vbox(18)
 	content.add_child(_browser)
@@ -87,7 +105,10 @@ func enter(args: Dictionary) -> void:
 	if _chapters.is_empty():
 		_browser.add_child(T.label("No story missions available.", &"h3"))
 		return
-	var chapters := T.hbox(10)
+	var chapters := GridContainer.new()
+	chapters.columns = 3
+	chapters.add_theme_constant_override(&"h_separation", 10)
+	chapters.add_theme_constant_override(&"v_separation", 6)
 	_browser.add_child(chapters)
 	for i in _chapters.size():
 		var group := _chapters[i]
@@ -95,9 +116,9 @@ func enter(args: Dictionary) -> void:
 		for m: Dictionary in group:
 			count += int(StoryProgress.stars(m.id) > 0)
 		var chapter_title := str(_books[i].title)
-		var tab := _choice("%02d    %s" % [i + 1, chapter_title.to_upper()], 26, 18, 182)
+		var tab := _choice("%02d   %s" % [i + 1, chapter_title.to_upper()], 26, 16, 146)
 		tab.name = "Chapter%d" % (i + 1)
-		tab.custom_minimum_size.y = 70
+		tab.custom_minimum_size.y = 54
 		tab.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		var bosses: Array = group[-1].get("opponents", [])
 		var boss := str(bosses[0]) if not bosses.is_empty() else ""
@@ -114,6 +135,9 @@ func enter(args: Dictionary) -> void:
 	_list = T.vbox(3)
 	_scroll = T.scroll(_list)
 	nav.add_child(_scroll)
+	var rating := T.label("3 STARS    /    Clear  •  No stocks lost  •  Bonus", &"small", T.PAPER_DIM)
+	rating.add_theme_font_size_override(&"font_size", mini(26, T.scaled(22)))
+	nav.add_child(rating)
 	_resume = Btn.make("Continue Story", &"secondary", _continue_story)
 	_resume.visible = not _next.is_empty() and cleared < missions.size()
 	nav.add_child(_resume)
@@ -122,7 +146,7 @@ func enter(args: Dictionary) -> void:
 	if not _find_mission(target) and not _find_mission(_next):
 		_open_chapter(0, 0, false)
 	if args.get("after") == true and not _mission.is_empty():
-		_begin_epilogue()
+		_begin_epilogue(args.get("secret") == true)
 
 
 func _browser_prompts() -> void:
@@ -166,7 +190,7 @@ func _draw_badge(b: Button, count: int, total: int, boss: String) -> void:
 	var full := count == total
 	var color := T.GOLD if full else T.PAPER_DIM
 	var side := b.size.y - 6
-	_draw_bust(b, boss, Rect2(b.size.x - 174, 3, side, side))
+	_draw_bust(b, boss, Rect2(b.size.x - 143, 3, side, side))
 	var badge := Rect2(b.size.x - 94, b.size.y * 0.5 - 17, 80, 34)
 	b.draw_rect(badge, Color(T.INK, 0.52))
 	if full:
@@ -188,7 +212,9 @@ func _find_mission(id: String) -> bool:
 func _open_chapter(index: int, row: int = -1, focus: bool = true) -> void:
 	_chapter = index
 	_selected = -1
-	if AudioDirector.has_method(&"play_chapter_music"):
+	if MUSIC.has(index + 1):
+		AudioDirector.play_music(MUSIC[index + 1])
+	elif AudioDirector.has_method(&"play_chapter_music"):
 		AudioDirector.call(&"play_chapter_music", index + 1)
 	else:
 		AudioDirector.play_music(&"menu")
@@ -213,7 +239,7 @@ func _open_chapter(index: int, row: int = -1, focus: bool = true) -> void:
 		b.custom_minimum_size.y = 49
 		if not available:
 			b.add_theme_color_override(&"font_color", T.PAPER_MUTE)
-		b.draw.connect(_draw_row.bind(b, i, score, available))
+		b.draw.connect(_draw_row.bind(b, i, score, available, StoryProgress.advanced(m.id)))
 		b.focus_entered.connect(_select.bind(i))
 		b.pressed.connect(_inspect.bind(i))
 		_list.add_child(b)
@@ -239,10 +265,12 @@ func _reveal_selection() -> void:
 		_scroll.ensure_control_visible(_rows[_selected])
 
 
-func _draw_row(b: Button, index: int, score: int, available: bool) -> void:
+func _draw_row(b: Button, index: int, score: int, available: bool, advanced: bool) -> void:
 	var center := b.size.y * 0.5
 	var tint := T.PAPER if available else T.PAPER_MUTE
 	b.draw_string(T.font(&"num"), Vector2(16, center + 8), "%02d" % (index + 1), HORIZONTAL_ALIGNMENT_CENTER, 34, 22, tint)
+	if advanced:
+		b.draw_polyline(PackedVector2Array([Vector2(41, center), Vector2(46, center + 5), Vector2(55, center - 6)]), T.GOLD, 3.0, true)
 	if not available:
 		var at := Vector2(b.size.x - 34, center)
 		b.draw_arc(at - Vector2(0, 2), 6, PI, TAU, 14, tint, 2.5, true)
@@ -295,17 +323,20 @@ func _select(index: int) -> void:
 	var reward: Variant = _mission.get("reward", 0)
 	var coins := int(reward.get("coins", 0)) if reward is Dictionary else int(reward)
 	_reward.text = "%d coins  /  %s" % [coins, "Claimed" if score > 0 else "First clear"]
+	if score > 0:
+		_reward.text += "  /  Advanced " + ("cleared" if StoryProgress.advanced(_mission.id) else "pending")
 	if index == _rows.size() - 1:
 		var badge: Dictionary = _books[_chapter].badge
 		_reward.text += "  /  Badge: %s" % badge.name
-		if int(_mission.get("secret_falls", 0)) > 0:
-			_reward.text += "  /  " + ("You beat the master" if StoryProgress.beat_the_master() else "Secret: beat him outright")
+		if int(_mission.get("secret_falls", 0)) > 0 or _mission.id == "c6m15":
+			_reward.text += "  /  " + ("You beat the master" if StoryProgress.beat_the_master(_mission.id) else "Secret: beat him outright")
 	_read.visible = score > 0 and not _mission.get("dialogue", []).is_empty()
+	_ending.visible = score > 0 and not _mission.secret_after.is_empty() and StoryProgress.beat_the_master(_mission.id)
 	_play.disabled = not available
 	_play.text = "Replay Mission" if score > 0 else "Start Mission"
 	if not available:
 		_play.text = "Clear the previous mission to unlock"
-	_play.focus_neighbor_left = _play.get_path_to(_read if _read.visible else _rows[index])
+	_play.focus_neighbor_left = _play.get_path_to(_ending if _ending.visible else (_read if _read.visible else _rows[index]))
 	_read.focus_neighbor_left = _read.get_path_to(_rows[index])
 	_difficulty.focus_neighbor_top = _difficulty.get_path_to(_rows[index])
 	_difficulty.focus_neighbor_bottom = _difficulty.get_path_to(_play if available else _rows[index])
@@ -343,7 +374,7 @@ func first_focus() -> Control:
 
 
 func _build_brief(columns: HBoxContainer) -> void:
-	var detail := T.vbox(12)
+	var detail := T.vbox(10)
 	detail.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	columns.add_child(detail)
 	_art = _illustration(false)
@@ -367,7 +398,7 @@ func _build_brief(columns: HBoxContainer) -> void:
 	panel.add_child(notes)
 	detail.add_child(panel)
 	_objective = _brief_line(notes, "OBJECTIVE", T.PAPER)
-	_bonus = _brief_line(notes, "OPTIONAL", T.PAPER_DIM)
+	_bonus = _brief_line(notes, "BONUS", T.PAPER_DIM)
 	_reward = _brief_line(notes, "REWARD", T.GOLD)
 	_difficulty = Cycler.make("Difficulty", Setup.LEVELS.map(func(id: String) -> Array: return [id, Setup.LEVEL_NAMES[id]]), _level, func(value: Variant) -> void: _level = str(value))
 	detail.add_child(_difficulty)
@@ -375,6 +406,8 @@ func _build_brief(columns: HBoxContainer) -> void:
 	detail.add_child(actions)
 	_read = Btn.make("Read Dialogue", &"secondary", _begin_conversation)
 	actions.add_child(_read)
+	_ending = Btn.make("Secret Ending", &"secondary", _begin_epilogue.bind(true))
+	actions.add_child(_ending)
 	_play = Btn.make("Start Mission", &"primary", _start)
 	_play.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	actions.add_child(_play)
@@ -396,6 +429,7 @@ func _brief_line(notes: VBoxContainer, key: String, color: Color) -> Label:
 	tag.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	row.add_child(tag)
 	var value := _wrapped(&"body", color)
+	value.add_theme_font_size_override(&"font_size", mini(29, T.scaled(25)))
 	row.add_child(value)
 	return value
 
@@ -464,6 +498,8 @@ func _draw_art(canvas: Control, dialogue: bool) -> void:
 		Vector2(seam, corner.y), Vector2(0, corner.y)]), PackedColorArray([dark, mid, mid, dark]))
 	canvas.draw_polygon(PackedVector2Array([Vector2(seam, 0), Vector2(corner.x, 0),
 		corner, Vector2(seam, corner.y)]), PackedColorArray([mid, light, light, mid]))
+	if dialogue and _plate >= 0 and _draw_plate(canvas):
+		return
 	var id := _portrait
 	if dialogue and not _lines.is_empty():
 		id = _speaker_id(str(_lines[_line].speaker))
@@ -476,6 +512,53 @@ func _draw_art(canvas: Control, dialogue: bool) -> void:
 			canvas.draw_texture_rect(logo, Rect2(corner * Vector2(0.8, 0.5) - Vector2.ONE * side * 0.5, Vector2.ONE * side), false)
 	canvas.draw_rect(Rect2(0, 0, 7, corner.y), T.RED)
 	T.draw_double(canvas, Vector2(0, corner.y - 2), Vector2(corner.x, corner.y - 2), T.RED, -6)
+
+
+## The four panels are separated by hard cuts. Inset the source by two pixels
+## to keep linear filtering from sampling a neighboring scene.
+func _draw_plate(canvas: Control) -> bool:
+	var sheet := T.art(PLATES)
+	if not sheet:
+		return false
+	var cell := sheet.get_size() * 0.5
+	var source := Rect2(cell * Vector2(_plate % 2, int(_plate >= 2)), cell).grow(-2)
+	var width := minf(canvas.size.x * 0.55, canvas.size.y * 1.5)
+	var area := Rect2(canvas.size.x - width, (canvas.size.y - width / 1.5) * 0.5, width, width / 1.5)
+	canvas.draw_rect(Rect2(Vector2.ZERO, canvas.size), Color(T.INK, 0.72))
+	canvas.draw_texture_rect_region(sheet, area, source)
+	if _wipe > 0.0:
+		canvas.draw_rect(Rect2(area.end.x - width * _wipe, area.position.y, width * _wipe, area.size.y), T.INK_2)
+	canvas.draw_rect(Rect2(area.position.x, area.position.y, 6, area.size.y), T.RED)
+	T.draw_double(canvas, Vector2(0, canvas.size.y - 2), Vector2(canvas.size.x, canvas.size.y - 2), T.RED, -6)
+	return true
+
+
+func _show_plate(index: int) -> void:
+	if _plate == index:
+		return
+	_plate = index
+	_caption.anchor_right = 0.425 if index >= 0 else 0.56
+	if _transition:
+		_transition.kill()
+	_wipe = 0.0
+	if index >= 0 and not T.reduced_motion():
+		_transition = create_tween().set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+		_transition.tween_method(_reveal_plate, 1.0, 0.0, 0.48)
+
+
+func _reveal_plate(remaining: float) -> void:
+	_wipe = remaining
+	_scene.queue_redraw()
+
+
+func _panel_for_line() -> int:
+	if not _epilogue or _answered:
+		return -1
+	match str(_mission.id):
+		"c4m15": return 0 if _line < 3 else 1
+		"c5m15": return 2
+		"c6m15": return 3 if _line >= _lines.size() - 3 else -1
+	return -1
 
 
 func _speaker_id(speaker: String) -> String:
@@ -499,6 +582,7 @@ func _build_conversation() -> void:
 	_scene = _illustration(true)
 	_conversation.add_child(_scene)
 	var caption := T.vbox(14)
+	_caption = caption
 	T.full(caption)
 	caption.anchor_right = 0.56
 	caption.offset_left = 58
@@ -517,6 +601,8 @@ func _build_conversation() -> void:
 	var actions := T.hbox(20)
 	_conversation.add_child(actions)
 	actions.add_child(Btn.make("Mission List", &"ghost", App.back))
+	_aside = Btn.make("Side Talk", &"secondary", _open_aside)
+	actions.add_child(_aside)
 	actions.add_child(T.grow())
 	_previous = Btn.make("Previous", &"secondary", _show_previous)
 	actions.add_child(_previous)
@@ -547,9 +633,23 @@ func _begin_conversation() -> void:
 
 
 ## What happens after the match, including any choice the mission offers.
-func _begin_epilogue() -> void:
+func _begin_epilogue(secret := false) -> void:
 	_epilogue = true
-	_open_lines(_mission.get("after", []))
+	_open_lines(_mission.secret_after if secret and not _mission.secret_after.is_empty() else _mission.after)
+
+
+func _open_aside() -> void:
+	_return_lines = _lines
+	_return_line = _line
+	_open_lines(_mission.aside)
+
+
+func _return_from_aside() -> void:
+	_lines = _return_lines
+	_return_lines = []
+	_line = _return_line
+	_show_line()
+	_advance.grab_focus()
 
 
 func _open_lines(lines: Array) -> void:
@@ -569,6 +669,8 @@ func _open_lines(lines: Array) -> void:
 
 ## The question still open in this conversation. It is asked after the last line and may be changed on a replay.
 func _question() -> Dictionary:
+	if not _return_lines.is_empty():
+		return {}
 	var choice: Dictionary = _mission.get("choice", {})
 	var here := str(choice.get("when", "")) == ("after" if _epilogue else "before")
 	return choice if here and not _answered else {}
@@ -578,6 +680,9 @@ func _show_line() -> void:
 	var entry: Dictionary = _lines[_line]
 	var last := _line == _lines.size() - 1
 	var asks := not _question().is_empty()
+	var chatting := not _return_lines.is_empty()
+	_show_plate(_panel_for_line())
+	_aside.visible = not chatting and not _epilogue and not _mission.aside.is_empty() and not asks
 	_speaker.text = str(entry.speaker).to_upper()
 	_speech.text = str(entry.text)
 	_counter.text = "%s    /    %02d OF %02d" % [str(_mission.title).to_upper(), _line + 1, _lines.size()]
@@ -585,10 +690,10 @@ func _show_line() -> void:
 	_advance.show()
 	_advance.text = "Next"
 	if last and not asks:
-		_advance.text = "Continue" if _epilogue else "Start Mission"
+		_advance.text = "Return" if chatting else ("Continue" if _epilogue else "Start Mission")
 	# A choice cannot be skipped by accident.
 	_skip.visible = not asks
-	_skip.text = "Skip" if _epilogue else "Skip to Match"
+	_skip.text = "Return" if chatting else ("Skip" if _epilogue else "Skip to Match")
 	var keys: Array = [[&"ui_accept", "Select"]]
 	if _skip.visible:
 		keys.append([&"menu_alt", _skip.text, _leave_lines])
@@ -601,6 +706,9 @@ func _show_line() -> void:
 
 
 func _ask(choice: Dictionary) -> void:
+	_show_plate(-1)
+	_scene.queue_redraw()
+	_aside.hide()
 	_speaker.text = str(choice.ask).to_upper()
 	_speech.hide()
 	_advance.hide()
@@ -610,6 +718,8 @@ func _ask(choice: Dictionary) -> void:
 		old.queue_free()
 	var picked := StoryProgress.flag(str(choice.flag)) if StoryProgress.answered(str(choice.flag)) else ""
 	for option: Dictionary in choice.options:
+		if choice.flag == "honor" and not StoryProgress.honor_partners().has(option.value):
+			continue
 		var b := Btn.make(str(option.label), &"primary" if option.value == picked else &"secondary", _answer.bind(choice, option))
 		b.name = "Choice_" + str(option.value)
 		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
@@ -622,9 +732,15 @@ func _answer(choice: Dictionary, option: Dictionary) -> void:
 	if not StoryProgress.set_flag(str(choice.flag), str(option.value)):
 		App.toast("Your choice was not saved. Try again.", &"error")
 		return
-	_mission = StoryProgress.resolved(_chapters[_chapter][_selected])
+	# The answer can change the bonus and cast on this very mission.
+	var current := _selected
+	_selected = -1
+	_select(current)
 	_answered = true
-	_open_lines(option.reply)
+	for answer: Dictionary in _mission.choice.options:
+		if answer.value == option.value:
+			_open_lines(answer.reply)
+			break
 
 
 func _show_previous() -> void:
@@ -648,6 +764,9 @@ func _show_next() -> void:
 
 ## End of a conversation: into the match, or back to the list with the next mission ready.
 func _leave_lines() -> void:
+	if not _return_lines.is_empty():
+		_return_from_aside()
+		return
 	if not _epilogue:
 		_launch()
 		return
@@ -662,6 +781,8 @@ func _leave_lines() -> void:
 
 func _close_conversation() -> void:
 	_answered = false
+	_return_lines = []
+	_show_plate(-1)
 	_choice_box.hide()
 	_conversation.hide()
 	_heading.show()
@@ -673,6 +794,9 @@ func _close_conversation() -> void:
 func handle_back() -> bool:
 	if _conversation == null or not _conversation.visible:
 		return false
+	if not _return_lines.is_empty():
+		_return_from_aside()
+		return true
 	_close_conversation()
 	_play.grab_focus()
 	AudioDirector.play_ui(&"back")

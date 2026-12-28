@@ -7,14 +7,14 @@
   "rank": "SWAT Instructor",
   "weapon": "Dual short swords",
   "ultimate": "Heavenfall",
-  "ultimate_description": "Slam down. The shockwave hits hardest at the center.",
+  "ultimate_description": "Leap high, steer your descent and land with an expanding shockwave. A direct hit launches damaged rivals furthest.",
   "height_cm": 186,
   "authored_cm": 186,
   "height_label": "6'1\" / 186 cm",
   "description": "Long kicks, dive rolls and a six-star jump matched only by Master George. Missed dives leave him open.",
   "style": "Acrobatic and long range",
   "signature": {"name": "Highest jump", "text": "Reaches ledges in one leap that others need two jumps for, then attacks from above."},
-  "stats": {"speed": 4, "power": 4, "jump": 6, "agility": 3, "weight": 3, "defense": 3, "attack_speed": 3, "recovery": 5, "knockback": 4, "stamina": 4, "reach": 4},
+  "stats": {"speed": 5, "power": 5, "jump": 6, "agility": 4, "weight": 4, "defense": 4, "attack_speed": 4, "recovery": 5, "knockback": 5, "stamina": 4, "reach": 4},
   "theme": {"primary": "#b3262e", "accent": "#f4ece2"},
   "hurtboxes": {"stand": [[-16, -186, 34, 40], [-22, -148, 44, 78], [-23, -72, 46, 72]], "crouch": [[-26, -118, 52, 118]], "air": [[-20, -182, 40, 62], [-23, -122, 46, 98]], "down": [[-86, -34, 172, 34]]},
   "movement": {"air_speed_pct": 103, "air_accel_pct": 130, "landing_roll": true, "roll_pct": 112, "half_width": 22},
@@ -74,16 +74,16 @@
       "hits": [
         {"from": 7, "to": 13, "box": [-54, -262, 116, 104], "dmg": 92, "angle": 84, "base_kb": 560, "growth": 1080, "hitstun": 12, "group": 0, "kind": "foot"}
       ]},
-    "air_d": {"name": "Downward Axe Kick", "anim": "air_d", "total": 50, "iasa": 45, "keys": [[0, 0], [13, 1], [19, 2], [31, 3]], "landing_lag": 20, "trail": "foot", "extra": {"impact": 520},
+    "air_d": {"name": "Downward Axe Kick", "anim": "air_d", "total": 50, "iasa": 45, "keys": [[0, 0], [13, 1], [19, 2], [31, 3]], "landing_lag": 17, "trail": "foot", "extra": {"impact": 520},
       "hits": [
         {"from": 13, "to": 16, "box": [-8, -110, 100, 128], "dmg": 134, "angle": 285, "base_kb": 600, "growth": 1360, "hitstun": 16, "group": 0, "kind": "heavy"},
         {"from": 17, "to": 18, "box": [-8, -80, 90, 96], "dmg": 96, "angle": 60, "base_kb": 520, "growth": 1000, "hitstun": 12, "group": 0, "kind": "foot"}
       ]},
-    "special_n": {"name": "Leaping Roundhouse", "anim": "special_n", "total": 46, "iasa": 46, "keys": [[0, 0], [7, 1], [14, 2], [20, 3], [50, 4]], "motion": [{"at": 0, "vx": 0, "set": true}, {"at": 7, "vx": 330, "vy": -680, "set": true}], "stamina": 150, "cooldown": 60, "trail": "foot", "extra": {"branch": {"on": "land", "at": 50, "total": 64, "iasa": 60}, "impact": 360, "drift": 45},
+    "special_n": {"name": "Leaping Roundhouse", "anim": "special_n", "total": 46, "iasa": 46, "keys": [[0, 0], [7, 1], [14, 2], [20, 3], [50, 4]], "motion": [{"at": 0, "vx": 0, "set": true}, {"at": 7, "vx": 330, "vy": -680, "set": true}], "stamina": 150, "cooldown": 60, "trail": "foot", "extra": {"branch": {"on": "land", "at": 50, "total": 64, "iasa": 60}, "impact": 360, "drift": 55},
       "hits": [
         {"from": 14, "to": 19, "box": [-10, -198, 140, 112], "dmg": 118, "angle": 58, "base_kb": 680, "growth": 1420, "hitstun": 13, "group": 0, "kind": "heavy"}
       ]},
-    "special_s": {"name": "Dive Roll", "anim": "special_s", "total": 32, "iasa": 29, "keys": [[0, 0], [5, 1], [9, 2], [14, 3], [19, 4], [24, 5]], "motion": [{"at": 0, "vx": 900, "set": true}, {"at": 24, "vx": 700, "set": true}], "invuln": [5, 17], "stamina": 130, "cooldown": 36, "cancel": {"from": 19, "into": ["light1", "light_side", "light_up", "light_down", "heavy_side", "heavy_up", "heavy_down", "special_n", "special_u", "special_d", "grab", "jump"]}, "extra": {"glide": [0, 32], "run_off": true, "float": [0, 18, 55], "drift": 0},
+    "special_s": {"name": "Dive Roll", "anim": "special_s", "total": 32, "iasa": 29, "keys": [[0, 0], [5, 1], [9, 2], [14, 3], [19, 4], [24, 5]], "motion": [{"at": 0, "vx": 900, "set": true}, {"at": 24, "vx": 780, "set": true}], "invuln": [5, 17], "stamina": 130, "cooldown": 36, "cancel": {"from": 19, "into": ["light1", "light_side", "light_up", "light_down", "heavy_side", "heavy_up", "heavy_down", "special_n", "special_u", "special_d", "grab", "jump"]}, "extra": {"glide": [0, 32], "run_off": true, "float": [0, 18, 55], "drift": 0},
       "hits": []},
     "special_u": {"name": "Vertical Recovery Kick", "anim": "special_u", "total": 48, "iasa": 48, "keys": [[0, 0], [6, 1], [10, 2], [21, 3], [31, 4]], "motion": [{"at": 0, "vx": 0, "vy": 0, "set": true}, {"at": 6, "vx": 130, "vy": -1900, "set": true}], "invuln": [5, 8], "stamina": 130, "cooldown": 0, "landing_lag": 20, "trail": "foot", "extra": {"recovery": true, "helpless": true, "drift": 60},
       "hits": [
