@@ -17,6 +17,19 @@
       "goal": 1,
       "opponents": ["owen"],
       "skill": -1,
+      "stages": [
+        {
+          "kind": "technique",
+          "opponents": ["owen"],
+          "objective": "Learn to move: touch 4 markers, then tag Owen 3 times.",
+          "say": ["Owen", "Now the tour. Four marks on the floor, then tag me three times."],
+          "skill": -1,
+          "steps": [
+            {"do": "marker", "count": 4, "text": "Reach the marker"},
+            {"do": "hit", "count": 3, "text": "Tag Owen 3 times"}
+          ]
+        }
+      ],
       "arena": "dojo",
       "objective": "Win a friendly welcome match against Owen.",
       "bonus": "Land a 3-hit combo",
@@ -47,11 +60,25 @@
       ],
       "opponents": ["noel"],
       "passive": true,
+      "stages": [
+        {
+          "kind": "technique",
+          "opponents": ["noel"],
+          "objective": "Practice what people forget: a throw, your weapon and your ultimate.",
+          "say": ["Noel", "Now the things people forget. Grab me, pick up your weapon, then use your ultimate."],
+          "passive": true,
+          "steps": [
+            {"do": "throw", "count": 2, "text": "Grab and throw Noel 2 times"},
+            {"do": "armed", "count": 2, "text": "Pick up your weapon and land 2 hits"},
+            {"do": "ultimate", "count": 1, "text": "Use your ultimate"}
+          ]
+        }
+      ],
       "arena": "courtyard",
       "objective": "Work through Noel's list on the training floor.",
-      "bonus": "Finish in 60 seconds",
+      "bonus": "Finish in 110 seconds",
       "bonus_rule": "time",
-      "bonus_goal": 60,
+      "bonus_goal": 110,
       "reward": 110,
       "dialogue": [
         {"speaker": "Noel", "text": "Forget the fancy stuff for now. Light hits, heavy hits, your specials, then one from the air."},
@@ -68,11 +95,21 @@
       "kind": "combo",
       "goal": 3,
       "opponents": ["noel"],
+      "stages": [
+        {
+          "kind": "damage",
+          "opponents": ["noel"],
+          "objective": "Use your combos in a live match and deal 60% damage.",
+          "say": ["Noel", "That was the drill. This time I hit back."],
+          "goal": 60,
+          "skill": -1
+        }
+      ],
       "arena": "blossoms",
       "objective": "Land a 3-hit combo on Noel.",
-      "bonus": "Finish in 90 seconds",
+      "bonus": "Finish in 140 seconds",
       "bonus_rule": "time",
-      "bonus_goal": 90,
+      "bonus_goal": 140,
       "reward": 120,
       "dialogue": [
         {"speaker": "Noel", "text": "Your single hits are fine. Now connect them. Three in a row, no gaps."},
@@ -87,6 +124,16 @@
       "kind": "survive",
       "goal": 40,
       "opponents": ["kyle"],
+      "stages": [
+        {
+          "kind": "hits",
+          "opponents": ["kyle"],
+          "objective": "Turn it around: land 10 hits on Kyle in 90 seconds.",
+          "say": ["Kyle", "Your turn to attack. Ten hits. I'll be the one running."],
+          "goal": 10,
+          "seconds": 90
+        }
+      ],
       "arena": "rooftop",
       "objective": "Stay in the match against Kyle for 40 seconds.",
       "bonus": "Block 3 strikes",
@@ -111,11 +158,20 @@
       "opponents": ["logan"],
       "skill": -1,
       "seconds": 120,
+      "stages": [
+        {
+          "kind": "aerial",
+          "opponents": ["logan"],
+          "objective": "Catch Logan with 3 jumping attacks.",
+          "say": ["Logan", "Okay, now catch me. Feet off the floor or it doesn't count."],
+          "goal": 3
+        }
+      ],
       "arena": "mist",
       "objective": "Reach 8 markers around the platforms while Logan gets in your way.",
-      "bonus": "Finish with under 60% damage",
+      "bonus": "Finish with under 80% damage",
       "bonus_rule": "taken",
-      "bonus_goal": 60,
+      "bonus_goal": 80,
       "reward": 140,
       "dialogue": [
         {"speaker": "Logan", "text": "Kyle says speed wins. Noel says basics win. Neither of them can keep up with me up here."},
@@ -132,6 +188,18 @@
       "kind": "damage",
       "goal": 80,
       "opponents": ["gavin"],
+      "stages": [
+        {
+          "kind": "technique",
+          "opponents": ["gavin"],
+          "objective": "Hold your ground up close: block 2 strikes, then land 2 heavy attacks.",
+          "say": ["Gavin", "You can hit. Now stay close while I'm the one swinging."],
+          "steps": [
+            {"do": "block", "count": 2, "text": "Block 2 strikes"},
+            {"do": "heavy", "count": 2, "text": "Land 2 heavy attacks"}
+          ]
+        }
+      ],
       "arena": "temple",
       "objective": "Deal 80% damage to Gavin.",
       "bonus": "Finish without using an ultimate",
@@ -151,11 +219,23 @@
       "goal": 3,
       "opponents": ["kaden"],
       "skill": -1,
+      "stages": [
+        {
+          "kind": "survive",
+          "opponents": ["kaden"],
+          "objective": "Stay in for 30 seconds. You start at 70% damage.",
+          "say": ["Kaden", "Last part. You're tired, you're near the edge, and I'm not leaving."],
+          "goal": 30,
+          "stocks": 2,
+          "start_damage": 70,
+          "skill": -1
+        }
+      ],
       "arena": "forest",
       "objective": "Get back to the stage 3 times after leaving the edge.",
-      "bonus": "Finish in 120 seconds",
+      "bonus": "Finish in 150 seconds",
       "bonus_rule": "time",
-      "bonus_goal": 120,
+      "bonus_goal": 150,
       "reward": 160,
       "dialogue": [
         {"speaker": "Kaden", "text": "Everybody gets knocked off sooner or later. The good ones make coming back look planned."},
@@ -175,17 +255,133 @@
       "kind": "duel",
       "goal": 1,
       "opponents": ["nolan"],
+      "phases": [
+        {"falls": 1, "skill": 1, "say": "Got it. Now I do it back to you."}
+      ],
+      "stages": [
+        {
+          "kind": "technique",
+          "opponents": ["nolan"],
+          "objective": "Beat the copy with basics: 3 light, 2 heavy and 1 special attack.",
+          "say": ["Nolan", "Noel's basics. I know those. Show me yours are cleaner."],
+          "steps": [
+            {"do": "light", "count": 3, "text": "Land 3 light attacks"},
+            {"do": "heavy", "count": 2, "text": "Land 2 heavy attacks"},
+            {"do": "special", "count": 1, "text": "Land a special attack"}
+          ]
+        }
+      ],
       "arena": "harbor",
       "objective": "Defeat Nolan in a one-on-one match.",
-      "bonus": "Finish with under 80% damage",
+      "bonus": "Finish with under 120% damage",
       "bonus_rule": "taken",
-      "bonus_goal": 80,
+      "bonus_goal": 120,
       "reward": 170,
       "dialogue": [
         {"speaker": "Nolan", "text": "I've been watching you train. A bit of Noel, a bit of Kyle, and something that might be Gavin."},
         {"speaker": "You", "text": "Is that a problem?"},
         {"speaker": "Nolan", "text": "No, it's what I do. So now we find out which of us copies better."}
-      ]
+      ],
+      "variants": {
+        "style": {
+          "kyle": {
+            "stages": [
+              {
+                "kind": "technique",
+                "opponents": [
+                  "nolan"
+                ],
+                "objective": "Out-speed the copy: land a 3-hit combo, then 5 more hits.",
+                "say": [
+                  "Nolan",
+                  "Kyle, then. Quick hands. Mine are learning."
+                ],
+                "steps": [
+                  {
+                    "do": "combo",
+                    "count": 3,
+                    "text": "Land a 3-hit combo"
+                  },
+                  {
+                    "do": "hit",
+                    "count": 5,
+                    "text": "Land 5 more hits"
+                  }
+                ]
+              }
+            ]
+          },
+          "gavin": {
+            "stages": [
+              {
+                "kind": "technique",
+                "opponents": [
+                  "nolan"
+                ],
+                "objective": "Stay close: block 2 strikes, counter once, then launch Nolan.",
+                "say": [
+                  "Nolan",
+                  "Gavin. So you like standing where it hurts."
+                ],
+                "steps": [
+                  {
+                    "do": "block",
+                    "count": 2,
+                    "text": "Block 2 strikes"
+                  },
+                  {
+                    "do": "counter",
+                    "count": 1,
+                    "text": "Counter after a block or dodge"
+                  },
+                  {
+                    "do": "launch",
+                    "count": 1,
+                    "text": "Launch Nolan"
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      },
+      "choice": {
+        "flag": "style",
+        "when": "before",
+        "ask": "Whose lessons did you practice most?",
+        "options": [
+          {
+            "value": "noel",
+            "label": "Noel. Clean basics.",
+            "reply": [
+              {
+                "speaker": "Nolan",
+                "text": "Sensible. I'll copy that in round two."
+              }
+            ]
+          },
+          {
+            "value": "kyle",
+            "label": "Kyle. Fast hands.",
+            "reply": [
+              {
+                "speaker": "Nolan",
+                "text": "I can tell. You blink like him. I'll copy that in round two."
+              }
+            ]
+          },
+          {
+            "value": "gavin",
+            "label": "Gavin. Up close.",
+            "reply": [
+              {
+                "speaker": "Nolan",
+                "text": "Brave. I'll copy that in round two. Mind the elbows."
+              }
+            ]
+          }
+        ]
+      }
     },
     {
       "id": "c1m09",
@@ -220,11 +416,20 @@
       "kind": "launch",
       "goal": 4,
       "opponents": ["isaiah"],
+      "stages": [
+        {
+          "kind": "sudden",
+          "opponents": ["isaiah"],
+          "objective": "Win a one-fall match against Isaiah. Both of you start at 120% damage.",
+          "say": ["Isaiah", "Now we're both one good hit away. Whose will it be?"],
+          "skill": -1
+        }
+      ],
       "arena": "summit",
       "objective": "Send Isaiah flying 4 times with strong hits.",
-      "bonus": "Finish in 120 seconds",
+      "bonus": "Finish in 180 seconds",
       "bonus_rule": "time",
-      "bonus_goal": 120,
+      "bonus_goal": 180,
       "reward": 190,
       "dialogue": [
         {"speaker": "Isaiah", "text": "They've all had their say about speed and footwork. My argument is shorter."},
@@ -241,6 +446,16 @@
       "kind": "armed",
       "goal": 6,
       "opponents": ["jonathan"],
+      "stages": [
+        {
+          "kind": "weapon",
+          "opponents": ["logan"],
+          "objective": "Win a one-stock weapons match against Logan.",
+          "say": ["Logan", "My turn. And no, I'm not paying for the light."],
+          "stocks": 1,
+          "skill": -1
+        }
+      ],
       "arena": "reeds",
       "objective": "Pick up your weapon and land 6 armed hits on Jonathan.",
       "bonus": "Land a 3-hit combo",
@@ -260,6 +475,16 @@
       "goal": 1,
       "ally": "mason",
       "opponents": ["logan", "nolan"],
+      "stages": [
+        {
+          "kind": "team",
+          "opponents": ["mason", "nolan"],
+          "objective": "Switch partners. Win a one-stock match with Logan against Mason and Nolan.",
+          "say": ["Master George", "Switch partners. A plan should survive new people."],
+          "ally": "logan",
+          "stocks": 1
+        }
+      ],
       "arena": "bridge",
       "objective": "Win a two-on-two match against Logan and Nolan.",
       "bonus": "Use your ultimate",

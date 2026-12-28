@@ -8,7 +8,6 @@ const SaveScript = preload("res://Scripts/meta/save.gd")
 const Story = preload("res://Scripts/story/story_progress.gd")
 const Setup = preload("res://Scripts/story/story_setup.gd")
 const Session = preload("res://Scripts/story/story_session.gd")
-const Match = preload("res://Scripts/story/story_match.gd")
 const PER_CHAPTER := 15
 const TOTAL := 45
 const TEXT_FIELDS := ["id", "title", "kind", "arena", "bonus", "bonus_rule", "objective"]
@@ -132,38 +131,21 @@ func mission_problems(mission: Dictionary, content: Node, used: Dictionary) -> A
 			out.append(field + " is not a positive whole number")
 	if (content.call("arena", str(mission.get("arena", ""))) as Dictionary).is_empty():
 		out.append("unknown arena " + str(mission.get("arena")))
-	if not Setup.known(str(mission.get("kind"))):
-		out.append("unknown kind " + str(mission.get("kind")))
-	var steps := Setup.steps(mission)
-	if steps.is_empty() != Setup.MATCH_KINDS.has(str(mission.get("kind"))):
-		out.append("objective steps do not fit the kind")
-	for step: Dictionary in steps:
-		if not Session.DOES.has(step["do"]) or not filled(step["text"]):
-			out.append("unknown step " + str(step))
 	# Every version of the mission that an earlier choice can produce.
 	var versions: Array = [Story.resolved(mission)]
-	for key: String in mission.get("variants", {}):
-		for value: String in mission["variants"][key]:
-			var version := mission.duplicate(true)
-			version.erase("variants")
-			version.merge(mission["variants"][key][value], true)
-			versions.append(Story.resolved(version))
+	# The choice is really made, so partners and opponents change together.
+	var before: Dictionary = save.profile.duplicate(true)
+	for source: Dictionary in Story.missions():
+		for option: Dictionary in source.get("choice", {}).get("options", []):
+			if not Story.set_flag(source["choice"]["flag"], option["value"]):
+				out.append("a choice cannot be made")
+			versions.append(Story.resolved(mission))
+	save.profile = before
 	for version: Dictionary in versions:
-		if not Match.BONUSES.has(version["bonus_rule"]):
+		if not Setup.BONUSES.has(version["bonus_rule"]):
 			out.append("unknown bonus rule " + str(version["bonus_rule"]))
-		var cast: Array = version["opponents"].duplicate()
-		if cast.is_empty():
-			out.append("no opponents")
-		if Setup.ALLY_KINDS.has(version["kind"]):
-			cast.append(version["ally"])
-		if version.has("hero"):
-			cast.append(version["hero"])
-		for id: Variant in cast:
-			used[str(id)] = true
-			if (content.call("character", str(id)) as Dictionary).is_empty():
-				out.append("unknown fighter " + str(id))
-			if cast.count(id) > 1:
-				out.append("%s is on both sides" % id)
+		for i in 1 + (version.get("stages", []) as Array).size():
+			out.append_array(part_problems(Setup.part(version, 0 if i == 0 else Setup.opening_rounds(version) + i - 1), i > 0, content, used))
 		for field: String in ["dialogue", "after"]:
 			if field == "dialogue" and version[field].is_empty():
 				out.append("no dialogue")
@@ -176,11 +158,46 @@ func mission_problems(mission: Dictionary, content: Node, used: Dictionary) -> A
 	return out
 
 
+## One part of a mission: it needs a kind, steps that fit it, real fighters and, after the first, an opening line.
+func part_problems(part: Dictionary, later: bool, content: Node, used: Dictionary) -> Array[String]:
+	var out: Array[String] = []
+	var kind := str(part.get("kind"))
+	if not Setup.known(kind) or later and kind == "gauntlet":
+		out.append("unknown kind " + kind)
+	var steps := Setup.steps(part)
+	if steps.is_empty() != Setup.MATCH_KINDS.has(kind):
+		out.append("objective steps do not fit the kind")
+	for step: Dictionary in steps:
+		if not Session.DOES.has(step["do"]) or not filled(step["text"]) or not (step["say"] as Array).size() in [0, 2]:
+			out.append("unknown step " + str(step))
+	if not filled(part.get("objective")) or later and ((part.get("say", []) as Array).size() != 2 or str(part["say"]).contains("$") or str(part).contains("{partner}")):
+		out.append("a part has no objective or opening line")
+	var cast: Array = part["opponents"].duplicate()
+	if cast.is_empty():
+		out.append("no opponents")
+	if Setup.ALLY_KINDS.has(kind):
+		cast.append(part["ally"])
+	if part.has("hero"):
+		cast.append(part["hero"])
+	for id: Variant in cast:
+		used[str(id)] = true
+		if (content.call("character", str(id)) as Dictionary).is_empty():
+			out.append("unknown fighter " + str(id))
+		if cast.count(id) > 1:
+			out.append("%s is on both sides" % id)
+	return out
+
+
 func check_variety(_content: Node) -> void:
 	var kinds := {}
 	var objectives := {}
 	var bosses := 0
+	var parts := 0
+	var phased := 0
 	for mission: Dictionary in Story.missions():
+		var played := Story.resolved(mission)
+		parts += (played.get("stages", []) as Array).size()
+		phased += int(str(played).contains("\"phases\""))
 		kinds[mission["kind"]] = int(kinds.get(mission["kind"], 0)) + 1
 		objectives[mission["objective"]] = true
 		bosses += int(mission.get("boss") == true)
@@ -188,6 +205,8 @@ func check_variety(_content: Node) -> void:
 	t.check(int(kinds.get("duel", 0)) <= 8, "ordinary duels are the exception (%d of 45)" % int(kinds.get("duel", 0)))
 	t.check(objectives.size() == TOTAL, "every mission has its own objective")
 	t.check(bosses >= 4, "trials and bosses are marked (%d)" % bosses)
+	t.check(parts >= 25, "missions continue into later parts (%d)" % parts)
+	t.check(phased >= 9, "fights with phases (%d)" % phased)
 
 
 func check_choices() -> void:
@@ -202,6 +221,9 @@ func check_choices() -> void:
 	t.check(str(Story.resolved(Story.mission("c2m07"))["objective"]).contains("Jonathan"), "objectives name the chosen partner")
 	t.check(Story.resolved(Story.mission("c2m10"))["opponents"] == ["annemarie"], "backing Jonathan means facing Anne Marie")
 	t.check(Story.set_flag("side", "fans") and Story.resolved(Story.mission("c2m10"))["opponents"] == ["jonathan"], "backing Anne Marie means facing Jonathan")
+	t.check(Story.resolved(team)["stages"][0]["ally"] == "jonathan" and Story.resolved(team)["stages"][0]["opponents"] == ["kyle", "noel"], "the partners you did not pick become opponents")
+	t.check(Story.set_flag("style", "gavin") and Story.resolved(Story.mission("c1m08"))["stages"][0]["steps"][0]["do"] == "block", "Nolan copies the lessons you practiced")
+	t.check(Story.set_flag("coach", "logan") and Story.resolved(Story.mission("c3m12"))["stages"][0]["opponents"] == ["logan"], "the coach asks for the last round")
 	t.check(Story.set_flag("coach", "logan") and Story.resolved(Story.mission("c3m12"))["bonus_rule"] == "air", "the coach sets the championship bonus")
 	t.check(not Story.set_flag("partner", "mastergeorge") and not Story.set_flag("unknown", "kyle") and Story.flag("partner") == "jonathan", "an impossible answer is refused")
 

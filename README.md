@@ -52,6 +52,18 @@ Switch tabs with **Q / E**, the **left and right arrows**, or the controller **s
 
 ## The Legacy Update · 2.0
 
+![Jovanni, Natalie, Anne Marie, Young George and Master George with their signature weapons](Documentation/screenshots/roster_armed.jpg)
+
+<p align="center">
+  <a href="Documentation/screenshots/story.jpg"><img src="Documentation/screenshots/story.jpg" width="32%" alt="Chapter one and its mission objectives"></a>
+  <a href="Documentation/screenshots/creator.jpg"><img src="Documentation/screenshots/creator.jpg" width="32%" alt="Building a custom student"></a>
+  <a href="Documentation/screenshots/dojo_hub.jpg"><img src="Documentation/screenshots/dojo_hub.jpg" width="32%" alt="Exploring the dojo"></a>
+</p>
+
+![A custom student and the five instructors at Cherry Blossom](Documentation/screenshots/legacy_match.jpg)
+
+[Legacy guide, character stats and verification notes](Documentation/LEGACY.md)
+
 Open **Play → Story Mode** to begin your first day at the dojo. Pick a sparring partner, learn the ropes and fight for a place in the championship. The three chapters include **45 missions**, from team defenses and recovery drills to an instructor gauntlet. Replay missions to improve your stars.
 
 - **Dojo** houses the walkable hall, Grandmaster Trial, tutorial, training and fighter mastery.

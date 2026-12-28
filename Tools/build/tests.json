@@ -23,18 +23,41 @@
         "--profile=restart_test",
         "read"
       ]
+    ],
+    "Tests/story/test_victories.gd": [
+      [
+        "1"
+      ],
+      [
+        "2"
+      ],
+      [
+        "3"
+      ],
+      [
+        "extras"
+      ]
     ]
   },
   "seconds": {
+    "Tests/story/test_victories.gd": 155,
     "Tests/ai/test_brain.gd": 150,
     "Tests/lounge/test_tables.gd": 142,
+    "Tests/match/test_route.gd": 126,
+    "Tests/audit200/test_journey.gd": 115,
     "Tests/gear/test_weapon_gear.gd": 101,
+    "Tests/results/test_results.gd": 90,
+    "Tests/ai/test_legacy.gd": 90,
     "Tests/match/test_belt.gd": 51,
+    "Tests/ui/test_ui_flow.gd": 50,
     "Tests/match/test_flow.gd": 46,
+    "Tests/sim/test_integration_111.gd": 45,
+    "Tests/match/test_equipped.gd": 40,
+    "Tests/sim/test_smoke.gd": 29,
     "Tests/ai/test_expansion.gd": 26,
     "Tests/audio/test_audio.gd": 25,
-    "Tests/ui/test_ui_flow.gd": 25,
     "Tests/hud111/test_hud.gd": 21,
+    "Tests/net/test_rooms200.gd": 20,
     "Tests/sim/test_determinism.gd": 17,
     "Tests/meta/test_economy.gd": 16,
     "Tests/ui_select/test_flow.gd": 15

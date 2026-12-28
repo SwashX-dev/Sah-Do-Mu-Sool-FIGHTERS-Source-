@@ -61,8 +61,12 @@ static func spear(ci: CanvasItem, tip: float, length: float, colors: Dictionary,
 	for j in 4:
 		var y := (j-1.5)*2.2
 		var tail := Vector2(head-24+j*2, 6.0+y*1.7+flutter)
-		_face(ci, [Vector2(head-3,-1+y), Vector2(head-13,y+1), tail, Vector2(head-4,2.0+y)],
-			Color("a72039").lightened(0.08*j), false)
+		# The bend stays between the knot and tip in X. A tapered triangle
+		# cannot turn inside out when the tassel curls back over the shaft.
+		var bend := Vector2(head-13,y+1)
+		var tint := Color("a72039").lightened(0.08*j)
+		ci.draw_line(Vector2(head-3,y),bend,tint,3.0,true)
+		_face(ci,[bend+Vector2.UP*1.5,tail,bend+Vector2.DOWN*1.5],tint,false)
 	ci.draw_line(Vector2(head-4,-3.8), Vector2(head-4,3.8), bronze, 3, true)
 	_face(ci, [Vector2(head,0), Vector2(head+6,-5.5), Vector2(head+15,-3.6), Vector2(tip,0),
 		Vector2(head+15,3.6), Vector2(head+6,5.5)], colors.get("shadow", Color("446783")))
@@ -95,9 +99,11 @@ static func cane(ci: CanvasItem, tip: float, length: float, training: bool, colo
 static func fan(ci: CanvasItem, open: float, hand: int, wave: float, colors: Dictionary) -> void:
 	# Folded ribs share a pin. The silk alternates between shaded and lit
 	# pleats, so it draws down to a narrow stack instead of scaling the fan.
-	var silk: Color = colors.get("base", Color("de445f") if hand == 0 else Color("72488c"))
-	var trim: Color = colors.get("accent", BRASS)
-	var light: Color = colors.get("light", LIGHT)
+	# Continue Anne Marie's painted cobalt silk and scalloped silver border
+	# across the continuously folding frames, including guest equipment.
+	var silk: Color = colors.get("base", Color("2456b1") if hand == 0 else Color("1a3985"))
+	var trim: Color = colors.get("accent", Color("9dbbe4"))
+	var light: Color = colors.get("light", EDGE)
 	var half := lerpf(0.07, 1.12, open)
 	var last := Vector2.ZERO
 	var pin := Vector2(-5,0)
@@ -108,7 +114,9 @@ static func fan(ci: CanvasItem, open: float, hand: int, wave: float, colors: Dic
 			_face(ci, [pin.lerp(last,0.33),last,rim,pin.lerp(rim,0.33)],
 				silk.lightened(0.24) if j % 2 else silk.darkened(0.17), false)
 			ci.draw_line(last, rim, INK, 2.1, true)
-			ci.draw_line(pin.lerp(last,0.93), pin.lerp(rim,0.93), trim, 2.1, true)
+			var border := 0.85 if j%2 else 0.92
+			ci.draw_line(pin.lerp(last,1.77-border), pin.lerp(rim,border), trim, 3.7, true)
+			ci.draw_line(pin.lerp(last,1.77-border), pin.lerp(rim,border), light, 1.2, true)
 			ci.draw_line(pin.lerp(last,0.57), pin.lerp(rim,0.57), light, 0.85, true)
 		if j in [0,12]:
 			ci.draw_line(pin, rim, INK, 3.5, true)
@@ -161,4 +169,3 @@ static func bow(ci: CanvasItem, length: float, pull: float, nock: Vector2, loade
 		for side: float in [-1.0,1.0]:
 			_face(ci, [head, head+Vector2(-10,4*side), head+Vector2(-7,0)], EDGE)
 			_face(ci, [nock+Vector2(3,0), nock+Vector2(1,4*side), nock+Vector2(10,3*side), nock+Vector2(15,0)], trim, false)
-

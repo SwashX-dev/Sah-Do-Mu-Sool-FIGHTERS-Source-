@@ -9,7 +9,7 @@ const Bar := preload("res://UI/widgets/progress_bar.gd")
 const UpdatePrompt := preload("res://UI/widgets/update_prompt.gd")
 
 enum Pane { CREATE, JOIN, PRIVATE, BUSY }
-const RULES_HEIGHT := 340.0
+const RULES_HEIGHT := 300.0
 
 var _list: VBoxContainer
 var _panes: Array[Control] = []
@@ -64,8 +64,6 @@ func _ready() -> void:
 	footer([[&"nav", "Move"], [&"ui_accept", "Select"], [&"ui_cancel", "Back", App.back]])
 	Net.state_changed.connect(_on_state)
 	Net.room_error.connect(_on_error)
-	if Net.has_signal(&"loadout_rejected"):
-		Net.connect(&"loadout_rejected", _on_loadout_rejected)
 
 
 func _entry(text: String, pane: int, action: Callable) -> void:
@@ -262,11 +260,6 @@ func _on_state(s: int) -> void:
 		App.goto(&"lobby")
 	elif s == Net.S.OFFLINE:
 		_end_busy()
-
-
-## A method, because a lambda without `self` would stay connected after this screen is gone.
-func _on_loadout_rejected(_kind: String, message: String) -> void:
-	App.toast(message, &"error")
 
 
 func _on_error(kind: String, message: String) -> void:

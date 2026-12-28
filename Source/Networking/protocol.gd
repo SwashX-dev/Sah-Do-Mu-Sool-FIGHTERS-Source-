@@ -47,9 +47,9 @@ const PK_PONG := 3
 ## Voice channel: what a guest sends, and what the host hands on with the speaker's id.
 const PK_VOICE := 6
 const PK_VOICE_FROM := 7
-const VOICE_HEADER := 4
-const VOICE_FROM_HEADER := 12
-const AUDIENCE_BYTES := 8 ## follows the header of team voice
+const AUDIENCE_BYTES := 8
+const VOICE_HEADER := 4 + AUDIENCE_BYTES
+const VOICE_FROM_HEADER := VOICE_HEADER + 8
 ## First byte on the reliable channel. JSON messages start with "{".
 const PK_STATE := 4
 const INPUT_HEADER := 30
@@ -245,6 +245,9 @@ static func validate(data: Variant, schema: Dictionary) -> Dictionary:
 					return {}
 				v = _whole_numbers(v)
 		out[k] = v
+	# Everything below belongs to the room messages. The global chat has types of the same name with other fields.
+	if not is_same(schema, SCHEMA):
+		return out
 	if t in ["say", "said"] and not (is_hex(out.aud, AUDIENCE_BYTES * 2) if out.team else out.aud == ""):
 		return {}
 	# Optional additions keep legacy callers and local tests valid; present values must be valid.
@@ -443,6 +446,7 @@ static func clean_lobby(raw: Variant) -> Dictionary:
 	if not is_int(st.get("no_george"), 0, 2) or not (st.get("custom_fighters") is bool):
 		return {}
 	var players := []
+	var identities := {}
 	for p: Variant in pl:
 		if not (p is Dictionary) or not is_int(p.get("slot"), 0, MAX_PLAYERS - 1) or not is_id(p.get("char"), 32) or not is_id(p.get("rarity"), 24):
 			return {}
@@ -453,6 +457,11 @@ static func clean_lobby(raw: Variant) -> Dictionary:
 			return {}
 		if p.get("difficulty", "normal") not in DIFFICULTIES or not gear_shape_ok(p.get("gear", {})):
 			return {}
+		if kind == "human":
+			var identity: Variant = p.get("id", "")
+			if not is_hex(identity, 16) or identities.has(identity):
+				return {}
+			identities[identity] = true
 		if p.has("custom") and (kind == "cpu" or not custom_shape_ok(p.custom)):
 			return {}
 		players.append({"slot": int(p.slot), "name": clean_name(p.get("name")), "char": p.char, "rarity": p.rarity,
@@ -464,7 +473,7 @@ static func clean_lobby(raw: Variant) -> Dictionary:
 			players[-1]["custom"] = _whole_numbers(p.custom)
 	var out := {"code": "", "host_slot": 0, "settings": clean_settings(st, {}, PackedStringArray()), "players": players, "lounge": d.get("lounge") == true}
 	if d.has("you"):
-		if not is_int(d.you, 0, players.size() - 1) or players[int(d.you)].kind != "human":
+		if not is_int(d.you, 1, players.size() - 1) or players[int(d.you)].kind != "human":
 			return {}
 		out["you"] = int(d.you)
 	return out
@@ -487,40 +496,37 @@ static func decode_relay(bytes: PackedByteArray, reliable: bool) -> Dictionary:
 
 # ---- Unreliable packets ----
 
-## Who a team message is for: every person in the room with their team and whether they are connected. The same
-## text on every machine that knows the same roster, and a different one as soon as anybody's team, presence or
-## seat changes. Slots and CPUs do not matter. Sent along with team traffic, so that a message on its way during
-## a change is dropped instead of being delivered by the new teams.
-static func audience(players: Array) -> String:
+## Who a message is for: every person in the room with their team and whether they are connected, for voice also
+## who is listening. The same text on every machine that knows the same roster, and a different one as soon as any
+## of that changes or somebody joins or leaves. Slots and CPUs do not matter. Team text and all voice carry it, so
+## that whatever is on its way during a change is dropped instead of being delivered by the new roster.
+static func audience(players: Array, listeners: bool = false) -> String:
 	var people := PackedStringArray()
 	for p: Dictionary in players:
 		if p.get("kind") != "cpu":
-			people.append("%s:%d:%d" % [p.get("id", ""), int(p.get("team", 0)), int(p.get("connected") == true)])
+			people.append("%s:%d:%d:%d" % [p.get("id", ""), int(p.get("team", 0)), int(p.get("connected") == true), int(listeners and p.get("voice") == true)])
 	people.sort()
 	return ",".join(people).sha256_text().left(AUDIENCE_BYTES * 2)
 
 
-## `aud`: audience() for team voice, empty for the whole room.
+## `aud`: audience(players, true) as the speaker knows it.
 ## `from` is the speaker's player id. Only the host fills it in, a guest is known by the connection.
-static func encode_voice(payload: PackedByteArray, seq: int, aud: String, from: String = "") -> PackedByteArray:
-	var b := PackedByteArray([PK_VOICE if from == "" else PK_VOICE_FROM, int(aud != ""), 0, 0])
+static func encode_voice(payload: PackedByteArray, seq: int, team_only: bool, aud: String, from: String = "") -> PackedByteArray:
+	var b := PackedByteArray([PK_VOICE if from == "" else PK_VOICE_FROM, int(team_only), 0, 0])
 	b.encode_u16(2, seq & 0xFFFF)
-	b.append_array(from.hex_decode())
 	b.append_array(aud.hex_decode())
+	b.append_array(from.hex_decode())
 	b.append_array(payload)
 	return b
 
 
 ## {"seq","team","aud","id","bytes"} or {}. The id is empty in a guest's packet.
 static func decode_voice(b: PackedByteArray, from_host: bool) -> Dictionary:
-	var named := VOICE_FROM_HEADER if from_host else VOICE_HEADER
-	if b.size() <= named or b[0] != (PK_VOICE_FROM if from_host else PK_VOICE) or b[1] > 1:
+	var header := VOICE_FROM_HEADER if from_host else VOICE_HEADER
+	if b.size() <= header or b.size() > header + VOICE_MAX or b[0] != (PK_VOICE_FROM if from_host else PK_VOICE) or b[1] > 1:
 		return {}
-	var header := named + b[1] * AUDIENCE_BYTES
-	if b.size() <= header or b.size() > header + VOICE_MAX:
-		return {}
-	return {"seq": b.decode_u16(2), "team": b[1] == 1, "aud": b.slice(named, header).hex_encode(),
-		"id": b.slice(VOICE_HEADER, named).hex_encode(), "bytes": b.slice(header)}
+	return {"seq": b.decode_u16(2), "team": b[1] == 1, "aud": b.slice(4, VOICE_HEADER).hex_encode(),
+		"id": b.slice(VOICE_HEADER, header).hex_encode(), "bytes": b.slice(header)}
 
 
 

@@ -29,7 +29,7 @@ jobs:
         # One Mac job runs the complete suite and leaves Mac capacity
         # available for the installer and live-upgrade jobs on release day.
         include:
-          - os: macos-15-intel
+          - os: macos-26-intel
             part: "1/1"
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45

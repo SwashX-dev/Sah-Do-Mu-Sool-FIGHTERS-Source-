@@ -251,7 +251,7 @@ class PreviousClientTests(unittest.TestCase):
         self.assertEqual(set(previous.UPGRADES[version]), set(previous.PREVIOUS))
         plan = previous.plan(version)
         self.assertEqual(plan["previous"], list(previous.UPGRADES[version]))
-        self.assertEqual({r["os"] for r in plan["rehearsal"] if r["previous"] == plan["previous"][0]}, {"windows-2025", "macos-15-intel"})
+        self.assertEqual({r["os"] for r in plan["rehearsal"] if r["previous"] == plan["previous"][0]}, {"windows-2025", "macos-26-intel"})
         self.assertEqual({r["previous"] for r in plan["rehearsal"]}, set(previous.PREVIOUS))
         with self.assertRaisesRegex(SystemExit, "UPGRADES"):
             previous.plan("9.9.9")

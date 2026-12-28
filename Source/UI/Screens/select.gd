@@ -34,6 +34,7 @@ var players: Array[Dictionary] = []
 
 var _reader := Reader.new()
 var _ids: PackedStringArray = []
+var _refused := false
 var _sides: Array[Half] = []
 var _stage: Control
 var _front: Control
@@ -498,7 +499,10 @@ func _accept(slot: int) -> void:
 				return
 			var more: bool = p["kind"] == "human" and Kit.custom_slot(p["char"]) < 0 and _owned(p["char"]).size() > 1
 			# The room answers a loadout with the current ready flags, so it goes out before the state changes.
+			_refused = false
 			_loadout_changed(slot)
+			if _refused:
+				return
 			p["state"] = Pick.VARIANT if more else Pick.READY
 			Kit.ui_sound(&"confirm" if more else &"ready")
 		Pick.VARIANT:
@@ -720,7 +724,7 @@ func _on_lobby(lobby: Dictionary) -> void:
 				p["state"] = Pick.BROWSE
 			if _barred(p["char"]) != "" and p["state"] != Pick.BROWSE:
 				# A new rule took the fighter away. The host has already put an allowed one in the room.
-				# The room says why, see _on_rejected.
+				# App says why, from Net.loadout_rejected.
 				p["state"] = Pick.BROWSE
 				var at := _roster.ids.find(str(row.get("char", "")))
 				_point(i, at if at >= 0 and _barred(_roster.ids[at]) == "" else _start_index("", i))
@@ -745,8 +749,9 @@ func _on_lobby(lobby: Dictionary) -> void:
 
 
 ## The host refused a choice, or a new rule replaced it.
-func _on_rejected(_kind: String, message: String) -> void:
-	_say(message)
+## App tells the player why. Here it only keeps them from being ready with a fighter the room does not have.
+func _on_rejected(_kind: String, _message: String) -> void:
+	_refused = true
 
 
 func _toggle_online_setup() -> void:
@@ -921,9 +926,9 @@ func _draw_front() -> void:
 			tops[i] = fy - float(sheets[i].get("height_cm", 170)) * zoom
 	var both := ids[0] != "" and ids[1] != ""
 	var a := 1.0 - _k
-	# Long weapons use a wider framing. Restore the ruler when both previews
+	# Weapons and ultimates use a wider framing. Restore the ruler when both previews
 	# are on the same scale again.
-	if a > 0.02 and _sides[0].preview.equipment_mode != "weapon" and _sides[1].preview.equipment_mode != "weapon":
+	if a > 0.02 and not _sides[0].preview.is_wide() and not _sides[1].preview.is_wide():
 		for i in 2:
 			if ids[i] == "":
 				continue

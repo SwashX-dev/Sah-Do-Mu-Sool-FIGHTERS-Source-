@@ -258,7 +258,7 @@ func _refresh() -> void:
 			var button: Button = _mute_buttons[p.id]
 			button.disabled = _voice.silenced(p.id)
 			var action := "Muted in chat" if button.disabled else "Unmute" if _voice.muted(p.id) else "Mute"
-			button.text = "%s   /   P%d   %s" % [action, p.slot + 1, p.name]
+			button.text = "%s   /   P%d   %s" % [action, p.slot + 1, _voice.display_name(p)]
 	_update_at = 0
 
 
@@ -293,5 +293,5 @@ func _process(_delta: float) -> void:
 	var lines := PackedStringArray()
 	for p in _voice.peers():
 		var status := "Away" if not p.connected else "Muted" if _voice.muted(p.id) or _voice.prefs.mute_all else "Speaking" if _voice.speaking(p.id) else "Listening" if p.get("voice", false) else "Off"
-		lines.append("P%d   %s   /   %s" % [p.slot + 1, p.name, status])
+		lines.append("P%d   %s   /   %s" % [p.slot + 1, _voice.display_name(p), status])
 	_listeners.text = "\n".join(lines) if not lines.is_empty() else "No other players"

@@ -21,6 +21,7 @@ func run(tree: SceneTree) -> bool:
 		return false
 	var original_net: Node = voice._net
 	var original_save: Node = voice._save
+	var original_input: RefCounted = voice._mic
 	var mic := Fixtures.Source.new()
 	var room := Fixtures.Room.new()
 	var store := Fixtures.Profile.new()
@@ -79,10 +80,20 @@ func run(tree: SceneTree) -> bool:
 	room.enter(Fixtures.Room.S.OFFLINE)
 	await tree.process_frame
 	check(not app.is_blocked() and not voice.enabled and not room.opted_in, "room close dismisses panel and resets consent")
+	app._close_screen()
+	app._set_backdrop(&"none")
+	app._host.queue_free()
+	app.queue_free()
+	# As in the audio suite, release all UI sounds before the Dummy driver shuts down.
+	var director := root.get_node("AudioDirector")
+	director.stop_music(0.01)
+	await tree.create_timer(0.25).timeout
+	director.queue_free()
 	voice._net = original_net
 	voice._save = original_save
+	voice._mic = original_input
 	room.free()
 	store.free()
-	await tree.create_timer(0.15).timeout
+	await tree.create_timer(0.25).timeout
 	print("VOICE UI ", checks, " checks, ", failed, " failed")
 	return failed == 0 and checks == 17

@@ -96,7 +96,11 @@ func play_mode(next: String) -> void:
 		# It includes both weapon grip anchors, draw timing and any equipped trail.
 		var content := get_node("/root/Content")
 		_kit = content.loadout(character_id, rarity_id, false, gear) if _custom.is_empty() else content.custom_loadout(_custom)
-		var idx := int(_kit.get("move_index", {}).get("weapon_light1", -1))
+		# A bow's opening jab is a melee strike. Use the actual side shot
+		# to show the short draw and the longer hold before release.
+		var bow := str(_kit.get("weapon", {}).get("kind", "")) in ["short_bow", "longbow"]
+		var move_id := "weapon_light_side" if bow else "weapon_light1"
+		var idx := int(_kit.get("move_index", {}).get(move_id, -1))
 		if idx >= 0:
 			_move = _kit.moves[idx]
 			fighter.set_process(false)

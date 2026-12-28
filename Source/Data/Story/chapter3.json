@@ -67,6 +67,15 @@
       "goal": 1,
       "opponents": ["noel", "gavin", "kyle"],
       "skill": -1,
+      "stages": [
+        {
+          "kind": "duel",
+          "opponents": ["owen"],
+          "objective": "Owen won the other heat. Beat him in one stock to reach the bracket.",
+          "say": ["Owen", "I won the other heat. Only one of us goes on the board."],
+          "stocks": 1
+        }
+      ],
       "arena": "courtyard",
       "objective": "Be the last fighter standing in a four-way qualifier.",
       "bonus": "Finish without using an ultimate",
@@ -112,11 +121,20 @@
       ],
       "opponents": ["mason"],
       "seconds": 180,
+      "stages": [
+        {
+          "kind": "duel",
+          "opponents": ["mason"],
+          "objective": "Mason stops teaching. Beat him in a one-stock match.",
+          "say": ["Mason", "Lesson's over. I did bring the snack, by the way."],
+          "stocks": 1
+        }
+      ],
       "arena": "citadel",
       "objective": "Break Mason's guard: throw him, then make the openings count.",
-      "bonus": "Finish with under 80% damage",
+      "bonus": "Finish with under 130% damage",
       "bonus_rule": "taken",
-      "bonus_goal": 80,
+      "bonus_goal": 130,
       "reward": 330,
       "dialogue": [
         {"speaker": "Mason", "text": "I don't need to beat you. I just need you to get tired and make a mistake."},
@@ -151,11 +169,20 @@
       "kind": "recovery",
       "goal": 4,
       "opponents": ["isaiah"],
+      "stages": [
+        {
+          "kind": "launch",
+          "opponents": ["isaiah"],
+          "objective": "Your turn. Launch Isaiah 3 times.",
+          "say": ["Isaiah", "You've seen my view. Now send me to look at it."],
+          "goal": 3
+        }
+      ],
       "arena": "skyline",
       "objective": "Get back to the stage 4 times after leaving the edge.",
-      "bonus": "Finish in 120 seconds",
+      "bonus": "Finish in 200 seconds",
       "bonus_rule": "time",
-      "bonus_goal": 120,
+      "bonus_goal": 200,
       "reward": 350,
       "dialogue": [
         {"speaker": "Isaiah", "text": "I picked this arena myself. Great view. You'll be seeing a lot of it."},
@@ -173,11 +200,23 @@
       "kind": "combo",
       "goal": 4,
       "opponents": ["annemarie"],
+      "stages": [
+        {
+          "kind": "duel",
+          "opponents": ["annemarie"],
+          "objective": "Beat Anne Marie in a two-stock match and pass her trial.",
+          "say": ["Anne Marie", "That was the rhythm. This is the music."],
+          "stocks": 2,
+          "phases": [
+            {"falls": 1, "skill": 1, "say": "Both fans now. Try to keep up."}
+          ]
+        }
+      ],
       "arena": "blossoms",
       "objective": "Land a 4-hit combo on Anne Marie.",
-      "bonus": "Finish in 90 seconds",
+      "bonus": "Finish in 210 seconds",
       "bonus_rule": "time",
-      "bonus_goal": 90,
+      "bonus_goal": 210,
       "reward": 370,
       "dialogue": [
         {"speaker": "Anne Marie", "text": "You hit hard enough. What I want to see is rhythm. Four in a row, each one setting up the next."},
@@ -203,6 +242,17 @@
       "goal": 60,
       "ally": "$partner",
       "opponents": ["gavin", "mason"],
+      "stages": [
+        {
+          "kind": "team",
+          "opponents": ["natalie", "jovanni"],
+          "objective": "The rest of the SWAT team steps in. Win a one-stock match with {partner}.",
+          "say": ["Natalie", "SWAT has more than two members. Jovanni, you're with me."],
+          "ally": "$partner",
+          "stocks": 1,
+          "skill": -1
+        }
+      ],
       "arena": "harbor",
       "objective": "Keep {partner} in the match for 60 seconds against the SWAT team.",
       "bonus": "Block at least one strike",
@@ -225,6 +275,9 @@
       "goal": 1,
       "opponents": ["jonathan"],
       "stocks": 2,
+      "phases": [
+        {"falls": 1, "skill": 1, "say": "I may have written one or two of the rules."}
+      ],
       "arena": "palace",
       "objective": "Defeat Jonathan to reach the semifinals. Weapons are allowed and appear often.",
       "bonus": "Pick up a weapon",
@@ -283,6 +336,18 @@
       "goal": 120,
       "opponents": ["natalie"],
       "stocks": 1,
+      "stages": [
+        {
+          "kind": "technique",
+          "opponents": ["natalie"],
+          "objective": "Keep your form: block 3 strikes and answer with 2 counters.",
+          "say": ["Natalie", "That was power. High Honor is control. Show me your guard."],
+          "steps": [
+            {"do": "block", "count": 3, "text": "Block 3 strikes"},
+            {"do": "counter", "count": 2, "text": "Counter after a block or dodge"}
+          ]
+        }
+      ],
       "arena": "observatory",
       "objective": "Deal 120% damage to Natalie without losing your stock.",
       "bonus": "Finish in 120 seconds",
@@ -328,17 +393,59 @@
           "mason": {
             "bonus": "Mason's plan: block 5 strikes",
             "bonus_rule": "block",
-            "bonus_goal": 5
+            "bonus_goal": 5,
+            "stages": [
+              {
+                "kind": "duel",
+                "opponents": [
+                  "mason"
+                ],
+                "objective": "Your coach wants the last round. Win a one-stock match.",
+                "say": [
+                  "Mason",
+                  "One more. I'd like to see my own lesson from the front."
+                ],
+                "stocks": 1
+              }
+            ]
           },
           "owen": {
             "bonus": "Owen's plan: finish without using an ultimate",
             "bonus_rule": "no_ultimate",
-            "bonus_goal": 1
+            "bonus_goal": 1,
+            "stages": [
+              {
+                "kind": "duel",
+                "opponents": [
+                  "owen"
+                ],
+                "objective": "Your coach wants the last round. Win a one-stock match.",
+                "say": [
+                  "Owen",
+                  "You outlasted them. Now outlast your coach."
+                ],
+                "stocks": 1
+              }
+            ]
           },
           "logan": {
             "bonus": "Logan's plan: land 5 jumping attacks",
             "bonus_rule": "air",
-            "bonus_goal": 5
+            "bonus_goal": 5,
+            "stages": [
+              {
+                "kind": "duel",
+                "opponents": [
+                  "logan"
+                ],
+                "objective": "Your coach wants the last round. Win a one-stock match.",
+                "say": [
+                  "Logan",
+                  "Champion versus coach. I've been stretching since round one."
+                ],
+                "stocks": 1
+              }
+            ]
           }
         }
       }
@@ -359,11 +466,23 @@
       "opponents": ["nolan"],
       "seconds": 240,
       "music": "rising_master",
+      "stages": [
+        {
+          "kind": "duel",
+          "opponents": ["nolan"],
+          "objective": "Win the match from the old tape. Two stocks each.",
+          "say": ["Young George", "That was the demonstration. Now the part people paid to see."],
+          "stocks": 2,
+          "phases": [
+            {"falls": 1, "skill": 1, "say": "This is where it gets good on the tape!"}
+          ]
+        }
+      ],
       "arena": "temple",
       "objective": "Play as Young George and give his demonstration.",
-      "bonus": "Finish with under 80% damage",
+      "bonus": "Finish with under 130% damage",
       "bonus_rule": "taken",
-      "bonus_goal": 80,
+      "bonus_goal": 130,
       "reward": 560,
       "dialogue": [
         {"speaker": "Master George", "text": "Before the final, a little history. For one match, you will fight the way I did at twenty-five."},
@@ -406,18 +525,20 @@
       "id": "c3m15",
       "title": "Final Evaluation: Master George",
       "kind": "evaluation",
-      "goal": 5,
+      "goal": 7,
       "steps": [
         {"do": "survive", "count": 20, "text": "Hold your ground"},
-        {"do": "dodge", "count": 2, "text": "Dodge 2 of his attacks"},
-        {"do": "block", "count": 2, "text": "Block 2 of his strikes"},
-        {"do": "hit", "count": 5, "text": "Land 5 hits"},
-        {"do": "survive", "count": 15, "text": "Stand with him to the end"}
+        {"do": "dodge", "count": 2, "text": "Dodge 2 of his attacks", "say": ["Master George", "Good. Now do not be where I strike."]},
+        {"do": "block", "count": 2, "text": "Block 2 of his strikes", "say": ["Master George", "And when you cannot move, stand properly."]},
+        {"do": "hit", "count": 5, "text": "Land 5 hits", "say": ["Master George", "Now show me everyone who taught you."]},
+        {"do": "counter", "count": 1, "text": "Counter after a block or dodge", "say": ["Master George", "Mason tells me you answer back."]},
+        {"do": "ultimate", "count": 1, "text": "Use your ultimate", "say": ["Master George", "Do not save anything for later. This is later."]},
+        {"do": "survive", "count": 15, "text": "Stand with him to the end", "say": ["Master George", "One last stand. I will not make it easy, and you would not want me to."]}
       ],
       "opponents": ["mastergeorge"],
       "skill": -1,
       "stocks": 5,
-      "seconds": 240,
+      "seconds": 300,
       "boss": true,
       "music": "crimson_authority",
       "secret_falls": 3,

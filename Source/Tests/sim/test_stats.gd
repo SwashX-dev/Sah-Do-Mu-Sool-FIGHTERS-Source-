@@ -172,9 +172,11 @@ func run() -> void:
 		for id in ids:
 			var l: Dictionary = content.loadout(id, r, false)
 			if id == "mastergeorge": continue
-			if id != "kyle" and (l["run"] >= kr["run"] or l["rate_pct"] >= kr["rate_pct"]): ok = false
+			if id != "kyle" and l["rate_pct"] >= kr["rate_pct"]: ok = false
+			# The 2.0 brief gives these three five-star speed. Kyle still outruns everyone else.
+			if id != "kyle" and (l["run"] > kr["run"]) != (id in ["jovanni", "natalie", "younggeorge"]): ok = false
 			if id != "kaden" and l["jump_height"] >= ar["jump_height"]: ok = false
-		check(ok, "%s: nobody out-speeds Kyle or out-jumps Kaden" % r)
+		check(ok, "%s: nobody out-strikes Kyle or out-jumps Kaden, and only the five-star runners pass Kyle" % r)
 	check(content.loadout("noel", "mythical", false)["jump_height"] < content.loadout("kaden", "cursed", false)["jump_height"] and content.loadout("kyle", "mythical", false)["jump_height"] < content.loadout("kaden", "cursed", false)["jump_height"], "even a cursed Kaden out-jumps mythical rivals")
 	check(content.loadout("kaden", "mythical", false)["rate_pct"] < content.loadout("kyle", "cursed", false)["rate_pct"], "even a cursed Kyle attacks faster than a mythical Kaden")
 	var total := 0.0
@@ -194,6 +196,13 @@ func run() -> void:
 	check(errs.size() == 3, "validation names each problem: %s" % [errs])
 	gear_contract()
 	packed()
+
+
+## Standard has no modifier of its own. Master George cannot be Standard, so compile him with no rarity at all.
+func without_rarity(id: String, gear: Dictionary) -> Dictionary:
+	if id != "mastergeorge":
+		return content.loadout(id, "standard", false, gear)
+	return Loadout.compile(content.character(id), {}, content.damping, content.curves, false, gear, true, content.weapons, content.shop)
 
 
 func gear_contract() -> void:
@@ -243,9 +252,9 @@ func gear_contract() -> void:
 		check(disabled.gear.skin == "emerald" and disabled.gear.outfit == "red" and not disabled.gear.has("weapon") and disabled.selected_gear.weapon == "batons",
 			"%s: bonuses=false keeps appearance and original saved choice, uses signature weapon" % id)
 		var balanced: Dictionary = content.loadout(id, "mythical", true, selection)
-		var standard: Dictionary = content.loadout(id, "standard", false, selection)
+		var standard: Dictionary = without_rarity(id, selection)
 		check(balanced.p == standard.p and balanced.moves == standard.moves, "%s: balanced disables rarity independently of shop bonuses" % id)
-		var neutral: Dictionary = content.loadout(id, "standard", false)
+		var neutral: Dictionary = without_rarity(id, {})
 		var competitive: Dictionary = content.loadout(id, "mythical", true, selection, false)
 		check(competitive.p == neutral.p and competitive.moves == neutral.moves, "%s: both toggles restore standard signature gameplay" % id)
 		var cfg := {"bonuses": false, "balanced": true, "players": [{"char": id, "rarity": "mythical", "gear": selection}]}

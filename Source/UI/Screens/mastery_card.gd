@@ -70,7 +70,9 @@ func _draw() -> void:
 		"title": _draw_title(art, col)
 	if not open:
 		draw_rect(art, Color(T.INK, 0.5))
-		Kit.lock_icon(self, art.get_center(), 26, T.PAPER_DIM)
+		var lock := art.position + Vector2(18, 18)
+		draw_circle(lock, 16, T.INK)
+		Kit.lock_icon(self, lock, 17, T.PAPER)
 	var f := T.font(&"display")
 	var label := str(reward.name)
 	var w := size.x - 20.0

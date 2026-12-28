@@ -126,7 +126,9 @@ func drive(fights: bool) -> int:
 
 func check_losses() -> void:
 	var coins: int = save.profile["coins"]
-	var base: Dictionary = Story.mission("c1m04")
+	var base: Dictionary = Story.mission("c1m04").duplicate(true)
+	# Isolate the clock from the second combat drill in this mission.
+	base.erase("stages")
 	var cases := {
 		"time": {"kind": "hits", "goal": 90, "seconds": 5},
 		"limit": {"kind": "damage", "goal": 900, "limit": 10},
@@ -150,7 +152,8 @@ func check_losses() -> void:
 	game.enter({"mission": stand, "difficulty": "easy"})
 	await drive(false)
 	t.check(game._outcome.get("won") == false and game.session.reason == "time", "the bell does not shorten a final stand")
-	stand.merge({"kind": "survive", "goal": 6}, true)
+	stand.erase("steps")
+	stand.merge({"kind": "survive", "goal": 6, "seconds": 6}, true)
 	game.enter({"mission": stand, "difficulty": "easy"})
 	await drive(false)
 	t.check(game._outcome.get("won") == true, "lasting the whole match wins at the bell")

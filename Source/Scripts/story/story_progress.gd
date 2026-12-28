@@ -53,19 +53,27 @@ static func resolved(source: Dictionary) -> Dictionary:
 	for key: String in variants:
 		out.merge((variants[key] as Dictionary).get(flag(key), {}), true)
 	out.erase("variants")
-	out["ally"] = _token(str(out.get("ally", "")))
-	var opponents: Array = []
-	for id: Variant in out.get("opponents", []):
-		opponents.append(_token(str(id)))
-	out["opponents"] = opponents
+	_dress(out)
+	for stage: Dictionary in out.get("stages", []):
+		_dress(stage)
+		if stage.has("say"):
+			stage["say"] = [_speaker(str(stage["say"][0])), _names(str(stage["say"][1]))]
 	for field in LINE_FIELDS:
 		var lines: Array = []
 		for line: Dictionary in out.get(field, []):
 			lines.append({"speaker": _speaker(str(line["speaker"])), "text": _names(str(line["text"]))})
 		out[field] = lines
-	for field: String in ["objective", "bonus"]:
-		out[field] = _names(str(out.get(field, "")))
+	out["bonus"] = _names(str(out.get("bonus", "")))
 	return out
+
+
+static func _dress(part: Dictionary) -> void:
+	part["ally"] = _token(str(part.get("ally", "")))
+	var opponents: Array = []
+	for id: Variant in part.get("opponents", []):
+		opponents.append(_token(str(id)))
+	part["opponents"] = opponents
+	part["objective"] = _names(str(part.get("objective", "")))
 
 
 static func _token(id: String) -> String:

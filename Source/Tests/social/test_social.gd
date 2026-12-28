@@ -76,14 +76,14 @@ func _setup_room() -> void:
 	var cpu: Dictionary = net._new_player(3, {"name": "CPU", "char": "noel"})
 	cpu.kind = "cpu"
 	net.lobby.players.append_array([buddy, rival, cpu])
-	net._peers[1] = {"link": LocalPeer.new()}
-	net._peers[2] = {"link": LocalPeer.new()}
+	net._peers[1] = {"link": LocalPeer.new(), "interrupted": false}
+	net._peers[2] = {"link": LocalPeer.new(), "interrupted": false}
 	net.lobby_changed.emit(net.lobby)
 	net._set_state(net.S.LOBBY)
 
 
 func _test_messages() -> void:
-	net._on_message({"t": "say", "text": "Before joining", "team": false}, 1)
+	net._on_message({"t": "say", "text": "Before joining", "team": false, "aud": ""}, 1)
 	check(social.history("room").is_empty() and social.unread("room") == 0, "Incoming private text ignored before enabling it")
 	check(net._peers[2].link.sent.size() == 1 and not net._peers[2].link.sent[0].team, "A host with chat disabled still routes lobby messages")
 	net._peers[2].link.sent.clear()
@@ -91,7 +91,7 @@ func _test_messages() -> void:
 	check(social.send("room", "Good game!", true) == "" and social.history("room").size() == 1, "Team line has one local echo")
 	check(net._peers[1].link.sent.size() == 1 and net._peers[2].link.sent.is_empty() and net._peers[1].link.sent[0].team, "Team delivery to teammate only")
 	check(social.send("room", "See www.example.org") == "private" and social.send("room", "x".repeat(241)) == "long" and social.send("room", "\t\n") == "empty", "Local send guards")
-	net._on_message({"t": "say", "text": "Hello\n[b]all[/b] " + String.chr(0x202e) + "shit", "team": false}, 1)
+	net._on_message({"t": "say", "text": "Hello\n[b]all[/b] " + String.chr(0x202e) + "shit", "team": false, "aud": ""}, 1)
 	var line: Dictionary = social.history("room").back()
 	check(line.text == "Hello [b]all[/b] •••" and line.player.name == "Buddy" and line.at.length() == 5, "Identity, timestamp, direction controls and plain text")
 	check(social.unread("room") == 1, "Only others count toward unread")
@@ -162,6 +162,12 @@ func _test_screen() -> void:
 	check(screen._history.get_child_count() == 100 and screen._scroll.get_v_scroll_bar().max_value > screen._scroll.size.y, "Scrollable history")
 	check(screen._field.max_length == 240 and screen._send.get_global_rect().end.x <= 1808 and screen._send.get_global_rect().end.y <= 952, "Composer and send action fit")
 	screen._toggle_team()
+	screen._field.text = "Draft"
+	screen._count_text("Draft")
+	rival.team = 1
+	screen._refresh()
+	check(social.send("room", "Draft", true, screen._draft_audience) == "changed", "Team draft stays bound to the original recipients")
+	rival.team = 2
 	buddy.team = 0
 	net.lobby_changed.emit(net.lobby)
 	await process_frame

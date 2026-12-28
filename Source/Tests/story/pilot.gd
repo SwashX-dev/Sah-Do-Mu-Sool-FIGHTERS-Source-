@@ -95,8 +95,24 @@ func _objective(what: String) -> int:
 				return _tap(C.IN_GRAB, 3)
 			if grounded and inside and absi(dx) < 500 and absi(dy) < 120:
 				return _toward(_v(foe, C.F.X))
+		"combo":
+			# The neutral light chain up close. Kyle's rapid special carries the longer ones.
+			if not grounded or not inside or absi(dy) > 100 or state in [C.St.HITSTUN, C.St.TUMBLE, C.St.LEDGE]:
+				return -1
+			if absi(dx) > 88 or _v(0, C.F.FACING) != (1 if dx > 0 else -1):
+				return _toward(_v(foe, C.F.X)) | (_tap(C.IN_LIGHT, 3) if absi(dx) < 115 else 0)
+			return _tap(C.IN_LIGHT if session.goal() < 4 else C.IN_SPECIAL, 3)
 		"light", "heavy", "special", "air":
 			return _drill(what, dx, dy, grounded, inside, state)
+		"armed":
+			if _v(0, C.F.WEAPON) == 0:
+				var item: Dictionary = session.sim.nearest_pickup(0)
+				if item.is_empty():
+					return -1
+				if item["distance"] <= (C.PICKUP_RADIUS * C.SUB) ** 2:
+					return _tap(C.IN_WEAPON, 3)
+				return _travel(Vector2(x, _v(0, C.F.Y)) / C.SUB, Vector2(item["x"], item["y"]) / C.SUB, grounded, state)
+			return _drill("light", dx, dy, grounded, inside, state)
 		"ultimate":
 			if grounded and absi(dx) < 300:
 				return _tap(C.IN_ULTIMATE, 3)

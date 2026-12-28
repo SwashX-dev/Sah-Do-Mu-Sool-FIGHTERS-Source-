@@ -57,7 +57,7 @@ func run() -> void:
 	for key: String in profile.gear.isaiah:
 		screen.call("_show_category", key)
 		t.check(screen.selected.id == profile.gear.isaiah[key] and preview.current and preview.fighter.gear == profile.gear.isaiah, "starts on equipped " + key)
-		t.check(screen._list.get_child(0).item_id == screen.selected.id and screen._list.get_child_count() == screen.shop.items(key).size(), "equipped row is first and never duplicated for " + key)
+		t.check(screen._list.get_child(0).item_id == screen.selected.id and row_ids(screen._list) == sorted_ids(screen.shop.items(key, "isaiah")), "equipped row is first and never duplicated for " + key)
 	screen.call("_show_category", "token")
 	screen.call("_change_character", ids.find("kaden"))
 	t.check(not preview.fighter.visible and not preview.fighter.is_processing(), "token browser suspends hidden fighter")
@@ -75,7 +75,7 @@ func run() -> void:
 	screen.call("_select_item", "frost")
 	for id in ids:
 		screen.call("_change_character", ids.find(id))
-		t.check(preview.fighter.char_id == id and preview.fighter.gear.effect == "frost" and preview._cast.visible and preview.fighter._ult_stage > 0, "real cast and trial accent for " + id)
+		t.check(preview.fighter.char_id == id and preview.fighter.gear.effect == "frost" and preview.fighter._solo_ultimate and preview.fighter.ultimate_id == id and preview.fighter._ult_stage > 0, "real cast and trial accent for " + id)
 		screen._compare.button_pressed = true
 		screen.call("_toggle_compare")
 		t.check(preview.fighter.gear.effect == "lotus", "compare restores equipped accent for " + id)
@@ -92,10 +92,15 @@ func run() -> void:
 		screen.call("_pick", id)
 		preview = screen._preview
 		t.check(preview._view.char_id == id and preview._view.gear == profile.gear[id] and preview._view._solo_weapon, "gear tab renders actual pickup on " + id)
-		t.check(screen._skill_titles.weapon.text == batons.name and screen._skill_details.weapon.text.contains("%d s" % int(batons.duration_seconds)) and screen._skill_details.weapon.text.contains("Emerald"), "weapon guide reflects equipped gear on " + id)
+		# The seconds must be those of the real match, where a specialty makes the pickup last longer.
+		var carried: Dictionary = content.call("loadout", id, "standard", false, profile.gear[id]).weapon
+		var title: String = content.call("character", id).weapon if content.weapons.defaults.get(id, "") == "batons" else batons.name
+		var seconds := roundi(float(carried.duration) / 60.0)
+		t.check(carried.id == "batons" and seconds >= int(batons.duration_seconds) and screen._skill_titles.weapon.text == title and screen._skill_details.weapon.text.contains("Durability · %d s" % seconds) and screen._skill_details.weapon.text.contains("Emerald"), "weapon guide reflects equipped gear on " + id)
 		preview.preview_equipment("ultimate", true)
+		t.check(preview._view._solo_ultimate and preview._view.ultimate_id == id and preview._view._ult_stage > 0 and not preview._view.is_processing(), "collection holds a still of the ultimate with reduced motion for " + id)
 		preview.preview_equipment("victory", true)
-		t.check(preview._view.anim == "victory" and not preview._cast.visible and preview._view.is_processing(), "cast stops cleanly for victory on " + id)
+		t.check(preview._view.anim == "victory" and not preview._view._solo_ultimate and preview._view._ult_stage == 0 and preview._view.is_processing(), "cast stops cleanly for victory on " + id)
 		preview.play_combo()
 		t.check(not preview._view.weapon.visible and not preview._view._solo_weapon, "pickup hidden during unarmed combo on " + id)
 	screen._tabs.select(0)
@@ -110,6 +115,9 @@ func run() -> void:
 		side.preview.next_demo()
 		side.preview.next_demo()
 		t.check(side.preview._view._solo_weapon and side.preview._view.gear.skin == "emerald", "selection demos equipped weapon for " + id)
+		side.preview.preview_equipment("ultimate", true)
+		t.check(side.preview._view._solo_ultimate and side.preview._view.ultimate_id == id and side.preview._view._ult_stage > 0 and side.preview._view.scale.y <= side.preview.weapon_zoom_limit + 0.001, "selection shows the whole ultimate at a size that fits for " + id)
+		t.check(side._sheet.z_index > side.preview._view._aura.z_index and side._sheet.z_index < side.preview._view._body.z_index, "ultimate effects stay behind the sheet for " + id)
 	var arenas: PackedStringArray = content.call("arena_ids")
 	t.check(arenas.size() == 22 and arenas.has("market") and arenas.has("observatory") and arenas.has("skyline"), "all 22 arena definitions loaded")
 	var setup: Control = screen._setup
@@ -121,6 +129,19 @@ func run() -> void:
 	t.check(save.get("profile") == before, "all previews leave profile untouched")
 	screen.free()
 	t.finish(self)
+
+
+## Sorted, so a missing, foreign or repeated row shows up whatever the order is.
+func row_ids(list: Node) -> Array:
+	var out := list.get_children().map(func(row: Node) -> String: return str(row.get("item_id")))
+	out.sort()
+	return out
+
+
+func sorted_ids(rows: Array) -> Array:
+	var out := rows.map(func(row: Dictionary) -> String: return str(row.id))
+	out.sort()
+	return out
 
 
 func check_arena_pages(setup: Control, arenas: PackedStringArray, mode: String) -> void:

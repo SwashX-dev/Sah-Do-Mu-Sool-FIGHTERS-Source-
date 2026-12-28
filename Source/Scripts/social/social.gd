@@ -25,6 +25,7 @@ func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	set_process(false)
 	Net.room_text.connect(_on_room_text)
+	Net.room_text_refused.connect(_team_refused)
 	Net.state_changed.connect(_room_changed)
 	Net.lobby_changed.connect(_room_changed)
 
@@ -147,7 +148,7 @@ func can_send(channel: String) -> bool:
 	return Net.in_room() and _room_id == _local_id() and players("room").size() > 1
 
 
-func send(channel: String, raw: String, team_only: bool = false) -> String:
+func send(channel: String, raw: String, team_only: bool = false, audience: String = "") -> String:
 	if not can_send(channel):
 		return "offline"
 	if raw.length() > Proto.TEXT_MAX:
@@ -160,10 +161,15 @@ func send(channel: String, raw: String, team_only: bool = false) -> String:
 	if Policy.contains_contact(line):
 		return "private"
 	if channel == "room":
-		return Net.send_room_text(line, team_only)
+		return Net.send_room_text(line, team_only, audience)
 	if team_only:
 		return "no_team"
 	return _global.send(line)
+
+
+func _team_refused(_reason: String) -> void:
+	if joined("room"):
+		App.toast("The room changed before delivery. Your team message was not sent.", &"error")
 
 
 func _on_room_text(_slot: int, player_id: String, text: String, team_only: bool) -> void:

@@ -29,6 +29,9 @@ var origin := 0
 var roster := {}
 var current := ""
 var line_count := 0
+var part_lines := 0
+var step_lines := 0
+var choices := 0
 var step_count := 0
 var boss_phases := 0
 
@@ -73,6 +76,11 @@ func _run() -> void:
 		_end()
 		return
 	var titles := {}
+	var parts := 0
+	var stars := 0
+	var start_coins := int(save.profile.coins)
+	var extras := Story.extras()
+	_check(extras.size() >= 10, "missing dojo challenges")
 	for index in missions.size():
 		var row: Dictionary = missions[index]
 		current = row.id
@@ -81,13 +89,17 @@ func _run() -> void:
 		_check(Story.next_id() == current and Story.unlocked(current), "continue/unlock")
 		if index + 1 < missions.size():
 			_check(not Story.unlocked(missions[index + 1].id), "next mission open too early")
+		for extra: Dictionary in extras:
+			_check(Story.unlocked(extra.id) == (index >= extra.from), "wrong dojo gate " + extra.id)
 		_conversation(row, false)
+		parts += Story.resolved(row).get("stages", []).size()
 		var result: Dictionary = await _play(row, index)
 		if not result.get("won", false):
 			_check(false, "no clear")
 			_end()
 			return
 		wins += 1
+		stars += Story.stars(current)
 		_conversation(row, true)
 		_check(Story.cleared() == index + 1, "clear count")
 		if index == 3:
@@ -102,18 +114,32 @@ func _run() -> void:
 	_check(Story.next_id() == "" and Story.cleared() == missions.size(), "campaign not cleared")
 	_check(not save.owns("mastergeorge"), "story granted Master George")
 	_check(roster.size() >= 15, "missing cast")
-	print("CAMPAIGN wins=", wins, " attempts=", attempted, " losses=", failures, " fights=", fight_ticks, " total_ticks=", all_ticks)
+	_check(parts >= 27 and part_lines >= parts and choices >= 4, "missing later parts or choices")
+	print("CAMPAIGN wins=", wins, " attempts=", attempted, " losses=", failures, " fights=", fight_ticks, " total_ticks=", all_ticks,
+		" wall_ms=", Time.get_ticks_msec() - origin, " stars=", stars, " coins=", int(save.profile.coins) - start_coins,
+		" later_parts=", parts, " choices=", choices, " lines=", line_count, " part_lines=", part_lines, " step_lines=", step_lines)
 	_check(not Story.beat_the_master(), "evaluation should clear via steps before the knockout replay")
 	for row: Dictionary in missions:
 		if row.get("secret_falls", 0) > 0:
 			current = row.id
 			var replay: Dictionary = await _play(row, missions.find(row), true)
 			_check(replay.get("secret") == true and Story.beat_the_master() and replay.kos >= row.secret_falls, "secret not earned")
-	for extra: Dictionary in Story.extras():
+	# Exercise both result buttons and gauntlet restart even on a perfect first run.
+	# Keep intentional losses out of the campaign timing above.
+	for id: String in ["c1m10", "c1m14"]:
+		current = id
+		var row := Story.mission(id)
+		var retried := await _play(row, missions.find(row), false, true)
+		_check(retried.get("won") == true, "retry probe did not finish")
+	var dojo_wins := 0
+	var before_dojo := int(save.profile.coins)
+	for extra: Dictionary in extras:
 		current = extra.id
 		_check(Story.unlocked(current), "dojo challenge locked")
 		var result: Dictionary = await _play(extra, missions.size() + int(extra.id.trim_prefix("h")) - 1)
 		_check(result.get("won") == true and Story.cleared() == missions.size(), "dojo challenge")
+		dojo_wins += int(result.get("won") == true)
+	print("DOJO wins=", dojo_wins, "/", extras.size(), " coins=", int(save.profile.coins) - before_dojo)
 	_check(not save.owns("mastergeorge"), "secret granted Master George")
 	await _challenge_modes()
 	await _realtime_sample(Story.mission("c1m07"))
@@ -139,11 +165,20 @@ func _end() -> void:
 	quit(0 if errors == 0 else 1)
 
 
-func _play(row: Dictionary, index: int, secret := false) -> Dictionary:
-	# Kyle's neutral special is a real multi-hit option for the long combo
-	# and the fundamental drill. Change the same slot in the normal creator.
+func _style_for(mission: Dictionary) -> String:
+	# The student's moveset is fixed for the whole mission. Look at the
+	# chosen branch and all its parts before selecting a multi-hit special.
+	for i in Setup.rounds(mission):
+		for task: Dictionary in Setup.steps(Setup.part(mission, i)):
+			if task["do"] == "special" or (task["do"] == "combo" and task.count >= 4):
+				return "kyle"
+	return "kaden"
+
+
+func _play(row: Dictionary, index: int, secret := false, retry_probe := false) -> Dictionary:
+	var mission := Story.resolved(row)
 	var draft := Custom.active()
-	var style: String = "kyle" if row.id == "c1m02" or (row.kind == "combo" and row.goal >= 4) else "kaden"
+	var style := _style_for(mission)
 	if draft.moveset != style:
 		draft.moveset = style
 		_check(Custom.save_slot(2, draft), "style change")
@@ -153,25 +188,45 @@ func _play(row: Dictionary, index: int, secret := false) -> Dictionary:
 	root.add_child(game)
 	game.set_process(false)
 	var result := {}
-	for attempt in 3:
+	var expected_ticks := 0
+	var expected_falls := 0
+	var saved_ticks := 0
+	var saved_falls := 0
+	var intentional := (1 if mission.kind == "gauntlet" else 2) if retry_probe else 0
+	for attempt in 3 + intentional:
 		seed(SEED + index * 100 + attempt + (50 if secret else 0))
 		var coins := int(save.profile.coins)
 		var best := Story.stars(current)
 		if attempt == 0:
 			game.enter({"mission":row, "difficulty":"easy"})
 		else:
-			var retry: Button = game._retry if result.get("won") == true else game._primary
+			var from_part: bool = not result.won and game._round >= Setup.opening_rounds(mission)
+			var restart := retry_probe and from_part and attempt == 1
+			var resume_part := from_part and not restart
+			var next_round: int = game._round if resume_part else 0
+			var retry: Button = game._retry if result.won or restart else game._primary
 			_check(retry.visible and not retry.disabled, "retry unavailable")
+			print("RETRY ", current, " ", retry.text, " expected_round=", next_round + 1)
 			retry.pressed.emit()
+			expected_ticks = saved_ticks if resume_part else 0
+			expected_falls = saved_falls + 1 if resume_part else 0
+			_check(game._round == next_round and game._outcome.is_empty(), "retry started on wrong round")
 		attempted += 1
-		var mission: Dictionary = game.mission
-		var rounds := 0
+		var rounds: int = game._round
 		while game._outcome.is_empty() and rounds < Setup.rounds(mission):
 			var view = game.view
-			_check_cast(view, mission, rounds)
+			var part := Setup.part(mission, rounds)
+			_check_cast(view, part, rounds)
+			_check_part(game, part, rounds)
+			saved_ticks = expected_ticks
+			saved_falls = expected_falls
 			rounds += 1
-			if not _drive_round(game, secret):
+			if not _drive_round(game, secret, attempt < intentional and rounds == 2):
 				break
+			expected_ticks += game.session.fight_ticks
+			expected_falls += game.session.value(0, C.F.FALLS)
+			print("ROUND ", current, " ", rounds, "/", Setup.rounds(mission), " ", part.kind, " seed=", view.cfg.seed,
+				" fight_ticks=", game.session.fight_ticks, " total_ticks=", view.sim.S[C.H.TICK])
 			await process_frame
 			if game._outcome.is_empty() and view == game.view:
 				await process_frame
@@ -190,20 +245,29 @@ func _play(row: Dictionary, index: int, secret := false) -> Dictionary:
 			" secret=", game._secret, " progress=", session.step, ":", session.amount(), "/", session.goal(), " reason=", session.reason)
 		_check(int(save.profile.coins) == coins + (reward if result.won and best == 0 else 0), "coin delta")
 		_check(not game._unsaved and Story.stars(current) == maxi(best, rating), "stars did not persist")
+		_check(result.ticks == expected_ticks and result.falls == expected_falls, "incorrect accumulated ticks or falls")
+		if attempt < intentional:
+			_check(not result.won and rounds == 2 and session.reason == "stocks", "expected a second-round stock loss")
+		if not result.won:
+			print("DETAIL ", session.counts)
 		if result.won:
 			_check(rounds == Setup.rounds(mission) and rating in [1, 2, 3], "rounds/stars")
+			_check(expected_falls == 0 or rating < 3, "clean star after losing a stock")
 			if not secret or game._secret:
 				break
 		else:
 			failures += 1
 			_check(rating == 0, "stars on loss")
+			var later: bool = game._round >= Setup.opening_rounds(mission)
+			_check(game._primary.text == ("Try this part again" if later else "Try again"), "wrong retry action")
+			_check(game._retry.visible == later and (not later or game._retry.text == "Restart mission"), "wrong restart action")
 	game.leave()
 	game.queue_free()
 	await process_frame
 	return result
 
 
-func _drive_round(game: Node, secret: bool) -> bool:
+func _drive_round(game: Node, secret: bool, walk_off := false) -> bool:
 	var view = game.view
 	var session: Session = game.session
 	for requirement: Dictionary in session.steps:
@@ -212,18 +276,32 @@ func _drive_round(game: Node, secret: bool) -> bool:
 	view.set_physics_process(false)
 	game._begin()
 	var readings := []
-	session.step_done.connect(func(_index: int) -> void:
+	session.step_done.connect(func(index: int) -> void:
 		var active: Session = game.session
+		if index + 1 < active.steps.size() and not active.steps[index + 1].say.is_empty():
+			_check_speech(game, active.steps[index + 1].say)
+			step_lines += 1
 		readings.append([active.step, active.amount(), active.goal()]))
 	var pilot := Pilot.new(session, view.cfg.seed, secret)
 	var inputs := PackedInt32Array()
 	inputs.resize(view.cfg.players.size())
+	var falls_at_decision := -1
 	while session.sim.S[C.H.PHASE] != C.Ph.DONE and session.sim.S[C.H.TICK] < (view.cfg.time + 60) * C.TICK_RATE:
-		inputs[0] = controls._shape(0, pilot.buttons())
+		var buttons := C.IN_LEFT if walk_off and session.sim.S[C.H.PHASE] == C.Ph.FIGHT else pilot.buttons()
+		inputs[0] = controls._shape(0, buttons)
 		for i: int in view._brains:
 			inputs[i] = view._brains[i].think(session.sim)
+		if session.sim.S[C.H.PHASE] == C.Ph.GAME_SET and session.sim.S[C.H.PHASE_T] == Session.Sim.GAME_SET_TICKS - 1:
+			# The real final tick emits MatchView.finished and drives the result screen.
+			view.input_override = func(_tick: int, _sim: RefCounted) -> PackedInt32Array: return inputs
+			view._physics_process(1.0 / C.TICK_RATE)
+			break
 		session.advance(inputs)
 		session.poll_events()
+		if falls_at_decision < 0 and session.sim.S[C.H.PHASE] == C.Ph.GAME_SET:
+			falls_at_decision = session.value(0, C.F.FALLS)
+	if not _check(session.value(0, C.F.FALLS) == falls_at_decision, "fall credited after the result"):
+		print("POST_MATCH_FALL ", current, " seed=", view.cfg.seed, " before=", falls_at_decision, " after=", session.value(0, C.F.FALLS), " stocks=", session.value(0, C.F.STOCKS))
 	for index in readings.size():
 		var reading: Array = readings[index]
 		_check(reading[0] == index and reading[1] >= reading[2], "early objective completion")
@@ -237,10 +315,31 @@ func _drive_round(game: Node, secret: bool) -> bool:
 	all_ticks += session.sim.S[C.H.TICK]
 	if not _check(session.sim.S[C.H.PHASE] == C.Ph.DONE, "hung round"):
 		return false
-	# Deliver the unmodified final state through the real MatchView finish signal.
-	view.input_override = func(_tick: int, _sim: RefCounted) -> PackedInt32Array: return PackedInt32Array()
-	view._physics_process(1.0 / C.TICK_RATE)
 	return true
+
+
+func _check_speech(game: Node, line: Array) -> void:
+	_check(game._say_box.visible and game._say.text == "%s:  %s" % line and not "{" in game._say.text, "incorrect in-fight line")
+
+
+func _check_part(game: Node, part: Dictionary, index: int) -> void:
+	var session: Session = game.session
+	_check(game._round == index and session.kind == part.kind and game._objective.text == part.objective, "wrong round or objective")
+	_check(session.steps == Setup.steps(part) and session.limit == part.get("limit", 0), "wrong drills or damage cap")
+	if part.has("stocks"):
+		_check(game.view.cfg.stocks == part.stocks, "wrong stock count")
+	if part.has("seconds"):
+		_check(game.view.cfg.time == part.seconds, "wrong timer")
+	if part.kind in ["survive", "protect"]:
+		_check(game.view.cfg.time == part.goal, "wrong survival duration")
+	if part.kind == "sudden" or part.has("start_damage"):
+		_check(session.value(0, C.F.DAMAGE) == part.get("start_damage", 120) * 10, "wrong opening damage")
+	if index >= Setup.opening_rounds(game.mission):
+		_check(session.hero_stocks == 0 and session.hero_damage == 0, "carried stocks or damage into new part")
+		var number := index - Setup.opening_rounds(game.mission) + 2
+		_check("Part %d of %d" % [number, game.mission.stages.size() + 1] in game._title.text, "wrong HUD part number")
+		_check_speech(game, part.say)
+		part_lines += 1
 
 
 func _check_cast(view: Node, m: Dictionary, round_index: int) -> void:
@@ -260,6 +359,10 @@ func _check_cast(view: Node, m: Dictionary, round_index: int) -> void:
 		roster[pl.char] = true
 		if i > 0:
 			_check(pl.char == expected[i - 1] and view.sim.loadouts[i].id == pl.char, "opponent " + str(i))
+			var is_ally: bool = i == 1 and m.ally != ""
+			_check(pl.team == (0 if m.kind == "ffa" else (1 if is_ally else 2)), "wrong team")
+			_check(pl.kind == ("dummy" if m.get("passive") == true and not is_ally else "cpu"), "wrong training partner")
+			_check(pl.difficulty == ("normal" if is_ally else Setup.level("easy", m.get("skill", 0))), "wrong difficulty")
 			_check(view._brains.has(i) == (pl.kind == "cpu"), "CPU missing")
 			_check(pl.char != "mastergeorge" or pl.rarity == "grandmaster", "master rarity")
 
@@ -289,6 +392,7 @@ func _conversation(row: Dictionary, after: bool) -> void:
 	_check_lines(screen, lines)
 	var choice: Dictionary = row.get("choice", {})
 	if choice.get("when") == ("after" if after else "before"):
+		choices += 1
 		_check(not screen._skip.visible, "choice can be skipped")
 		screen._advance.pressed.emit()
 		var option: Dictionary = choice.options.back()
@@ -326,22 +430,37 @@ func _realtime_sample(row: Dictionary) -> void:
 	root.add_child(game)
 	seed(SEED + Story.missions().find(row) * 100)
 	game.enter({"mission":row, "difficulty":"easy"})
-	var view = game.view
-	var pilot := Pilot.new(game.session, view.cfg.seed, false)
-	var inputs := PackedInt32Array()
-	inputs.resize(view.cfg.players.size())
-	view.input_override = func(_tick: int, sim: RefCounted) -> PackedInt32Array:
-		inputs[0] = controls._shape(0, pilot.buttons())
-		for i: int in view._brains:
-			inputs[i] = view._brains[i].think(sim)
-		return inputs
 	var started := Time.get_ticks_msec()
-	game._begin()
-	while game._outcome.is_empty() and Time.get_ticks_msec() - started < 150000:
-		await process_frame
+	var rounds := 0
+	var total := 0
+	var fighting := 0
+	while game._outcome.is_empty() and rounds < Setup.rounds(game.mission):
+		var view = game.view
+		var session: Session = game.session
+		var match_sim = view.sim
+		var match_seed: int = view.cfg.seed
+		_check_cast(view, Setup.part(game.mission, rounds), rounds)
+		var pilot := Pilot.new(session, match_seed, false)
+		var inputs := PackedInt32Array()
+		inputs.resize(view.cfg.players.size())
+		view.input_override = func(_tick: int, sim: RefCounted) -> PackedInt32Array:
+			inputs[0] = controls._shape(0, pilot.buttons())
+			for i: int in view._brains:
+				inputs[i] = view._brains[i].think(sim)
+			return inputs
+		game._begin()
+		while game._outcome.is_empty() and game._round == rounds and Time.get_ticks_msec() - started < 150000:
+			await process_frame
+		# StoryMatch replaces the previous view on finishing a part.
+		if not _check(match_sim.S[C.H.PHASE] == C.Ph.DONE, "realtime round timed out"):
+			break
+		rounds += 1
+		fighting += session.fight_ticks
+		total += match_sim.S[C.H.TICK]
+		print("REALTIME ROUND ", current, " ", rounds, " seed=", match_seed, " total_ticks=", match_sim.S[C.H.TICK], " fight_ticks=", session.fight_ticks)
 	var elapsed := Time.get_ticks_msec() - started
-	print("REALTIME ", current, " seed=", view.cfg.seed, " wall_ms=", elapsed, " total_ticks=", view.sim.S[C.H.TICK],
-		" fight_ticks=", game.session.fight_ticks, " result=", game._outcome)
+	print("REALTIME ", current, " wall_ms=", elapsed, " total_ticks=", total, " fight_ticks=", fighting, " result=", game._outcome)
+	_check(rounds == Setup.rounds(game.mission) and fighting == game._outcome.get("ticks"), "realtime totals")
 	_check(game._outcome.get("won") == true and Story.stars(current) > 0, "realtime result")
 	_check(not replay or before == int(save.profile.coins), "replay duplicated reward")
 	game.leave()
@@ -493,6 +612,17 @@ class Pilot:
 					return C.IN_DODGE if task == "dodge" else C.IN_BLOCK
 				return 0
 			"air":
+				# Don't jump again on a platform above a stationary dummy.
+				# Close the distance, short hop and kick on descent.
+				if referee.sim.cfg.players[foe].kind == "dummy":
+					if grounded:
+						if dx > 64 or absf(d.y) > 70:
+							return _approach(d)
+						return C.IN_JUMP if tap else 0
+					var drift := toward if dx > 24 else 0
+					if _hero(C.F.VY) >= 0 and d.y < 155 and dx < 85:
+						return drift | (C.IN_LIGHT if tap else 0)
+					return drift | (C.IN_DOWN if d.y > 160 else 0)
 				if grounded:
 					return _approach(d) if dx > 160 else (C.IN_JUMP if tap else 0)
 				return _approach(d) | (C.IN_LIGHT if tap and dx < 160 else 0)

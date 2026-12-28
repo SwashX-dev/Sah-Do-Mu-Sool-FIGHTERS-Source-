@@ -9,7 +9,7 @@ const A = Arrows.A
 const Brain = preload("res://Scripts/ai/ai_brain.gd")
 const NEW := ["jovanni", "natalie", "annemarie", "younggeorge", "mastergeorge"]
 const SECTIONS := ["timelines", "flashstep", "high_honor", "twin_tempest", "rising_master", "absolute_authority",
-	"chosen_ultimates", "pickups", "bows", "bow_defence", "cpu_duels", "rollback"]
+	"chosen_ultimates", "pickups", "bows", "bow_defence", "game_set", "cpu_duels", "rollback"]
 
 
 func run() -> void:
@@ -646,27 +646,32 @@ func bow_defence() -> void:
 
 	# A jab started as the arrow comes in. Timed right it knocks the arrow away, too early or late it does not,
 	# and it never does both.
-	var saved_by := 0
-	var mixed := false
-	for distance in range(90, 330, 15):
-		sim = archer("longbow", 420)
-		tick(sim, {0: quick(sim)})
-		var reason := -1
-		var jabbed := false
-		for t in 90:
-			var near := false
-			for q: Dictionary in sim.projectiles():
-				near = near or absi(int(q.x) - g(sim, 1, C.F.X)) < distance * C.SUB
-			tick(sim, {1: C.IN_LIGHT if near and not jabbed else 0})
-			jabbed = jabbed or near
-			for e: Array in sim.events:
-				if e[0] == C.Ev.PROJECTILE_END:
-					reason = e[5]
-			if reason >= 0:
-				break
-		saved_by += int(reason == C.End.DEFLECTED)
-		mixed = mixed or (reason == C.End.DEFLECTED) != (g(sim, 1, C.F.DAMAGE) == 0)
-	check(saved_by >= 1 and saved_by < 16 and not mixed, "a jab knocks an arrow away in %d of 16 timings" % saved_by)
+	for tilt: int in [0, C.IN_DOWN]:
+		var saved_by := 0
+		var mixed := false
+		for distance in range(90, 330, 15):
+			sim = archer("longbow", 420)
+			tick(sim, {0: quick(sim)})
+			var reason := -1
+			var jabbed := false
+			for t in 90:
+				var near := false
+				for q: Dictionary in sim.projectiles():
+					near = near or absi(int(q.x) - g(sim, 1, C.F.X)) < distance * C.SUB
+				tick(sim, {0: tilt if t == 0 else 0, 1: C.IN_LIGHT if near and not jabbed else 0})
+				jabbed = jabbed or near
+				for e: Array in sim.events:
+					if e[0] == C.Ev.PROJECTILE_END:
+						reason = e[5]
+						mixed = mixed or e[6] != 1
+				if reason >= 0:
+					break
+			saved_by += int(reason == C.End.DEFLECTED)
+			mixed = mixed or not jabbed or reason not in [C.End.DEFLECTED, C.End.HIT] or (reason == C.End.DEFLECTED) != (g(sim, 1, C.F.DAMAGE) == 0)
+		if tilt == 0:
+			check(saved_by >= 1 and saved_by < 16 and not mixed, "a jab knocks an arrow away in %d of 16 timings" % saved_by)
+		else:
+			check(saved_by == 0 and not mixed, "one tick of downward aim passes under the jab in all 16 timings")
 
 	# Natalie answers it, Anne Marie's wind takes it.
 	for id: String in ["natalie", "annemarie"]:
@@ -722,9 +727,44 @@ func bow_defence() -> void:
 	check(good and refused and not Arrows.valid(stale, 2) and not Arrows.valid(sim.S.slice(0, -1), 2), "damaged arrow data is refused")
 
 
+# ---------------------------------------------------------------- final score
+
+func game_set() -> void:
+	# Attacks already winding up can finish their animations after the bell.
+	# They cannot release a new arrow or add a hit to the final score.
+	var sim := archer("longbow", 420)
+	tick(sim, {0: quick(sim)})
+	tick(sim, {}, 5)
+	sim._end_match(1, 1)
+	var late := record(sim, 60, [C.Ev.PROJECTILE, C.Ev.HIT])
+	check(late.is_empty() and sim.projectiles().is_empty() and g(sim, 1, C.F.DAMAGE) == 0, "no arrow leaves the bow after game set")
+	sim = duel("noel", "mason", 60)
+	tick(sim, {0: C.IN_LIGHT, 1: C.IN_HEAVY})
+	sim._end_match(1, 1)
+	late = record(sim, 20, [C.Ev.HIT])
+	check(late.is_empty() and g(sim, 0, C.F.HITS) == 0 and g(sim, 1, C.F.DAMAGE) == 0, "no jab scores after game set")
+
+	sim = duel("noel", "mason", 60)
+	tick(sim, {0: C.IN_GRAB})
+	tick(sim, {0: C.IN_RIGHT}, 16)
+	var throwing := g(sim, 0, C.F.STATE) == C.St.THROW and g(sim, 1, C.F.STATE) == C.St.THROWN
+	sim._end_match(1, 1)
+	late = record(sim, 40, [C.Ev.THROW, C.Ev.HIT])
+	check(throwing and late.is_empty() and g(sim, 1, C.F.GRAB_OTHER) == -1 and g(sim, 1, C.F.DAMAGE) == 0, "game set releases a pending throw without damage")
+
+	sim = duel("noel", "mason", 60)
+	put(sim, 1, C.F.LAST_HIT_BY, 0)
+	put(sim, 1, C.F.LAST_HIT_T, 60)
+	air(sim, 1, 0, 2000)
+	sim._end_match(0, 1)
+	tick(sim)
+	check(has_event(sim, C.Ev.KO, 1) and g(sim, 1, C.F.STOCKS) == 3 and g(sim, 1, C.F.FALLS) == 0 and g(sim, 0, C.F.KOS) == 0,
+		"a fall during victory leaves stocks, falls and KOs unchanged")
+
+
 # ---------------------------------------------------------------- real matches
 
-## CPU duels, nothing scripted but the meter: each new ultimate meets an opponent who runs, jumps, guards and hits back.
+## Trigger each ultimate against a CPU who runs, jumps, guards and hits back.
 func cpu_duels() -> void:
 	for id: String in NEW:
 		var sim := fight([id, "noel"], {"stocks": 60, "arena": "dojo", "weapon_interval": 10})
@@ -745,10 +785,11 @@ func cpu_duels() -> void:
 			var free := g(sim, 0, C.F.STATE) <= C.St.CROUCH and g(sim, 0, C.F.GROUNDED) == 1 and g(sim, 0, C.F.ULT_T) == 0
 			var near := absi(g(sim, 0, C.F.X) - g(sim, 1, C.F.X)) < 260 * C.SUB and absi(g(sim, 0, C.F.Y) - g(sim, 1, C.F.Y)) < 60 * C.SUB
 			put(sim, 0, C.F.ULT_METER, 0)
-			if free and near and t % 60 == 0 and g(sim, 1, C.F.STATE) < C.St.RESPAWN:
+			# A CPU can spend just one tick in neutral between attacks. Use that opening.
+			if free and near and g(sim, 0, C.F.HITLAG) == 0 and sim.can_target(0, 1):
 				put(sim, 0, C.F.ULT_METER, C.ULT_MAX)
 				put(sim, 0, C.F.IN_PREV, g(sim, 0, C.F.IN_PREV) & ~C.IN_ULTIMATE)
-				row[0] = C.IN_ULTIMATE
+				row[0] = C.IN_ULTIMATE | (C.IN_RIGHT if g(sim, 1, C.F.X) >= g(sim, 0, C.F.X) else C.IN_LEFT)
 				from = g(sim, 0, C.F.DMG_DEALT)
 			sim.step(row)
 			if has_event(sim, C.Ev.ULTIMATE, 0):
@@ -798,7 +839,10 @@ func rollback() -> void:
 	for setup: Array in setups:
 		var chars: Array = setup[0]
 		var options := {"weapons_of": setup[1], "arena": setup[2], "teams": setup[3], "stocks": 60, "weapon_interval": 5, "friendly_fire": true}
-		var ticks := 5000
+		# Exercise both bows across rollback boundaries before the 5000 random ticks.
+		# Random button combinations can discard a bow before a single shot.
+		var opening := 3 * 64
+		var ticks := opening + 5000
 		var streams: Array = []
 		for salt in [41, 977]:
 			var rng := RandomNumberGenerator.new()
@@ -807,6 +851,15 @@ func rollback() -> void:
 			var row := PackedInt32Array()
 			row.resize(chars.size())
 			for t in ticks + 8:
+				if streams.is_empty() and t < opening:
+					var volley := PackedInt32Array()
+					volley.resize(chars.size())
+					if t % 64 == C.DRAW_TICKS + 1:
+						for i in chars.size():
+							if setup[1][i] in C.BOW_KINDS:
+								volley[i] = C.IN_LIGHT | (C.IN_LEFT if i == 0 else C.IN_RIGHT)
+					rows.append(volley)
+					continue
 				row = row.duplicate()
 				for i in chars.size():
 					if rng.randi() % 6 == 0:
@@ -826,6 +879,8 @@ func rollback() -> void:
 		var again := fight(chars, options)
 		var used := {}
 		var arrows := 0
+		var bows := {}
+		var flights := {}
 		var clean := true
 		for t in ticks:
 			for sim: MatchSim in [straight, again]:
@@ -836,6 +891,7 @@ func rollback() -> void:
 					used[chars[e[1]]] = true
 				elif e[0] == C.Ev.PROJECTILE:
 					arrows += 1
+					bows[e[5]] = true
 			for i in chars.size():
 				var stage := g(straight, i, C.F.ULT_STAGE)
 				var hovering := g(straight, i, C.F.STATE) <= C.St.CROUCH and g(straight, i, C.F.GROUNDED) == 0
@@ -844,9 +900,13 @@ func rollback() -> void:
 					clean = false
 			if t % 50 == 0 and not Arrows.valid(straight.S, chars.size()):
 				clean = false
+			if (t + 1) % 8 == 0 and not straight.projectiles().is_empty():
+				flights[t + 1] = straight.save_state()
 		check(straight.S == again.S and straight.checksum() == again.checksum(), "%d fighters: same inputs, same state" % chars.size())
+		check(bows.size() == C.BOW_KINDS.size(), "%d fighters: both bows fired during rollback" % chars.size())
 		check(clean and used.size() >= chars.size() - 1 and arrows > 5, "all values in range, %d ultimates used %s, %d arrows" % [used.size(), used.keys(), arrows])
 		var back := fight(chars, options)
+		var same_flights := not flights.is_empty()
 		var t := 0
 		while t < ticks:
 			var saved := back.save_state()
@@ -858,4 +918,7 @@ func rollback() -> void:
 					feed.call(back, t)
 					back.step(streams[0][t])
 					t += 1
+			if flights.has(t) and back.S != flights[t]:
+				same_flights = false
+		check(same_flights, "%d fighters: identical states across %d rollbacks with arrows in flight" % [chars.size(), flights.size()])
 		check(back.S == straight.S, "%d fighters: rolling back 8 of every 8 ticks ends in the same state" % chars.size())

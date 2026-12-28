@@ -20,8 +20,6 @@ const MASTERY := "res://Scripts/mastery/mastery.gd"
 const MASTERY_STRIP := "res://UI/widgets/mastery_strip.gd"
 
 const GAUNTLET_HEAL := 300 ## tenths of a percent recovered between gauntlet rounds
-const BONUSES: Array[String] = ["taken", "dealt", "combo", "hits", "time", "ultimate", "no_ultimate", "weapon", "no_weapon",
-	"block", "dodge", "counter", "launch", "air", "throw", "falls"]
 const LOST := {
 	"stocks": "You ran out of stocks.", "ally": "Your partner ran out of stocks.", "time": "Time ran out before the objective was done.",
 	"limit": "You took too much damage.",
@@ -62,11 +60,13 @@ var _kind := "duel"
 var _heroes: Array = []
 var _devices: Array = []
 var _run_id := ""
+var _part: Dictionary = {} ## the rules of the round being played
 var _round := 0
 var _rounds := 1
 var _carry: Dictionary = {}
 var _carry_stocks := 0
 var _carry_damage := 0
+var _entry: Dictionary = {} ## totals when this part began, for another try at the same part
 var _stars := 0
 var _secret := false
 var _outcome: Dictionary = {}
@@ -192,11 +192,9 @@ func enter(args: Dictionary) -> void:
 	boss = str(args.get("boss", ""))
 	var chosen := str(args.get("difficulty", "normal")).to_lower()
 	difficulty = chosen if Setup.LEVELS.has(chosen) else "normal"
-	_kind = str(mission.get("kind", "duel"))
-	if not Setup.known(_kind):
-		push_warning("Unknown story mission kind '%s', played as a duel" % _kind)
-		_kind = "duel"
-		mission["kind"] = _kind
+	if not Setup.known(str(mission.get("kind", "duel"))):
+		push_warning("Unknown story mission kind '%s', played as a duel" % mission["kind"])
+		mission["kind"] = "duel"
 	_heroes = _cast(args)
 	hero = str(_heroes[0]["char"])
 	_rounds = Setup.rounds(mission)
@@ -270,6 +268,7 @@ func _restart() -> void:
 			_carry[id] = 0
 	_carry_stocks = 0
 	_carry_damage = 0
+	_entry = _carry.duplicate()
 	_stars = 0
 	_secret = false
 	_outcome = {}
@@ -279,11 +278,27 @@ func _restart() -> void:
 	_start_round()
 
 
+## Another try at the part that was lost. Earlier parts stay done, but the lost stocks count against the star.
+func _retry_part() -> void:
+	_carry = _entry.duplicate()
+	_carry["falls"] += 1
+	_entry = _carry.duplicate()
+	_outcome = {}
+	_start_round()
+
+
+## A gauntlet is fought in one go, so only the parts after it can be tried again on their own.
+func _can_retry_part() -> bool:
+	return _round >= Setup.opening_rounds(mission)
+
+
 func _start_round() -> void:
 	_destroy_view()
+	_part = Setup.part(mission, _round)
+	_kind = str(_part.get("kind", "duel"))
 	var cfg := Setup.config(Content, mission, _heroes, difficulty, _round, randi() & 0x7fffffff)
 	session = Session.new()
-	Setup.referee(session, mission, cfg)
+	Setup.referee(session, _part, cfg)
 	session.hero_stocks = _carry_stocks
 	session.hero_damage = _carry_damage
 	session.step_done.connect(_on_step_done)
@@ -300,6 +315,8 @@ func _start_round() -> void:
 	_hud_box.visible = true
 	_say_box.visible = false
 	_mode = Mode.STARTING
+	if _part.has("say"):
+		_speak(str(_part["say"][0]), str(_part["say"][1]), 5.5)
 	_play_focus.grab_focus()
 	_refresh_hud()
 
@@ -317,17 +334,22 @@ func _on_phase(index: int) -> void:
 func _on_step_done(index: int) -> void:
 	AudioDirector.play_ui(&"confirm")
 	if index + 1 < session.steps.size():
-		_speak("Next", str(session.steps[index + 1]["text"]))
+		var next: Dictionary = session.steps[index + 1]
+		var said: Array = next["say"]
+		if said.is_empty():
+			_speak("Next", str(next["text"]))
+		else:
+			_speak(str(said[0]), str(said[1]), 5.0)
 	_refresh_hud.call_deferred()
 
 
-func _speak(who: String, line: String) -> void:
+func _speak(who: String, line: String, seconds := 3.6) -> void:
 	if line == "":
 		return
 	_say.text = "%s:  %s" % [who, line]
 	_say_box.visible = true
 	_say_box.reset_size()
-	_say_left = 3.6
+	_say_left = seconds
 
 
 func _destroy_view() -> void:
@@ -361,7 +383,7 @@ func _pause(note: String = "") -> void:
 	Controls.release_all()
 	_head.text = "PAUSED"
 	_star_row.visible = false
-	_summary.text = "%s\n%s" % [str(mission.get("title", "Story mission")), str(mission.get("objective", ""))]
+	_summary.text = "%s\n%s" % [_heading(), str(_part.get("objective", ""))]
 	_note.text = note
 	_note.visible = note != ""
 	_primary.text = "Resume"
@@ -382,13 +404,16 @@ func _on_finished(_result: Dictionary, from: Node) -> void:
 	var won := session.outcome == 1
 	if session.outcome == 0 and session.steps.is_empty():
 		won = session.sim.is_winner(0)
-	_secret = session.secret
+	_secret = _secret or session.secret
 	var totals := _totals()
 	if won and _round + 1 < _rounds:
 		_carry = totals
-		_carry_stocks = maxi(1, session.value(0, C.F.STOCKS))
-		_carry_damage = maxi(0, session.value(0, C.F.DAMAGE) - GAUNTLET_HEAL)
+		_entry = totals.duplicate()
 		_round += 1
+		# Stocks and damage carry over inside a gauntlet. A new part starts fresh.
+		var same := _round < Setup.opening_rounds(mission)
+		_carry_stocks = maxi(1, session.value(0, C.F.STOCKS)) if same else 0
+		_carry_damage = maxi(0, session.value(0, C.F.DAMAGE) - GAUNTLET_HEAL) if same else 0
 		_start_round()
 		return
 	_show_result(won, totals)
@@ -435,15 +460,18 @@ func _show_result(won: bool, totals: Dictionary) -> void:
 		lines.append("No stocks lost: %s" % ("done" if clean else "missed"))
 		lines.append("%s: %s" % [str(mission["bonus"]), "done" if bonus_met else "missed"])
 	elif not won:
+		if _can_retry_part():
+			lines[0] = _heading()
 		lines.append(LOST.get(session.reason, LOST["stocks"]) if boss == "" else str(mission.get("objective", "")))
 	lines.append("Hits %d   Best combo %d   Dealt %d%%   Taken %d%%   Time %s" % [totals["hits"], totals["combo"],
 		roundi(totals["dealt"] / 10.0), roundi(totals["taken"] / 10.0), _clock(int(totals["ticks"]) / C.TICK_RATE)])
 	_summary.text = "\n".join(lines)
 	_note.visible = false
 	_save_retry.visible = false
-	_primary.text = "Continue" if won else "Try again"
-	_retry.text = "Retry mission" if boss == "" else "Fight again"
-	_retry.visible = won
+	var part_again := not won and _can_retry_part()
+	_primary.text = "Continue" if won else ("Try this part again" if part_again else "Try again")
+	_retry.text = "Fight again" if boss != "" else ("Restart mission" if part_again else "Retry mission")
+	_retry.visible = won or part_again
 	_leave.text = "Leave mission" if boss == "" else "Leave challenge"
 	_leave.visible = not won
 	_overlay.visible = true
@@ -501,6 +529,8 @@ func _primary_action() -> void:
 		_resume()
 	elif _mode == Mode.RESULT and _outcome.get("won") == true:
 		_exit_to_story()
+	elif _mode == Mode.RESULT and _can_retry_part():
+		_retry_part()
 	elif _mode == Mode.RESULT:
 		_restart()
 
@@ -550,11 +580,19 @@ func _process(delta: float) -> void:
 			_refresh_hud()
 
 
+## The mission title, with the part number once a mission has more than one.
+func _heading() -> String:
+	var title := str(mission.get("title", "Story mission"))
+	var first := Setup.opening_rounds(mission)
+	var parts := _rounds - first + 1
+	return title if parts < 2 else "%s  •  Part %d of %d" % [title, maxi(0, _round - first + 1) + 1, parts]
+
+
 func _refresh_hud() -> void:
 	if session == null or session.sim == null:
 		return
-	_title.text = "%s  •  %s" % [str(mission.get("title", "Story mission")), Setup.LEVEL_NAMES[difficulty]]
-	_objective.text = str(mission.get("objective", ""))
+	_title.text = "%s  •  %s" % [_heading(), Setup.LEVEL_NAMES[difficulty]]
+	_objective.text = str(_part.get("objective", ""))
 	_count.text = _progress_text()
 	var totals := _totals()
 	_bonus_label.visible = boss == ""
@@ -582,7 +620,7 @@ func _progress_text() -> String:
 			text += "\nDamage taken  %d%% / %d%%" % [session.value(0, C.F.DMG_TAKEN) / 10, session.limit]
 		return text
 	if _kind == "gauntlet":
-		return "Opponent  %d / %d" % [_round + 1, _rounds]
+		return "Opponent  %d / %d" % [_round + 1, Setup.opening_rounds(mission)]
 	var left := 0
 	for i in session.enemies:
 		left += int(session.value(i, C.F.STOCKS) > 0)

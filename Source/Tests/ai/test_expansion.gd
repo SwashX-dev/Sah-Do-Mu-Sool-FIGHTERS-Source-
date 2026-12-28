@@ -323,6 +323,7 @@ func _cast(id: String, victim: String, gap: int, level: String = "nightmare") ->
 			out.hit = true
 		for e: Array in sim.events:
 			if e[0] == C.Ev.SWING and e[1] == 1 and sim.S[H + C.F.ULT_STAGE] and age + int(cpu._me.moves[e[4]].first) <= Brain._guarded_until(id):
+				print("  Early swing: %s %s against %s at age %d, gap %d" % [victim, cpu._me.moves[e[4]].id, id, age, gap])
 				out.early += 1
 	return out
 

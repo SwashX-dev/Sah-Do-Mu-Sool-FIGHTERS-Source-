@@ -119,7 +119,11 @@ var _recent_at := 0
 var _flee_until := 0 ## get away from _flee_x until this tick
 var _flee_x := 0
 var _weave_until := 0
+var _feint_at := 0
+var _feint_until := 0
 var _weave_out := false
+var _read_at := 0 ## next tick at which a strike is anticipated
+var _slide_at := 0 ## next tick at which the evasive step is considered as a way in
 var _steady := false ## this plan is carried out at a walk
 var _art_seen := PackedInt64Array() ## start tick of the ultimate last judged as a whole, by caster
 var _art_will := PackedInt32Array() ## 0..99 when it will be answered, else -1
@@ -130,6 +134,7 @@ var _shafts := -1 ## where arrows start in the state, -1 when nobody has a bow
 var _evade := 0
 var _weave := 0
 var _calm := 0
+var _slide := 0
 var _counter := 0
 var _patience := 0
 var _spacing := 0
@@ -207,6 +212,7 @@ func _bind(sim: RefCounted) -> void:
 	_evade = int(_me.style.get("evade", 0))
 	_weave = int(_me.style.get("weave", 0))
 	_calm = int(_me.style.get("calm", 0))
+	_slide = int(_me.style.get("slide", 0))
 	_counter = int(_me.style.get("counter", 0))
 	_patience = int(_me.style.get("patience", 0))
 	_spacing = int(_me.style.get("spacing", 0))
@@ -256,7 +262,11 @@ func _bind(sim: RefCounted) -> void:
 	_chasing = false
 	_cross = 0
 	_flee_until = 0
+	_read_at = 0
+	_slide_at = 0
 	_weave_until = 0
+	_feint_at = 0
+	_feint_until = 0
 	_steady = false
 
 
@@ -1011,8 +1021,8 @@ func _score(move: Moves.Move, face: int, chain: bool) -> void:
 	if _sweep > 0 and move.back < -30 and _crowded(face, -move.back):
 		score += _sweep
 	if _ost == C.St.BLOCK or _ost == C.St.BLOCKSTUN:
-		if grab:
-			score += int(_me.style.get("crack", 0))
+		if grab or move.button == HEAVY:
+			score += int(_me.style.get("crack", 0)) # held, or beaten until the guard breaks
 		score += 110 if grab else (-10 if _d[_ob + STAMINA] < 250 else -55)
 	if _me.prefer.has(move.index):
 		score += 26
@@ -1069,19 +1079,20 @@ func _flight(move: Moves.Move, face: int, t: int, tilt: int = 0) -> PackedInt32A
 			var rise := (oy - foe.y) if vy < 0 else (foe.y - _foe.height - oy)
 			if rise < -_foe.height:
 				return none
-			k = maxi(0, rise) * SUB / absi(vy)
+			k = (maxi(0, rise) * SUB + absi(vy) - 1) / absi(vy)
 		else:
 			var gap := (foe.x + _aim - ox) * face
 			if gap < -_foe.half_w:
 				return none
-			k = maxi(0, gap - _foe.half_w - move.shot_w / 2) * SUB / maxi(1, vx)
-		if k > move.shot_life:
+			k = (maxi(0, gap - _foe.half_w - move.shot_w / 2) * SUB + maxi(1, vx) - 1) / maxi(1, vx)
+		if k >= move.shot_life: # the first tick of its life is spent at the bow
 			return none
 		foe = _foe_at(t + k)
 	var ax := ox + face * vx * k / SUB
 	var ay := oy + (vy * k + move.shot_g * k * k / 2) / SUB
-	var flown := absi(vy if steep else vx) * k / SUB
-	if flown > move.shot_range or _behind_wall(ox, oy, ax, ay):
+	var speed := Vector2i(vx, vy).length()
+	var flown := int(speed * k) / SUB
+	if int(speed * maxi(0, k - 1)) / SUB >= move.shot_range or _behind_wall(ox, oy, ax, ay):
 		return none
 	if steep:
 		if absi(foe.x + _aim - ax) > _foe.half_w + move.shot_w / 2 - 2:
@@ -1099,6 +1110,12 @@ func _behind_wall(x0: int, y0: int, x1: int, y1: int) -> bool:
 			if x > _solids[i] and x < _solids[i + 2] and y > _solids[i + 1] and y < _solids[i + 3]:
 				return true
 	return false
+
+
+## Does a shaft that passes this far from the middle of the body go in, with a little to spare? `room` is what can still
+## be corrected by aiming.
+func _in_line(move: Moves.Move, below: int, room: int = 0) -> bool:
+	return absi(below) <= _foe.height / 2 + move.shot_h / 2 - 8 + room
 
 
 ## An ally standing in the line of fire. Only asked when friendly fire is on.
@@ -1122,8 +1139,7 @@ func _score_shot(move: Moves.Move, face: int, chain: bool) -> bool:
 	var flight := _flight(move, face, t)
 	if flight.is_empty():
 		return false
-	var room := move.tilt * flight[2] / 57 if _ground else 0
-	if absi(flight[1]) > _foe.height / 2 + move.shot_h / 2 - 8 + room:
+	if not _in_line(move, flight[1], move.tilt * flight[2] / 57 if _ground else 0):
 		return false
 	var lands := t + flight[0]
 	if _ult_shields(lands) or _d[_ob + INVULN] - _delay > lands or (_friendly_fire and _shoots_ally(move, face, t, flight[2])):
@@ -1299,6 +1315,20 @@ func _slip() -> int:
 	if room > 150:
 		_mode = Mode.RETREAT
 		_mode_until = _tick + 10
+	return 0
+
+
+## A short step back at the edge of their reach, to draw out a strike that misses.
+func _feint(gap: int) -> int:
+	if _tick < _feint_until:
+		return LEFT if _ox > _x else RIGHT
+	var edge := _foe_kit.light_reach + _me.half_w
+	if _tick >= _feint_at and _o_stun <= 0 and _oground and gap > edge - 10 and gap < edge + 125:
+		_feint_at = _tick + 45
+		if _chance(_weave * int(_k["act"]) / 100):
+			_feint_until = _tick + 5 + _rand(4)
+			_check_at = 0
+			return LEFT if _ox > _x else RIGHT
 	return 0
 
 
@@ -1694,7 +1724,8 @@ func _brace(id: int, enemy: int, part: int, age: int, first: int, last: int, eva
 	if not _ground:
 		return DODGE if _s[_b + C.F.AIRDODGE_USED] == 0 and age >= first - 5 else 0
 	if evade and _s[_b + STAMINA] > 260:
-		return DODGE | _roll_side()
+		# Slip the last cane stroke in place, close enough to answer during recovery.
+		return DODGE if absi(_ox - _x) < _kit.long_reach else DODGE | _toward(_ox)
 	if _s[_b + STAMINA] > 120:
 		_threat_plan = BLOCK
 		_threat_until = _tick + last - age + 1
@@ -1771,7 +1802,7 @@ func _defend_seen(st: int) -> int:
 	if not _chance(_k["defend"]):
 		return 0
 	var left := maxi(0, move.first - mt)
-	if _me.ult_id == "natalie" and st <= C.St.CROUCH and _ult_ready() and left < 12 and gap < Arts.HONOR_COUNTER_REACH and _s[_b + HITLAG] == 0:
+	if _me.ult_id == "natalie" and st <= C.St.CROUCH and _ult_ready() and left > 0 and gap < Arts.HONOR_COUNTER_REACH and _s[_b + HITLAG] == 0:
 		return C.IN_ULTIMATE | _toward(_ox) # High Honor answers the first attack
 	if not _ground:
 		if _s[_b + C.F.AIRDODGE_USED] == 0 and left < 8 and _chance(55):
@@ -1955,16 +1986,66 @@ func _on_ground(st: int) -> int:
 		var weapon := _weapon()
 		if weapon >= 0:
 			return weapon
+		# Walk through the edge of striking range to grab a held guard. Attacking
+		# at the first opportunity here would just feed light hits into the block.
+		if _ost == C.St.BLOCK and _oground and _y == _oy and _me.style.has("crack") and _d[_ob + C.F.GRAB_IMM] <= _delay and _kit.shots.is_empty():
+			var reach: int = _me.by_id.grab.reach + _foe.half_w - 8
+			if absi(_ox - _x) > reach:
+				return _mind_edge(_toward(_ox))
 	if _tick >= _check_at:
 		_check_at = _tick + int(_k["check"])
 		_aim = _rand(int(_k["aim"]) * 2 + 1) - int(_k["aim"])
+		var stance := _stance()
+		if stance != 0:
+			return stance
 		_find_attack(_kit.ground)
 		var eager := maxi(int(_k["act"]), int(_k["punish"]) if _o_stun > 0 else 0)
 		if _best != null and _chance(eager):
 			return _press(_best, _best_face)
+		if _slide > 0 and _best == null:
+			var slide := _slide_in()
+			if slide != 0:
+				return slide
 	if _tick >= _mode_until:
 		_plan()
 	return _walk()
+
+
+## Glides in through whatever they put in the way. The step can be cancelled into a strike as it ends, which
+## _attacking() does, so it is only worth it from where that strike will reach.
+func _slide_in() -> int:
+	if _tick < _slide_at or not _oground or not _ground or absi(_oy - _y) > 50 or _d[_ob + INVULN] > _delay or _d[_ob + C.F.ULT_STAGE]:
+		return 0
+	if _me.step == null or not _can_special(_me.step) or _s[_b + STAMINA] < 400:
+		return 0
+	var dir := 1 if _ox > _x else -1
+	var after := absi(_foe_at(_me.step.cancel_from).x - _x) - _me.step.travel
+	if after < _me.half_w or after > _kit.light_reach * 85 / 100 or not _stays_safe(_me.step, dir):
+		return 0
+	_slide_at = _tick + 24
+	# Best into a miss, or through a strike that will be out while the step cannot be touched. Otherwise a surprise.
+	var odds := _slide / 5
+	if _o_stun >= _me.step.cancel_from - 4:
+		odds = _slide + 40
+	elif _ost == C.St.ATTACK and _d[_ob + MOVE] >= 0:
+		var strike := _foe.moves[_d[_ob + MOVE]]
+		var mt := _d[_ob + MOVE_T] + _delay
+		if strike.first - mt >= _me.step.inv0 and strike.last - mt <= _me.step.inv1:
+			odds = _slide + 30
+	return _press(_me.step, dir) if _chance(odds * int(_k["act"]) / 100) else 0
+
+
+## A counter taken before the strike can be seen, by those who like to be attacked. Quick strikes are over before
+## anybody can react, so this is a read: the opponent is free, faces this way and has come into their own reach.
+func _stance() -> int:
+	if _counter == 0 or _tick < _read_at or _me.parry == null or _o_stun > 0 or _ost > C.St.SPRINT or _d[_ob + C.F.ULT_STAGE] or not _can_special(_me.parry):
+		return 0
+	var gap := absi(_ox - _x)
+	var toward := 1 if _x > _ox else -1
+	if gap > _foe_kit.light_reach + 45 or absi(_oy - _y) > 60 or _d[_ob + FACING] != toward or _ovx * toward < -SUB:
+		return 0
+	_read_at = _tick + 30 # one read for each time they come in
+	return _press(_me.parry, -toward) if _chance(_counter * int(_k["defend"]) / 100) else 0
 
 
 func _plan() -> void:
@@ -2035,6 +2116,10 @@ func _walk() -> int:
 		Mode.HOVER:
 			# Stand just outside their reach, close enough to step in and strike.
 			var spot := maxi(_foe_kit.light_reach + _me.half_w + 24, _me.style_range)
+			# Give a long weapon room for a thrust, including one reaction's
+			# worth of closing distance before the next step can be seen.
+			if _me.style.has("stand_off"):
+				spot = maxi(spot, _kit.long_reach + _foe.half_w + _foe.run * _delay / SUB)
 			if gap > spot + 45:
 				bits = _toward(_ox)
 			elif _weave > 0:
@@ -2050,7 +2135,10 @@ func _walk() -> int:
 			elif _face != (1 if _ox > _x else -1):
 				bits = _toward(_ox) | C.IN_WALK
 		Mode.APPROACH:
-			if gap > maxi(34, _kit.light_reach * _kit.carry / 100):
+			var back := _feint(gap) if _weave > 0 else 0
+			if back != 0:
+				bits = back
+			elif gap > maxi(34, _kit.light_reach * _kit.carry / 100):
 				bits = _toward(_ox)
 			elif _face != (1 if _ox > _x else -1):
 				bits = _toward(_ox) | C.IN_WALK
@@ -2112,6 +2200,10 @@ func _can_cross(edge: int, dir: int) -> bool:
 ## fell short, and the usual air or recovery play takes over.
 func _leap() -> int:
 	var bits := RIGHT if _cross > 0 else LEFT
+	# A platform over the gap may itself be the destination. Start braking on the way up.
+	if _calm > 0 and _oground and _oy < _cross_y and _floor_below(_ox, _oy) == _oy:
+		_cross = 0
+		return 0
 	if _tick < _hold_jump_until:
 		return bits | JUMP
 	if _y > _cross_y + 30 or (_vy >= 0 and not _is_off()):
@@ -2186,6 +2278,11 @@ func _in_air(st: int) -> int:
 		_plan()
 	if absi(_ox - _x) > 26:
 		bits = _toward(_ox) if _mode != Mode.RETREAT and not (_mode == Mode.KITE and absi(_ox - _x) < _kit.shot_spot / 2) else (LEFT if _ox > _x else RIGHT)
+	# At high speed a jump can carry us right over a narrow platform. Steer for the
+	# landing point using the distance needed to brake with the fighter's air control.
+	if _calm > 0 and _oground and _oy < 0 and not _chasing and _mode != Mode.KITE:
+		var stop := _x + _vx * absi(_vx) / (2 * maxi(1, _me.air_accel) * SUB)
+		bits = 0 if absi(stop - _ox) < 12 else (RIGHT if stop < _ox else LEFT)
 	bits = _safe_drift(bits)
 	# A second jump to reach someone higher up.
 	if hold == 0 and _vy > -2 * SUB and _oy < _y - 110 and absi(_ox - _x) < 210 and _s[_b + JUMPS] > 0 and _tick >= _next_jump and not _chasing:

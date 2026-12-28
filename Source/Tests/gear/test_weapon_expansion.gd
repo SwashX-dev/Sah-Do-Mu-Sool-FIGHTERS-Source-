@@ -43,6 +43,7 @@ func run() -> void:
 	await process_frame
 	var catalog: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://Data/weapons.json"))
 	var curves: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://Data/stat_curves.json"))
+	var masks: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(Skins.MASKS)).atlases
 	var floor_display := Floor.new()
 	root.add_child(floor_display)
 	weapon = Weapon.new()
@@ -60,6 +61,10 @@ func run() -> void:
 		weapon.configure_frames(bank)
 		weapon.visible = true
 		check(weapon.loadout_id() == Kit.default_weapon(id,catalog),"signature matches simulation")
+		if id in Weapon.CASTS:
+			check(weapon.uses_painted_poses() and bank.anims.has_all(["draw","armed","armed_run"]),"painted signature")
+			var art_mask: Dictionary = masks.get(dir+"/sprites/weapon.webp",{})
+			check(not art_mask.get("runs",[]).is_empty(),"signature material mask")
 		check(Skins.palette("mastery_"+id).size() == 5,"mastery finish")
 		for anim: String in ["idle","walk","run","block","land","jump","light1","grab","throw_u","air_b","air_d"]:
 			for f in Bank.resolve(bank,anim).size():
@@ -187,4 +192,3 @@ func test_attack(id: String, move: Dictionary) -> void:
 			check(nearest[h] < 6, "%s misses active box %d by %.1f" % [move.id,h,nearest[h]])
 	if gear.weapon == "fans":
 		check(opened and maxf(weapon._fan[0],weapon._fan[1])<0.01,move.id+" opens and closes")
-

@@ -380,7 +380,18 @@ func _online() -> void:
 	s.call("_accept", 0)
 	t.check(p[0]["state"] == 1, "online: custom fighters need the host's consent")
 	s.call("_on_lobby", {"settings": {"no_george": 0, "custom_fighters": true}, "players": [me, peer]})
-	p[0]["state"] = 3
+	# The network checks a build once more. A refusal must not leave the player ready, and only App reports it.
+	point(s, 0, "custom:0")
+	p[0]["state"] = 1
+	var toasts: Node = app.get("_toasts")
+	for old in toasts.get_children():
+		old.free()
+	Kit.custom_data("custom:0")["moveset"] = "nobody"
+	s.call("_accept", 0)
+	t.check(p[0]["state"] == 1 and toasts.get_child_count() == 1, "online: a refused build leaves the player choosing, with one message (%d)" % toasts.get_child_count())
+	Kit._builds.clear()
+	s.call("_accept", 0)
+	t.check(p[0]["state"] == 3 and toasts.get_child_count() == 1, "online: the repaired build is accepted")
 	point(s, 0, Kit.MASTER)
 	s.call("_on_lobby", {"settings": {"no_george": 1, "custom_fighters": true}, "players": [me, peer]})
 	t.check(p[0]["char"] == "noel" and p[0]["state"] == 1, "online: a new rule moves back to the fighter that the room holds")

@@ -58,6 +58,8 @@ func _ready() -> void:
 	add_child(preview)
 	_sheet = Control.new()
 	_sheet.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	# Above the auras and ultimate effects of both players, still below their bodies.
+	_sheet.z_index = 1
 	add_child(_sheet)
 	stars = Stars.new()
 	stars.reduced_motion = Kit.reduced_motion()

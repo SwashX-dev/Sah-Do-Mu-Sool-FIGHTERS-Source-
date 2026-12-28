@@ -65,6 +65,15 @@
       "kind": "sudden",
       "goal": 1,
       "opponents": ["mason"],
+      "stages": [
+        {
+          "kind": "sudden",
+          "opponents": ["isaiah"],
+          "objective": "Isaiah wants the same match. Win one more fall from 120% damage.",
+          "say": ["Isaiah", "Same rules, bigger gloves. My turn."],
+          "skill": -1
+        }
+      ],
       "arena": "courtyard",
       "objective": "Win Mason's one-fall match. Both of you start at 120% damage.",
       "bonus": "Block at least one strike",
@@ -87,18 +96,68 @@
       "goal": 1,
       "ally": "$partner",
       "opponents": ["logan", "owen"],
+      "stages": [
+        {
+          "kind": "team",
+          "opponents": ["noel", "jonathan"],
+          "objective": "The others you could have picked want a word. Win a one-stock team match.",
+          "say": ["Noel", "So you picked Kyle. Let's see how that's going."],
+          "ally": "$partner",
+          "stocks": 1
+        }
+      ],
       "arena": "bridge",
       "objective": "Win a two-on-two match against Logan and Owen.",
-      "bonus": "Finish in 150 seconds",
+      "bonus": "Finish in 210 seconds",
       "bonus_rule": "time",
-      "bonus_goal": 150,
+      "bonus_goal": 210,
       "reward": 270,
       "dialogue": [
         {"speaker": "Owen", "text": "Logan goes high, I stay low. We've practiced this."},
         {"speaker": "Logan", "text": "Once. We practiced it once."},
         {"speaker": "$partner", "text": "We talked about it in the parking lot. That counts."},
         {"speaker": "Master George", "text": "Then watch your partner as closely as your opponents. Begin."}
-      ]
+      ],
+      "variants": {
+        "partner": {
+          "noel": {
+            "stages": [
+              {
+                "kind": "team",
+                "opponents": [
+                  "kyle",
+                  "jonathan"
+                ],
+                "objective": "The others you could have picked want a word. Win a one-stock team match.",
+                "say": [
+                  "Kyle",
+                  "So you picked Noel. I'm not upset. I'm just fast about it."
+                ],
+                "ally": "$partner",
+                "stocks": 1
+              }
+            ]
+          },
+          "jonathan": {
+            "stages": [
+              {
+                "kind": "team",
+                "opponents": [
+                  "kyle",
+                  "noel"
+                ],
+                "objective": "The others you could have picked want a word. Win a one-stock team match.",
+                "say": [
+                  "Kyle",
+                  "You picked the tall one. Fine. Noel, we're a team now."
+                ],
+                "ally": "$partner",
+                "stocks": 1
+              }
+            ]
+          }
+        }
+      }
     },
     {
       "id": "c2m04",
@@ -107,11 +166,23 @@
       "goal": 90,
       "opponents": ["jonathan"],
       "limit": 120,
+      "stages": [
+        {
+          "kind": "technique",
+          "opponents": ["jonathan"],
+          "objective": "Get inside his reach: dodge 2 swings, then launch him 2 times.",
+          "say": ["Jonathan", "Good damage. Now show me you got in on purpose."],
+          "steps": [
+            {"do": "dodge", "count": 2, "text": "Dodge 2 of his swings"},
+            {"do": "launch", "count": 2, "text": "Launch Jonathan 2 times"}
+          ]
+        }
+      ],
       "arena": "canyon",
       "objective": "Deal 90% damage to Jonathan before you take 120%.",
-      "bonus": "Finish with under 60% damage",
+      "bonus": "Finish with under 100% damage",
       "bonus_rule": "taken",
-      "bonus_goal": 60,
+      "bonus_goal": 100,
       "reward": 280,
       "dialogue": [
         {"speaker": "Jonathan", "text": "Speed, basics, everybody has a theory. Mine is that I can hit you from here."},
@@ -125,11 +196,23 @@
       "kind": "counter",
       "goal": 4,
       "opponents": ["gavin"],
+      "stages": [
+        {
+          "kind": "duel",
+          "opponents": ["gavin"],
+          "objective": "Use it for real. Beat Gavin in a two-stock match.",
+          "say": ["Gavin", "Enough homework. Let's see it in a match."],
+          "stocks": 2,
+          "phases": [
+            {"falls": 1, "skill": 1, "say": "Okay. Now I'm the one answering back."}
+          ]
+        }
+      ],
       "arena": "temple",
       "objective": "Block or dodge Gavin, then hit back right away. Do it 4 times.",
-      "bonus": "Finish in 120 seconds",
+      "bonus": "Finish in 210 seconds",
       "bonus_rule": "time",
-      "bonus_goal": 120,
+      "bonus_goal": 210,
       "reward": 290,
       "dialogue": [
         {"speaker": "Gavin", "text": "I've been working on counters all week. You swing, I answer."},
@@ -147,11 +230,21 @@
       "goal": 12,
       "opponents": ["logan"],
       "seconds": 120,
+      "stages": [
+        {
+          "kind": "survive",
+          "opponents": ["logan"],
+          "objective": "Logan is chasing you. Stay under 80% damage for 30 seconds.",
+          "say": ["Logan", "Course is done. Now I get to chase you."],
+          "goal": 30,
+          "limit": 80
+        }
+      ],
       "arena": "falls",
       "objective": "Clear Logan's course: 12 markers in 2 minutes.",
-      "bonus": "Finish in 75 seconds",
+      "bonus": "Finish in 130 seconds",
       "bonus_rule": "time",
-      "bonus_goal": 75,
+      "bonus_goal": 130,
       "reward": 300,
       "dialogue": [
         {"speaker": "Logan", "text": "Welcome to the course. Twelve markers, two minutes, and me."},
@@ -169,6 +262,17 @@
       "goal": 45,
       "ally": "$partner",
       "opponents": ["natalie", "isaiah"],
+      "stages": [
+        {
+          "kind": "team",
+          "opponents": ["natalie", "isaiah"],
+          "objective": "Now win it together. Beat Natalie and Isaiah in a one-stock match.",
+          "say": ["Natalie", "Good defense. Now finish the match."],
+          "ally": "$partner",
+          "stocks": 1,
+          "skill": -1
+        }
+      ],
       "arena": "palace",
       "objective": "Keep {partner} in the match for 45 seconds against Natalie and Isaiah.",
       "bonus": "Block at least one strike",
@@ -192,6 +296,15 @@
       "kind": "survive",
       "goal": 60,
       "opponents": ["annemarie"],
+      "stages": [
+        {
+          "kind": "counter",
+          "opponents": ["annemarie"],
+          "objective": "Find the gap between the fans and counter 2 times.",
+          "say": ["Anne Marie", "You lasted. Now tell me when I'm open. With your hands, please."],
+          "goal": 2
+        }
+      ],
       "arena": "blossoms",
       "objective": "Last 60 seconds against Anne Marie's fans.",
       "bonus": "Dodge 3 attacks",
@@ -231,6 +344,9 @@
       "kind": "weapon",
       "goal": 1,
       "opponents": ["annemarie"],
+      "phases": [
+        {"falls": 1, "skill": 1, "say": "All right, I'm done being polite about it."}
+      ],
       "arena": "market",
       "objective": "Settle it with Anne Marie. Weapons are allowed and appear often.",
       "bonus": "Pick up a weapon",
@@ -335,11 +451,23 @@
       "kind": "aerial",
       "goal": 8,
       "opponents": ["kaden"],
+      "stages": [
+        {
+          "kind": "technique",
+          "opponents": ["kaden"],
+          "objective": "Get back to the stage 2 times, then answer with 2 jumping attacks.",
+          "say": ["Kaden", "Now the hard version. Come back from the edge, then take the air from me."],
+          "steps": [
+            {"do": "recover", "count": 2, "text": "Return to the stage 2 times"},
+            {"do": "air", "count": 2, "text": "Land 2 jumping attacks"}
+          ]
+        }
+      ],
       "arena": "summit",
       "objective": "Meet Kaden in the air and land 8 jumping attacks.",
-      "bonus": "Finish in 120 seconds",
+      "bonus": "Finish in 200 seconds",
       "bonus_rule": "time",
-      "bonus_goal": 120,
+      "bonus_goal": 200,
       "reward": 370,
       "dialogue": [
         {"speaker": "Kaden", "text": "Both teams asked me to join. I told them I'd rather test the person they keep arguing about."},

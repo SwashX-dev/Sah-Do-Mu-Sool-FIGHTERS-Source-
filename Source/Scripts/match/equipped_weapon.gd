@@ -372,7 +372,7 @@ func draw_pose(anim: String, frame: int, move: Dictionary = {}, t: float = 0.0) 
 	if frame == 1 and _weapon_id == "dual_swords" and anim == "light_down":
 		if _id == "gavin":
 			return {"anim":"land","index":0}
-		if _id in ["mason","nolan","owen"]:
+		if _id in ["nolan","owen"] or (_id == "mason" and move.get("id") == "weapon_light_down"):
 			return {"anim":"throw_u","index":0}
 	if frame == 1 and _short and extra.get("weapon_action") in ["sweep","dive"]:
 		var hands := Grips.sample(_id,anim,frame,_bank)
@@ -1275,16 +1275,51 @@ func _draw_hand(i: int) -> void:
 		_knuckles.draw_texture_rect_region(_pose["tex"], dest, part)
 
 
+func _trail_tint() -> Color:
+	var tint := STEEL if _dual or _weapon_id in ["steel_sword","spear"] else (GOLD if _id == "kyle" else Color("#f5d19a"))
+	if not _skin.is_empty():
+		tint = Skins.palette(_skin).light
+	return TRAILS.get(str(_gear.get("trail", "")), tint)
+
+
+## The painted contact already includes the weapon. Trace only the path
+## from its preceding chamber to that edge, even when seeking backwards.
+func draw_painted_trails(ci: CanvasItem, pose: Dictionary, xf: Transform2D) -> void:
+	if _weapon_id != "fans" and not TRAILS.has(_gear.get("trail", "")):
+		return
+	var clip: Array = _bank.get("anims", {}).get(pose.get("pose_id", ""), [])
+	var chamber := 6 if pose.get("pose_index") == 1 else 5
+	if clip.size() <= chamber or not pose.get("baked_weapon", false):
+		return
+	var before: Dictionary = clip[chamber]
+	var lines: Array = pose.get("weapon_lines", [])
+	var previous: Array = before.get("weapon_lines", [])
+	var tint := _trail_tint()
+	for i in mini(lines.size(), previous.size()):
+		var a: Array = previous[i]
+		var b: Array = lines[i]
+		var origin := Vector2(a[0][0], a[0][1]) + (pose.pivot as Vector2) - (before.pivot as Vector2)
+		var wrist := Vector2(b[0][0], b[0][1])
+		var start := Vector2(a[1][0] - a[0][0], a[1][1] - a[0][1])
+		var end := Vector2(b[1][0], b[1][1]) - wrist
+		var distance := (xf * (origin + start)).distance_to(xf * (wrist + end))
+		if distance < 9.0 or distance > 134.0:
+			continue
+		var points := PackedVector2Array()
+		var colors := PackedColorArray()
+		for j in 17:
+			var u := j / 16.0
+			points.append(xf * (origin.lerp(wrist, u) + start.slerp(end, u)))
+			colors.append(Color(tint, u * u * 0.32))
+		_paint_trail(ci, points, colors, xf * wrist, tint, false)
+
+
 func _draw_trail(i: int) -> void:
 	var hist := _history[i]
 	if hist.size() < 2:
 		return
 	var inv := transform.affine_inverse()
-	var tint := STEEL if _dual or _weapon_id in ["steel_sword","spear"] else (GOLD if _id == "kyle" else Color("#f5d19a"))
-	if not _skin.is_empty():
-		tint = Skins.palette(_skin).light
-	var trail := str(_gear.get("trail",""))
-	tint = TRAILS.get(trail,tint)
+	var tint := _trail_tint()
 	var points := PackedVector2Array()
 	var colors := PackedColorArray()
 	# Round the corners of sparse 60 Hz samples. Never draw a straight chord
@@ -1305,19 +1340,25 @@ func _draw_trail(i: int) -> void:
 			colors.append(Color(tint, a * a * 0.37))
 	if hist.size() - start < 2:
 		return
-	draw_polyline_colors(points, colors, 14.0 if _flourish or _weapon_id == "fans" else (12.0 if _dual else 9.0), true)
+	_paint_trail(self, points, colors, _grip[i], tint, _flourish)
+
+
+func _paint_trail(ci: CanvasItem, points: PackedVector2Array, colors: PackedColorArray,
+		wrist: Vector2, tint: Color, flourish: bool) -> void:
+	var trail := str(_gear.get("trail", ""))
+	ci.draw_polyline_colors(points, colors, 14.0 if flourish or _weapon_id == "fans" else (12.0 if _dual else 9.0), true)
 	if _weapon_id == "fans" or trail == "comet":
 		var wisp := points.duplicate()
 		for j in wisp.size():
-			wisp[j] = wisp[j].lerp(_grip[i],0.23)
-		draw_polyline_colors(wisp,colors,2.6,true)
-	elif trail == "firefly" or trail == "orchid":
+			wisp[j] = wisp[j].lerp(wrist,0.23)
+		ci.draw_polyline_colors(wisp,colors,2.6,true)
+	if trail == "firefly" or trail == "orchid":
 		for j in range(1,points.size(),7):
 			var offset := Vector2.from_angle(j*2.3)*5
-			draw_circle(points[j]+offset,1.8 if trail == "orchid" else 1.2,Color(tint,colors[j].a*2.4),true,-1,true)
+			ci.draw_circle(points[j]+offset,1.8 if trail == "orchid" else 1.2,Color(tint,colors[j].a*2.4),true,-1,true)
 	for j in colors.size():
 		colors[j] = Color(tint.lightened(0.6), colors[j].a * 1.9)
-	draw_polyline_colors(points, colors, 2.0, true)
+	ci.draw_polyline_colors(points, colors, 2.0, true)
 
 
 # Shared with the ground pickup. The caller sets the local transform at

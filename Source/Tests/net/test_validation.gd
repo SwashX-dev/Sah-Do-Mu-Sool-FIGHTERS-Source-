@@ -33,9 +33,16 @@ func ctl(d: Variant) -> Dictionary:
 func _init() -> void:
 	rng.seed = 5
 	var lob := {"settings": Proto.DEFAULT_SETTINGS.duplicate(),
-			"players": [{"slot": 0, "name": "Alpha", "char": "noel", "rarity": "standard", "ready": true, "connected": true},
-			{"slot": 1, "name": "Bravo", "char": "kyle", "rarity": "standard", "ready": false, "connected": true}]}
+			"players": [{"slot": 0, "id": "abcd1234abcd1234", "name": "Alpha", "char": "noel", "rarity": "standard", "ready": true, "connected": true},
+			{"slot": 1, "id": "ffff1111ffff1111", "name": "Bravo", "char": "kyle", "rarity": "standard", "ready": false, "connected": true}]}
 	check(ctl({"t": "lobby", "lobby": lob}).lobby.players[1].name == "Bravo", "valid lobby accepted")
+	for bad_id: String in ["", lob.players[0].id]:
+		var ambiguous := lob.duplicate(true)
+		ambiguous.players[1].id = bad_id
+		check(Proto.clean_lobby(ambiguous).is_empty(), "A human identity must be present and unique")
+	var displaced := lob.duplicate(true)
+	displaced["you"] = 0
+	check(Proto.clean_lobby(displaced).is_empty(), "A guest cannot be assigned the host's seat")
 	var defaults := Proto.clean_settings({}, {}, PackedStringArray())
 	check(defaults.weapons and defaults.weapon_interval == 20, "default room spawns weapons every 20 s")
 	var custom := Proto.clean_settings({"weapons": false, "weapon_interval": 30}, defaults, PackedStringArray())

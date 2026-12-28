@@ -10,6 +10,7 @@ const Bank = preload("res://Scripts/match/sprite_bank.gd")
 const Atlas = preload("res://Scripts/match/fx_atlas.gd")
 const Belt = preload("res://Scripts/match/belt.gd")
 const Weapon = preload("res://Scripts/match/equipped_weapon.gd")
+const PaintedWeaponPose = preload("res://Scripts/match/kaden_weapon_pose.gd")
 const Outfit = preload("res://Scripts/match/outfit.gd")
 const OutfitMotion = preload("res://Scripts/match/outfit_motion.gd")
 const WeaponSkin = preload("res://Scripts/match/weapon_skin.gd")
@@ -38,6 +39,14 @@ const GAIT := {
 const RUN_ROWS := 16
 const RUN_COLS := 15
 const SPIN_WORDS: PackedStringArray = ["spin", "round", "crescent", "sweep", "hook", "turn", "wheel", "spiral", "heel kick"]
+# Open both fans, alternate sweeps on the 14-tick gusts, lift on the
+# burst at 114, then fold them in reverse before the cast releases.
+const TEMPEST_POSES := [
+	[0, 0], [6, 1], [12, 2], [18, 3], [23, 4], [26, 5], [30, 6], [37, 7],
+	[44, 8], [51, 9], [58, 10], [65, 11], [72, 12], [79, 13], [86, 14],
+	[93, 15], [100, 6], [106, 12], [114, 10], [121, 11], [129, 15],
+	[137, 16], [142, 4], [148, 3], [154, 2], [160, 1], [165, 0],
+]
 
 
 class Canvas:
@@ -73,7 +82,6 @@ var rarity_id := "standard"
 var def: Dictionary = {}
 var bank: Dictionary = {}
 var gear: Dictionary = {}
-var _kaden_pose: Script
 var height := 170.0
 var slot := -1
 var player_color := Color(0.75, 0.8, 0.9)
@@ -177,6 +185,7 @@ var _trail_box := Rect2()
 # standalone playback
 var _solo := false
 var _solo_weapon := false
+var _preview_attack: Dictionary = {}
 var _solo_anim := "idle"
 var _solo_loop := true
 var _solo_finished := false
@@ -233,9 +242,6 @@ func setup(p_char: String, p_rarity: String = "standard") -> void:
 	if rarity_id == "grandmaster" and p_char != "mastergeorge":
 		rarity_id = "standard"
 	gear = {}
-	_kaden_pose = null
-	if p_char == "kaden" and ResourceLoader.exists("res://Scripts/match/kaden_weapon_pose.gd"):
-		_kaden_pose = load("res://Scripts/match/kaden_weapon_pose.gd")
 	var content := get_node_or_null(^"/root/Content") if is_inside_tree() else (Engine.get_main_loop() as SceneTree).root.get_node_or_null(^"/root/Content")
 	var rar: Dictionary = {}
 	if content:
@@ -345,8 +351,18 @@ func _is_dual_swords() -> bool:
 ## Standalone preview only. Ordinary matches still require a weapon pickup.
 ## `idle`, `run`, `jump` and other body clips accept purchased weapon silhouettes.
 func preview_weapon(p_anim: String = "idle") -> void:
+	p_anim = p_anim.trim_prefix("weapon_")
 	play(p_anim, true)
 	_solo_weapon = true
+	# The dojo requests ordinary attack names. Reuse the signature's
+	# compiled timing so painted previews never cycle through raw indices.
+	var attack := "weapon_" + p_anim
+	if _uses_painted_weapon() and bank.get("anims", {}).has(attack):
+		var content := (Engine.get_main_loop() as SceneTree).root.get_node_or_null(^"Content")
+		if content:
+			var kit: Dictionary = content.call(&"loadout", char_id, rarity_id, false, gear)
+			if kit.get("move_index", {}).has(attack):
+				_preview_attack = kit.moves[kit.move_index[attack]]
 	state = C.St.IDLE
 	anim = p_anim
 	frame_index = 0
@@ -365,8 +381,12 @@ func _sample_preview_weapon() -> void:
 			var count: int = (bank.anims[clip] as Array).size()
 			frame_index = int(_solo_t * (7.0 if clip == "armed_run" else 4.0)) % maxi(count, 1)
 			weapon.visible = false
-		elif _kaden_pose:
-			_select_kaden_weapon({}, _solo_t * 60.0)
+		elif not _preview_attack.is_empty():
+			_select_painted_weapon(_preview_attack, fposmod(_solo_t * 60.0, float(_preview_attack.total)))
+		elif bank.anims.has(anim) and bank.anims[anim][0].get("baked_weapon", false):
+			weapon.visible = false
+		else:
+			_select_painted_weapon({}, _solo_t * 60.0)
 	if weapon.visible:
 		var pose := OutfitMotion.select(bank, gear, anim, frame_index, _time, _reduce_motion)
 		weapon.sample({}, _solo_t * 60.0, str(pose.anim), int(pose.index), 0, _time, false)
@@ -374,10 +394,12 @@ func _sample_preview_weapon() -> void:
 		weapon.clear_trails()
 
 
-func _select_kaden_weapon(move: Dictionary, tick_: float) -> void:
-	if _kaden_pose == null or not _uses_painted_weapon() or not _is_dual_swords() or _ult_stage != 0:
+func _select_painted_weapon(move: Dictionary, tick_: float) -> void:
+	# Called only for the equipped signature. Fans and dual swords share
+	# the same chamber, impact, follow-through and recovery indices.
+	if char_id not in ["kaden", "annemarie"] or _ult_stage != 0:
 		return
-	var selection: Dictionary = _kaden_pose.call(&"select", bank, anim, frame_index, move, tick_)
+	var selection := PaintedWeaponPose.select(bank, anim, frame_index, move, tick_)
 	anim = str(selection.get("anim", anim))
 	frame_index = int(selection.get("index", frame_index))
 	if bool(selection.get("baked", false)):
@@ -431,6 +453,7 @@ func set_light(tint: Color, rim: Color, dir: Vector2, outline: float = 0.55) -> 
 func play(p_anim: String, loop: bool = true) -> void:
 	_solo = true
 	_solo_weapon = false
+	_preview_attack = {}
 	_solo_ultimate = false
 	_intro_time = -1.0
 	weapon.set_ultimate("", 0)
@@ -500,7 +523,12 @@ func _sample_showcase() -> void:
 
 func _set_cast_weapon() -> void:
 	weapon.set_ultimate(ultimate_id if _ult_stage > 0 else "", float(_ult_age))
-	weapon.visible = _ult_stage > 0 and ultimate_id in UltimateTimeline.LEGACY and (ultimate_id != "younggeorge" or _ult_age >= 90)
+	weapon.visible = _ult_stage > 0 and ultimate_id in UltimateTimeline.LEGACY and not _painted_tempest() and (ultimate_id != "younggeorge" or _ult_age >= 90)
+
+
+func _painted_tempest() -> bool:
+	# A custom fighter borrowing her ultimate still needs procedural fans.
+	return char_id == "annemarie" and ultimate_id == "annemarie" and bank.anims.has("twin_tempest")
 
 
 func _process(delta: float) -> void:
@@ -681,9 +709,9 @@ func tick(S: PackedInt64Array, b: int, mv: Dictionary, loadout: Dictionary) -> v
 		anim = "intro"
 	if weapon.visible and _uses_painted_weapon():
 		_weapon_pose(S[b + C.F.GROUNDED] != 0)
-		# The opening crouch is unarmed. Keep the blades on the floor until the painted draw starts.
-		if weapon.visible and not _floor_catch and char_id == "kaden":
-			_select_kaden_weapon(mv if state == C.St.ATTACK else {}, float(_move_t))
+		# The opening crouch is unarmed until the painted draw starts.
+		if weapon.visible and not _floor_catch:
+			_select_painted_weapon(mv if state == C.St.ATTACK else {}, float(_move_t))
 	elif weapon.visible and _draw_left > 2 and S[b + C.F.GROUNDED] != 0 and (state <= C.St.CROUCH or state == C.St.LAND):
 		var pick := weapon.pickup_pose(C.DRAW_TICKS - _draw_left)
 		anim = pick.anim
@@ -833,6 +861,10 @@ func _key_frame(keys: Array, t: int) -> int:
 # directly so a corrected prediction can jump to any pose in the sequence.
 func _ultimate_pose() -> void:
 	var t := _ult_age
+	if _painted_tempest():
+		anim = "twin_tempest"
+		frame_index = mini(_key_frame(TEMPEST_POSES, t), bank.anims.twin_tempest.size() - 1)
+		return
 	var hero := UltimateTimeline.hero_pose(ultimate_id, t, _ult_stage)
 	if not hero.is_empty():
 		var preferred := str(hero.get("preferred", ""))
@@ -1444,6 +1476,9 @@ func _draw_shadow(ci: Canvas) -> void:
 
 
 func _draw_front(ci: Canvas) -> void:
+	if not weapon.visible and anim.begins_with("weapon_") and frame_index in [1, 4] \
+			and not _reduce_motion and _density > 0.0 and (fx == null or fx.density > 0.0):
+		weapon.draw_painted_trails(ci, _cur, _xf)
 	if state == C.St.RESPAWN and not _solo:
 		var bob := sin(_time * 3.0) * 2.0
 		Atlas.draw(ci, "glow", Vector2(0, 14), Vector2(260, 90), Color(player_color, 0.45))

@@ -641,9 +641,9 @@ func step(inputs: PackedInt32Array) -> void:
 		_push_apart()
 		if ph == C.Ph.FIGHT:
 			_ultimate_contacts()
-		_resolve_hits()
-		if _arrows > 0:
-			_fly_arrows()
+			_resolve_hits()
+			if _arrows > 0:
+				_fly_arrows()
 	else:
 		_ultimate_contacts(true)
 	_blast_check()
@@ -770,6 +770,11 @@ func _end_match(winner: int, reason: int) -> void:
 	_clear_arrows()
 	for i in n:
 		var b := HS + i * FS
+		# Throws resolve inside the fighter's animation, outside _resolve_hits().
+		# Free the victim before that animation can score after the bell.
+		if S[b + F_STATE] == GRAB_HOLD or S[b + F_STATE] == THROW:
+			_release_grab(i, b)
+		S[b + F_BUF_T] = 0
 		if S[b + C.F.ULT_STAGE] and S[b + F_STATE] == AIR:
 			S[b + F_VY] = 0 # release Heavenfall without its scripted ascent velocity
 		_clear_ultimate(b)
@@ -830,9 +835,11 @@ func _ko(i: int, b: int, side: int) -> void:
 		by = -1 # a team-kill never grants an enemy knockout point
 	if not _training and S[H_PHASE] == C.Ph.FIGHT:
 		S[b + F_STOCKS] -= 1
-	S[b + F_FALLS] += 1
-	if by >= 0:
-		S[HS + by * FS + F_KOS] += 1
+	# A fall during the victory animation must not change the final score or mission stars.
+	if S[H_PHASE] == C.Ph.FIGHT:
+		S[b + F_FALLS] += 1
+		if by >= 0:
+			S[HS + by * FS + F_KOS] += 1
 	events.append([C.Ev.KO, i, S[b + F_X], S[b + F_Y], side, by, S[b + F_STOCKS]])
 	_release_grab(i, b)
 	_clear_stock(i, b)
@@ -1780,7 +1787,7 @@ func _st_move(i: int, b: int, p: PackedInt32Array, inp: int, pressed: int) -> vo
 			return
 		_run_motion(i, b, mi, mt)
 		grounded = S[b + F_GROUNDED] == 1
-		if mt == h[M.ARROW_AT]:
+		if mt == h[M.ARROW_AT] and S[H_PHASE] == C.Ph.FIGHT:
 			_release_arrow(i, b, mi, h)
 	var aiming := mt >= h[M.AIM0] and mt <= h[M.AIM1]
 	if aiming and h[M.AIM_TILT] > 0:
@@ -3369,13 +3376,16 @@ func _arrow_meets(id: int, o: int, l: int, t: int, r: int, d: int) -> int:
 func _strike_covers(v: int, vb: int, l: int, t: int, r: int, d: int) -> bool:
 	if S[vb + F_STATE] != ATTACK or S[vb + F_MOVE] < 0:
 		return false
+	# Allow a glancing swat across the shaft as it drops. This clearance
+	# applies only to deflection, never to the arrow's damaging box.
+	const GLANCE := 4 * SUB
 	var mt := S[vb + F_MOVE_T]
 	for h: PackedInt64Array in _hits[v][S[vb + F_MOVE]]:
 		if mt < h[HB.FROM] or mt > h[HB.TO]:
 			continue
 		var hl := S[vb + F_X] + h[HB.X] if S[vb + F_FACING] > 0 else S[vb + F_X] - h[HB.X] - h[HB.W]
 		var ht := S[vb + F_Y] + h[HB.Y]
-		if hl < r and hl + h[HB.W] > l and ht < d and ht + h[HB.H] > t:
+		if hl < r and hl + h[HB.W] > l and ht < d + GLANCE and ht + h[HB.H] > t - GLANCE:
 			return true
 	return false
 

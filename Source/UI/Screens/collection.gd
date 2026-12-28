@@ -197,7 +197,6 @@ func enter(args: Dictionary) -> void:
 		c.focus_entered.connect(_pick.bind(id))
 		_list.add_child(c)
 		_chars.append(c)
-	footer([[&"nav", "Browse"], [&"ui_accept", "Select"], [&"menu_alt", "Preview", _demo], [&"menu_extra", "Favorite", _toggle_favorite], [&"ui_cancel", "Back", func() -> void: App.back()]])
 	resized.connect(_layout)
 	_layout()
 	var eq: Dictionary = save.call("equipped")
@@ -261,10 +260,11 @@ func _pick(id: String) -> void:
 		var details := str(c.get(action + "_description", WEAPON_TIPS.get(id, "") if action == "weapon" else ""))
 		if action == "weapon":
 			var weapon := Kit.weapon_info(id, _gear)
-			if weapon.get("shop", false):
+			# Every weapon is in the shop now, so only one that replaces the signature weapon changes the guide.
+			if str(weapon.id) != Kit.Loadout.default_weapon(id, Content.weapons):
 				title.text = str(weapon.name)
 				details = str(Kit.gear_item("weapon", str(weapon.id)).get("description", ""))
-			details += "\nDurability · %d s" % int(weapon.duration_seconds)
+			details += "\nDurability · %d s" % roundi(float(weapon.duration) / 60.0)
 			if _gear.has("skin"):
 				details += "   /   " + Kit.gear_name("skin", _gear.skin)
 			var skill := Kit.Loadout.specialty_for(id, str(weapon.id), Content.weapons)
@@ -300,6 +300,13 @@ func _refresh(restart: bool) -> void:
 	var have: PackedStringArray = save.call("owned_rarities", char_id)
 	var eq: Dictionary = save.call("equipped")
 	var is_locked := have.is_empty()
+	var shortcuts := [[&"nav", "Browse"], [&"ui_accept", "Select"]]
+	if not is_locked:
+		shortcuts.append([&"menu_alt", "Preview", _demo])
+	if have.has(rarity):
+		shortcuts.append([&"menu_extra", "Favorite", _toggle_favorite])
+	shortcuts.append([&"ui_cancel", "Back", func() -> void: App.back()])
+	footer(shortcuts)
 	for t in _variants:
 		t.char_id = char_id
 		t.owned = have.has(t.rarity)

@@ -23,6 +23,12 @@ const STEP_TEXT := {
 }
 const ALLY_KINDS: Array[String] = ["team", "protect"]
 const ARMED_KINDS: Array[String] = ["duel", "team", "ffa", "weapon", "gauntlet", "armed"]
+## Rules for the optional third star, see StoryMatch._bonus_met.
+const BONUSES: Array[String] = ["taken", "dealt", "combo", "hits", "time", "ultimate", "no_ultimate", "weapon", "no_weapon",
+	"block", "dodge", "counter", "launch", "air", "throw", "falls"]
+## Rules that belong to one part of a mission. A later part never inherits them.
+const PART_FIELDS: Array[String] = ["kind", "goal", "steps", "opponents", "ally", "skill", "stocks", "seconds", "weapons", "ultimates",
+	"passive", "start_damage", "limit", "to_the_bell", "phases", "secret_falls"]
 const OBJECTIVE_SECONDS := 180
 const MATCH_SECONDS := 300
 
@@ -40,12 +46,30 @@ static func steps(mission: Dictionary) -> Array:
 		list = mission.get("steps", [])
 	var out: Array = []
 	for s: Dictionary in list:
-		out.append({"do": str(s["do"]), "count": maxi(1, int(s.get("count", 1))), "text": str(s.get("text", STEP_TEXT[s["do"]]))})
+		out.append({"do": str(s["do"]), "count": maxi(1, int(s.get("count", 1))), "text": str(s.get("text", STEP_TEXT[s["do"]])), "say": s.get("say", [])})
 	return out
 
 
-static func rounds(mission: Dictionary) -> int:
+## Rounds of the opening part: one per opponent in a gauntlet.
+static func opening_rounds(mission: Dictionary) -> int:
 	return (mission.get("opponents", []) as Array).size() if mission.get("kind") == "gauntlet" else 1
+
+
+static func rounds(mission: Dictionary) -> int:
+	return opening_rounds(mission) + (mission.get("stages", []) as Array).size()
+
+
+## The rules of one round. "stages" continue a mission with new objectives and opponents, each starting fresh.
+static func part(mission: Dictionary, round_index: int) -> Dictionary:
+	var index := round_index - opening_rounds(mission)
+	var stages: Array = mission.get("stages", [])
+	if index < 0 or index >= stages.size():
+		return mission
+	var out := mission.duplicate(true)
+	for field in PART_FIELDS + ["stages", "say"]:
+		out.erase(field)
+	out.merge(stages[index], true)
+	return out
 
 
 ## Opponents of one round.
@@ -70,7 +94,8 @@ static func student(custom: Dictionary) -> Dictionary:
 
 
 ## heroes: one or two human (or cpu partner) player rows, already dressed.
-static func config(content: Node, mission: Dictionary, heroes: Array, chosen: String, round_index: int, seed_value: int) -> Dictionary:
+static func config(content: Node, whole: Dictionary, heroes: Array, chosen: String, round_index: int, seed_value: int) -> Dictionary:
+	var mission := part(whole, round_index)
 	var kind := str(mission.get("kind", "duel"))
 	var sided := kind != "ffa"
 	var shift := int(mission.get("skill", 0))
@@ -112,7 +137,7 @@ static func config(content: Node, mission: Dictionary, heroes: Array, chosen: St
 	return cfg
 
 
-## Hands the mission's rules to a session. Call before the match view starts it.
+## Hands the rules of one part to a session, see part(). Call before the match view starts it.
 static func referee(session: RefCounted, mission: Dictionary, cfg: Dictionary) -> void:
 	var kind := str(mission.get("kind", "duel"))
 	session.kind = kind

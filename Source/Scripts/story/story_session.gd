@@ -107,6 +107,9 @@ func advance(local_inputs: PackedInt32Array) -> int:
 	if sim.S[C.H.PHASE] == C.Ph.FIGHT and outcome == 0:
 		fight_ticks += 1
 		_watch()
+	elif reason == "" and outcome == 0 and sim.S[C.H.PHASE] == C.Ph.GAME_SET and value(0, C.F.STOCKS) <= 0:
+		# The last side standing ends the match inside the simulation, before the referee sees it.
+		reason = "stocks"
 	_events.append_array(sim.events)
 	return 1
 

@@ -52,6 +52,13 @@ func run() -> void:
 		screen.call("_select_item", row.id)
 		screen._preview.play_mode("weapon_attack")
 		t.check(screen._preview._kit.weapon.id == row.id and not screen._preview._move.is_empty(), "compiled attack preview " + row.id)
+		if row.id in ["short_bow", "longbow"]:
+			var extra: Dictionary = screen._preview._move.extra
+			t.check(extra.has("projectile") and extra.bow.draw < extra.bow.full and extra.bow.release == extra.projectile.at, "preview draws before releasing " + row.id)
+			screen._preview._attack_age = float(extra.bow.release)
+			screen._preview._sample_attack(0.0)
+			t.check(screen._preview._arrow.visible, "arrow appears at release for " + row.id)
+			await process_frame
 		for step in 8:
 			screen._preview._sample_attack(0.125)
 	for category: Dictionary in screen.shop.categories():

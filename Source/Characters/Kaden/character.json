@@ -11,7 +11,7 @@
   "height_cm": 186,
   "authored_cm": 186,
   "height_label": "6'1\" / 186 cm",
-  "description": "Long kicks, dive rolls and the highest jump in the game. Missed dives leave him open.",
+  "description": "Long kicks, dive rolls and a six-star jump matched only by Master George. Missed dives leave him open.",
   "style": "Acrobatic and long range",
   "signature": {"name": "Highest jump", "text": "Reaches ledges in one leap that others need two jumps for, then attacks from above."},
   "stats": {"speed": 4, "power": 4, "jump": 6, "agility": 3, "weight": 3, "defense": 3, "attack_speed": 3, "recovery": 5, "knockback": 4, "stamina": 4, "reach": 4},

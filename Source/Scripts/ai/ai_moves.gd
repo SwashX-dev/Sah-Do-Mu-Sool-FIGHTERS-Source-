@@ -19,11 +19,11 @@ enum Kind { GROUND, AIR, SPECIAL, GRAB, THROW }
 ## spacing: score points for a strike with the end of the reach. sweep: for one that covers both sides.
 ## finish: for a strike that takes the stock. crack: for a grab on a raised guard.
 const STYLES := {
-	"jovanni": {"evade": 62, "weave": 70, "press": 8, "counter": 12, "spacing": 6},
-	"natalie": {"tip": 86, "calm": 45, "counter": 30, "patience": 16, "spacing": 16},
-	"annemarie": {"evade": 18, "calm": 25, "counter": 34, "patience": 20, "sweep": 18},
-	"younggeorge": {"press": 18, "counter": 16, "crack": 24, "finish": 10},
-	"mastergeorge": {"calm": 80, "tip": 74, "counter": 45, "patience": 24, "spacing": 8, "finish": 22, "press": 6},
+	"jovanni": {"evade": 62, "slide": 55, "weave": 70, "press": 8, "counter": 40, "spacing": 6},
+	"natalie": {"tip": 86, "calm": 45, "counter": 30, "patience": 16, "spacing": 16, "stand_off": true},
+	"annemarie": {"evade": 18, "slide": 18, "calm": 25, "counter": 34, "patience": 20, "sweep": 18},
+	"younggeorge": {"press": 18, "counter": 36, "crack": 24, "finish": 10},
+	"mastergeorge": {"calm": 80, "slide": 14, "tip": 74, "counter": 45, "patience": 24, "spacing": 8, "finish": 22, "press": 6},
 }
 ## How close to carry a weapon before striking, in percent of its quick reach. Older weapons keep 60.
 const CARRY := {"spear": 84, "steel_sword": 68, "fans": 54, "training_cane": 64, "cane": 66}
@@ -117,6 +117,7 @@ class Book extends RefCounted:
 	var ult_id := "" ## whose ultimate this fighter casts. A custom fighter can borrow one
 	var style := {}
 	var step: Move = null ## the evasive special, if there is one
+	var parry: Move = null ## the counter stance, if there is one
 	var crouch := 0 ## px, height while ducking
 	var rise := PackedInt32Array() ## px above the floor, by ticks after a held jump was pressed
 	var moves: Array[Move] = []
@@ -126,6 +127,7 @@ class Book extends RefCounted:
 	var run := 0
 	var sprint := 0
 	var air_speed := 0
+	var air_accel := 0
 	var gravity := 0
 	var fall := 0
 	var jump_height := 0
@@ -156,6 +158,7 @@ static func read(l: Dictionary) -> Book:
 	book.run = p[L.P.RUN]
 	book.sprint = p[L.P.SPRINT]
 	book.air_speed = p[L.P.AIR_SPEED]
+	book.air_accel = p[L.P.AIR_ACCEL]
 	book.gravity = p[L.P.GRAVITY]
 	book.fall = p[L.P.FALL]
 	book.jump_height = p[L.P.JUMP_HEIGHT]
@@ -173,6 +176,8 @@ static func read(l: Dictionary) -> Book:
 		book.by_id[move.id] = move
 		if move.step:
 			book.step = move
+		if move.counter:
+			book.parry = move
 	for box: Array in l["hurt"]["crouch"]:
 		book.crouch = maxi(book.crouch, -int(box[1]))
 	var up_v := p[L.P.JUMP_V]

@@ -104,7 +104,41 @@ def line_candidates(seed, ppu, sword):
     return chosen
 
 
+def signature_mask(frame, pixels, ppu):
+    # The new artist polygons trace all the material, including the cane
+    # crook, blue silk and silver fan trim. Use them instead of a brown or
+    # silver pixel classifier, and leave the painted hands above the finish.
+    mask = np.zeros(pixels.shape[:2], np.uint8)
+    for poly in frame.get("weapon_regions", ()):
+        cv2.fillPoly(mask, [np.rint(poly).astype(np.int32)], 1)
+    if not mask.any():
+        for start, end in frame.get("weapon_lines", ()):
+            cv2.line(mask, np.rint(start).astype(int), np.rint(end).astype(int), 1, round(5 * ppu))
+    protected = np.zeros_like(mask)
+    for grip in frame.get("weapon_grips", ()):
+        cv2.circle(protected, np.rint(grip).astype(int), round(ppu * 5.2), 1, -1)
+    skin = flesh(pixels).astype(np.uint8)
+    wide = cv2.morphologyEx(skin, cv2.MORPH_OPEN, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (11, 11)))
+    protected |= cv2.dilate(wide, np.ones((3, 3), np.uint8))
+    # Keep the black ink contour, transparent texels and the lining of the gi.
+    r, g, b, alpha = pixels.astype(np.int16).transpose(2, 0, 1)
+    material = (mask != 0) & (protected == 0) & (alpha > 0) & (r + g + b > 110)
+    if frame.get("weapon_style") in ("fans", "batons"):
+        # Require both pieces even when one fan is folded against the wrist.
+        regions = frame.get("weapon_regions", ())
+        if len(regions) != 2:
+            raise ValueError(f"{frame.get('source_pose')}: expected two weapon regions")
+        for i, poly in enumerate(regions):
+            mask.fill(0)
+            cv2.fillPoly(mask, [np.rint(poly).astype(np.int32)], 1)
+            if not (mask & material).any():
+                raise ValueError(f"{frame.get('source_pose')}: missing material on weapon {i + 1}")
+    return material
+
+
 def weapon_mask(rgba, frame, ppu, sword):
+    if frame.get("weapon_style") in ("fans", "steel_sword", "spear", "cane", "training_cane", "batons"):
+        return signature_mask(frame, rgba, ppu)
     h, w = rgba.shape[:2]
     r, g, b, alpha = [rgba[:, :, i].astype(float) for i in range(4)]
     warm = (r > 65) & (g > 36) & (r > b * 1.35) & (g > b * 1.17) & (r > g * 1.02) & (g > r * .42)

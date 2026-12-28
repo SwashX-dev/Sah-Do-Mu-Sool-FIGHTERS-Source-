@@ -4,8 +4,8 @@ extends Control
 
 const T = preload("res://UI/theme/ui_theme.gd")
 const Kit = preload("res://UI/Screens/select_kit.gd")
-const Cast = preload("res://UI/Screens/cast_preview.gd")
 const VIEW_PATH := "res://Scripts/match/fighter_view.gd"
+const STILL := 0.48
 
 signal move_shown(text: String)
 
@@ -25,7 +25,6 @@ var _clock := 0.0
 var _cycle := -1
 var _gear: Dictionary = {}
 var _custom: Dictionary = {}
-var _cast: Cast
 var equipment_mode := ""
 var weapon_zoom_limit := 1.25
 
@@ -82,14 +81,11 @@ func show_fighter(id: String, rarity: String, is_locked := false, color := T.PAP
 			_view.hide()
 			_view.queue_free()
 			_view = null
-			_cast = null
 		var script: GDScript = load(VIEW_PATH) as GDScript if id != "" and art_ready(id) else null
 		if script != null and script.can_instantiate():
 			_view = script.new() as Node2D
 			add_child(_view)
 			_view.call("setup", id, rarity)
-			_cast = Cast.new()
-			_view.add_child(_cast)
 			if _view.has_method("set_player_color"):
 				_view.call("set_player_color", color)
 	if _view != null:
@@ -99,7 +95,7 @@ func show_fighter(id: String, rarity: String, is_locked := false, color := T.PAP
 			_apply_custom()
 		# The fighter's shader ignores modulate, so a locked fighter stands in no light, with a red edge.
 		if locked:
-			_view.call("set_light", Color(0.03, 0.02, 0.025), Color(T.RED_HOT, 0.75), Vector2(-0.7, -0.7), 0.0)
+			_view.call("set_light", Color(0.22, 0.19, 0.20), Color(T.RED_HOT, 0.88), Vector2(-0.7, -0.7), 0.6)
 		else:
 			_view.call("set_light", Color.WHITE, Color(1.0, 0.86, 0.62, 0.55), Vector2(-0.7, -0.7))
 	_idle()
@@ -131,18 +127,23 @@ func world_height() -> float:
 func _place() -> void:
 	if _view != null:
 		_view.position = Vector2(size.x * 0.5, size.y)
-		var scale_factor := minf(zoom, weapon_zoom_limit) if equipment_mode == "weapon" else zoom
+		var scale_factor := minf(zoom, weapon_zoom_limit) if is_wide() else zoom
 		_view.scale = Vector2(scale_factor * float(facing), scale_factor)
 		_view.set("floor_y", size.y)
 	queue_redraw()
+
+
+## Weapons and the wide ultimate effects need more room around the body, so they use a smaller scale.
+func is_wide() -> bool:
+	return equipment_mode in ["weapon", "ultimate"]
 
 
 func _idle() -> void:
 	_pose = "guard"
 	equipment_mode = ""
 	if _view != null:
-		_cast.stop()
 		_view.call("play", "idle", true)
+		_view.set_process(true)
 		_place()
 
 
@@ -178,10 +179,11 @@ func preview_equipment(mode: String, hold := false) -> String:
 			_view.call("preview_weapon")
 			label = Kit.gear_name("weapon", str(_gear.get("weapon", "")), _char)
 		"ultimate":
-			if not _custom.is_empty() and _view.has_method("preview_ultimate"):
-				_view.call("preview_ultimate", str(_custom["ultimate"]))
-			else:
-				_cast.start()
+			_view.call("preview_ultimate", str(_custom.get("ultimate", "")))
+			if Kit.reduced_motion():
+				# One still from the middle of the cast.
+				_view.set_process(false)
+				_view.call("_process", STILL)
 			label = str(_sheet().get("ultimate", "Ultimate"))
 		"victory":
 			_view.call("play", "victory", true)

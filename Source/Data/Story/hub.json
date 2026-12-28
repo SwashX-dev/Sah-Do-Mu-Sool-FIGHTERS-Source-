@@ -14,18 +14,18 @@
     {"id": "nolan_notes", "char": "nolan", "spot": 2, "from": 8, "until": 22, "lines": [
       ["Nolan", "I'm keeping notes on everybody's habits. You drop your left hand when you're pleased with yourself."],
       ["You", "I do not."],
-      ["Nolan", "You just did it."]]},
+      ["Nolan", "You just did it."]], "challenge": "h07"},
     {"id": "natalie_clipboard", "char": "natalie", "spot": 1, "from": 15, "until": 30, "lines": [
       ["Natalie", "Floor schedule. Fast team until six, basics team until seven, arguing from seven to eight."],
       ["You", "You scheduled the arguing?"],
-      ["Natalie", "It was happening anyway. This way it ends on time."]]},
+      ["Natalie", "It was happening anyway. This way it ends on time."]], "challenge": "h08"},
     {"id": "annemarie_fans", "char": "annemarie", "spot": 0, "from": 23, "until": 45, "lines": [
       ["Anne Marie", "Hold a fan open and you hide your hand. Close it and you have a stick. Two lessons for one price."],
       ["Anne Marie", "Try to catch me between the two."]], "challenge": "h03"},
     {"id": "jovanni_feet", "char": "jovanni", "spot": 3, "from": 24, "until": 45, "lines": [
       ["Jovanni", "People ask about the sword. Nobody asks about the shoes."],
       ["You", "What about the shoes?"],
-      ["Jovanni", "I don't wear any. That's the secret. Feel the floor."]]},
+      ["Jovanni", "I don't wear any. That's the secret. Feel the floor."]], "challenge": "h09"},
     {"id": "mason_chart", "char": "mason", "spot": 2, "from": 31, "until": 45, "lines": [
       ["Mason", "I made a chart of the whole bracket. This line is you."],
       ["You", "Why does it have a question mark?"],
@@ -45,7 +45,7 @@
     {"id": "kaden_after", "char": "kaden", "spot": 2, "from": 45, "lines": [
       ["Kaden", "The spring event has an aerial round. I may have suggested it."],
       ["You", "Did you suggest it more than once?"],
-      ["Kaden", "I sent a drawing."]]}
+      ["Kaden", "I sent a drawing."]], "challenge": "h10"}
   ],
   "challenges": [
     {"id": "h01", "from": 2, "title": "Logan's Rooftop Race", "kind": "traverse", "goal": 10, "seconds": 70, "opponents": ["logan"], "passive": true, "arena": "rooftop",
@@ -59,6 +59,10 @@
     {"id": "h05", "from": 45, "title": "Endurance Round", "kind": "survive", "goal": 90, "skill": 1, "opponents": ["owen", "isaiah"], "arena": "glacier",
       "objective": "Last 90 seconds against Owen and Isaiah.", "bonus": "Dodge 5 attacks", "bonus_rule": "dodge", "bonus_goal": 5, "reward": 600},
     {"id": "h06", "from": 43, "title": "One More Round", "kind": "duel", "goal": 1, "stocks": 2, "music": "rising_master", "opponents": ["younggeorge"], "arena": "temple",
-      "objective": "Win a match against Young George.", "bonus": "Land a 3-hit combo", "bonus_rule": "combo", "bonus_goal": 3, "reward": 700}
+      "objective": "Win a match against Young George.", "bonus": "Land a 3-hit combo", "bonus_rule": "combo", "bonus_goal": 3, "reward": 700},
+    {"id": "h07", "from": 8, "title": "Nolan's Copycat Test", "kind": "technique", "goal": 4, "seconds": 120, "opponents": ["nolan"], "arena": "harbor", "steps": [{"do": "light", "count": 2, "text": "Land 2 light attacks"}, {"do": "heavy", "count": 2, "text": "Land 2 heavy attacks"}, {"do": "air", "count": 2, "text": "Land 2 jumping attacks"}, {"do": "throw", "count": 1, "text": "Throw Nolan"}], "objective": "Show Nolan four techniques in 2 minutes.", "bonus": "Finish in 70 seconds", "bonus_rule": "time", "bonus_goal": 70, "reward": 300},
+    {"id": "h08", "from": 15, "title": "Natalie's Floor Schedule", "kind": "gauntlet", "goal": 1, "skill": -1, "opponents": ["kyle", "noel", "gavin"], "arena": "palace", "objective": "Keep the schedule: beat Kyle, Noel and Gavin, one after another.", "bonus": "Finish in 150 seconds", "bonus_rule": "time", "bonus_goal": 150, "reward": 350},
+    {"id": "h09", "from": 24, "title": "Feel the Floor", "kind": "damage", "goal": 100, "limit": 70, "opponents": ["jovanni"], "arena": "tide", "objective": "Deal 100% damage to Jovanni before you take 70%.", "bonus": "Dodge 2 attacks", "bonus_rule": "dodge", "bonus_goal": 2, "reward": 400},
+    {"id": "h10", "from": 45, "title": "Kaden's Drawing", "kind": "aerial", "goal": 10, "seconds": 150, "skill": 1, "opponents": ["kaden"], "arena": "aurora", "objective": "Land 10 jumping attacks on Kaden in 150 seconds.", "bonus": "Finish in 100 seconds", "bonus_rule": "time", "bonus_goal": 100, "reward": 600}
   ]
 }

@@ -1,13 +1,13 @@
 # macOS status
 
-Last changed 27 December 2026. Development and interactive testing took place on Windows. GitHub Actions runs the automated Mac checks on native Mac hosts.
+Last changed 28 December 2026. Development and interactive testing took place on Windows. GitHub Actions runs the automated Mac checks on native Mac hosts.
 
 ## Checked on Windows by inspecting the exported app
 
 - The export succeeds and has the app bundle layout, icon, version, and bundle id `com.swashx.sahdomusoolfighters`.
 - The game binary and the WebRTC library both contain Apple silicon and Intel code, and both carry an ad-hoc signature.
 - The executable bits are stored correctly in the zip.
-- The only entitlement asked for is "disable library validation", which Godot needs to load the WebRTC library in an ad-hoc signed app. The app asks for no camera, microphone, location or file permissions.
+- Earlier versions requested only disabled library validation to load WebRTC in an ad-hoc signed app. Version 2.0 also includes audio input and a microphone usage description for the optional voice feature. The release workflow checks these after signing. Physical microphone input and the permission prompt require separate device testing.
 
 ## Checked by the Release workflow on Macs at GitHub
 

@@ -63,6 +63,13 @@ func run() -> void:
 
 
 func rules_and_durability() -> void:
+	var ended := battle(["owen", "kaden"])
+	ended.S[C.H.PHASE] = C.Ph.GAME_SET
+	put(ended, 0, C.F.LAST_HIT_BY, 1)
+	put(ended, 0, C.F.LAST_HIT_T, 60)
+	put(ended, 0, C.F.Y, 9000 * C.SUB)
+	step_slot(ended, 0)
+	check(g(ended, 0, C.F.FALLS) == 0 and g(ended, 1, C.F.KOS) == 0 and g(ended, 0, C.F.STOCKS) == 3, "A fall after game set cannot change the score or cost a campaign star")
 	for id: String in ROSTER:
 		var sim := battle([id, "noel"], {"weapons": false, "ultimates": false, "mode": "training"})
 		place(sim, 0, 0, 1)

@@ -104,8 +104,6 @@ func _ready() -> void:
 	Net.peer_joined.connect(_on_peer_joined)
 	Net.peer_left.connect(_on_peer_left)
 	Net.room_error.connect(_on_error)
-	if Net.has_signal(&"loadout_rejected"):
-		Net.connect(&"loadout_rejected", _on_loadout_rejected)
 	_social = get_node_or_null(^"/root/Social")
 	if _social != null and _social.has_signal(&"changed"):
 		_social.connect(&"changed", _refresh_chat)
@@ -373,11 +371,6 @@ func _refresh_chat() -> void:
 	_chat.text = "Text chat" if unread <= 0 else "Text chat (%s)" % ("9+" if unread > 9 else str(unread))
 
 
-func _on_loadout_rejected(_kind: String, message: String) -> void:
-	App.toast(message, &"error")
-	_refresh()
-
-
 func handle_back() -> bool:
 	_ask_leave()
 	return true
@@ -395,7 +388,7 @@ func _ask_leave() -> void:
 		App.goto(&"online")
 
 
-## Methods, because a lambda without `self` would stay connected after this screen is gone.
+## A method, because a lambda without `self` would stay connected after this screen is gone.
 func _on_peer_joined(_info: Dictionary) -> void:
 	AudioDirector.play_ui(&"room_joined")
 

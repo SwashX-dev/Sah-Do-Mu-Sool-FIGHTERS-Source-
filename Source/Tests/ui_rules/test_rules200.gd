@@ -295,9 +295,8 @@ func _room() -> void:
 		await settle()
 	var screen: Control = app.get("screen")
 	check(app.get("current") == &"lobby" and screen != null, "the lobby opens")
-	for id: StringName in [&"loadout_rejected", &"peer_joined"]:
-		check(net.get_signal_connection_list(id).filter(func(c: Dictionary) -> bool: return c.callable.get_object() == screen).size() == 1
-			and not net.get_signal_connection_list(id).any(func(c: Dictionary) -> bool: return str(c.callable).contains("lambda")), "one %s listener, none left over from closed screens" % id)
+	var listeners: Array = net.get_signal_connection_list(&"peer_joined").map(func(c: Dictionary) -> Object: return c.callable.get_object())
+	check(listeners.count(screen) == 1 and not net.get_signal_connection_list(&"peer_joined").any(func(c: Dictionary) -> bool: return str(c.callable).contains("lambda")), "one lobby listener for joining players, none left over from closed lobbies")
 	var george: Control = screen.get("_george")
 	check(george.call("value") == 1 and not george.get("disabled"), "the host sees the No George row in the room")
 	george.call("_step", 1)
@@ -315,8 +314,12 @@ func _room() -> void:
 	net.call("set_loadout", "noel", "standard", custom_script.validated(build()))
 	check(net.lobby.players[0].get("custom", {}).get("name") == "Test Hero", "the host allows custom fighters and takes one")
 	check(str(screen.get("_cards")[0].call("_fighter_text")).begins_with("Test Hero"), "the seat shows the custom fighter")
+	var toasts: Node = app.get("_toasts")
+	for old: Node in toasts.get_children():
+		old.free()
 	net.call("set_match_settings", {"custom_fighters": false})
 	check(not net.lobby.players[0].has("custom"), "switching custom fighters off clears the seat")
+	check(toasts.get_child_count() == 1, "the player is told once that the fighter was replaced (%d)" % toasts.get_child_count())
 	# A state the host's game would never send still cannot be readied.
 	net.lobby.players[1].char = MASTER
 	screen.call("_refresh")

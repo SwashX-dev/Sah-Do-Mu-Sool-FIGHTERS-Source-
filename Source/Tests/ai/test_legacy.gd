@@ -1,7 +1,7 @@
 extends SceneTree
 ## Computer players and the 2.0 content: five new fighters with their own temperament, both bows, borrowed ultimates,
 ## every rarity and custom fighters. Sections are independent, so they run on two worker threads.
-## --part=bow,styles runs only those sections. The match results do not depend on the thread count.
+## --part=bow,style_jovanni runs only those sections. The match results do not depend on the thread count.
 @warning_ignore_start("integer_division")
 const C = preload("res://Scripts/sim/sim_const.gd")
 const Sim = preload("res://Scripts/sim/match_sim.gd")
@@ -22,6 +22,7 @@ var content: Node
 var _lock := Mutex.new()
 var _reports: Array[PackedStringArray] = []
 var _sections: Array[Callable] = []
+var _names := PackedStringArray()
 
 
 func _initialize() -> void:
@@ -32,13 +33,16 @@ func run() -> void:
 	await process_frame
 	content = root.get_node("/root/Content")
 	var all := {"books": _books, "buttons": _buttons, "bow": _bow_flight, "archer": _archer, "arrows": _arrow_defence,
-		"cast": _borrowed_ultimates, "answer": _answers, "styles": _styles, "rarities": _rarities, "custom": _custom, "matches": _matches}
+		"cast": _borrowed_ultimates, "answer": _answers, "pursuit": _pursuit, "rarities": _rarities, "custom": _custom, "matches": _matches}
+	for id: String in NEW:
+		all["style_" + id] = _style.bind(id)
 	var wanted := PackedStringArray(all.keys())
 	for arg: String in OS.get_cmdline_user_args():
 		if arg.begins_with("--part="):
 			wanted = arg.trim_prefix("--part=").split(",")
 	for name: String in wanted:
 		_sections.append(all[name])
+		_names.append(name)
 		_reports.append(PackedStringArray())
 	var group := WorkerThreadPool.add_group_task(_run_section, _sections.size(), 2)
 	WorkerThreadPool.wait_for_group_task_completion(group)
@@ -57,7 +61,7 @@ func _run_section(index: int) -> void:
 	var out := PackedStringArray()
 	var start := Time.get_ticks_msec()
 	_sections[index].call(out)
-	out.append("DONE %s in %.1f s" % [_sections[index].get_method().trim_prefix("_"), (Time.get_ticks_msec() - start) / 1000.0])
+	out.append("DONE %s in %.1f s" % [_names[index], (Time.get_ticks_msec() - start) / 1000.0])
 	_reports[index] = out
 
 
@@ -215,8 +219,10 @@ func _bow_flight(out: PackedStringArray) -> void:
 					var move: Moves.Move = cpu._me.by_id[name]
 					var flight := cpu._flight(move, 1, move.shot_at)
 					var plan := -1
-					if not flight.is_empty() and absi(flight[1]) <= cpu._foe.height / 2 + move.shot_h / 2:
+					if not flight.is_empty() and cpu._in_line(move, flight[1]):
 						plan = move.shot_at + flight[0]
+					elif not flight.is_empty() and cpu._in_line(move, flight[1], 24):
+						continue # it may graze the head or the feet, which nobody plans on
 					var landed := -1
 					var struck := false
 					for t: int in 130:
@@ -234,12 +240,12 @@ func _bow_flight(out: PackedStringArray) -> void:
 					misses += int(landed < 0)
 					if (landed >= 0) != (plan >= 0) or (landed >= 0 and absi(landed - plan) > 3):
 						wrong.append("%s %s %s %d px: planned %d, was %d" % [id, weapon, name.trim_prefix("weapon_"), gap, plan, landed])
-	# A shot at the very end of its range may go either way.
-	check(out, wrong.size() * 25 <= hits + misses and hits > 60 and misses > 20, "arrows arrive where and when they were planned to, %d hits and %d misses, wrong: %s" % [hits, misses, wrong])
+	check(out, wrong.is_empty() and hits > 60 and misses > 20, "arrows arrive where and when they were planned to, %d hits and %d misses, wrong: %s" % [hits, misses, wrong])
 	# Raising and lowering the shot.
 	for rise: int in [205, 0]:
 		var sim := make(["noel", "noel"], ["longbow"], {}, {}, "palace")
-		place(sim, 0, -260 if rise == 0 else 120, -205 if rise == 0 else 0)
+		# A bow tilts by 30 degrees at most, so the platform has to be some way off.
+		place(sim, 0, -260 if rise == 0 else -140, -205 if rise == 0 else 0)
 		place(sim, 1, 330, -rise)
 		arm(sim, 0)
 		var cpu := brain(0, "nightmare", 11, {"act": 100})
@@ -428,17 +434,27 @@ func _borrowed_ultimates(out: PackedStringArray) -> void:
 		if brain(0, "nightmare", 4).think(sim) & C.IN_ULTIMATE:
 			far.append(ult)
 	check(out, far.is_empty(), "ultimates are saved while the opponent is out of reach: %s" % [far])
-	var parry := make(["natalie", "noel"], [], {"weapons": false})
-	place(parry, 0, 0)
-	place(parry, 1, 100)
-	parry.S[H + C.F.ULT_METER] = C.ULT_MAX
-	parry.S[H + F + C.F.FACING] = -1
-	var natalie := brain(0, "nightmare", 8, {"defend": 100, "act": 0, "punish": 0})
-	var countered := false
-	for t: int in 60:
-		parry.step(PackedInt32Array([natalie.think(parry), C.IN_HEAVY | C.IN_LEFT if t == 0 else 0]))
-		countered = countered or parry.events.any(func(e: Array) -> bool: return e[0] == C.Ev.COUNTER and e[1] == 0)
-	check(out, countered, "Natalie answers a swing with High Honor")
+	# Met on the move, with the meter full. A slow strike is seen long before it lands, a quicker one just in time.
+	var unanswered: Array[String] = []
+	for rival: String in ["noel", "gavin", "mastergeorge"]:
+		for swing: int in [C.IN_HEAVY | C.IN_LEFT, C.IN_HEAVY | C.IN_DOWN]:
+			var parry := make(["natalie", rival], [], {"weapons": false})
+			place(parry, 0, 0)
+			place(parry, 1, 80)
+			parry.S[H + C.F.ULT_METER] = C.ULT_MAX
+			parry.S[H + F + C.F.FACING] = -1
+			var natalie := brain(0, "nightmare", 8, {"defend": 100, "act": 0, "punish": 0})
+			natalie.think(parry)
+			natalie._mode = Brain.Mode.IDLE
+			natalie._mode_until = 1000
+			natalie._read_at = 1000
+			var countered := false
+			for t: int in 60:
+				parry.step(PackedInt32Array([natalie.think(parry), swing if t == 0 else 0]))
+				countered = countered or at(parry, 0, C.F.ULT_USES) == 1 and parry.events.any(func(e: Array) -> bool: return e[0] == C.Ev.COUNTER and e[1] == 0)
+			if not countered:
+				unanswered.append("%s %d" % [rival, swing])
+	check(out, unanswered.is_empty(), "Natalie answers a swing with High Honor, unanswered: %s" % [unanswered])
 
 
 ## The same cast against somebody who stands still and somebody who defends.
@@ -483,21 +499,113 @@ func _answers(out: PackedStringArray) -> void:
 	check(out, early.is_empty(), "protected ages of the new ultimates match the simulation: %s" % [early])
 
 
+## Survival opponents must cross the islands and follow a student who respawns above the bridge.
+func _pursuit(out: PackedStringArray) -> void:
+	for arena: String in ["reeds", "caldera"]:
+		for match_seed: int in [11, 48]:
+			var sim := make(["noel", "mastergeorge"], [], {"weapons": false, "seed": match_seed, "no_george": 0}, {}, arena)
+			var cpu := brain(1, "expert", match_seed + 7919)
+			if arena == "reeds":
+				place(sim, 0, -700)
+				place(sim, 1, 455, -260)
+			else:
+				place(sim, 0, 0, -335)
+				place(sim, 1, 302)
+			var first := -1
+			var again := -1
+			for t: int in 2700:
+				sim.step(PackedInt32Array([0, cpu.think(sim)]))
+				if at(sim, 0, C.F.DAMAGE) > 0:
+					if first < 0:
+						first = t
+					if at(sim, 0, C.F.STOCKS) == 2 and at(sim, 0, C.F.STATE) < C.St.RESPAWN:
+						again = t
+						break
+			check(out, first >= 0 and again > first, "Master George reaches the idle student before and after respawn on %s (seed %d, ticks %d and %d)" % [arena, match_seed, first, again])
+
+
 # ---------------------------------------------------------------- temperament
 
-## Counts how each fighter moves in the same fights. The numbers are deterministic.
-func _styles(out: PackedStringArray) -> void:
-	var stats := {}
-	for id: String in ["jovanni", "natalie", "annemarie", "younggeorge", "mastergeorge"]:
-		var s := {"turns": 0, "ground": 0, "walk": 0, "moving": 0, "step": 0, "counter": 0, "swings": 0, "gap": 0, "near": 0, "guard": 0, "sides": 0}
-		for rival: String in ["gavin", "owen", "natalie"]:
-			var sim := make([id, rival], [], {"stocks": 9, "seed": 210}, {}, "market")
-			var cpu := brain(0, "expert", 21)
-			var foe := brain(1, "expert", 22)
+## The same fighter without a temperament.
+class Plain extends "res://Scripts/ai/ai_brain.gd":
+	func _bind(sim: RefCounted) -> void:
+		super(sim)
+		_evade = 0
+		_slide = 0
+		_weave = 0
+		_feint_until = 0
+		_calm = 0
+		_counter = 0
+		_patience = 0
+		_spacing = 0
+		_sweep = 0
+		_me.style = {}
+		_me.armed.carry = int(Moves.CARRY.get(_me.armed.kind, 60))
+		_me.unarmed.carry = 60
+
+
+## One fighter in the same fights with and without a temperament, so only its own effect is measured.
+func _style(out: PackedStringArray, id: String) -> void:
+	var with := _habits(id, false)
+	var without := _habits(id, true)
+	out.append("  %s with:    %s" % [id, with])
+	out.append("  %s without: %s" % [id, without])
+	check(out, with.countered > without.countered and with.counter > without.counter, "%s invites attacks and counters them (%d of %d, %d of %d without a temperament)" % [id, with.countered, with.counter, without.countered, without.counter])
+	match id:
+		"jovanni":
+			check(out, with.turn_rate > without.turn_rate and with.feints > 20, "Jovanni feints and changes direction more often")
+			check(out, with.step > without.step + 20 and with.sides > without.sides, "Jovanni slips in and out and changes sides")
+		"natalie":
+			check(out, with.tip > without.tip, "Natalie strikes with the end of her reach")
+			check(out, with.spacing > without.spacing, "Natalie keeps her distance")
+		"annemarie":
+			check(out, with.guard + with.counter > without.guard + without.counter, "Annemarie waits behind her guard and redirects")
+		"younggeorge":
+			check(out, with.wait < without.wait, "Young George waits less")
+			var cracked := _against_guard(id, false)
+			var held := _against_guard(id, true)
+			check(out, cracked > held, "Young George gets through a guard: %d damage, %d without a temperament" % [cracked, held])
+		"mastergeorge":
+			check(out, with.walk_share > without.walk_share * 2, "Master George walks where he would run")
+			check(out, with.turn_rate < without.turn_rate, "Master George wastes less movement")
+	# Character is not an excuse for losing. Two standard errors of the difference are chance.
+	var spread := sqrt(with.variance + without.variance) * 2.0
+	check(out, with.margin >= without.margin - spread, "%s is not weaker for it: margin %d a match, %d without, chance %d" % [id, with.margin, without.margin, spread])
+
+
+## Damage done in ten seconds to somebody who only guards.
+func _against_guard(id: String, plain: bool) -> int:
+	var total := 0
+	for trial: int in 6:
+		var sim := make([id, "noel"], [], {"weapons": false, "ultimates": false})
+		place(sim, 0, -150)
+		place(sim, 1, 60)
+		var cpu: Brain = Plain.new() if plain else Brain.new()
+		cpu.setup(0, "expert", 70 + trial)
+		for t: int in 600:
+			sim.step(PackedInt32Array([cpu.think(sim), C.IN_BLOCK]))
+		total += at(sim, 0, C.F.DMG_DEALT)
+	return total
+
+
+func _habits(id: String, plain: bool) -> Dictionary:
+	var s := {"turns": 0, "ground": 0, "walk": 0, "moving": 0, "step": 0, "counter": 0, "countered": 0, "swings": 0, "tips": 0,
+		"gap": 0, "near": 0, "guard": 0, "sides": 0, "waiting": 0, "feints": 0, "dealt": 0, "taken": 0}
+	var game := 0
+	var squares := 0.0
+	for rival: String in ["gavin", "owen", "noel", "kaden", "jonathan", "logan"]:
+		for arena: String in ["market", "summit", "dojo", "palace"]:
+			game += 1
+			var sim := make([id, rival], [], {"stocks": 9, "seed": 200 + game}, {}, arena)
+			var cpu: Brain = Plain.new() if plain else Brain.new()
+			cpu.setup(0, "expert", 20 + game)
+			var foe := brain(1, "expert", 40 + game)
 			var way := 0
 			var side := 0
 			for t: int in 2400:
+				var feint := cpu._feint_until
 				var bits := cpu.think(sim)
+				s.feints += int(cpu._feint_until > feint)
 				sim.step(PackedInt32Array([bits, foe.think(sim)]))
 				var st := at(sim, 0, C.F.STATE)
 				var gap := at(sim, 1, C.F.X) - at(sim, 0, C.F.X)
@@ -507,6 +615,7 @@ func _styles(out: PackedStringArray) -> void:
 					if now != 0 and now != way:
 						s.turns += int(way != 0)
 						way = now
+					s.waiting += int(cpu._mode in [Brain.Mode.HOVER, Brain.Mode.RETREAT, Brain.Mode.IDLE])
 					s.moving += int(st in [C.St.WALK, C.St.RUN, C.St.SPRINT])
 					s.walk += int(st == C.St.WALK)
 					if absi(gap) < 420 * SUB and at(sim, 1, C.F.STATE) <= C.St.CROUCH:
@@ -517,25 +626,28 @@ func _styles(out: PackedStringArray) -> void:
 					s.sides += int(side != 0)
 					side = signi(gap)
 				for e: Array in sim.events:
-					if e[0] == C.Ev.SWING and e[1] == 0:
-						s.swings += 1
+					if e[0] == C.Ev.COUNTER and e[1] == 0:
+						s.countered += 1
+					elif e[0] == C.Ev.SWING and e[1] == 0:
 						var move: Moves.Move = cpu._me.moves[e[4]]
 						s.step += int(move.step)
 						s.counter += int(move.counter)
-		s["turn_rate"] = s.turns * 1000 / maxi(1, s.ground)
-		s["walk_share"] = s.walk * 100 / maxi(1, s.moving)
-		s["spacing"] = s.gap / maxi(1, s.near)
-		stats[id] = s
-		out.append("  %s: %s" % [id, s])
-	var others := func(id: String, key: String) -> Array: return NEW.filter(func(o: String) -> bool: return o != id).map(func(o: String) -> int: return stats[o][key])
-	check(out, stats.jovanni.turn_rate > others.call("jovanni", "turn_rate").max(), "Jovanni changes direction most")
-	check(out, stats.jovanni.step >= 4 and stats.jovanni.sides > stats.mastergeorge.sides, "Jovanni slips in and out and changes sides")
-	check(out, stats.mastergeorge.walk_share > others.call("mastergeorge", "walk_share").max(), "Master George walks where the others run")
-	check(out, stats.mastergeorge.turn_rate < stats.jovanni.turn_rate / 2, "Master George wastes little movement")
-	check(out, stats.natalie.spacing > stats.younggeorge.spacing, "Natalie keeps more distance than Young George")
-	for id: String in ["natalie", "annemarie", "mastergeorge"]:
-		check(out, stats[id].counter > 0 and stats[id].guard > 0, "%s guards and counters" % id)
-	check(out, stats.younggeorge.swings > stats.mastergeorge.swings, "Young George attacks more often than Master George")
+						if move.kind == Moves.Kind.GROUND and move.reach > 0 and not move.shot:
+							s.swings += 1
+							s.tips += int(absi(gap) / SUB * 100 >= move.reach * 62)
+			var dealt := at(sim, 0, C.F.DMG_DEALT)
+			var taken := at(sim, 0, C.F.DMG_TAKEN)
+			s.dealt += dealt
+			s.taken += taken
+			squares += float((dealt - taken) * (dealt - taken))
+	s["turn_rate"] = s.turns * 1000 / maxi(1, s.ground)
+	s["walk_share"] = s.walk * 100 / maxi(1, s.moving)
+	s["spacing"] = s.gap / maxi(1, s.near)
+	s["tip"] = s.tips * 100 / maxi(1, s.swings)
+	s["wait"] = s.waiting * 100 / maxi(1, s.ground)
+	s["margin"] = (s.dealt - s.taken) / game
+	s["variance"] = (squares / game - float(s.margin * s.margin)) / game # of the average
+	return s
 
 
 # ---------------------------------------------------------------- variants and builds
@@ -624,7 +736,10 @@ func _matches(out: PackedStringArray) -> void:
 	var a := _play(six, kinds, "market", 611, rules)
 	var b := _play(six, kinds, "market", 611, rules)
 	check(out, a.checksum == b.checksum and a.ticks == b.ticks and a.done, "a six-player match with six weapon kinds is deterministic")
-	check(out, a.pickups >= 4 and a.arrows > 0, "they arm themselves and shoot: %d pickups, %d arrows, %d casts" % [a.pickups, a.arrows, a.casts])
+	check(out, a.pickups >= 4, "they arm themselves in a crowd: %d pickups" % a.pickups)
+	rules["armed"] = true
+	var both := _play(six, kinds, "market", 612, rules)
+	check(out, both.done and both.arrows > 0, "both archers find room to shoot in a crowd: %d arrows" % both.arrows)
 
 
 func _play(chars: Array, gear: Array, arena: String, match_seed: int, rules: Dictionary) -> Dictionary:
@@ -635,6 +750,8 @@ func _play(chars: Array, gear: Array, arena: String, match_seed: int, rules: Dic
 	cfg.merge(rules)
 	var sim := Sim.new()
 	sim.setup(cfg, loads_for(cfg), content.call("arena", arena))
+	for i: int in chars.size() if rules.get("armed", false) else 0:
+		arm(sim, i)
 	var cpus: Array[Brain] = []
 	for i: int in chars.size():
 		cpus.append(brain(i, "expert", match_seed + i))

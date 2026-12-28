@@ -13,6 +13,7 @@ const ATTEMPTS := 5
 
 var t := Harness.new()
 var screen: Control
+var draft := {"base": "gavin", "name": "Student", "moveset": "kaden", "ultimate": "owen", "gear": {}}
 
 
 func _initialize() -> void:
@@ -28,7 +29,7 @@ func _run() -> void:
 	var part := "1"
 	for a in OS.get_cmdline_user_args():
 		part = a
-	var draft := {"base": "gavin", "name": "Student", "moveset": "kaden", "ultimate": "owen", "stats": Custom.preset("Balanced Fighter"), "gear": {}}
+	draft["stats"] = Custom.preset("Balanced Fighter")
 	t.check(Custom.save_slot(0, draft), "the student is saved")
 	var list: Array = Story.extras() if part == "extras" else Story.missions().filter(func(m: Dictionary) -> bool: return m["chapter"] == int(part))
 	for m: Dictionary in Story.missions():
@@ -42,6 +43,7 @@ func _run() -> void:
 	screen.leave()
 	screen.queue_free()
 	Files.cleanup()
+	print("CLOCK part %s: %d match seconds to clear, %d missions" % [part, clock, list.size()])
 	t.finish(self)
 
 
@@ -53,15 +55,21 @@ func play(mission: Dictionary, save: Node) -> void:
 	var tries := 0
 	var seconds := 0
 	var notes := PackedStringArray()
+	# A longer combo wants Kyle's moves, which is one change in the fighter creator.
+	var parts: Array = [mission] + mission.get("stages", [])
+	var long := parts.any(func(p: Dictionary) -> bool: return p.get("kind") == "combo" and int(p.get("goal", 0)) > 3)
+	draft["moveset"] = "kyle" if long else "kaden"
+	Custom.save_slot(0, draft)
 	while tries < ATTEMPTS and Story.stars(id) == 0:
 		tries += 1
 		if tries == 1:
 			screen.enter({"mission": mission, "difficulty": "normal"})
 		else:
-			screen._restart()
+			screen._primary.pressed.emit()
 		seconds = await fight(tries * 101 + id.hash() % 977)
+		clock += seconds
 		if screen._outcome.get("won") != true:
-			notes.append("%s at step %d (%d/%d)" % [last_reason, last_step + 1, last_amount, last_goal])
+			notes.append("%s in part %d step %d (%d/%d)" % [last_reason, screen._round + 1, last_step + 1, last_amount, last_goal])
 	var won: bool = screen._outcome.get("won") == true
 	var paid: int = int(save.profile["coins"]) - coins
 	var what := "%s %s: %s, attempt %d, %d s, %d stars" % [id, mission["title"], mission["kind"], tries, seconds, Story.stars(id)]
@@ -70,6 +78,7 @@ func play(mission: Dictionary, save: Node) -> void:
 	t.check(opened and won and Story.stars(id) >= 1 and paid == int(mission["reward"]) and not screen._unsaved, "%s (%.1f s real)" % [what, (Time.get_ticks_msec() - began) / 1000.0])
 
 
+var clock := 0 ## match seconds of all attempts
 var last_reason := ""
 var last_step := 0
 var last_amount := 0

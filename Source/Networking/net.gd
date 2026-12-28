@@ -1286,13 +1286,16 @@ func _on_message(m: Dictionary, sender: int = 0) -> void:
 					_abort_match(m.why)
 		"say":
 			if _host and _peers.has(sender) and _spend("text", _player_id(sender), 1.0, TEXT_RATE_IN):
-				if not _pass_text(sender, Proto.clean_text(m.text), m.aud) and m.team:
+				if not _pass_text(sender, Proto.clean_text(m.text), m.team, m.aud) and m.team:
 					_send_to(sender, {"t": "unsaid", "why": "changed"})
 		"said":
 			if not _host:
 				var from := _slot_of_player(m.id)
 				var line := Proto.clean_text(m.text)
-				if from != local_slot() and line != "" and _may_hear(from, local_slot(), m.aud) and _spend("text", m.id, 1.0, TEXT_RATE_IN):
+				if from == local_slot() and m.team and line != "" and m.aud == team_audience():
+					room_text.emit(from, m.id, line, true)
+				elif from != local_slot() and line != "" and _may_hear(from, local_slot(), m.team) and (not m.team or m.aud == team_audience()) \
+						and _spend("text", m.id, 1.0, TEXT_RATE_IN):
 					room_text.emit(from, m.id, line, m.team)
 		"unsaid":
 			if not _host:
@@ -1934,10 +1937,15 @@ func can_team_talk() -> bool:
 	return false
 
 
-## Changes with every change of teams, connections or people. Take it when the player starts to write or speak to
-## the team and hand it to send_*: what was meant for the old team is then not sent to a new one.
+## Changes with every change of teams, connections or people. Take it when the player starts to write to the team
+## and hand it to send_room_text: what was meant for the old team is then not sent to a new one.
 func team_audience() -> String:
 	return Proto.audience(lobby.get("players", []))
+
+
+## The same for speech, where it also matters who has voice on. For send_voice, to the room as well as to the team.
+func voice_audience() -> String:
+	return Proto.audience(lobby.get("players", []), true)
 
 
 ## Returns "" when sent, otherwise offline, empty, no_team, changed or rate. The own line comes back through room_text.
@@ -1956,10 +1964,12 @@ func send_room_text(text: String, team_only: bool = false, audience: String = ""
 	if not _spend("text", _player_id(me), 1.0, TEXT_RATE):
 		return "rate"
 	if _host:
-		_pass_text(me, line, now)
+		_pass_text(me, line, team_only, now)
 	else:
 		_send({"t": "say", "text": line, "team": team_only, "aud": now})
-		room_text.emit(me, _player_id(me), line, team_only)
+		# Team delivery can be refused after a roster change. Wait for the host's echo.
+		if not team_only:
+			room_text.emit(me, _player_id(me), line, false)
 	return ""
 
 
@@ -1982,48 +1992,47 @@ func set_voice(on: bool) -> void:
 func send_voice(payload: PackedByteArray, team_only: bool = false, audience: String = "") -> bool:
 	if not _voice_on or payload.is_empty() or payload.size() > Proto.VOICE_MAX or not in_room() or not has_peer():
 		return false
-	var now := team_audience() if team_only else ""
-	if team_only and (not can_team_talk() or audience not in ["", now]):
+	var now := voice_audience()
+	if (team_only and not can_team_talk()) or audience not in ["", now]:
 		return false
 	_voice_seq = (_voice_seq + 1) & 0xFFFF # a frame that is held back leaves a gap, like a lost one
 	if not _spend_voice(_player_id(local_slot()), payload.size(), VOICE_RATE, VOICE_BYTES):
 		return false
 	if _host:
-		return _pass_voice(0, payload, _voice_seq, now)
-	return _link.send_voice(Proto.encode_voice(payload, _voice_seq, now))
+		return _pass_voice(0, payload, _voice_seq, team_only, now)
+	return _link.send_voice(Proto.encode_voice(payload, _voice_seq, team_only, now))
 
 
 ## Host only. False when nobody but the sender may have it.
-func _pass_text(sender: int, line: String, aud: String) -> bool:
-	if line == "":
+func _pass_text(sender: int, line: String, team_only: bool, aud: String) -> bool:
+	if line == "" or (team_only and aud != team_audience()):
 		return false
 	var id := _player_id(sender)
 	var heard := false
 	for slot: int in _peers.keys():
-		if slot != sender and _may_hear(sender, slot, aud):
-			_send_to(slot, {"t": "said", "id": id, "text": line, "team": aud != "", "aud": aud})
+		if slot != sender and _may_hear(sender, slot, team_only):
+			_send_to(slot, {"t": "said", "id": id, "text": line, "team": team_only, "aud": aud})
 			heard = true
-	if sender == 0 or _may_hear(sender, 0, aud):
-		room_text.emit(sender, id, line, aud != "")
+	if sender == 0 or _may_hear(sender, 0, team_only):
+		room_text.emit(sender, id, line, team_only)
 		heard = heard or sender != 0
+	if heard and team_only and sender != 0:
+		_send_to(sender, {"t": "said", "id": id, "text": line, "team": true, "aud": aud})
 	return heard
 
 
-func _pass_voice(sender: int, payload: PackedByteArray, seq: int, aud: String) -> bool:
-	var packet := Proto.encode_voice(payload, seq, aud, _player_id(sender))
+func _pass_voice(sender: int, payload: PackedByteArray, seq: int, team_only: bool, aud: String) -> bool:
+	var packet := Proto.encode_voice(payload, seq, team_only, aud, _player_id(sender))
 	var sent := false
 	for slot: int in _peers.keys():
-		if slot != sender and lobby.players[slot].voice and _may_hear(sender, slot, aud):
+		if slot != sender and lobby.players[slot].voice and _may_hear(sender, slot, team_only):
 			sent = _peers[slot].link.send_voice(packet) or sent
 	return sent
 
 
-## The one place that decides who gets what. Both ends have to be connected right now, and a team message
-## (`aud` not empty) only counts for exactly the roster it was written for.
-func _may_hear(sender: int, listener: int, aud: String) -> bool:
-	if not _present(sender) or not _present(listener):
-		return false
-	return aud == "" or (aud == team_audience() and _same_side(sender, listener))
+## Both ends have to be connected right now, and in the same team for a team message.
+func _may_hear(sender: int, listener: int, team_only: bool) -> bool:
+	return _present(sender) and _present(listener) and (not team_only or _same_side(sender, listener))
 
 
 func _present(slot: int) -> bool:
@@ -2043,20 +2052,19 @@ func _on_voice_channel(link: RefCounted, b: PackedByteArray) -> void:
 		if sender < 1 or not lobby.players[sender].voice or not _spend_voice(_player_id(sender), b.size(), VOICE_RATE_IN, VOICE_BYTES_IN):
 			return
 		var frame := Proto.decode_voice(b, false)
-		if frame.is_empty():
-			return
-		_pass_voice(sender, frame.bytes, frame.seq, frame.aud)
-		if _voice_on and _may_hear(sender, 0, frame.aud):
+		if frame.is_empty() or frame.aud != voice_audience():
+			return # spoken to other people than those who are listening now
+		_pass_voice(sender, frame.bytes, frame.seq, frame.team, frame.aud)
+		if _voice_on and _may_hear(sender, 0, frame.team):
 			voice_packet.emit(sender, _player_id(sender), frame.seq, frame.bytes, frame.team)
 		return
 	if link != _link or not _welcomed or not _voice_on:
 		return
 	var frame := Proto.decode_voice(b, true)
-	if frame.is_empty():
-		return
-	# By id and not by slot: this can overtake the lobby that moved everybody up.
+	if frame.is_empty() or frame.aud != voice_audience():
+		return # it overtook the lobby with the change, or was overtaken by it
 	var from := _slot_of_player(frame.id)
-	if from == local_slot() or not _may_hear(from, local_slot(), frame.aud):
+	if from == local_slot() or not _may_hear(from, local_slot(), frame.team):
 		return
 	if _spend_voice(frame.id, b.size(), VOICE_RATE_IN, VOICE_BYTES_IN):
 		voice_packet.emit(from, frame.id, frame.seq, frame.bytes, frame.team)

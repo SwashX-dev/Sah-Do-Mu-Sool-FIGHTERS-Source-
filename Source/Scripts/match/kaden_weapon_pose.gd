@@ -1,5 +1,5 @@
 extends RefCounted
-## Full-body painted dual-sword presentation. Stateless so rollback, charge
+## Full-body painted dual-sword and fan poses. Stateless so rollback, charge
 ## holds and previews can seek directly to any move tick. Never edits moves.
 
 const MOTION := {
@@ -9,7 +9,7 @@ const MOTION := {
 }
 
 
-## Only the caller knows whether signature dual swords are equipped. Call
+## Only the caller knows whether the signature weapon is equipped. Call
 ## after pickup selection, only for the default weapon, outside ultimates.
 ## Index 1 is the primary contact; 4 the alternate contact in multi-hit cuts.
 static func select(bank: Dictionary, anim: String, index: int,

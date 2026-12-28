@@ -6,6 +6,7 @@ extends SceneTree
 const PeerLink := preload("res://Networking/peer_link.gd")
 const Proto := preload("res://Networking/protocol.gd")
 var fails := 0
+var aud := "cd".repeat(8)
 var got := {"input": [], "ctl": [], "voice": []}
 
 
@@ -44,20 +45,20 @@ func _initialize() -> void:
 			and b._voice.get_ready_state() == WebRTCDataChannel.STATE_OPEN), "connected with all three channels"):
 		var frame := PackedByteArray()
 		frame.resize(168)
-		check(a.send_voice(Proto.encode_voice(frame, 1, "")) and a.send_input(PackedByteArray([2, 0, 0, 0, 1])) and a.send_ctl(PackedByteArray([123, 125])), "one packet on each channel")
+		check(a.send_voice(Proto.encode_voice(frame, 1, false, aud)) and a.send_input(PackedByteArray([2, 0, 0, 0, 1])) and a.send_ctl(PackedByteArray([123, 125])), "one packet on each channel")
 		await until(links, func() -> bool: return got.voice.size() == 1 and got.input.size() == 1 and got.ctl.size() == 1, 5.0)
 		check(got.voice.size() == 1 and Proto.decode_voice(got.voice[0], false).get("bytes") == frame and got.input.size() == 1 and got.ctl.size() == 1, "each arrives on its own channel")
 		var full := PackedByteArray()
 		full.resize(Proto.VOICE_MAX)
-		check(a.send_voice(Proto.encode_voice(full, 2, "cd".repeat(8), "ab".repeat(8))), "largest frame sent")
-		check(await until(links, func() -> bool: return got.voice.size() == 2, 5.0) and got.voice[1].size() == Proto.VOICE_MAX + Proto.VOICE_FROM_HEADER + Proto.AUDIENCE_BYTES, "largest frame arrives whole")
+		check(a.send_voice(Proto.encode_voice(full, 2, true, aud, "ab".repeat(8))), "largest frame sent")
+		check(await until(links, func() -> bool: return got.voice.size() == 2, 5.0) and got.voice[1].size() == Proto.VOICE_MAX + Proto.VOICE_FROM_HEADER, "largest frame arrives whole")
 		# Far more voice than allowed, together with a normal stream of inputs.
 		got.input.clear()
 		var n := {"inputs": 0, "spoken": 0, "held": 0} # lambdas copy plain numbers
 		var began := Time.get_ticks_msec()
 		await until(links, func() -> bool:
 			for i in 40:
-				n["spoken" if a.send_voice(Proto.encode_voice(full, i, "")) else "held"] += 1
+				n["spoken" if a.send_voice(Proto.encode_voice(full, i, false, aud)) else "held"] += 1
 			while n.inputs < (Time.get_ticks_msec() - began) * 60 / 1000: # catches up after a slow frame
 				if not a.send_input(PackedByteArray([1, n.inputs & 255])):
 					break
@@ -71,7 +72,7 @@ func _initialize() -> void:
 		got.input.clear()
 		n = {"spoken": 0, "held": 0}
 		for i in 6000:
-			n["spoken" if a.send_voice(Proto.encode_voice(full, i, "")) else "held"] += 1
+			n["spoken" if a.send_voice(Proto.encode_voice(full, i, false, aud)) else "held"] += 1
 		var queued: int = a._voice.get_buffered_amount()
 		check(a.send_input(PackedByteArray([1, 200])), "an input is accepted behind a burst of voice")
 		check(await until(links, func() -> bool: return got.input.size() == 1, 5.0), "and arrives")

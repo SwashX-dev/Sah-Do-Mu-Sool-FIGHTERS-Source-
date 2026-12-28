@@ -3,6 +3,7 @@ extends SceneTree
 ## No real microphone, discovery, sockets, user controls, user data or saved media.
 const VoiceService := preload("res://Scripts/voice/voice.gd")
 const Codec := preload("res://Scripts/voice/voice_codec.gd")
+const Proto := preload("res://Networking/protocol.gd")
 const ME := "1111111111111111"
 const ALLY := "2222222222222222"
 const OTHER := "3333333333333333"
@@ -67,7 +68,12 @@ class Room extends Node:
 		lobby.players[0].voice = on
 		lobby_changed.emit(lobby)
 
-	func send_voice(bytes: PackedByteArray, team_only: bool) -> bool:
+	func voice_audience() -> String:
+		return Proto.audience(lobby.players, true)
+
+	func send_voice(bytes: PackedByteArray, team_only: bool, audience: String = "") -> bool:
+		if audience != voice_audience():
+			return false
 		sent += 1
 		team = team_only
 		last = bytes
@@ -90,6 +96,10 @@ class Moderation extends Node:
 	signal changed()
 	var blocked := ""
 	var muted := ""
+	var filtering := true
+
+	func option(_key: String) -> bool:
+		return filtering
 
 	func is_silenced(id: String) -> bool:
 		return muted == id or is_blocked(id)
@@ -160,6 +170,11 @@ func run() -> void:
 	voice._social = social
 	voice._mic = mic
 	root.add_child(voice)
+	check(voice.display_name({"name": "192.0.2.44"}) == "Player", "hide contact data in nicknames")
+	check(voice.display_name({"name": "kys"}) != "kys", "honor Social language filtering")
+	social.filtering = false
+	check(voice.display_name({"name": "kys"}) == "kys" and voice.display_name({"name": "192.0.2.44"}) == "Player", "contact filtering always on")
+	social.filtering = true
 	check(not voice.enabled and not voice.open_mic and not voice.testing, "saved flags cannot opt in")
 	check(voice.prefs.input == 2.0 and voice.prefs.output == 0.8 and voice.prefs.pad == -1 and voice.prefs.threshold == -60 and not voice.prefs.team_only, "clean stored preferences")
 	voice.set_preference("input", 1.0)
@@ -271,6 +286,8 @@ func run() -> void:
 	var screen: RefCounted = (load("res://Tests/voice/screen_checks.gd") as GDScript).new()
 	var codec_ok: bool = await codec.run(self)
 	var screen_ok: bool = await screen.run(self)
+	await process_frame
+	Node.print_orphan_nodes()
 	quit(0 if failed == 0 and codec_ok and screen_ok else 1)
 
 
@@ -377,7 +394,7 @@ func transport_checks() -> void:
 	host._host = true
 	host.lobby = room.lobby.duplicate(true)
 	host.state = host.S.LOBBY
-	host._peers = {1: {"link": incoming}, 2: {"link": opposite}}
+	host._peers = {1: {"link": incoming, "interrupted": false}, 2: {"link": opposite, "interrupted": false}}
 	var receiver := VoiceService.new()
 	receiver._net = host
 	receiver._mic = Source.new()
@@ -406,6 +423,29 @@ func transport_checks() -> void:
 		var bytes := incoming.packets.pop_front() as PackedByteArray
 		host._on_voice_channel(opposite, bytes)
 		check(receiver._speakers.is_empty(), "another team cannot impersonate speaker")
+		host.lobby.players[1].team = 2
+		host._on_voice_channel(incoming, bytes)
+		check(opposite.packets.is_empty() and receiver._speakers.is_empty(), "delayed speech cannot follow a speaker to a different team")
+		host.lobby.players[1].team = 1
+		host.lobby.players[2].team = 1
+		host._on_voice_channel(incoming, bytes)
+		check(opposite.packets.is_empty() and receiver._speakers.is_empty(), "new teammate cannot receive a frame in flight")
+		guest.lobby.players[2].team = 1
+		guest.lobby.players[2].voice = false
+		var before: String = guest.voice_audience()
+		for team_only: bool in [true, false]:
+			check(guest.send_voice(room.last, team_only, before) and incoming.packets.size() == 1, "voice frame before another teammate opts in")
+			if not incoming.packets.is_empty():
+				host._on_voice_channel(incoming, incoming.packets.pop_front())
+				check(opposite.packets.is_empty() and receiver._speakers.is_empty(), "late voice opt-in cannot receive earlier speech")
+		guest.lobby.players[2].voice = true
+		check(not guest.send_voice(room.last, true, before) and not guest.send_voice(room.last, false, before), "stale voice snapshot rejected locally in both scopes")
+		host.lobby.players[2].team = 2
+		guest.lobby.players[2].team = 2
+		host._peers[1].interrupted = true
+		host._on_voice_channel(incoming, bytes)
+		check(receiver._speakers.is_empty(), "interrupted open link cannot send")
+		host._peers[1].interrupted = false
 		host._on_voice_channel(incoming, bytes)
 		check(receiver._speakers.has(ALLY) and not receiver._speakers.has(OTHER) and opposite.packets.is_empty(), "authenticated team delivery")
 	check(host.send_voice(room.last, false), "host submits room frame")
@@ -428,8 +468,9 @@ func transport_checks() -> void:
 	sender._input_event(press)
 	check(source.active, "guest can explicitly talk again")
 	guest._interrupt()
+	guest._link = Pipe.new()
 	guest._restored()
-	check(not source.active and not sender.enabled and sender.muted(OTHER) and sender.player_volume(ME) == 0.35, "interruption during PTT drops capture only")
+	check(not source.active and not sender.enabled and sender.muted(OTHER) and sender.player_volume(ME) == 0.35, "replacement link during PTT drops capture only")
 	guest.state = guest.S.OFFLINE
 	guest.state_changed.emit(guest.state)
 	check(not sender.muted(OTHER) and sender.player_volume(ME) == 1.0, "actual exit clears the mix")

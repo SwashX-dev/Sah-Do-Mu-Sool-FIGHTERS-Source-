@@ -106,6 +106,10 @@ func _run() -> void:
 				var v: View = views[j]
 				v.anim = batch[j][0]
 				v.frame_index = batch[j][1]
+				# Sample each unrotated key of the Grandmaster's timed victory bow.
+				if id == "mastergeorge" and v.anim == "victory":
+					v._state_t = [0, 24, 54, 120][v.frame_index]
+					v._solo_t = float(v._state_t) / 60.0
 				v._present(0.0, v.position, Vector2.ZERO)
 				# Measure the painted silhouette without Grandmaster's ambient particles.
 				v._aura.visible = false

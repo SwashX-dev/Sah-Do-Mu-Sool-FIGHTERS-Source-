@@ -8,6 +8,7 @@ signal roster_changed()
 const Codec := preload("res://Scripts/voice/voice_codec.gd")
 const Playout := preload("res://Scripts/voice/voice_playout.gd")
 const Microphone := preload("res://Scripts/voice/voice_input.gd")
+const Policy := preload("res://Scripts/social/chat_policy.gd")
 const T := preload("res://UI/theme/ui_theme.gd")
 const DEFAULTS := {
 	"input": 1.0, "output": 0.8, "threshold": -42.0, "pad": -1,
@@ -53,6 +54,7 @@ var _last_frame := 0
 var _heard_signal := false
 var _capture_team := 0
 var _capture_listeners := {}
+var _audience := ""
 var _overlay: CanvasLayer
 var _indicator: Label
 var _refresh_at := 0
@@ -163,6 +165,10 @@ func peers() -> Array[Dictionary]:
 	return people
 
 
+func display_name(p: Dictionary) -> String:
+	return Policy.display(Policy.safe_name(p.get("name", "")), _social == null or _social.option("filter"))
+
+
 func _room_changed(_value: Variant) -> void:
 	var id := _visit()
 	var changed_visit := id != _visit_id
@@ -196,7 +202,7 @@ func _prune() -> void:
 				notice = reason
 		else:
 			# A returning listener must be treated like any new arrival.
-			_capture_listeners = _listeners()
+			_bind_listeners()
 	changed.emit()
 
 
@@ -235,12 +241,13 @@ func same_team(p: Dictionary) -> bool:
 	return team > 0 and p.get("team", 0) == team
 
 
-func _listeners() -> Dictionary:
-	var ids := {}
+func _bind_listeners() -> void:
+	_capture_listeners.clear()
+	# Net also checks this snapshot on arrival, before the host forwards a delayed frame.
+	_audience = _net.voice_audience()
 	for p in peers():
 		if p.connected and p.get("voice", false) and (not prefs.team_only or same_team(p)):
-			ids[p.id] = true
-	return ids
+			_capture_listeners[p.id] = true
 
 
 func talk_problem() -> String:
@@ -295,7 +302,8 @@ func stop_test() -> void:
 
 
 func _start_input() -> bool:
-	_capture_listeners = _listeners() if enabled else {}
+	if enabled:
+		_bind_listeners()
 	notice = _mic.start(self, device)
 	if not notice.is_empty():
 		_stop_input()
@@ -312,6 +320,7 @@ func _start_input() -> bool:
 func _stop_input() -> void:
 	_held.clear()
 	_capture_listeners.clear()
+	_audience = ""
 	testing = false
 	open_mic = false
 	_gate_until = 0
@@ -446,7 +455,7 @@ func _capture(now: int) -> void:
 			_gate_until = now + HOLD_MS
 		if open_mic and now >= _gate_until:
 			continue
-		if _net.send_voice(Codec.encode(pcm), prefs.team_only):
+		if _net.send_voice(Codec.encode(pcm), prefs.team_only, _audience):
 			_speaking_until = now + 220
 
 
@@ -588,7 +597,7 @@ func _draw_indicator() -> void:
 	var active := PackedStringArray()
 	for p in peers():
 		if speaking(p.id):
-			active.append(p.name)
+			active.append(display_name(p))
 	_indicator.text = "%s   /   %s   /   F6 Voice   F7 %s" % ["Team" if prefs.team_only else "Room", state, "Unmute" if mic_muted else "Mute"]
 	if not active.is_empty():
 		_indicator.text += "\nTalking   " + ", ".join(active)

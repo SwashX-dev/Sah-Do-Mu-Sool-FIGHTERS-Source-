@@ -120,7 +120,29 @@ def build_portraits(folder):
             cutout.save(folder / (name + ".webp"), lossless=True, method=4)
 
 
-def inspect_frames(folder, filename, required):
+def first_contacts():
+    """Convert painted strike points to world units for the current moveset."""
+    moves = read(OUT / "character.json")["moves"]
+    contacts = {}
+    for name, record in read(HERE / "overrides.json").items():
+        if "contact" not in record:
+            continue
+        clip, index = name.split("/")
+        move = moves[clip]
+        hit = move["hits"][0]
+        active = max((k for k in move["keys"] if k[0] <= hit["from"]), key=lambda k: k[0])
+        assert active[1] == int(index), ("first contact frame changed", name)
+        spec = read(HERE / (record["sheet"] + ".json"))
+        scale = 186 * builder.STANCE / spec["stance_px"]
+        u, v = (np.array(record["contact"]) - record["pivot"]) * scale
+        x, y, w, h = hit["box"]
+        assert x <= u < x+w and y <= v < y+h, ("misses hitbox", name, u, v)
+        contacts[name] = np.array([u, v])
+    assert len(contacts) == 19
+    return contacts
+
+
+def inspect_frames(folder, filename, required, contacts=None):
     data = read(folder / (filename + ".json"))
     assert data["px_per_unit"] == PPU
     assert {k: len(fs) for k, fs in data["anims"].items()} == required
@@ -148,6 +170,9 @@ def inspect_frames(folder, filename, required):
             red, green, blue = rgba[:, :, :3].astype(np.int16).transpose(2, 0, 1)
             key = (green > 160) & (green-red > 65) & (green-blue > 65)
             assert not np.any(key & (alpha > 120)), ("chroma residue", nm)
+            if contacts and nm in contacts:
+                px, py = np.rint(f["pivot"] + contacts[nm] * PPU).astype(int)
+                assert 0 <= px < w and 0 <= py < h and alpha[py, px] > 180, ("contact off art", nm)
             assert len(f["weapon_grips"]) == 2 and len(f["belt"]) == 3 and len(f["pivot"]) == 2
             for key, pt in enumerate([f["belt"], *f["weapon_grips"]]):
                 px, py = map(round, pt[:2])
@@ -166,8 +191,11 @@ def inspect_frames(folder, filename, required):
     print(filename, len(required), "clips,", len(unique), "unique frames,", len(textures), label)
 
 
-def verify(base):
-    inspect_frames(base / "sprites", "sprites", roster_clips())
+def verify(base, check_moves=False):
+    contacts = first_contacts() if check_moves else None
+    inspect_frames(base / "sprites", "sprites", roster_clips(), contacts)
+    if contacts:
+        print(len(contacts), "painted contact points inside their first active hitboxes.")
     inspect_frames(base / "sprites", "weapon", {"draw": 2, "armed": 2, "armed_run": 6})
     for key, size in PORTRAITS.items():
         with Image.open(base / "portraits" / (key + ".webp")) as im:
@@ -180,7 +208,7 @@ def main():
     args = argparse.ArgumentParser(description=__doc__)
     args.add_argument("--check", action="store_true", help="Verify shipped files without rebuilding")
     if args.parse_args().check:
-        verify(OUT)
+        verify(OUT, check_moves=True)
         return
     from weapon.pack import build_weapon
 

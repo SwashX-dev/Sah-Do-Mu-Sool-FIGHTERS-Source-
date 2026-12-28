@@ -10,6 +10,7 @@ const ERRORS := {
 	"long": "Use 240 characters or fewer.",
 	"empty": "Type a message first.",
 	"private": "Keep addresses, links and passwords out of chat.",
+	"changed": "Your team changed again. Message not sent.",
 	"no_team": "No teammates are connected. Select Room to chat with everyone.",
 	"quick": "Only preset phrases are allowed.",
 }
@@ -42,6 +43,7 @@ var _send: Button
 var _count: Label
 var _hint: Label
 var _team_only := false
+var _draft_audience := ""
 var _pending := false
 var _following := false
 
@@ -458,17 +460,23 @@ func _disconnect_chat() -> void:
 func _toggle_team() -> void:
 	# Never silently change the audience of a message already being written.
 	_team_only = not _team_only
+	_draft_audience = ""
 	_refresh()
 
 
 func _phrases() -> void:
 	var destination := "team" if _team_only else _channel
+	var audience := Net.team_audience() if _team_only else ""
 	var phrase := await Dialogs.quick(destination)
 	if not phrase.is_empty():
-		_submit(phrase, false)
+		_submit(phrase, false, audience)
 
 
 func _count_text(words: String) -> void:
+	if words.is_empty() or not _team_only:
+		_draft_audience = ""
+	elif _draft_audience.is_empty():
+		_draft_audience = Net.team_audience()
 	_count.text = "%d / %d" % [words.length(), Proto.TEXT_MAX]
 
 
@@ -476,8 +484,16 @@ func _send_field() -> void:
 	_submit(_field.text)
 
 
-func _submit(line: String, clear: bool = true) -> void:
-	var error: String = _social.send(_channel, line, _team_only)
+func _submit(line: String, clear: bool = true, phrase_audience: String = "") -> void:
+	var audience := _draft_audience if clear else phrase_audience
+	var error: String = _social.send(_channel, line, _team_only, audience)
+	if error == "changed":
+		var current := Net.team_audience()
+		if not await App.confirm("Team changed", "Send this message to your current teammates?", "Send", "Cancel"):
+			return
+		if not is_inside_tree() or not _team_only or (clear and line != _field.text):
+			return
+		error = _social.send(_channel, line, true, current)
 	if error != "":
 		App.toast(ERRORS.get(error, "Message could not be sent."), &"error")
 		return

@@ -195,7 +195,7 @@ func _run() -> void:
 		await process_frame
 	preview.preview_weapon()
 	preview._process(0.3)
-	check(preview._aura.visible and preview.weapon.visible, "Master's cane and aura coexist")
+	check(preview._aura.visible and preview.anim == "armed" and preview.current_frame().get("baked_weapon", false) and not preview.weapon.visible, "Master's cane and aura coexist")
 	preview.preview_ultimate()
 	preview._process(0.92)
 	check(preview._aura.visible and preview._aura_power() > 1.0, "formation intensifies the Grandmaster aura")

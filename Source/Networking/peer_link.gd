@@ -18,6 +18,13 @@ const MAX_PACKETS_PER_POLL := 256
 ## Voice waits for nobody: it is dropped as soon as inputs, or older voice, are still queued.
 const VOICE_BUFFER := 4096
 const VOICE_YIELD := 1024
+# Native SCTP can drain into the OS faster than it reports queued bytes.
+# Bound bursts even on those links, allowing five simultaneous 60 Hz voices
+# plus headroom for relay jitter. Input and control packets never share this budget.
+const VOICE_FRAMES_PER_SECOND := 375.0
+const VOICE_FRAME_BURST := 60.0
+var _voice_budget := VOICE_FRAME_BURST
+var _voice_updated := 0
 
 var is_open := false
 var last_rx_ms := 0
@@ -102,8 +109,14 @@ func send_voice(bytes: PackedByteArray) -> bool:
 		return false
 	if _voice.get_buffered_amount() > VOICE_BUFFER or _inp.get_buffered_amount() > VOICE_YIELD:
 		return false
+	var now := Time.get_ticks_usec()
+	_voice_budget = minf(VOICE_FRAME_BURST, _voice_budget + (now - _voice_updated) * VOICE_FRAMES_PER_SECOND / 1_000_000.0)
+	_voice_updated = now
+	if _voice_budget < 1.0 or _voice.put_packet(bytes) != OK:
+		return false
+	_voice_budget -= 1.0
 	bytes_out += bytes.size()
-	return _voice.put_packet(bytes) == OK
+	return true
 
 
 func poll() -> void:

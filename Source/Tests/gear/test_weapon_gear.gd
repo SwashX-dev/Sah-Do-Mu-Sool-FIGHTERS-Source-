@@ -55,6 +55,15 @@ func run() -> void:
 	var explicit := {"ppu": 2.0, "anims": {"idle": [{"pivot": Vector2(20, 100), "weapon_grips": [[40, 20], [10, 25]]}]}}
 	var points := Grips.sample("nolan", "idle", 0, explicit)
 	check(points == [Vector2(10, -40), Vector2(-5, -37.5)], "per-pose metadata conversion")
+	# Legacy and current Jonathan sheets must never show the wrong number
+	# of weapons when an equipped item or the installed sheet changes.
+	w.configure("jonathan", 196)
+	for style: String in ["staff","batons"]:
+		w.configure_frames({"anims":{"armed":[{"weapon_style":style}]}})
+		for selected: String in ["", "bamboo_staff", "batons", "spear"]:
+			w.configure_gear({"weapon":selected})
+			var expected := style == "batons" if selected in ["","batons"] else style == "staff" and selected == "bamboo_staff"
+			check(w.uses_painted_poses() == expected, "Jonathan %s with %s" % [style,selected])
 	# Existing Kaden contact windows remain exactly as authored in v1.1.0.
 	var moves := Moves.for_fighter("kaden", {"heavy_side": {}, "heavy_up": {}, "heavy_down": {}})
 	for row: Array in [["light1", 22, 5, 7], ["light2", 27, 7, 10], ["light3", 44, 11, 15], ["heavy_side", 60, 19, 20]]:

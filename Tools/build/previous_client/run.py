@@ -9,7 +9,7 @@ Before publication, against finished but unpublished files. The folder holds the
 
     python3 Tools/build/previous_client/run.py --previous 1.1.2 --expected 2.0.0 --candidate dist
 
-Use windows-2025 or macos-15-intel. No editor, token or local install path is needed. Only the OLD zip is fetched
+Use windows-2025 or macos-26-intel. No editor, token or local install path is needed. Only the OLD zip is fetched
 here. The old client's boot screen, updater and installer do the rest. With --candidate the probe points the old
 client's own updater at a web server on this machine. Everything after that address is the shipped code.
 """
@@ -69,7 +69,7 @@ def plan(version: str) -> dict:
         sys.exit(f"Add {version} and the versions it replaces to UPGRADES in Tools/build/previous_client/run.py")
     older = list(UPGRADES[version])
     return {"previous": older, "rehearsal": [{"os": "windows-2025", "previous": v} for v in older]
-            + [{"os": "macos-15-intel", "previous": older[0]}]}
+            + [{"os": "macos-26-intel", "previous": older[0]}]}
 
 
 class Candidate:
@@ -134,14 +134,14 @@ class Candidate:
 
 def runner_temp() -> Path:
     env = os.environ
-    supported = ((MAC and platform.mac_ver()[0].startswith("15.")) or
+    supported = ((MAC and platform.mac_ver()[0].startswith("26.")) or
                  (sys.platform == "win32" and sys.getwindowsversion().build == 26100))
     if not (supported and env.get("GITHUB_ACTIONS") == "true"
             and env.get("RUNNER_ENVIRONMENT") == "github-hosted"
             and env.get("RUNNER_ARCH") == "X64" and env.get("RUNNER_OS") == SYSTEM
             and env.get("GITHUB_REPOSITORY", "").lower() == REPO.lower()
             and env.get("RUNNER_TEMP") and Path(env["RUNNER_TEMP"]).is_absolute()):
-        sys.exit("Only available in this repository's GitHub-hosted windows-2025 or macos-15-intel jobs.")
+        sys.exit("Only available in this repository's GitHub-hosted windows-2025 or macos-26-intel jobs.")
     return Path(env["RUNNER_TEMP"]).resolve(strict=True)
 
 

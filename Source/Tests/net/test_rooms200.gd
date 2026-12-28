@@ -62,7 +62,7 @@ func wire() -> void:
 	check(Proto.clean_settings({"no_george": 2, "custom_fighters": true}, base, PackedStringArray()).no_george == 2, "both rules can be changed")
 	for bad: Dictionary in [{"no_george": 3}, {"no_george": -1}, {"no_george": 0.5}, {"no_george": true}, {"no_george": "0"}, {"custom_fighters": 1}]:
 		check(Proto.clean_settings(bad, base, PackedStringArray()) == base, "rule %s is ignored" % [bad])
-	var lob := {"settings": Proto.DEFAULT_SETTINGS.duplicate(), "players": [{"slot": 0, "char": "noel", "rarity": "standard"}, {"slot": 1, "char": "kyle", "rarity": "standard", "custom": build()}]}
+	var lob := {"settings": Proto.DEFAULT_SETTINGS.duplicate(), "players": [{"slot": 0, "id": "01".repeat(8), "char": "noel", "rarity": "standard"}, {"slot": 1, "id": "02".repeat(8), "char": "kyle", "rarity": "standard", "custom": build()}]}
 	var got := Proto.parse_ctl(Proto.encode_ctl({"t": "lobby", "lobby": lob}))
 	check(not got.is_empty() and got.lobby.players[1].custom == build() and not got.lobby.players[0].has("custom") and got.lobby.players[0].voice == false, "a custom fighter arrives with whole numbers")
 	for key: String in ["no_george", "custom_fighters"]:
@@ -85,13 +85,13 @@ func wire() -> void:
 
 	var frame := PackedByteArray([1, 2, 3])
 	var aud := "0123456789abcdef"
-	var out := Proto.decode_voice(Proto.encode_voice(frame, 65537, aud), false)
-	check(out == {"seq": 1, "team": true, "aud": aud, "id": "", "bytes": frame}, "team voice from a guest carries its audience")
-	out = Proto.decode_voice(Proto.encode_voice(frame, 9, "", "00ff00ff00ff00ff"), true)
-	check(out == {"seq": 9, "team": false, "aud": "", "id": "00ff00ff00ff00ff", "bytes": frame}, "voice from the host names the speaker")
-	out = Proto.decode_voice(Proto.encode_voice(frame, 9, aud, "00ff00ff00ff00ff"), true)
+	var out := Proto.decode_voice(Proto.encode_voice(frame, 65537, true, aud), false)
+	check(out == {"seq": 1, "team": true, "aud": aud, "id": "", "bytes": frame}, "voice from a guest carries its audience")
+	out = Proto.decode_voice(Proto.encode_voice(frame, 9, false, aud, "00ff00ff00ff00ff"), true)
+	check(out == {"seq": 9, "team": false, "aud": aud, "id": "00ff00ff00ff00ff", "bytes": frame}, "voice from the host names the speaker")
+	out = Proto.decode_voice(Proto.encode_voice(frame, 9, true, aud, "00ff00ff00ff00ff"), true)
 	check(out.id == "00ff00ff00ff00ff" and out.aud == aud and out.bytes == frame, "both together")
-	check(Proto.decode_voice(PackedByteArray([6, 1, 0, 0, 1, 2, 3, 4, 5, 6, 7, 8]), false).is_empty(), "team voice without a payload behind the audience is refused")
+	check(Proto.decode_voice(PackedByteArray([6, 0, 0, 0, 1, 2, 3, 4, 5, 6, 7, 8]), false).is_empty(), "voice without a payload behind the audience is refused")
 	for bad: Dictionary in [{"team": true, "aud": ""}, {"team": true, "aud": "xyz"}, {"team": false, "aud": aud}, {"team": true}]:
 		var line := {"t": "say", "text": "x"}
 		line.merge(bad)
@@ -102,15 +102,22 @@ func wire() -> void:
 	turned.reverse()
 	turned.append({"id": "dd", "team": 1, "connected": true, "kind": "cpu"})
 	check(Proto.is_hex(known, 16) and Proto.audience(turned) == known, "the audience ignores order, slots and CPUs")
+	var listening := people.duplicate(true)
+	listening[2]["voice"] = true
+	check(Proto.audience(listening) == known and Proto.audience(listening, true) != Proto.audience(people, true), "who is listening counts for voice only")
+	# The global chat validates messages of the same name with its own list of fields.
+	var elsewhere := {"say": {"text": ["s", 50]}, "hello": {"name": ["s", 16]}, "votes": {"n": ["i", 0, 9]}}
+	check(Proto.validate({"t": "say", "text": "x"}, elsewhere) == {"t": "say", "text": "x"} and Proto.validate({"t": "hello", "name": "A"}, elsewhere) == {"t": "hello", "name": "A"} \
+			and Proto.validate({"t": "votes", "n": 3}, elsewhere) == {"t": "votes", "n": 3}, "room rules do not leak into other lists of messages")
 	for change: Array in [[1, "team", 2], [1, "connected", false], [2, "team", 1], [1, "id", "ee"]]:
 		var other := people.duplicate(true)
 		other[change[0]][change[1]] = change[2]
 		check(Proto.audience(other) != known, "it changes with %s" % change[1])
 	var full := PackedByteArray()
 	full.resize(Proto.VOICE_MAX)
-	check(not Proto.decode_voice(Proto.encode_voice(full, 0, ""), false).is_empty(), "largest voice frame accepted")
+	check(not Proto.decode_voice(Proto.encode_voice(full, 0, false, aud), false).is_empty(), "largest voice frame accepted")
 	full.append(0)
-	check(Proto.decode_voice(Proto.encode_voice(full, 0, ""), false).is_empty() and Proto.decode_voice(Proto.encode_voice(PackedByteArray(), 0, ""), false).is_empty(), "too large and empty frames refused")
+	check(Proto.decode_voice(Proto.encode_voice(full, 0, false, aud), false).is_empty() and Proto.decode_voice(Proto.encode_voice(PackedByteArray(), 0, false, aud), false).is_empty(), "too large and empty frames refused")
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 200
 	var leaked := 0
@@ -390,6 +397,18 @@ func text_limits() -> void:
 	await close_all()
 
 
+## Sends something the next check says is dropped. It only proves that if it really left.
+func say(net: Node, line: String, team_only: bool) -> void:
+	var why: String = net.send_room_text(line, team_only)
+	if why != "":
+		check(false, "setup: \"%s\" was not sent (%s)" % [line, why])
+
+
+func speak(net: Node, frame: PackedByteArray, team_only: bool) -> void:
+	if not net.send_voice(frame, team_only):
+		check(false, "setup: a voice frame was not sent")
+
+
 ## Nothing written or spoken for one team may reach anybody the sender did not see in it. Messages are held on the
 ## line here while the roster changes, on the way to the host and on the way from it.
 func audience() -> void:
@@ -401,6 +420,7 @@ func audience() -> void:
 		for net: Node in group:
 			for key: String in ["texts", "frames", "unsaid"]:
 				net.get_meta(key).clear()
+			net._budgets.clear() # so that no line is held back by the limit instead of the audience
 	var got := func(net: Node) -> int: return net.get_meta("texts").size() + net.get_meta("frames").size()
 
 	# Slots: 0 host, 1 sender, 2 old teammate, 3 outsider.
@@ -415,8 +435,8 @@ func audience() -> void:
 	check(got.call(group[2]) == 2 and got.call(host) == 0 and got.call(group[3]) == 0, "without a change they reach the teammate and nobody else")
 
 	clear.call(group)
-	group[1].send_room_text("for slot 2 only", true)
-	group[1].send_voice(frame, true)
+	say(group[1], "for slot 2 only", true)
+	speak(group[1], frame, true)
 	teams.call(host, [2, 1, 2, 1]) # before the host reads them
 	await settle(group)
 	check(got.call(group[3]) == 0 and got.call(group[2]) == 0 and got.call(host) == 0, "to the host: teammate and outsider swapped, neither gets the old message")
@@ -425,8 +445,8 @@ func audience() -> void:
 	teams.call(host, [2, 1, 1, 2])
 	await settle(group)
 	clear.call(group)
-	group[1].send_room_text("host is not in this team", true)
-	group[1].send_voice(frame, true)
+	say(group[1], "host is not in this team", true)
+	speak(group[1], frame, true)
 	host.set_team(0, 1)
 	await settle(group)
 	check(got.call(host) == 0 and got.call(group[2]) == 0, "to the host: the host joining the team does not see it either")
@@ -434,7 +454,7 @@ func audience() -> void:
 	teams.call(host, [2, 1, 1, 2])
 	await settle(group)
 	clear.call(group)
-	group[1].send_room_text("same people again", true)
+	say(group[1], "same people again", true)
 	host.set_team(2, 2)
 	host.set_team(2, 1)
 	await settle(group)
@@ -442,7 +462,7 @@ func audience() -> void:
 
 	# From the host. The unreliable channel can deliver a frame after the lobby that followed it.
 	clear.call(group)
-	var spoken := Proto.encode_voice(frame, 50, host.team_audience(), host.lobby.players[1].id)
+	var spoken := Proto.encode_voice(frame, 50, true, host.voice_audience(), host.lobby.players[1].id)
 	group[2]._on_voice_channel(group[2]._link, spoken)
 	check(group[2].get_meta("frames").size() == 1, "control: the frame is good for the current teams")
 	host.set_team(2, 2)
@@ -461,24 +481,50 @@ func audience() -> void:
 	clear.call(group)
 	var bound: String = group[1].team_audience()
 	check(bound == host.team_audience() and bound == group[3].team_audience(), "every machine works out the same audience")
-	check(group[1].send_room_text("bound", true, bound) == "" and group[1].send_voice(frame, true, bound), "accepted while nothing changed")
+	var spoken_for: String = group[1].voice_audience()
+	check(spoken_for == host.voice_audience() and spoken_for != bound, "and the same for voice")
+	check(group[1].send_room_text("bound", true, bound) == "" and group[1].send_voice(frame, true, spoken_for), "accepted while nothing changed")
 	teams.call(host, [2, 1, 2, 1])
 	await settle(group)
 	clear.call(group)
-	check(group[1].send_room_text("bound", true, bound) == "changed" and not group[1].send_voice(frame, true, bound), "refused before sending once the team is another one")
+	check(group[1].send_room_text("bound", true, bound) == "changed" and not group[1].send_voice(frame, true, spoken_for), "refused before sending once the team is another one")
 	await frames()
 	check(group.all(func(net: Node) -> bool: return got.call(net) == 0), "and nothing left this machine")
+
+	# Room voice: who switches voice on, or comes in, does not hear what was said before the speaker could see it.
+	teams.call(host, [0, 0, 0, 0])
+	group[3].set_voice(false)
+	await settle(group)
+	clear.call(group)
+	speak(group[1], frame, false)
+	host.lobby.players[3].voice = true
+	host._sync_lobby()
+	group[3]._voice_on = true
+	await settle(group)
+	check(group.all(func(net: Node) -> bool: return got.call(net) == 0), "to the host: a frame from before somebody listened in is dropped")
+	check(group[1].send_voice(frame), "the next one")
+	await frames()
+	check(got.call(group[3]) == 1 and got.call(group[2]) == 1 and got.call(host) == 1, "is heard by everybody the speaker sees")
+	var before := Proto.encode_voice(frame, 60, false, host.voice_audience(), host.lobby.players[1].id)
+	group[2].set_voice(false)
+	await settle(group)
+	clear.call(group)
+	group[3]._on_voice_channel(group[3]._link, before)
+	check(got.call(group[3]) == 0, "from the host: a frame for the old listeners is dropped")
+	group[2].set_voice(true)
+	await settle(group)
 
 	# Somebody else takes the seat of the old teammate.
 	teams.call(host, [2, 1, 1, 2])
 	await settle(group)
 	clear.call(group)
-	group[1].send_room_text("for the one who left", true)
+	say(group[1], "for the one who left", true)
 	host._peer_gone("left", 2)
 	var fresh := make("Fresh")
 	listen(fresh)
 	join(host, fresh)
 	await until(func() -> bool: return fresh.state == fresh.S.LOBBY)
+	fresh.set_voice(true)
 	host.set_team(3, 1)
 	await settle([host, group[1], group[3], fresh])
 	check(got.call(fresh) == 0 and got.call(host) == 0 and got.call(group[3]) == 0, "a new player in the old team does not get the line")
@@ -491,25 +537,25 @@ func audience() -> void:
 		net.set_voice(true)
 	teams.call(host, [2, 1, 1, 3])
 	await settle(group)
-	group[1].send_room_text("then a third player drops", true)
-	group[1].send_voice(frame, true)
+	say(group[1], "then a third player drops", true)
+	speak(group[1], frame, true)
 	host._interrupt(3)
 	for net: Node in [host, group[1], group[2]]:
-		check(got.call(net) - int(net == group[1]) == 0, "nothing is delivered early")
+		check(got.call(net) == 0, "no early delivery or sender echo before host acceptance")
 	host._peers[1].link.poll()
 	check(host._peers[2].link.other.get_ref().queue.all(func(m: Array) -> bool: return Proto.parse_ctl(m[1]).get("t") != "said" and m[0] == &"ctl"), "a lost connection anywhere in the room also makes it another audience")
 	await settle(group)
 	clear.call(group)
 
 	host._interrupt(2)
-	check(host.send_room_text("room") == "" and not host._may_hear(0, 2, ""), "an interrupted listener is left out, even for the whole room")
+	check(host.send_room_text("room") == "" and not host._may_hear(0, 2, false), "an interrupted listener is left out, even for the whole room")
 	check(host._peers[2].link.other.get_ref().queue.all(func(m: Array) -> bool: return Proto.parse_ctl(m[1]).get("t") != "said"), "nothing is queued for them")
 	await until(func() -> bool: return not host._peers[2].interrupted)
 	await settle(group)
 	check(group[2].get_meta("texts").is_empty(), "and it is not delivered later either")
 	clear.call(group)
-	group[1].send_room_text("from a sender who is gone", false)
-	group[1].send_voice(frame)
+	say(group[1], "from a sender who is gone", false)
+	speak(group[1], frame, false)
 	host._interrupt(1)
 	host._peers[1].link.poll()
 	check(got.call(host) == 0 and host._peers[2].link.other.get_ref().queue.all(func(m: Array) -> bool: return Proto.parse_ctl(m[1]).get("t") != "said"), "an interrupted sender is not passed on")
@@ -523,8 +569,8 @@ func audience() -> void:
 	# During a match the teams are fixed, but people can still drop out.
 	check(await start(group), "a team match starts")
 	clear.call(group)
-	group[1].send_voice(frame, true)
-	group[1].send_room_text("in the match", true)
+	speak(group[1], frame, true)
+	say(group[1], "in the match", true)
 	await frames()
 	check(got.call(group[2]) == 2 and got.call(host) == 0 and got.call(group[3]) == 0, "team talk works in a match")
 	await close_all()
@@ -560,23 +606,24 @@ func voice() -> void:
 	# Forged packets straight on the channel.
 	for net: Node in group:
 		net.get_meta("frames").clear()
-	group[1]._link.send_voice(Proto.encode_voice(frame, 5, "", ids[3]))
-	group[1]._link.send_voice(Proto.encode_voice(frame, 5, group[1].team_audience()))
-	group[1]._link.send_voice(PackedByteArray([6, 9, 0, 0, 1]))
+	var aud: String = group[1].voice_audience()
+	group[1]._link.send_voice(Proto.encode_voice(frame, 5, false, aud, ids[3]))
+	group[1]._link.send_voice(Proto.encode_voice(frame, 5, true, aud))
+	var broken := Proto.encode_voice(frame, 5, false, aud)
+	broken[1] = 9
+	group[1]._link.send_voice(broken)
 	await frames()
 	check(group.all(func(net: Node) -> bool: return net.get_meta("frames").is_empty()), "another speaker's id, a team without a team and broken flags are dropped")
 	group[3].set_voice(false)
 	await settle(group)
-	group[3]._link.send_voice(Proto.encode_voice(frame, 5, ""))
+	group[3]._link.send_voice(Proto.encode_voice(frame, 5, false, group[3].voice_audience()))
 	await frames()
 	check(host.get_meta("frames").is_empty(), "a player shown as silent cannot be heard")
-	# A frame can overtake the lobby in which everybody moves up.
-	var late := Proto.encode_voice(frame, 77, "", ids[2])
 	group[1].leave_room()
 	await settle([host, group[2], group[3]])
 	group[3].set_voice(true)
 	await settle([host, group[2], group[3]])
-	group[3]._on_voice_channel(group[3]._link, late)
+	group[3]._on_voice_channel(group[3]._link, Proto.encode_voice(frame, 77, false, group[3].voice_audience(), ids[2]))
 	check(group[3].get_meta("frames").size() == 1 and group[3].get_meta("frames")[0].slice(0, 2) == [1, ids[2]], "speakers are found by id after seats moved")
 	cut(group[2])
 	resume(host, group[2])
@@ -602,7 +649,7 @@ func voice_limits() -> void:
 		sent += int(group[1].send_voice(big))
 	check(sent >= 30 and sent <= 33, "a burst ends at the limit (%d)" % sent)
 	for i in 500:
-		group[2]._link.send_voice(Proto.encode_voice(big, i, ""))
+		group[2]._link.send_voice(Proto.encode_voice(big, i, false, group[2].voice_audience()))
 	await frames()
 	var heard: int = group[1].get_meta("frames").size()
 	check(heard >= 50 and heard <= 70 and group[0]._peers.has(2), "the host cuts a voice flood down without ending the game (%d of 500)" % heard)
