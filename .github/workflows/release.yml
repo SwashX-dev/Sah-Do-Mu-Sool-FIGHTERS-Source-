@@ -1,4 +1,4 @@
-name: Release
+name: Universal release on Intel
 
 # Push a tag such as v1.1.2 to build, test and publish. A manual run builds and tests everything
 # and publishes only when "publish" is ticked. Pushing the branch "release-check" builds and tests without publishing.
@@ -59,7 +59,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # Use a single cold import and all three test workers on Apple silicon.
+        # Use a single cold import and all three test workers on Intel Mac.
         # Three separate Mac jobs otherwise queue behind the other release jobs.
         os: [windows-2025]
         part: ["1/3", "2/3", "3/3"]
@@ -79,12 +79,12 @@ jobs:
         run: |
           python3 Tools/build/setup_godot.py --dir "$RUNNER_TEMP/godot" | tee setup.log
           echo "GODOT=$(tail -1 setup.log | tr -d '\r')" >> "$GITHUB_ENV"
-      - name: Run the headless tests (Windows and Apple silicon)
+      - name: Run the headless tests (Windows and Intel Mac)
         run: python3 Tools/build/run_tests.py --godot "$GODOT" --import --part ${{ matrix.part }}
 
   build:
     needs: version
-    runs-on: macos-15
+    runs-on: macos-15-intel
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -121,7 +121,7 @@ jobs:
           bash Tools/build/make_dmg.sh "build/macos/$NAME.app" "dist/$NAME-macOS.dmg"
           wait "$windows_zip"
           wait "$mac_zip"
-      - name: Launch the app from the finished disk image (Apple silicon)
+      - name: Launch the app from the finished disk image (Intel Mac)
         run: |
           hdiutil attach -nobrowse -readonly -mountpoint "$RUNNER_TEMP/dmg" "dist/$NAME-macOS.dmg"
           test -L "$RUNNER_TEMP/dmg/Applications"
