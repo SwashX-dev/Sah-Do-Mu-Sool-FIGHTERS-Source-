@@ -460,7 +460,9 @@ func _rewind_events(from: int) -> void:
 func _collect(t: int) -> void:
 	_held.erase(t)
 	for e: Array in _sim.events:
-		if HELD_EVENTS.has(e[0]):
+		# A repeated predicted input can start a phantom swing. Keep local
+		# attack feedback immediate and confirm remote attack sounds first.
+		if HELD_EVENTS.has(e[0]) or (e[1] != local_slot and e[0] in [C.Ev.SWING, C.Ev.SPECIAL]):
 			if t > _held_done:
 				if not _held.has(t):
 					_held[t] = []
