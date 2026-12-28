@@ -296,8 +296,8 @@ func _test_legacy() -> void:
 		_check(ready and stream.get_length() >= 60 and player.playing and player.bus == &"Music", "%s full length mix plays on Music" % track)
 		_check(_audio.call("current_music") == track and not str(_audio.call("music_title")).is_empty(), "%s displays a title" % track)
 		player.seek(stream.get_length() - 0.12)
-		await _wait(0.4)
-		_check(player.playing and player.get_playback_position() < 5.0, "%s playback crosses the loop point" % track)
+		var crossed := await preload("res://Tests/audio/test_sources.gd").crossed_loop(player)
+		_check(crossed, "%s playback crosses the loop point" % track)
 
 
 func _test_routing() -> void:

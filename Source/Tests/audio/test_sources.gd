@@ -16,6 +16,19 @@ func _check(ok: bool, label: String) -> void:
 		failures += 1
 
 
+## A cold Dummy mixer can start later than the scene clock on a busy runner.
+## Require an actual decoder loop, not an initial position of 0.
+static func crossed_loop(player: AudioStreamPlayer) -> bool:
+	var playback := player.get_stream_playback()
+	var deadline := Time.get_ticks_msec() + 4000
+	while player.playing and playback != null and playback.get_loop_count() == 0 and Time.get_ticks_msec() < deadline:
+		await player.get_tree().process_frame
+	var loops := playback.get_loop_count() if playback != null else 0
+	var position := player.get_playback_position()
+	print("INFO loop count %d, position %.3f s" % [loops, position])
+	return player.playing and loops > 0 and position >= 0 and position < 5
+
+
 func _run() -> void:
 	await process_frame
 	var player := AudioStreamPlayer.new()
@@ -36,8 +49,7 @@ func _run() -> void:
 		stream.loop = looped
 		player.stream = stream
 		player.play(stream.get_length() - 0.1)
-		await create_timer(0.38).timeout
-		_check(player.playing and player.get_playback_position() < 5, "%s source passes the wrap" % id)
+		_check(await crossed_loop(player), "%s source passes the wrap" % id)
 		player.stop()
 	player.queue_free()
 	var director := root.get_node("AudioDirector")
