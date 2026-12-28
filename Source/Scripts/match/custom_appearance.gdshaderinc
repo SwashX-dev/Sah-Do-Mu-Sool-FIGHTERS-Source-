@@ -2,6 +2,7 @@
 // The two open-arm cuts share one quarter-resolution coverage map per sheet.
 // It also keeps medals off the foreground arm during guards and strikes.
 uniform bool custom_bare = false;
+uniform bool custom_tank = false;
 uniform sampler2D custom_arms : filter_linear_mipmap, repeat_disable;
 uniform bool custom_enabled = false;
 uniform vec4 custom_head;   // visible eye, head radius, face visible
@@ -88,8 +89,21 @@ vec4 custom_inks(vec4 c, vec3 ink, vec2 uv, vec2 texel, vec4 bounds) {
 	bool hair = head && (p.y < -0.18 || (p.x < -0.75 && p.y < 0.37) || custom_head.w < 0.5);
 	// Skin, cloth and the badge must all evaluate the deformed source UV.
 	// Avoid a straight hairline across a bare or partially exposed forehead.
-	bool bare_arm = custom_bare && texture(custom_arms, custom_pose(uv, texel, bounds)).r > 0.45;
-	if (bare_arm) {
+	vec2 covered = vec2(0.0);
+	if (custom_bare || shadow) {
+		covered = textureLod(custom_arms, custom_pose(uv, texel, bounds), 0.0).rg;
+	}
+	bool bare_arm = custom_bare && covered.r > (shadow ? 0.17 : 0.45);
+	bool palm = shadow && covered.g > 0.38;
+	// Preserve the outline and reflected white hair on a shadow fighter.
+	// The open knit collar has a deeper scoop than the crossed lapels.
+	vec2 throat = (body - vec2(0.015, -1.10)) / vec2(0.20, 0.36);
+	bool collar = body.y < -0.96 - 0.82*abs(body.x) && abs(body.x) < 0.16 && body.y > -1.52;
+	bool neck = shadow && (custom_tank ? dot(throat, throat) < 1.0 : collar) && lum < 0.21;
+	// Curls and ponytails extend well past the face socket. Never dye
+	// the upper hair mass as a side panel, even when the tips are dark.
+	bool crown = custom_head.z > 0.0 && p.y < 0.86 && body.y < -1.08 && p.x < 0.52;
+	if (bare_arm || palm || neck) {
 		skin = true;
 		hair = false;
 	} else if (shadow && custom_hair_color.a <= 0.0) {
@@ -98,7 +112,7 @@ vec4 custom_inks(vec4 c, vec3 ink, vec2 uv, vec2 texel, vec4 bounds) {
 	// Reuse the fitting room's registered cloth pair for colored fabrics.
 	// A gold jacket can share skin hues, but it changes between paintings.
 	bool cloth = lum > 0.038 && chroma < 0.22 && (!shadow || lum > 0.105);
-	if (cloth_style != 0 && !head) {
+	if (cloth_style != 0 && !head && !palm && !neck) {
 		if (cloth_paired) {
 			vec3 paper = texture(cloth_mask,uv).rgb;
 			cloth = dot(paper-ink,vec3(0.22,0.56,0.22)) > 0.12 && ink.r-ink.b < 0.18;
@@ -114,7 +128,7 @@ vec4 custom_inks(vec4 c, vec3 ink, vec2 uv, vec2 texel, vec4 bounds) {
 	vec3 locks = custom_hair_color.a > 0.0 ? custom_hair_color.rgb : vec3(0.22,0.133,0.115);
 	vec3 accent = custom_secondary.a > 0.0 ? custom_secondary.rgb : vec3(0.80,0.12,0.16);
 	if (c.a > 0.0) {
-		if (hair && (!skin || (p.y < -0.43 && lum < 0.43 && c.b < 0.30))) {
+		if (hair && (!skin || (p.y < -0.43 && lum < 0.43 && c.b < 0.30) || p.x < -1.17 || p.y < -0.78)) {
 			if (custom_hair_color.a > 0.0) {
 				float shine = clamp(lum * 2.8, 0.0, 1.28);
 				c.rgb = locks * (0.14 + shine) + max(0.0,lum-0.46)*0.68;
@@ -124,7 +138,7 @@ vec4 custom_inks(vec4 c, vec3 ink, vec2 uv, vec2 texel, vec4 bounds) {
 				float shade = shadow ? min(1.24, 0.48 + lum * 1.6) : clamp(lum / 0.70, bare_arm ? 0.14 : 0.34, 1.20);
 				c.rgb = custom_skin_tone.rgb * shade + max(0.0, lum-0.81)*0.49;
 			}
-		} else if (!head) {
+		} else if (!head && !crown) {
 			bool belt = abs(body.y) < 0.07 && abs(body.x) < 0.62;
 			if (belt && custom_belt.a > 0.0) {
 				c.rgb = thread_tint(custom_belt.rgb,lum);

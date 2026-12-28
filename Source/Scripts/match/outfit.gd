@@ -150,13 +150,27 @@ static func apply(character_id: String, gear: Dictionary, frame: Dictionary) -> 
 ## recovery poses and mirrored throws. Never tint the separate belt or weapon.
 static func bind(material: ShaderMaterial, frame: Dictionary) -> void:
 	var arm_mask := frame.get("arm_mask") as Texture2D
-	if material.get_meta(&"arm_sheet_id", 0) != (arm_mask.get_instance_id() if arm_mask else 0):
-		material.set_shader_parameter(&"custom_bare", arm_mask != null)
+	var bare := arm_mask != null
+	var tank: bool = bare and frame.get("outfit_id") == "tank"
+	if not bare and str(frame.get("source_path", "")).begins_with("res://Characters/Noel/sprites/") and material.get_shader_parameter(&"custom_enabled") == true:
+		# Noel has no hue contrast between palm and cuff. The green channel
+		# follows his hands, including when the full uniform is equipped.
+		var source := str(frame.get("source_path", ""))
+		var mask := str(manifest("noel").get("arms", {}).get(source.get_file(), ""))
+		if not mask.is_empty():
+			arm_mask = _atlas("res://Assets/Outfits/noel/" + mask, ((frame.tex as Texture2D).get_size() / 4.0).ceil())
+	var sheet := arm_mask.get_instance_id() if arm_mask else 0
+	if material.get_meta(&"arm_sheet_id", 0) != sheet:
 		material.set_shader_parameter(&"custom_arms", arm_mask)
-		material.set_meta(&"arm_sheet_id", arm_mask.get_instance_id() if arm_mask else 0)
+		material.set_meta(&"arm_sheet_id", sheet)
+	var cut := str(frame.get("outfit_id")) if bare else ""
+	if material.get_meta(&"bare_cut", "") != cut:
+		material.set_shader_parameter(&"custom_bare", bare)
+		material.set_shader_parameter(&"custom_tank", tank)
+		material.set_meta(&"bare_cut", cut)
 	var fabric: Array = frame.get("fabric", [])
 	var id := str(frame.get("outfit_id", "")) if not fabric.is_empty() else ""
-	if material.get_meta(&"fabric_id", "") != id:
+	if material.get_meta(&"fabric_id", "-") != id:
 		material.set_meta(&"fabric_id", id)
 		material.set_shader_parameter(&"cloth_style", int(fabric[4]) if not fabric.is_empty() else 0)
 		if fabric.is_empty():

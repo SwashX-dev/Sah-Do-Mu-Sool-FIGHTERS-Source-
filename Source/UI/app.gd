@@ -16,6 +16,7 @@ signal training_options_changed(options: Dictionary)
 
 const T := preload("res://UI/theme/ui_theme.gd")
 const SCREEN_DIR := "res://UI/Screens/%s.tscn"
+const Bank := preload("res://Scripts/match/sprite_bank.gd")
 const MATCH_SCENE := "res://Scripts/match/match_view.tscn"
 const LOCAL_SESSION := "res://Scripts/match/local_session.gd"
 ## Fallback targets when there is no history.
@@ -605,6 +606,8 @@ func start_match(cfg: Dictionary, session: RefCounted = null) -> void:
 	_busy = true
 	close_pause()
 	match_cfg = cfg.duplicate(true)
+	var sheet_ids: Array = match_cfg.players.map(func(p: Dictionary) -> String: return str(p.char))
+	Bank.prepare(sheet_ids)
 	# Online rosters are already agreed, including each player's equipment.
 	if not online:
 		for pl: Dictionary in match_cfg["players"]:
@@ -629,6 +632,8 @@ func start_match(cfg: Dictionary, session: RefCounted = null) -> void:
 	_set_backdrop(&"none")
 	current = &"match"
 	var packed: PackedScene = await _wait_load(MATCH_SCENE)
+	while not Bank.is_prepared(sheet_ids):
+		await get_tree().process_frame
 	# The other player may have left or rejected the start while the screen was covered.
 	if online and (Net.state != Net.S.IN_MATCH or session != Net.create_session()):
 		_busy = false

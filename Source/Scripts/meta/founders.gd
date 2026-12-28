@@ -5,6 +5,7 @@ extends RefCounted
 
 const Files := preload("res://Scripts/meta/user_files.gd")
 const Exclusive := preload("res://Scripts/meta/exclusive.gd")
+const Shop := preload("res://Scripts/meta/shop_service.gd")
 const TAG := "v2.1.0"
 const API := "https://api.github.com/repos/SwashX-dev/Sah-Do-Mu-Sool-FIGHTERS-Source-/releases/tags/" + TAG
 const WEEK := 7 * 86400
@@ -180,7 +181,7 @@ static func claim() -> String:
 	if balance > save.COIN_LIMIT - GOLD:
 		return "full"
 	for token in TOKENS:
-		if int(save.profile.tokens.get(token, 0)) > save.COUNTER_LIMIT - 5:
+		if int(save.profile.tokens.get(token, 0)) > Shop.TOKEN_LIMIT - 5:
 			return "full"
 	var before: Dictionary = save.profile.duplicate(true)
 	var items := Exclusive.items_for("og")

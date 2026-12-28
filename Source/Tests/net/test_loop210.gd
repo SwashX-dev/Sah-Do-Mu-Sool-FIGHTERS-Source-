@@ -3,7 +3,7 @@ extends SceneTree
 ## Everything from room keys to reconnect is the production path. Only the broker hop is replaced, by an
 ## in-memory route, and the ICE server list is empty: no broker, STUN or TURN is ever contacted.
 ## Each peer has its own throwaway save on disk and its own gift key. Run through the isolated test runner.
-## Option: probe=stall also reports, without failing, whether a gift gets through after its sender froze for a moment.
+## Also checks whether a gift gets through after its sender froze for a moment.
 
 const PeerLink := preload("res://Networking/peer_link.gd")
 const SaveScript := preload("res://Scripts/meta/save.gd")
@@ -68,6 +68,15 @@ class LocalRoute extends RefCounted:
 
 
 class LocalNet extends "res://Networking/net.gd":
+	# Offers may be rate limited. Cut only after the credit has been committed.
+	func send_gift(target_id: String, message: Dictionary) -> bool:
+		if message.kind == "receipt" and get_meta("cut_on_receipt", false):
+			set_meta("cut_on_receipt", false)
+			_link.close()
+			return false
+		return super.send_gift(target_id, message)
+
+
 	var bus: LocalBus
 	var candidates: Array = []
 	var ice_servers_used := 0
@@ -133,14 +142,10 @@ func make(who: String) -> LocalNet:
 	net.player_name = who
 	net.set_meta("error", "")
 	net.set_meta("inbox", [])
-	net.set_meta("cut_on_give", false)
+	net.set_meta("cut_on_receipt", false)
 	net.room_error.connect(func(kind: String, _text: String) -> void: net.set_meta("error", kind))
-	# Connected before the gift service, so a cut here comes after delivery but before the receipt can leave.
 	net.gift_message.connect(func(_id: String, m: Dictionary) -> void:
-		net.get_meta("inbox").append(m)
-		if m.kind == "give" and net.get_meta("cut_on_give"):
-			net.set_meta("cut_on_give", false)
-			net._link.close())
+		net.get_meta("inbox").append(m))
 	nodes.append(net)
 	return net
 
@@ -262,7 +267,7 @@ func receipt_lost() -> void:
 	var before := coins()
 	var guest: LocalNet = nodes[2]
 	guest.get_meta("inbox").clear()
-	guest.set_meta("cut_on_give", true)
+	guest.set_meta("cut_on_receipt", true)
 	check(await pay(1, 2, 100) == "pending", "a gift leaves just before the cut")
 	if not check(await until(func() -> bool: return coins() == [before[0], before[1] - 100, before[2] + 100]) and services[1].pending_count() == 1,
 			"credited, receipt lost, still pending for the sender"):
@@ -412,14 +417,12 @@ func probe_stall() -> void:
 	print("INFO after the stall: noticed=%s reconnects=%s, sender sees %s, recipient sees %s" % [noticed, nodes[2].diagnostics.get("reconnects", 0), trust(2, 1), trust(1, 2)])
 	var before := coins()
 	var state := await pay(2, 1, 40)
+	services[2].watch(false)
 	var began := Time.get_ticks_msec()
 	var arrived := await until(settled, 13.0)
 	print("PROBE gift after a stall: %s, settled=%s after %.1f s, coins %s -> %s" % [state, arrived, (Time.get_ticks_msec() - began) / 1000.0, before, coins()])
-	if not arrived:
-		services[1].watch(true)
-		began = Time.get_ticks_msec()
-		arrived = await until(settled, 15.0)
-		print("PROBE recipient opens the gift screen: settled=%s after %.1f s, coins %s" % [arrived, (Time.get_ticks_msec() - began) / 1000.0, coins()])
+	check(noticed and state == "pending" and arrived and coins() == [before[0], before[1] + 40, before[2] - 40],
+			"post-stall transfer settles once with both gift screens closed")
 
 
 func saves() -> void:

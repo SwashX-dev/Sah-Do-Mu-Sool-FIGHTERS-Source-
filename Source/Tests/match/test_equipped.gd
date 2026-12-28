@@ -129,7 +129,14 @@ func _match(ids: Array, bonuses: bool) -> void:
 func _training() -> void:
 	var view := _build(["kaden", "kyle"], true, true)
 	view.sim.S[C.H.PHASE] = C.Ph.FIGHT
+	var transient := [C.F.AIR_SHOTS, C.F.OFFSTAGE, C.F.AERIAL_HIT, C.F.EVADED]
+	for i in 2:
+		for field: int in transient:
+			view.sim.S[C.H.SIZE + i * C.F.SIZE + field] = 1
 	view.reset_positions()
+	for i in 2:
+		for field: int in transient:
+			check(view.sim.S[C.H.SIZE + i * C.F.SIZE + field] == 0, "training clears transient combat state")
 	view._physics_process(1.0 / 60)
 	var b := C.H.SIZE
 	check(view.sim.S[b + C.F.ULT_METER] == 0, "disabled training ultimate stays empty")

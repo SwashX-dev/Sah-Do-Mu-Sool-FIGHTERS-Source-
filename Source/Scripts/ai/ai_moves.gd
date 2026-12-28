@@ -67,6 +67,7 @@ class Move extends RefCounted:
 	var hit_cancel_from := 9999
 	var hit_cancel_into: PackedInt32Array = []
 	var hit_jump := false
+	var hit_guard := false ## contact lets the user raise a guard early
 	var dirs := 0 ## 1 forward, 2 back, 4 up, 8 down
 	var button := 0
 	var inv0 := -1 ## ticks in which the user cannot be hit
@@ -298,6 +299,8 @@ static func _move(m: Dictionary, p: PackedInt32Array, index: Dictionary) -> Move
 				out.hit_cancel_into.append(index[into])
 			elif str(into) == "jump":
 				out.hit_jump = true
+			elif str(into) == "block":
+				out.hit_guard = true
 
 	# Play the motion through once to learn how far the move carries its user.
 	var hits: Array = m["hits"]

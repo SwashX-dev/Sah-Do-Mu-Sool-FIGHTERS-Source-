@@ -31,9 +31,9 @@
       "hits": [
         {"from": 12, "to": 15, "box": [4, -140, 104, 40], "dmg": 85, "angle": 38, "base_kb": 700, "growth": 1200, "hitstun": 12, "group": 0, "kind": "heavy"}
       ]},
-    "light_side": {"name": "Front Kick", "anim": "light_side", "total": 34, "iasa": 30, "keys": [[0, 0], [7, 1], [11, 2], [20, 3]], "motion": [{"at": 2, "vx": 240, "set": true}], "trail": "foot",
+    "light_side": {"name": "Front Kick", "anim": "light_side", "total": 30, "iasa": 26, "keys": [[0, 0], [7, 1], [11, 2], [20, 3]], "motion": [{"at": 2, "vx": 240, "set": true}], "trail": "foot",
       "hits": [
-        {"from": 7, "to": 10, "box": [4, -122, 107, 40], "dmg": 76, "angle": 36, "base_kb": 500, "growth": 820, "hitstun": 11, "group": 0, "kind": "foot"}
+        {"from": 7, "to": 10, "box": [4, -122, 107, 40], "dmg": 76, "angle": 36, "base_kb": 545, "growth": 915, "hitstun": 11, "group": 0, "kind": "foot"}
       ]},
     "light_up": {"name": "Uppercut", "anim": "light_up", "total": 35, "iasa": 31, "keys": [[0, 0], [8, 1], [13, 2], [21, 3]], "trail": "hand",
       "hits": [
@@ -62,7 +62,7 @@
       ]},
     "air_f": {"name": "Jumping Punch", "anim": "air_f", "total": 40, "iasa": 35, "keys": [[0, 0], [9, 1], [14, 2], [25, 3]], "landing_lag": 12, "trail": "hand",
       "hits": [
-        {"from": 9, "to": 13, "box": [2, -138, 86, 44], "dmg": 94, "angle": 40, "base_kb": 560, "growth": 1260, "hitstun": 11, "group": 0, "kind": "heavy"}
+        {"from": 9, "to": 13, "box": [2, -138, 86, 44], "dmg": 94, "angle": 40, "base_kb": 635, "growth": 1360, "hitstun": 11, "group": 0, "kind": "heavy"}
       ]},
     "air_b": {"name": "Back Elbow", "anim": "air_b", "total": 38, "iasa": 33, "keys": [[0, 0], [8, 1], [13, 2], [23, 3]], "landing_lag": 12, "trail": "none",
       "hits": [
@@ -76,15 +76,15 @@
       "hits": [
         {"from": 12, "to": 16, "box": [-24, -44, 50, 62], "dmg": 104, "angle": 280, "base_kb": 480, "growth": 1080, "hitstun": 14, "group": 0, "kind": "heavy"}
       ]},
-    "special_n": {"name": "Palm Push", "anim": "special_n", "total": 45, "iasa": 40, "keys": [[0, 0], [5, 1], [11, 2], [16, 3], [28, 4]], "motion": [{"at": 5, "vx": 340, "set": true}], "stamina": 130, "cooldown": 60, "trail": "hand", "extra": {"float": [0, 15, 50]},
+    "special_n": {"name": "Palm Push", "anim": "special_n", "total": 39, "iasa": 34, "keys": [[0, 0], [5, 1], [11, 2], [16, 3], [28, 4]], "motion": [{"at": 5, "vx": 395, "set": true}], "stamina": 130, "cooldown": 52, "trail": "hand", "extra": {"float": [0, 15, 50]},
       "hits": [
-        {"from": 11, "to": 15, "box": [4, -146, 104, 54], "dmg": 104, "angle": 30, "base_kb": 820, "growth": 1160, "hitstun": 12, "group": 0, "kind": "heavy"}
+        {"from": 11, "to": 15, "box": [4, -146, 104, 54], "dmg": 112, "angle": 30, "base_kb": 820, "growth": 1320, "hitstun": 12, "group": 0, "kind": "heavy"}
       ]},
-    "special_s": {"name": "Lunging Punch", "anim": "special_s", "total": 44, "iasa": 38, "keys": [[0, 0], [6, 1], [13, 2], [18, 3], [29, 4], [40, 5]], "motion": [{"at": 0, "vx": 0, "set": true}, {"at": 6, "vx": 815, "set": true}, {"at": 17, "vx": 280, "set": true}], "stamina": 130, "cooldown": 60, "trail": "hand", "extra": {"glide": [6, 17], "float": [0, 17, 45], "drift": 0},
+    "special_s": {"name": "Lunging Punch", "anim": "special_s", "total": 44, "iasa": 38, "keys": [[0, 0], [6, 1], [13, 2], [18, 3], [29, 4], [40, 5]], "motion": [{"at": 0, "vx": 0, "set": true}, {"at": 6, "vx": 910, "set": true}, {"at": 17, "vx": 280, "set": true}], "stamina": 130, "cooldown": 60, "trail": "hand", "extra": {"glide": [6, 17], "float": [0, 17, 45], "drift": 18},
       "hits": [
-        {"from": 13, "to": 17, "box": [4, -142, 92, 44], "dmg": 112, "angle": 40, "base_kb": 700, "growth": 1360, "hitstun": 12, "group": 0, "kind": "heavy"}
+        {"from": 13, "to": 17, "box": [4, -142, 92, 44], "dmg": 119, "angle": 40, "base_kb": 730, "growth": 1560, "hitstun": 12, "group": 0, "kind": "heavy"}
       ]},
-    "special_u": {"name": "Rising Uppercut", "anim": "special_u", "total": 46, "iasa": 46, "keys": [[0, 0], [6, 1], [9, 2], [18, 3], [29, 4]], "motion": [{"at": 0, "vx": 0, "vy": 0, "set": true}, {"at": 6, "vx": 200, "vy": -1480, "set": true}], "invuln": [5, 7], "stamina": 120, "cooldown": 0, "landing_lag": 18, "trail": "hand", "extra": {"recovery": true, "helpless": true, "drift": 50},
+    "special_u": {"name": "Rising Uppercut", "anim": "special_u", "total": 46, "iasa": 46, "keys": [[0, 0], [6, 1], [9, 2], [18, 3], [29, 4]], "motion": [{"at": 0, "vx": 0, "vy": 0, "set": true}, {"at": 6, "vx": 230, "vy": -1580, "set": true}], "invuln": [5, 7], "stamina": 120, "cooldown": 0, "landing_lag": 18, "trail": "hand", "extra": {"recovery": true, "helpless": true, "drift": 62},
       "hits": [
         {"from": 9, "to": 12, "box": [-12, -214, 76, 130], "dmg": 84, "angle": 82, "base_kb": 660, "growth": 880, "hitstun": 11, "group": 0, "kind": "heavy"},
         {"from": 13, "to": 17, "box": [-12, -210, 68, 110], "dmg": 50, "angle": 82, "base_kb": 540, "growth": 600, "hitstun": 9, "group": 0, "kind": "hand"}

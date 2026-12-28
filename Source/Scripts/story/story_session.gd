@@ -14,7 +14,7 @@ const C := preload("res://Scripts/sim/sim_const.gd")
 const Sim := preload("res://Scripts/sim/match_sim.gd")
 
 const DOES: Array[String] = ["hit", "damage", "combo", "light", "heavy", "special", "air", "armed", "throw", "launch",
-	"block", "dodge", "counter", "recover", "marker", "ultimate", "survive", "bell", "landing"]
+	"block", "dodge", "counter", "recover", "marker", "ultimate", "survive", "bell", "landing", "knockout"]
 const LAUNCH_FORCE := 350 ## event knockback at which a hit sends the victim tumbling
 const COUNTER_TICKS := 75 ## time to answer after a block or a dodge
 const THREAT_X := 340
@@ -191,6 +191,8 @@ func _reading(what: String) -> int:
 			return (value(0, C.F.DMG_DEALT) - int(_base["damage"])) / 10
 		"survive":
 			return (fight_ticks - _step_tick) / C.TICK_RATE
+		"knockout":
+			return value(0, C.F.KOS)
 		"combo":
 			return int(counts["combo"])
 	return int(counts[what]) - int(_base.get(what, 0))

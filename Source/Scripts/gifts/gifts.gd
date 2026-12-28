@@ -269,10 +269,18 @@ func _on_packet(visit: String, raw: Dictionary) -> void:
 			changed.emit()
 			_dispatch(visit, peer)
 		return
+	# A brief stall can clear only the recipient's copy of the verified key.
+	# Recheck the sender, then let the normal retry deliver the signed packet.
+	if packet.kind == "give" and peer.id == "" and peer.nonce == "":
+		_challenge(visit, peer)
+		return
 	if not _unique(peer.id):
 		return
 	if packet.kind == "give":
 		if not Proof.verified(packet, peer.key, peer.id, _account):
+			return
+		# Receipt retries only read the ledger. Never delay those after a reconnect.
+		if _net.has_method("allow_new_payment") and not _book.decided(packet) and not _net.allow_new_payment(visit):
 			return
 		var decision := _book.receive(packet, peer.name)
 		if decision != "":

@@ -755,7 +755,7 @@ static func _vaulting_staff() -> Dictionary:
 			"extra": {"drift": 45, "impact": 305}}),
 		"light_side": _move("Skipping Thrust", "air_f", "thrust", 36, [
 			_hit(9, 13, [8, -102, 146, 43], 67, 32, 490, 765, 12)],
-			{"motion": [{"at": 5, "vx": 260, "vy": -350}], "landing_lag": 7}),
+			{"motion": [{"at": 5, "vx": 200, "vy": -350}], "landing_lag": 7}),
 		"light_up": _move("Vault Starter", "throw_u", "rise", 32, [
 			_hit(7, 11, [-18, -236, 112, 151], 61, 83, 610, 460, 13)],
 			{"cancel": _link(14, "", ["jump", "special_u"])}),
@@ -812,12 +812,12 @@ static func _training_staff() -> Dictionary:
 		"light_down": _move("Ankle Tap", "light_down", "sweep", 32, [
 			_hit(8, 11, [2, -39, 121, 38], 54, 69, 420, 390, 13)]),
 		"heavy_side": _move("Braced Thrust", "light2", "thrust", 56, [
-			_hit(17, 22, [10, -141, 151, 46], 143, 41, 775, 1830, 15)],
+			_hit(16, 21, [10, -141, 160, 46], 143, 41, 805, 1870, 15)],
 			{"motion": [{"at": 14, "vx": 235}]}),
 		"heavy_up": _move("Overhead Press", "throw_u", "rise", 55, [
-			_hit(17, 22, [-32, -255, 104, 174], 135, 87, 780, 1740, 14)]),
+			_hit(16, 21, [-42, -255, 128, 174], 135, 87, 780, 1740, 14)]),
 		"heavy_down": _move("Low Staff Swing", "light_down", "sweep", 54, [
-			_hit(17, 22, [-8, -57, 140, 56], 130, 51, 720, 1560, 14)]),
+			_hit(16, 21, [-14, -57, 151, 56], 130, 51, 720, 1560, 14)]),
 		"air_n": _move("Jumping Swing", "air_n", "swing", 35, [
 			_hit(7, 12, [-38, -138, 140, 52], 71, 46, 455, 945, 10)], {"landing_lag": 10}),
 		"air_f": _move("Jumping Poke", "air_f", "thrust", 40, [

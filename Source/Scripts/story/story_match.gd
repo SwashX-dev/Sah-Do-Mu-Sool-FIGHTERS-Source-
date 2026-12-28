@@ -192,6 +192,8 @@ func enter(args: Dictionary) -> void:
 	var raw: Variant = args.get("mission", {})
 	mission = Progress.resolved(raw) if raw is Dictionary else {}
 	boss = str(args.get("boss", ""))
+	if args.get("secret_trial") == true and boss.is_empty() and mission.get("id") == "c6m15" and Progress.stars("c6m15") > 0:
+		mission = Setup.secret_trial(Progress.resolved(Progress.mission("c6m15")))
 	var chosen := str(args.get("difficulty", "normal")).to_lower()
 	difficulty = chosen if Setup.LEVELS.has(chosen) else "normal"
 	if not Setup.known(str(mission.get("kind", "duel"))):
@@ -473,10 +475,13 @@ func _show_result(won: bool, totals: Dictionary) -> void:
 	elif _secret:
 		_head.text = "YOU BEAT MASTER GEORGE"
 	_star_row.filled = _stars
-	_star_row.visible = boss == ""
+	_star_row.visible = boss == "" and _kind != "secret_trial"
 	_star_row.queue_redraw()
 	var lines := PackedStringArray([str(mission.get("title", ""))])
-	if won and boss == "":
+	if _kind == "secret_trial":
+		lines.append("Your knockouts  %d / 3" % session.value(0, C.F.KOS))
+		lines.append("Secret ending unlocked. Your exam rating is unchanged." if won else LOST.get(session.reason, LOST["stocks"]))
+	elif won and boss == "":
 		lines.append("Objective: done")
 		lines.append("No stocks lost: %s" % ("done" if clean else "missed"))
 		lines.append("%s: %s" % [str(mission["bonus"]), "done" if bonus_met else "missed"])
@@ -520,6 +525,8 @@ func _save_result() -> void:
 		if not (saved["records"] as Array).is_empty():
 			news.append("New personal best")
 		text = "\n".join(news) if not news.is_empty() else "Result saved."
+	elif _kind == "secret_trial":
+		_unsaved = not Progress.finish_secret_trial(_secret)
 	else:
 		var first := Progress.stars(str(mission.id)) == 0
 		_unsaved = not Progress.complete(mission, _stars, _secret, difficulty)
@@ -531,7 +538,7 @@ func _save_result() -> void:
 	_save_retry.visible = _unsaved
 	_retry.disabled = _unsaved
 	if not _unsaved:
-		if boss == "":
+		if boss == "" and _kind != "secret_trial":
 			_award_mastery()
 		_primary.grab_focus()
 
@@ -625,8 +632,8 @@ func _refresh_hud() -> void:
 	_objective.text = str(_part.get("objective", ""))
 	_count.text = _progress_text()
 	var totals := _totals()
-	_bonus_label.visible = boss == ""
-	if boss != "":
+	_bonus_label.visible = boss == "" and _kind != "secret_trial"
+	if not _bonus_label.visible:
 		return
 	var extra := "  (%d%%)" % roundi(totals["taken"] / 10.0) if mission.get("bonus_rule") == "taken" else ""
 	_bonus_label.text = "Bonus: %s%s" % [mission["bonus"], extra]

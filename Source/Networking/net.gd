@@ -1326,7 +1326,7 @@ func _on_message(m: Dictionary, sender: int = 0) -> void:
 		"gift_from":
 			if not _host and _link != null and m.target == _player_id(local_slot()) and m.id != m.target \
 					and _present(local_slot()) and _present(_slot_of_player(m.id)) and _spend("gift", m.id, 1.0, GIFT_RATE_IN):
-				gift_message.emit(m.id, m.message)
+				_receive_gift(m.id, m.message)
 		"minigame":
 			if _minigames and state in [S.WAITING, S.LOBBY] and _present(sender) and (m.message.op in Proto.HOST_OPS) != _host \
 					and _spend_minigame(sender, m.message.op):
@@ -1941,6 +1941,18 @@ func send_lounge(message: Dictionary, target: int = -1) -> void:
 
 # ---- Addressed gifts ----
 
+func _receive_gift(id: String, message: Dictionary) -> void:
+	# Signed offers retry automatically. Keep wallet I/O off the combat clock
+	# and limit expensive incoming payments separately from handshakes.
+	if state == S.IN_MATCH:
+		return
+	gift_message.emit(id, message)
+
+
+func allow_new_payment(id: String) -> bool:
+	return _spend("gift_payment", id, 1.0, [1.0 / 3.0, 1.0])
+
+
 ## True only means the link accepted the message. Only the recipient's signed receipt proves delivery.
 func send_gift(target_id: String, message: Dictionary) -> bool:
 	var me := local_slot()
@@ -1961,7 +1973,7 @@ func _pass_gift(sender: int, target_id: String, message: Dictionary) -> bool:
 		return false
 	var id := _player_id(sender)
 	if target == 0:
-		gift_message.emit(id, message)
+		_receive_gift(id, message)
 		return true
 	return _send_to(target, {"t": "gift_from", "id": id, "target": target_id, "message": message})
 

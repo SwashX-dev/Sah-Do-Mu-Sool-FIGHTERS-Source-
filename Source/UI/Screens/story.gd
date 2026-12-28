@@ -46,6 +46,7 @@ var _reward: Label
 var _play: Button
 var _read: Button
 var _ending: Button
+var _trial: Button
 var _difficulty: Control
 var _conversation: VBoxContainer
 var _scene: Control
@@ -332,11 +333,20 @@ func _select(index: int) -> void:
 			_reward.text += "  /  " + ("You beat the master" if StoryProgress.beat_the_master(_mission.id) else "Secret: beat him outright")
 	_read.visible = score > 0 and not _mission.get("dialogue", []).is_empty()
 	_ending.visible = score > 0 and not _mission.secret_after.is_empty() and StoryProgress.beat_the_master(_mission.id)
+	_trial.visible = score > 0 and _mission.id == "c6m15"
+	# The final exam has up to four actions in the same space as the usual two.
+	for action: Button in [_read, _ending, _trial, _play]:
+		if _trial.visible:
+			action.add_theme_font_size_override(&"font_size", mini(32 if _ending.visible else 40, T.scaled(32)))
+		else:
+			action.remove_theme_font_size_override(&"font_size")
+	if _trial.visible and not _ending.visible:
+		_reward.text += "  /  %ds trial: 3 KOs" % Setup.SECRET_SECONDS
 	_play.disabled = not available
 	_play.text = "Replay Mission" if score > 0 else "Start Mission"
 	if not available:
 		_play.text = "Clear the previous mission to unlock"
-	_play.focus_neighbor_left = _play.get_path_to(_ending if _ending.visible else (_read if _read.visible else _rows[index]))
+	_play.focus_neighbor_left = _play.get_path_to(_trial if _trial.visible else (_read if _read.visible else _rows[index]))
 	_read.focus_neighbor_left = _read.get_path_to(_rows[index])
 	_difficulty.focus_neighbor_top = _difficulty.get_path_to(_rows[index])
 	_difficulty.focus_neighbor_bottom = _difficulty.get_path_to(_play if available else _rows[index])
@@ -404,10 +414,13 @@ func _build_brief(columns: HBoxContainer) -> void:
 	detail.add_child(_difficulty)
 	var actions := T.hbox(14)
 	detail.add_child(actions)
-	_read = Btn.make("Read Dialogue", &"secondary", _begin_conversation)
+	_read = Btn.make("Read Dialogue", &"secondary", _read_dialogue)
 	actions.add_child(_read)
 	_ending = Btn.make("Secret Ending", &"secondary", _begin_epilogue.bind(true))
 	actions.add_child(_ending)
+	_trial = Btn.make("%ds Trial" % Setup.SECRET_SECONDS, &"secondary", _launch.bind(true))
+	_trial.tooltip_text = "Fight the last round alone. Score three KOs in 150 seconds to unlock the secret ending. Your exam rating stays intact."
+	actions.add_child(_trial)
 	_play = Btn.make("Start Mission", &"primary", _start)
 	_play.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	actions.add_child(_play)
@@ -625,6 +638,14 @@ func _start() -> void:
 		_begin_conversation()
 
 
+func _read_dialogue() -> void:
+	var choice: Dictionary = _mission.get("choice", {})
+	if choice.get("when") == "after" and not StoryProgress.answered(str(choice.flag)):
+		_begin_epilogue()
+	else:
+		_begin_conversation()
+
+
 func _begin_conversation() -> void:
 	if not StoryProgress.unlocked(_mission.id):
 		return
@@ -797,13 +818,17 @@ func handle_back() -> bool:
 	if not _return_lines.is_empty():
 		_return_from_aside()
 		return true
+	# A second Back can still return to the list if the profile cannot save.
+	if _epilogue and not _choice_box.visible and not _question().is_empty():
+		_ask(_question())
+		return true
 	_close_conversation()
 	_play.grab_focus()
 	AudioDirector.play_ui(&"back")
 	return true
 
 
-func _launch() -> void:
+func _launch(secret_trial := false) -> void:
 	if App.is_blocked() or not StoryProgress.unlocked(_mission.id):
 		return
 	# The custom fighter is the protagonist, so offer the creator before the first match without one.
@@ -812,4 +837,4 @@ func _launch() -> void:
 		if await App.confirm("Create your student", "Your own fighter is the main character of this story. You can change their look and build at any time without losing progress.", "Create fighter", "Use a loaner uniform"):
 			App.goto(&"creator")
 			return
-	App.goto(&"story_match", {"mission": _mission, "difficulty": _level, "hero": _speaker_id("You")})
+	App.goto(&"story_match", {"mission": _mission, "difficulty": _level, "hero": _speaker_id("You"), "secret_trial": secret_trial})

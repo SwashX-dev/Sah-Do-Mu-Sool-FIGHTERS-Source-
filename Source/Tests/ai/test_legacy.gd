@@ -388,8 +388,12 @@ func _arrow_defence(out: PackedStringArray) -> void:
 							born[e[4]] = sim.S[C.H.TICK]
 							flown += 1
 					hit[will] += int(_arrow_hit(sim, 1))
-					# Stand where the next arrow comes.
-					if at(sim, 0, C.F.STATE) == C.St.IDLE and t % 105 == 100:
+					# Stand where the next arrow comes, unhurt. Earlier arrows would otherwise launch it out of the line.
+					if t % 105 == 100 and at(sim, 0, C.F.STATE) < C.St.RESPAWN:
+						sim.S[H + C.F.DAMAGE] = 0
+						sim.S[H + C.F.HITSTUN] = 0
+						sim.S[H + C.F.HITLAG] = 0
+						sim.S[H + C.F.FLAGS] = 0
 						place(sim, 0, -260)
 					if at(sim, 0, C.F.STATE) in [C.St.BLOCK, C.St.CROUCH, C.St.JUMPSQUAT, C.St.ROLL]:
 						ways[at(sim, 0, C.F.STATE)] = true
@@ -807,7 +811,12 @@ func _matches(out: PackedStringArray) -> void:
 	var a := _play(six, kinds, "market", 611, rules)
 	var b := _play(six, kinds, "market", 611, rules)
 	check(out, a.checksum == b.checksum and a.ticks == b.ticks and a.done, "a six-player match with six weapon kinds is deterministic")
-	check(out, a.pickups >= 4, "they arm themselves in a crowd: %d pickups" % a.pickups)
+	# One stock can be over before the weapons have come around, so count over a longer fight.
+	var long := rules.duplicate()
+	long["stocks"] = 2
+	long["time"] = 60
+	var c := _play(six, kinds, "market", 611, long)
+	check(out, c.done and c.pickups >= 4, "they arm themselves in a crowd: %d pickups" % c.pickups)
 	rules["armed"] = true
 	var both := _play(six, kinds, "market", 612, rules)
 	check(out, both.done and both.arrows > 0, "both archers find room to shoot in a crowd: %d arrows" % both.arrows)

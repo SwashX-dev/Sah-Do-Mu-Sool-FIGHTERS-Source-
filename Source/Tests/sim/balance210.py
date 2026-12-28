@@ -24,10 +24,15 @@ def collect(paths, partial=False):
             job = json.loads(line[5:])
             left, right = job["fighters"]
             key = job["profile"], job["seed"], left["id"], right["id"]
-            if not job["complete"] or key in games:
+            if not job["complete"] or key in games or job["winner"] not in (-1, 0, 1):
                 raise ValueError(f"unresolved or duplicate game {key}")
             if left["dmg_dealt"] != right["dmg_taken"] or right["dmg_dealt"] != left["dmg_taken"]:
                 raise ValueError(f"inconsistent damage {key}")
+            for fighter in (left, right):
+                dealt = fighter["dmg_dealt"]
+                if (sum(fighter["moves"].values()) != dealt or fighter["returns"] > fighter["trips"]
+                        or any(fighter[k] > dealt for k in ("combo_dmg", "armed_dmg", "ult_dmg"))):
+                    raise ValueError(f"inconsistent telemetry {key} {fighter['id']}")
             games[key] = job
         count = len(games) - initial
         if not partial and f"PASS {count} of {count} matches resolved" not in rows:

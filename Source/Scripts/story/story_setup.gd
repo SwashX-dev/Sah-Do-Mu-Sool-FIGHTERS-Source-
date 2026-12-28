@@ -11,12 +11,14 @@ const LEVEL_NAMES := {"easy": "Casual", "normal": "Normal", "hard": "Advanced", 
 const MATCH_KINDS: Array[String] = ["duel", "sudden", "team", "ffa", "weapon", "unarmed", "gauntlet", "tournament", "no_ultimate"]
 const SERIES := ["gauntlet", "rotation", "tournament", "exchange"]
 const LOANS := ["bamboo_staff", "dual_swords"]
+const SECRET_SECONDS := 150
 ## Decided by one step: kind -> what the hero must do.
 const STEP_KINDS := {
 	"hits": "hit", "damage": "damage", "combo": "combo", "survive": "survive", "protect": "survive", "recovery": "recover",
 	"traverse": "marker", "counter": "counter", "aerial": "air", "precision": "heavy", "armed": "armed", "launch": "launch",
 	"bell": "bell", "guard": "survive", "team_survival": "survive", "assist": "hit", "exchange": "armed", "rotation": "hit",
 	"landing": "landing", "limited_jump": "hit", "riposte": "counter", "mirror": "special",
+	"secret_trial": "knockout",
 }
 ## Decided by the mission's own list of steps.
 const LISTED_KINDS: Array[String] = ["technique", "evaluation", "demo"]
@@ -25,7 +27,7 @@ const STEP_TEXT := {
 	"marker": "Reach the marker", "counter": "Counter after a block or dodge", "air": "Land jumping attacks", "heavy": "Land heavy attacks",
 	"light": "Land light attacks", "special": "Land special attacks", "armed": "Hit with your weapon", "launch": "Launch your opponent",
 	"throw": "Throw your opponent", "block": "Block attacks", "dodge": "Dodge attacks", "ultimate": "Use your ultimate",
-	"bell": "Hold the bell", "landing": "Land in the ring",
+	"bell": "Hold the bell", "landing": "Land in the ring", "knockout": "Your KOs",
 }
 const ALLY_KINDS: Array[String] = ["team", "protect", "guard", "team_survival", "assist"]
 const ARMED_KINDS: Array[String] = ["duel", "team", "ffa", "weapon", "gauntlet", "armed"]
@@ -78,6 +80,23 @@ static func part(mission: Dictionary, round_index: int) -> Dictionary:
 		out.erase(field)
 	out.merge(stages[index], true)
 	return out
+
+
+## A repeatable exhibition after the fifth test has been passed. Borrow all the
+## final round's rules and phase cues, with a longer clock and no survival pass.
+static func secret_trial(mission: Dictionary) -> Dictionary:
+	if mission.get("id") != "c6m15" or rounds(mission) < 2:
+		return {}
+	var trial := part(mission, rounds(mission) - 1)
+	if int(trial.get("secret_falls", 0)) != 3 or trial.get("opponents") != ["mastergeorge"]:
+		return {}
+	trial["kind"] = "secret_trial"
+	trial["title"] = "Secret Trial"
+	trial["goal"] = 3
+	trial["seconds"] = SECRET_SECONDS
+	trial["objective"] = "Score 3 knockouts yourself before the bell. Surviving alone will not win this trial."
+	trial["say"] = ["Master George", "A longer round this time. Three knockouts. Ready?"]
+	return trial
 
 
 ## Opponents of one round.

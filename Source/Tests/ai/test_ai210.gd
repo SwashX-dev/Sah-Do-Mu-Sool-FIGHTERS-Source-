@@ -28,7 +28,7 @@ func check(ok: bool, what: String) -> void:
 func run() -> void:
 	await process_frame
 	content = root.get_node("/root/Content")
-	for part: Callable in [_counters, _reaction, _heavenfall_defence, _heavenfall_cast, _touchdown, _marks, _buffs]:
+	for part: Callable in [_counters, _reaction, _heavenfall_defence, _heavenfall_cast, _touchdown, _marks, _buffs, _guard_cancels]:
 		var start := Time.get_ticks_msec()
 		part.call()
 		print("  %s took %d ms" % [part.get_method(), Time.get_ticks_msec() - start])
@@ -126,7 +126,8 @@ func _reaction() -> void:
 						sim.step(PackedInt32Array([0, C.IN_ULTIMATE | C.IN_LEFT]))
 					sims.append(sim)
 					cpus.append(brain(0, level, {"defend": 100, "act": 100}, 31 * trial + 5))
-				var surprise := 34 + trial / 4
+				# Early enough that even Easy can see the marker move before the landing.
+				var surprise := (14 if what == "landing" else 34) + trial / 4
 				for t: int in surprise + Brain.LEVELS[level].delay + 30:
 					if t == surprise:
 						match what:
@@ -363,3 +364,38 @@ func _buffs() -> void:
 		honor.step(PackedInt32Array([bits if bits & C.IN_ULTIMATE else (0 if at(honor, 0, C.F.ULT_STAGE) else C.IN_BLOCK), C.IN_HEAVY | C.IN_LEFT if t == 12 else 0]))
 		countered = countered or (at(honor, 0, C.F.ULT_USES) == 1 and happened(honor, C.Ev.COUNTER, 0))
 	check(countered, "Natalie answers a strike with High Honor straight from her guard")
+
+
+## Mason's kick and palm and the spear lunge can end in a guard, but only after touching something.
+func _guard_cancels() -> void:
+	var found := 0
+	var wrong: Array[String] = []
+	for entry: Array in [["mason", "light_side", false], ["mason", "special_n", false], ["natalie", "weapon_light_side", true], ["natalie", "weapon_heavy_side", true]]:
+		var sim := make([entry[0], "noel"], {"weapons": true})
+		if entry[2]:
+			sim._equip(0, 1)
+		var start := sim.save_state()
+		var move: Moves.Move = Moves.read(sim.loadouts[0]).by_id[entry[1]]
+		if not move.hit_guard:
+			continue
+		found += 1
+		for contact: int in 2:
+			sim.load_state(start)
+			place(sim, 0, 0)
+			place(sim, 1, 95 if contact else 420, -1)
+			var cpu := brain(0, "nightmare", {"defend": 100, "combo": 0})
+			var guard_at := -1
+			for t: int in move.free_at + 14:
+				var bits := cpu.think(sim)
+				if t < 7:
+					bits = 0
+				elif t == 7:
+					bits = cpu._press(move, 1)
+				sim.step(PackedInt32Array([bits, C.IN_BLOCK if contact else 0]))
+				if t > 7 and guard_at < 0 and at(sim, 0, C.F.STATE) == C.St.BLOCK:
+					guard_at = t - 7
+			if contact and (guard_at < 0 or guard_at >= move.free_at):
+				wrong.append("%s %s kept recovering (%d of %d)" % [entry[0], entry[1], guard_at, move.free_at])
+			elif not contact and guard_at >= 0 and guard_at < move.free_at:
+				wrong.append("%s %s guarded after a miss" % [entry[0], entry[1]])
+	check(found == 3 and wrong.is_empty(), "three strikes end in an early guard after contact and never after a miss, found %d: %s" % [found, wrong])

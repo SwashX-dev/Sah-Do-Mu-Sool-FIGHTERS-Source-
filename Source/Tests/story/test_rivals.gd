@@ -9,7 +9,6 @@ const Session := preload("res://Scripts/story/story_session.gd")
 const Custom := preload("res://Scripts/story/custom_fighter.gd")
 const Sim := preload("res://Scripts/sim/match_sim.gd")
 const C := preload("res://Scripts/sim/sim_const.gd")
-const Brain := preload("res://Scripts/ai/ai_brain.gd")
 const Pilot := preload("res://Tests/story/pilot.gd")
 
 var t := Harness.new()
@@ -30,15 +29,19 @@ func _run() -> void:
 	student = Setup.student({"base": "gavin", "name": "Student", "moveset": "kaden", "ultimate": "owen",
 		"stats": Custom.preset("Balanced Fighter"), "gear": {"weapon": "batons"}})
 	_rules()
-	var secret := _exam()
-	await _dialogue(secret)
+	_exam()
+	await _dialogue()
+	# The battle runs faster than real time. Finish the outstanding match cues
+	# and the chapter music transition before the dummy audio driver exits.
+	root.get_node("AudioDirector").stop_music(0.0)
+	await create_timer(2.4).timeout
 	Files.cleanup()
 	t.finish(self)
 
 
-func _start(id: String, index := 0, seed_value := 2137, difficulty := "normal") -> Session:
+func _start(id: String, index := 0) -> Session:
 	var mission := Progress.resolved(Progress.mission(id))
-	var cfg := Setup.config(content, mission, [student], difficulty, index, seed_value)
+	var cfg := Setup.config(content, mission, [student], "normal", index, 2137)
 	var sim := Sim.new()
 	sim.setup(cfg, content.loadouts_for(cfg), content.arena(cfg.arena))
 	var session := Session.new()
@@ -90,7 +93,7 @@ func _rules() -> void:
 	t.check(charged.value(1, C.F.ULT_METER) == C.ULT_MAX and charged.value(0, C.F.ULT_METER) == 0, "only Kaden opens with a charged ultimate")
 
 
-func _exam() -> bool:
+func _exam() -> void:
 	var mission := Progress.resolved(Progress.mission("c6m15"))
 	var kinds: Array = []
 	for i in Setup.rounds(mission):
@@ -112,35 +115,62 @@ func _exam() -> bool:
 	last.fight_ticks = last.goal() * C.TICK_RATE
 	last._watch()
 	t.check(last.outcome == 1 and not last.secret, "endurance alone completes the ordinary ending")
-	# No state edits for the secret. Use a legal Heavy Hitter build on Casual.
-	# The regular Normal campaign run uses the balanced build and proves the other path.
-	var won := false
-	var original := student
-	for attempt in 12:
-		var style: String = ["kaden", "isaiah", "mastergeorge"][attempt % 3]
-		student = Setup.student({"base": "gavin", "name": "Student", "moveset": style, "ultimate": "owen",
-			"stats": Custom.preset("Heavy Hitter"), "gear": {}})
-		var fight := _start("c6m15", 4, 1000 + attempt, "easy")
+	t.check(last.goal() == 75 and last.sim.cfg.time == 75, "standard endurance still lasts 75 seconds")
+	t.check(not Progress.finish_secret_trial(true), "an uncleared exam cannot be skipped")
+
+
+func _secret_trial() -> void:
+	var save := root.get_node("Save")
+	var args := {"mission": Progress.mission("c6m15"), "difficulty": "easy", "secret_trial": true}
+	var game = load("res://UI/Screens/story_match.tscn").instantiate()
+	root.add_child(game)
+	Custom.save_slot(0, {"base": "gavin", "name": "Student", "moveset": "mastergeorge", "ultimate": "owen",
+		"stats": Custom.preset("Heavy Hitter"), "gear": {}})
+	var coins: int = save.profile.coins
+	var mastery: Dictionary = save.profile.mastery.duplicate(true)
+	game.enter(args)
+	var trial: Session = game.session
+	t.check(game._rounds == 1 and trial.kind == "secret_trial" and trial.sim.cfg.time == 150
+		and trial.goal() == 3 and trial.secret_falls == 3 and not game._bonus_label.visible, "elective replay only runs the final round with a longer clock")
+	trial.sim.S[C.H.PHASE] = C.Ph.FIGHT
+	trial.sim.S[C.H.TIME_LEFT] = 1
+	trial.put(0, C.F.KOS, 2)
+	trial._watch()
+	t.check(trial.outcome == -1 and not trial.secret, "merely surviving the extended clock does not earn the secret")
+	# Fresh simulation. Use ordinary inputs and let the match screen handle phases, results and saving.
+	for attempt in 8:
+		seed(1008 + attempt)
+		game.enter(args)
+		var view: Node = game.view
+		view.set_physics_process(false)
+		view.set_process(false)
+		game._begin()
 		var pilot := Pilot.new()
-		pilot.setup(fight, 140 + attempt)
-		var george := Brain.new()
-		george.setup(1, fight.sim.cfg.players[1].difficulty, 330 + attempt)
-		for tick in 80 * C.TICK_RATE:
-			fight.advance(PackedInt32Array([pilot.buttons(fight.sim), george.think(fight.sim)]))
-			fight.poll_events()
-			if fight.sim.S[C.H.PHASE] >= C.Ph.GAME_SET:
+		pilot.setup(game.session, 148 + attempt)
+		view.input_override = func(_tick: int, sim: RefCounted) -> PackedInt32Array:
+			return PackedInt32Array([pilot.buttons(sim), view._brains[1].think(sim)])
+		for tick in 165 * C.TICK_RATE:
+			view._physics_process(1.0 / C.TICK_RATE)
+			if view._done:
 				break
-		won = fight.outcome == 1 and fight.secret and fight.value(0, C.F.KOS) == 3
-		print("Final bell, style ", style, ", KOs ", fight.value(0, C.F.KOS), ", falls ", fight.value(0, C.F.FALLS))
-		if won:
-			print("Secret victory on attempt ", attempt + 1, ", ticks ", fight.fight_ticks)
+		view.input_override = Callable()
+		await process_frame
+		await process_frame
+		print("Secret trial attempt ", attempt + 1, ", credited KOs ", game.session.value(0, C.F.KOS), ", ticks ", game.session.fight_ticks)
+		if game._secret:
 			break
-	student = original
-	t.check(won, "three real credited KOs before the bell open the secret ending")
-	return won
+	t.check(game._secret and game._outcome.get("won") == true and game.session.value(0, C.F.KOS) == 3 and not game._unsaved,
+		"three real credited KOs on the extended clock earn the secret")
+	save.load_profile()
+	t.check(Progress.beat_the_master("c6m15") and not Progress.beat_the_master() and Progress.stars("c6m15") == 1
+		and not Progress.advanced("c6m15") and save.profile.coins == coins and save.profile.mastery == mastery,
+		"the trial saves the secret without changing the exam rating, Advanced credit, mastery or coins")
+	game.leave()
+	game.queue_free()
+	await process_frame
 
 
-func _dialogue(secret: bool) -> void:
+func _dialogue() -> void:
 	var save := root.get_node("Save")
 	var ratings := {}
 	for mission: Dictionary in Progress.missions():
@@ -171,6 +201,11 @@ func _dialogue(secret: bool) -> void:
 		for after in [false, true]:
 			if after:
 				screen._begin_epilogue()
+			elif screen._mission.get("choice", {}).get("when") == "after" and not Progress.answered(str(screen._mission.choice.flag)):
+				screen._read.pressed.emit()
+				valid = valid and screen._epilogue and screen.handle_back() and screen._choice_box.visible
+				screen.handle_back()
+				screen._begin_conversation()
 			else:
 				screen._read.pressed.emit()
 			var expected: Array = screen._mission.after if after else screen._mission.dialogue
@@ -201,12 +236,12 @@ func _dialogue(secret: bool) -> void:
 		t.check(valid, str(mission.id) + " brief, dialogue, choices and epilogue")
 	t.check(panels.size() == 4 and asides >= 5 and choices >= 5, "%d panels, %d side talks, %d choices and %d lines" % [panels.size(), asides, choices, lines])
 	t.check(not screen._ending.visible, "the ordinary clear leaves the secret scene locked")
-	if not secret:
-		screen.queue_free()
-		return
-	t.check(Progress.complete(Progress.mission("c6m15"), 1, secret), "secret replay saved")
-	save.load_profile()
+	t.check(screen._trial.visible and screen._trial.text == "150s Trial", "the 150-second replay appears after the normal clear")
+	await _secret_trial()
 	screen._find_mission("c6m15")
+	await process_frame
+	await process_frame
+	t.check(screen._play.get_global_rect().end.x <= 1810, "exam, trial, dialogue and secret buttons fit together")
 	t.check(screen._ending.visible, "a genuine secret receipt enables the ending replay")
 	screen._ending.pressed.emit()
 	t.check(screen._speech.text == screen._mission.secret_after[0].text and screen._lines != screen._mission.after, "secret dialogue replaces the standard ending")

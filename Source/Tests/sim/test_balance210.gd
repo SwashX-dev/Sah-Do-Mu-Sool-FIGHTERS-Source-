@@ -23,10 +23,10 @@ func run() -> void:
 		if measure:
 			continue
 		if id == "nolan":
-			check(ticks <= 7 and turn <= 7 and side <= 6 and l.air_accel >= 125 and l.land_lag <= 3,
+			check(ticks <= 7 and turn <= 4 and side <= 5 and l.air_accel >= 125 and l.land_lag <= 3,
 				"Nolan can turn and punish without losing air control")
 		if id == "mason":
-			check(side <= 6 and palm <= 7 and l.guard_pct <= 84 and l.ledge_invuln >= 38,
+			check(ticks <= 6 and turn <= 4 and side <= 5 and palm <= 6 and l.guard_pct <= 84 and l.ledge_invuln >= 38,
 				"Mason can answer with a fast stop kick or palm, guard efficiently and recover")
 		if id in ["mason", "nolan"]:
 			check(l.stars.values().max() == 5, id + " keeps the five-star ceiling")
@@ -47,6 +47,7 @@ func run() -> void:
 	if measure:
 		return
 	rival_checks()
+	double_palm()
 	fan_step()
 	guard_cancel("natalie", C.IN_LIGHT | C.IN_RIGHT, 130, true)
 	guard_cancel("mason", C.IN_LIGHT | C.IN_RIGHT, 90, false)
@@ -90,6 +91,19 @@ func fan_step() -> void:
 	go(sim, C.IN_LIGHT | C.IN_RIGHT)
 	go(sim, 0, 0, 55)
 	check(g(sim, 0, C.F.MAX_COMBO) == 2, "both fans connect from the edge of the first cut")
+
+
+func double_palm() -> void:
+	var missed := PackedStringArray()
+	for target: String in content.character_ids():
+		var sim := make(["nolan", target], {"arena": "rooftop", "weapons": false, "ultimates": false})
+		place(sim, 0, 0, 1)
+		place(sim, 1, 90, -1)
+		go(sim, C.IN_SPECIAL)
+		go(sim, 0, 0, 55)
+		if g(sim, 0, C.F.MAX_COMBO) != 2:
+			missed.append(target)
+	check(missed.is_empty(), "Nolan links both palms from 90 px against every body %s" % [missed])
 
 
 func guard_cancel(id: String, input: int, close: int, armed: bool) -> void:

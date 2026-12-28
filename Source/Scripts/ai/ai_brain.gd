@@ -55,6 +55,9 @@ const HISTORY := 32
 const HEAVENFALL_STEER := 33
 const HEAVENFALL_COMMIT := 50
 
+## Last dangerous age of the ultimates that end in a long recovery.
+const SPENT_AFTER := {"owen": Sim.TOUCHDOWN_IMPACT, "kaden": Sim.HEAVENFALL_END, "annemarie": Arts.LAST_CONTACT.annemarie}
+
 enum Mode { APPROACH, HOVER, RETREAT, JUMP_IN, GUARD, IDLE, KITE }
 
 ## delay: reaction ticks. think: ticks between plans. check: ticks between looks for an opening. The rest are percent,
@@ -103,6 +106,7 @@ var _aim := 0
 var _hold_jump_until := 0
 var _attack_id := -1 ## tick at which the current own move started
 var _follow := false
+var _cover := -1 ## whether this strike ends in an early guard, -1 until that is decided
 var _threat_id := -1
 var _threat_slot := -1
 var _threat_plan := 0
@@ -339,8 +343,8 @@ func _observe_foe(i: int) -> void:
 	_ovy = _d[_ob + VY]
 	_o_stun = _stuck_for(_ost)
 	_o_guard = maxi(0, _guarded_until(_foe.ult_id) + 1 - _d[_ob + C.F.ULT_AGE] - _delay) if _d[_ob + C.F.ULT_STAGE] else 0
-	if _d[_ob + C.F.ULT_STAGE] and _o_guard == 0 and (_foe.ult_id == "owen" or _foe.ult_id == "kaden"):
-		# Still locked in the pose after the protection has run out. A missed Touchdown lasts longer.
+	if _d[_ob + C.F.ULT_STAGE] and SPENT_AFTER.has(_foe.ult_id) and _d[_ob + C.F.ULT_AGE] + _delay > SPENT_AFTER[_foe.ult_id]:
+		# Nothing more to fear, and still locked in the pose. A missed Touchdown lasts longer.
 		_o_stun = maxi(_o_stun, _d[_ob + C.F.ULT_T] - _delay)
 	var now := _foe_at(0)
 	_ox = now.x
@@ -880,6 +884,7 @@ func _attacking() -> int:
 	if started or id != _attack_id:
 		if started:
 			_follow = _chance(_k["combo"])
+			_cover = -1
 		_attack_id = id
 	if not _script.is_empty():
 		return _run_script()
@@ -899,6 +904,8 @@ func _attacking() -> int:
 		if _me.landing_roll and _follow and _vy > 0 and _y > _floor_below(_x, _y) - 60 and mt > move.last:
 			bits = _safe_drift(_toward(_ox) if _chance(50) else (LEFT if _ox > _x else RIGHT)) | BLOCK
 		return bits
+	if _covers(move, mt):
+		return BLOCK
 	if not _follow or (_s[_b + FLAGS] & C.FL_HIT == 0 and not move.step):
 		return bits
 	if _s[_b + HITLAG] > 3:
@@ -928,6 +935,23 @@ func _attacking() -> int:
 		return bits
 	_follow = _chance(_k["combo"])
 	return _press(_best, _best_face, true)
+
+
+## Some strikes can end in a guard once they touch something. Worth it when they were guarded, or when nothing follows
+## and the opponent is free before the recovery would be over.
+func _covers(move: Moves.Move, mt: int) -> bool:
+	if not move.hit_guard or mt < move.hit_cancel_from or _s[_b + FLAGS] & C.FL_HIT == 0 or _s[_b + HITLAG] > 0 or _s[_b + STAMINA] < 380:
+		return false
+	var guarded := _ost == C.St.BLOCK or _ost == C.St.BLOCKSTUN
+	if (_follow and not guarded) or _o_stun >= move.free_at - mt or absi(_ox - _x) > _foe_kit.long_reach + _me.half_w + 40:
+		return false
+	if _cover < 0:
+		_cover = int(_chance(_k["defend"]))
+	if _cover == 0:
+		return false
+	_threat_plan = BLOCK
+	_threat_until = _tick + 5
+	return true
 
 
 ## A finished chain on a guard is unsafe, so better players stop there.
@@ -1737,7 +1761,7 @@ func _defend_art(age: int, enemy: int) -> int:
 			var reach := dx * dx + dy * dy
 			var pull := Arts.TEMPEST_PULL_RADIUS + 40
 			if age < Arts.TEMPEST_BURST_AGE and reach < pull * pull and _first_look(id, enemy) and _art_will[enemy] >= 0:
-				_run_from(vx, Arts.TEMPEST_BURST_AGE - age, Arts.TEMPEST_PULL_RADIUS + 80)
+				_run_from(vx, Arts.TEMPEST_BURST_AGE - age, Arts.TEMPEST_BURST_RADIUS + 130)
 			var burst := age > int(Arts.TEMPEST_PULSES[-1])
 			var radius := (Arts.TEMPEST_BURST_RADIUS if burst else Arts.TEMPEST_PULSE_RADIUS) + 10
 			if reach > radius * radius:

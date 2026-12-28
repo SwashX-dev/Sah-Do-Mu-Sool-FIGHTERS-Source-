@@ -47,6 +47,7 @@ func run() -> void:
 					var fitted := Outfit.apply(id, gear, frame)
 					var path := "res://Assets/Outfits/%s/%s/%s" % [id, cut, str(frame.source_path).get_file()]
 					check(fitted.get("outfit_path") == path and fitted.tex != frame.tex and fitted.tex.get_size() == frame.tex.get_size(), path)
+					check(fitted.get("arm_mask") is Texture2D, "No arm coverage at " + path)
 					check(fitted.rect == frame.rect and fitted.belt == frame.belt and fitted.pivot == frame.pivot and fitted.source_rect == frame.source_rect and not frame.has("outfit_id"), "Changed socket or shared frame " + path)
 					poses += 1
 		await review(id)
@@ -96,10 +97,17 @@ func review(id: String) -> void:
 			view._process([.0, .18, .09, .11, .14, .04, .44, .0][col])
 			var frame := view.current_frame()
 			check(frame.get("outfit_id") == cut and frame.has("outfit_path"), "%s / %s / %s" % [id, cut, state])
+			check(view._mat.get_shader_parameter("custom_bare") == true and view._mat.get_shader_parameter("custom_arms") == frame.get("arm_mask"), "Arm material " + id)
+			check(view._mat.get_shader_parameter("custom_tank") == (cut == "tank"), "Neckline " + id)
 			if state == "custom":
 				check(view._mat.get_shader_parameter("custom_enabled") == true, "Custom material " + id)
+				view.set_gear({"outfit":"classic"})
+				check(view._mat.get_shader_parameter("custom_bare") == false, "Changed sleeve " + id)
+				check((view._mat.get_shader_parameter("custom_arms") is Texture2D) == (id == "noel"), "Hand coverage " + id)
+				view.set_gear({"outfit":cut})
+				check(view._mat.get_shader_parameter("custom_arms") == frame.arm_mask, "Restored mask " + id)
 			if state == "block":
-				check(view.rarity_id == "transcendent", "Rarity changed " + id)
+				check(view.rarity_id == ("grandmaster" if id == "mastergeorge" else "transcendent"), "Rarity changed " + id)
 			if state == "armed":
 				check(frame.get("baked_weapon", false), "Painted grip " + id)
 			# The pivot may be well outside a tucked or airborne sprite.

@@ -81,7 +81,7 @@
       ]},
     "special_n": {"name": "Leaping Roundhouse", "anim": "special_n", "total": 46, "iasa": 46, "keys": [[0, 0], [7, 1], [14, 2], [20, 3], [50, 4]], "motion": [{"at": 0, "vx": 0, "set": true}, {"at": 7, "vx": 330, "vy": -680, "set": true}], "stamina": 150, "cooldown": 60, "trail": "foot", "extra": {"branch": {"on": "land", "at": 50, "total": 64, "iasa": 60}, "impact": 360, "drift": 55},
       "hits": [
-        {"from": 14, "to": 19, "box": [-10, -198, 140, 112], "dmg": 118, "angle": 58, "base_kb": 680, "growth": 1420, "hitstun": 13, "group": 0, "kind": "heavy"}
+        {"from": 14, "to": 19, "box": [-10, -198, 140, 112], "dmg": 118, "angle": 58, "base_kb": 680, "growth": 1330, "hitstun": 13, "group": 0, "kind": "heavy"}
       ]},
     "special_s": {"name": "Dive Roll", "anim": "special_s", "total": 32, "iasa": 29, "keys": [[0, 0], [5, 1], [9, 2], [14, 3], [19, 4], [24, 5]], "motion": [{"at": 0, "vx": 900, "set": true}, {"at": 24, "vx": 780, "set": true}], "invuln": [5, 17], "stamina": 130, "cooldown": 36, "cancel": {"from": 19, "into": ["light1", "light_side", "light_up", "light_down", "heavy_side", "heavy_up", "heavy_down", "special_n", "special_u", "special_d", "grab", "jump"]}, "extra": {"glide": [0, 32], "run_off": true, "float": [0, 18, 55], "drift": 0},
       "hits": []},
@@ -90,9 +90,9 @@
         {"from": 10, "to": 13, "box": [-20, -244, 82, 160], "dmg": 92, "angle": 86, "base_kb": 720, "growth": 900, "hitstun": 12, "group": 0, "kind": "foot"},
         {"from": 14, "to": 20, "box": [-20, -240, 74, 140], "dmg": 58, "angle": 86, "base_kb": 600, "growth": 620, "hitstun": 9, "group": 0, "kind": "foot"}
       ]},
-    "special_d": {"name": "Diving Kick", "anim": "special_d", "total": 30, "iasa": 30, "keys": [[0, 0], [7, 1], [13, 2], [17, 3], [40, 3], [48, 4], [56, 5]], "motion": [{"at": 0, "vx": 0, "set": true}, {"at": 1, "vx": 60, "vy": -620, "set": true}, {"at": 13, "vx": 820, "vy": 1180, "set": true}], "stamina": 150, "cooldown": 60, "trail": "foot", "extra": {"hold_air": 15, "branch": {"on": "land", "at": 40, "total": 64, "iasa": 58}, "impact": 900, "bounce": 640, "drift": 0},
+    "special_d": {"name": "Diving Kick", "anim": "special_d", "total": 30, "iasa": 30, "keys": [[0, 0], [7, 1], [13, 2], [17, 3], [40, 3], [48, 4], [56, 5]], "motion": [{"at": 0, "vx": 0, "set": true}, {"at": 1, "vx": 60, "vy": -620, "set": true}, {"at": 13, "vx": 820, "vy": 1180, "set": true}], "stamina": 150, "cooldown": 68, "trail": "foot", "extra": {"hold_air": 15, "branch": {"on": "land", "at": 40, "total": 67, "iasa": 61}, "impact": 900, "bounce": 640, "drift": 0},
       "hits": [
-        {"from": 13, "to": 16, "box": [2, -78, 92, 88], "dmg": 112, "angle": 48, "base_kb": 640, "growth": 1240, "hitstun": 13, "group": 0, "kind": "heavy"},
+        {"from": 13, "to": 16, "box": [2, -78, 92, 88], "dmg": 112, "angle": 48, "base_kb": 640, "growth": 1160, "hitstun": 13, "group": 0, "kind": "heavy"},
         {"from": 40, "to": 41, "box": [-46, -44, 130, 44], "dmg": 50, "angle": 72, "base_kb": 520, "growth": 520, "hitstun": 10, "group": 1, "kind": "foot"}
       ]},
     "grab": {"name": "Long-Arm Grab", "anim": "grab", "total": 38, "iasa": 38, "keys": [[0, 0], [8, 1], [12, 2]],

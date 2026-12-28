@@ -103,6 +103,11 @@ func reserve(packet: Dictionary, display_name: String) -> bool:
 	return _commit(data, -packet.amount)
 
 
+func decided(packet: Dictionary) -> bool:
+	var decisions: Variant = ledger().get("decisions")
+	return decisions is Dictionary and decisions.has((packet.from + packet.tx).sha256_text())
+
+
 ## Only called after verification. A negative decision is durable too, so
 ## a declined payment cannot become spendable after a refund.
 func receive(packet: Dictionary, display_name: String) -> String:

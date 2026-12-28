@@ -144,6 +144,10 @@ func compiled(id: String, gear: Dictionary = {}) -> void:
 						bad.append("%s moves during charge" % key)
 			if m.has("cancel"):
 				for target: String in m.cancel.into + m.cancel.hit_into:
+					if target == "block":
+						if l.weapon.kind != "spear" or key != "weapon_light_side" or target in m.cancel.into:
+							bad.append("%s has an unexpected guard cancel" % key)
+						continue
 					if target != "jump" and (not idx.has(target) or idx.has("weapon_" + target)):
 						bad.append("%s -> %s" % [key, target])
 	check(bad.is_empty(), "%s %s: weapon indices, poses, hits, charges and cancels at all rarities %s" % [id, gear.get("weapon", "signature"), bad])

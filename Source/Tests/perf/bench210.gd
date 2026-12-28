@@ -119,9 +119,11 @@ func _one(k: int, list: Array, keep: Array) -> void:
 	keep[k] = load(list[k])
 
 func part_match() -> void:
-	for step: Array in [[["kyle", "kaden"], false], [SIX, false], [SIX, true]]:
+	# "serial" loads the way 2.0 did.
+	for step: Array in [[["kyle", "kaden"], "serial"], [["kyle", "kaden"], "threads"], [SIX, "serial"], [SIX, "threads"], [SIX, "prepared"]]:
+		Bank.threaded = step[1] != "serial"
 		var ids: Array = step[0]
-		var prepared: bool = step[1]
+		var prepared: bool = step[1] == "prepared"
 		var a := []
 		for i in 3:
 			Bank.clear()
@@ -143,7 +145,7 @@ func part_match() -> void:
 			view.free()
 			await process_frame
 		var first: int = a[0]
-		print("BENCH match build, %d fighters, sprites %s: ms first %s median %s" % [ids.size(), "prepared" if prepared else "cold", ms(first), ms(med(a))])
+		print("BENCH match build, %d fighters, sprites %s: ms first %s median %s" % [ids.size(), step[1], ms(first), ms(med(a))])
 
 func part_menus() -> void:
 	Bank.clear()

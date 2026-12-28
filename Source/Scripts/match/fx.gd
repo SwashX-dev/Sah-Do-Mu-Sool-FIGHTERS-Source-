@@ -888,6 +888,8 @@ func weapon_burst(at: Vector2, appeared: bool, discarded: bool) -> void:
 
 func holy_motes(at: Vector2, consumed: bool) -> void:
 	const SUN := Color("ffd358")
+	if density <= 0.0:
+		return
 	spawn(L.ADD, Atlas.region("glint"), at, Vector2(168, 149), 0.32, SUN, Cv.POP)
 	spawn(L.FRONT, Atlas.region("ring_thin"), at, Vector2.ONE * (153 if consumed else 78), 0.34, SUN, Cv.RING)
 	for j in _n(22 if consumed else 7):

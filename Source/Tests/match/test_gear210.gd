@@ -9,9 +9,17 @@ const Fx = preload("res://Scripts/match/fx.gd")
 const ROSTER := ["kyle", "kaden", "gavin", "isaiah", "logan", "noel", "jonathan", "owen", "nolan", "mason",
 	"annemarie", "natalie", "jovanni", "younggeorge", "mastergeorge"]
 const SKINS := ["og", "engraved", "crimson_lightning"]
+# Poses where a studio roundel or back lettering sits in the usual pin location.
+const PRINTS := {
+	"natalie": ["idle/0", "jump/0", "light1/1", "armed/0"],
+	"owen": ["run/3", "jump/0"],
+	"isaiah": ["heavy_side/1"],
+	"younggeorge": ["jump/0"],
+}
 var failures := 0
 var checked := 0
 var poses := 0
+var weapon_sheets: Dictionary
 
 
 func _initialize() -> void:
@@ -27,6 +35,7 @@ func check(ok: bool, what: String) -> void:
 
 
 func run() -> void:
+	weapon_sheets = JSON.parse_string(FileAccess.get_file_as_string(Skins.MASKS)).atlases
 	var designs := {}
 	for badge: String in Gear.BADGES:
 		var tex := Gear.badge_texture(badge)
@@ -65,6 +74,15 @@ func run() -> void:
 	quit(1 if failures else 0)
 
 
+# Expand only the current fighter's painted weapon pixels into a one-byte mask.
+func _weapon_mask(sheet: Dictionary) -> Image:
+	var mask := Image.create(int(sheet.width), int(sheet.height), false, Image.FORMAT_R8)
+	mask.fill(Color.BLACK)
+	for run: Array in sheet.runs:
+		mask.fill_rect(Rect2i(int(run[1]), int(run[0]), int(run[2]), 1), Color.WHITE)
+	return mask
+
+
 func _fitter(character: String) -> void:
 	var view := View.new()
 	view.preview_effects = false
@@ -75,6 +93,7 @@ func _fitter(character: String) -> void:
 	check(not bank.placeholder, "Real bank " + character)
 	var images := {}
 	var arm_masks := {}
+	var weapons := {}
 	var paths: Dictionary = Outfit.manifest(character).get("arms", {})
 	for clip: Array in bank.anims.values():
 		for frame: Dictionary in clip:
@@ -93,6 +112,8 @@ func _fitter(character: String) -> void:
 				if img.is_compressed():
 					img.decompress()
 				images[frame.tex] = img
+				if weapon_sheets.has(frame.source_path):
+					weapons[frame.tex] = _weapon_mask(weapon_sheets[frame.source_path])
 				var sheet := str(frame.source_path).get_file()
 				if paths.has(sheet):
 					var mask := Bank.load_texture("res://Assets/Outfits/%s/%s" % [character, paths[sheet]])
@@ -102,9 +123,20 @@ func _fitter(character: String) -> void:
 					arm_masks[frame.tex] = arm
 			var source: Image = images[frame.tex]
 			check(source.get_pixelv(Vector2i(center)).a >= 0.9, label + " attached to body")
+			var across := axis / axis.length_squared()
+			if ("%s/%d" % [frame.pose_id, frame.pose_index]) in PRINTS.get(character, []):
+				var embroidery := 0
+				for x in range(-7, 8):
+					for y in range(-5, 6):
+						var pixel := center + across * (x * 0.065) + across.orthogonal() * (y * 0.06)
+						var ink := source.get_pixelv(Vector2i(pixel.round()))
+						if minf(ink.r, minf(ink.g, ink.b)) > 0.56:
+							embroidery += 1
+				check(embroidery < 3, label + " clears white studio print")
 			if arm_masks.has(frame.tex):
 				var arm: Image = arm_masks[frame.tex]
-				var across := axis / axis.length_squared()
+				var weapon: Image = weapons.get(frame.tex)
+				var crosses_weapon := false
 				var covered := 0
 				# Sample both letters, allowing the outer embroidery to pass
 				# behind a crossed arm or upper sleeve in profile.
@@ -113,9 +145,15 @@ func _fitter(character: String) -> void:
 						var pixel := center + across * (x * 0.07) + across.orthogonal() * (y * 0.055)
 						if arm.get_pixelv(Vector2i(pixel / 4.0)).r > 0.45:
 							covered += 1
+						if weapon and weapon.get_pixelv(Vector2i(pixel.round())).r > 0.5:
+							crosses_weapon = true
 				check(covered < 32, label + " visible on tank and sleeveless")
+				if weapon:
+					check(not crosses_weapon, label + " lettering clear of equipped weapon")
 			poses += 1
 	check(arm_masks.size() == images.size(), "Arm occlusion masks for " + character)
+	check(not weapons.is_empty(), "Weapon occlusion mask for " + character)
+	weapons.clear()
 	arm_masks.clear()
 	images.clear()
 	var original: Dictionary = bank.anims.idle[0]

@@ -10,7 +10,8 @@
       "artwork": "res://Assets/UI/rivals_legacy.png",
       "story": [
         "Three new chapters add 45 missions, bringing Story Mode to 90. Pick a training partner in Friendly Competition, fight for the bell in The Instructor Games and face Master George in The Master’s Standard.",
-        "Train with Kaden, Jonathan or Jovanni. Your choice determines who fights at your side in the Chapter 4 finale."
+        "Train with Kaden, Jonathan or Jovanni. Your choice determines who fights at your side in the Chapter 4 finale.",
+        "Clear the final mission to unlock a 150-second rematch. Earn three knockouts against Master George for a different ending. Replaying this trial preserves your best rating."
       ],
       "event": [
         "The OG Founders Event runs for seven days from the release of 2.1. Open the event timer and claim your rewards online before time runs out.",
@@ -20,6 +21,9 @@
         "Control the moving zone in King of the Dojo, catch a throw in Dodgeball, outlast the rising heat in The Floor Is Lava or trade blows in Staff Frenzy. Play locally or in a private room."
       ],
       "balance_changes": [
+        "Mason reaches full speed in six ticks instead of eight. Nolan reaches it in seven. Both turn around in four ticks instead of five.",
+        "Mason can guard sooner after connecting with Stop Kick or Intercepting Palm. Natalie can do the same after a spear lunge. A miss still leaves an opening.",
+        "Noel’s front kick and Nolan’s side kick connect sooner. Kaden keeps his six-star jump and gains better air control. Watch for the opening when his Diving Kick misses.",
         "Kyle’s Holy Spin Kick launches harder and marks a rival for two knockouts. Kyle deals 50% more damage on every follow-up hit. The kick itself can score the first knockout. A second kick refreshes the mark without stacking the bonus.",
         "Kaden can steer Heavenfall toward its landing marker. Aim for the center for the strongest launch. The shockwave expands to a radius of 680 pixels, up from 560.",
         "Mason’s Holy Rosary heals 35 percentage points and lasts 18 seconds, up from 15. He takes 45% less damage and 40% less knockback, moves 15% faster and gets one chance to survive a lethal launch.",

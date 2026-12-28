@@ -110,7 +110,9 @@ func _run() -> void:
 				v.anim = batch[j][0]
 				v.frame_index = batch[j][1]
 				# Sample each unrotated key of the Grandmaster's timed victory bow.
-				if id == "mastergeorge" and v.anim == "victory":
+				# Reduced motion holds the same bow frame regardless of the requested time.
+				v._reduce_motion = not (id == "mastergeorge" and v.anim == "victory")
+				if not v._reduce_motion:
 					v._state_t = [0, 24, 54, 120][v.frame_index]
 					v._solo_t = float(v._state_t) / 60.0
 				v._present(0.0, v.position, Vector2.ZERO)

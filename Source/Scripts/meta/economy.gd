@@ -138,7 +138,7 @@ func award_match(result: Dictionary) -> Dictionary:
 		if won and _claim_daily():
 			out["daily_bonus"] = int(_config.get("first_daily_win", 200))
 	# The receipt, coin award, counters and equipment unlock together.
-	if is_inside_tree() and save == get_node_or_null("/root/Save") and out.paid:
+	if is_inside_tree() and save == get_node_or_null("/root/Save"):
 		var progress := preload("res://Scripts/meta/achievements.gd").stage_match(result, out)
 		if not progress.saved:
 			save.profile = before

@@ -122,6 +122,12 @@ static func stage_sync() -> Dictionary:
 
 ## Called by Economy before record_match, within its existing receipt and save transaction.
 static func stage_match(result: Dictionary, award: Dictionary) -> Dictionary:
+	# Freeze the legacy totals before record_match can add a disconnect or short bout.
+	var save := _node("Save")
+	if save == null:
+		return _result(false)
+	if _dict(save.profile.get("achievements")).get("imported") != true:
+		save.profile["achievements"] = _state(save.profile)
 	var players: Array = result.players if result.get("players") is Array else []
 	var slot := int(result.get("local_slot", -1))
 	var winner := int(result.get("winner", -1))
@@ -153,9 +159,6 @@ static func stage_match(result: Dictionary, award: Dictionary) -> Dictionary:
 	var won := winner == slot or (winner >= 0 and team != 0 and _count(players[winner].get("team")) == team)
 	if not rival or won != award.get("won"):
 		return _result(true)
-	var save := _node("Save")
-	if save == null:
-		return _result(false)
 	var state := _state(save.profile)
 	var receipts: Array = state.receipts if state.get("receipts") is Array else []
 	if receipts.has(key):

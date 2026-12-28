@@ -209,6 +209,12 @@ static func beat_the_master(id := "c3m15") -> bool:
 	return _story().get("standard_secret" if id == "c6m15" else "secret") == true
 
 
+## Repeating only the final round never counts as a five-part exam clear.
+static func finish_secret_trial(victory: bool) -> bool:
+	var prior := stars("c6m15")
+	return victory and prior > 0 and complete(mission("c6m15"), prior, true)
+
+
 ## The mission for Continue Story: the first open one without a star. "" when everything is cleared.
 static func next_id() -> String:
 	var story := _story()

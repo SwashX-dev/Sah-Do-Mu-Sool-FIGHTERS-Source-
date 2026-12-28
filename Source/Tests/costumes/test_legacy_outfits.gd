@@ -34,8 +34,8 @@ func run() -> void:
 			var fitted: bool = row.id in ["tank", "sleeveless"]
 			var key := str(row.id) if fitted else str(current.get("fabric", []))
 			seen[key] = true
-			var style := int(view._mat.get_shader_parameter("cloth_style"))
-			if current.get("outfit_id") != row.id or (style == 0) != fitted:
+			var style: Variant = view._mat.get_shader_parameter("cloth_style")
+			if current.get("outfit_id") != row.id or not style is int or (style == 0) != fitted:
 				errors.append(row.id + "/material")
 			for clip: Array in bank.anims.values():
 				for pose: Dictionary in clip:

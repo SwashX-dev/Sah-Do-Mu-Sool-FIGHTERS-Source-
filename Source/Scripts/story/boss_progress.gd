@@ -132,7 +132,7 @@ static func finish(id: String, run: Dictionary, view: Node = null, session: RefC
 		coins += maxi(0, _whole(badge.get("reward")))
 	state["badges"] = owned
 	var held := _whole(before.get("coins"))
-	if not trial.is_empty() and (held < 0 or held + coins > COIN_LIMIT):
+	if not trial.is_empty() and (held < 0 or held > COIN_LIMIT):
 		return {"saved": false, "records": [], "badges": [], "coins": 0}
 	var balance := maxi(held, mini(COIN_LIMIT, held + coins))
 	save.profile["boss"] = state

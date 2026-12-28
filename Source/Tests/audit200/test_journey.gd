@@ -166,6 +166,8 @@ func _campaign(missions: Array, first: int, last: int) -> bool:
 			_check(not Story.unlocked(missions[index + 1].id), "next mission open too early")
 		for extra: Dictionary in extras:
 			_check(Story.unlocked(extra.id) == (index >= extra.from), "wrong dojo gate " + extra.id)
+		if _falls_needed(row) > 0 and row.chapter == 6:
+			await _no_early_trial(row)
 		_conversation(row, false)
 		parts += Story.resolved(row).get("stages", []).size()
 		var result: Dictionary = await _play(row, index)
@@ -209,23 +211,121 @@ static func _falls_needed(row: Dictionary) -> int:
 
 
 ## Both real victories over Master George. They have separate flags, and neither pays coins again.
+## Chapter 3 decides it inside the mission. Chapter 6 can too, but only within its 75 second bell, which this
+## pilot has not managed. Its cleared mission offers the last round with a longer clock, and that is fought here.
 func _secrets() -> void:
 	var missions := Story.missions()
-	var found := 0
-	for row: Dictionary in missions:
-		var needed := _falls_needed(row)
-		if needed == 0:
-			continue
-		found += 1
-		current = row.id
-		var other := "c6m15" if current == "c3m15" else "c3m15"
-		var before := Story.beat_the_master(other)
-		var replay: Dictionary = await _play(row, missions.find(row), true)
-		_check(replay.get("secret") == true and Story.beat_the_master(current) and replay.get("kos", 0) >= needed, "secret not earned")
-		_check(Story.beat_the_master(other) == before, "one secret changed the other")
-		if replay.get("secret") == true:
-			_conversation(row, true, true)
-	_check(found == 2, "expected two secret victories")
+	_check(missions.filter(func(m: Dictionary) -> bool: return _falls_needed(m) > 0).map(func(m: Dictionary) -> String: return m.id) == ["c3m15", "c6m15"], "expected two secret victories")
+	current = "c3m15"
+	var row := Story.mission(current)
+	var other := Story.beat_the_master("c6m15")
+	var replay: Dictionary = await _play(row, missions.find(row), true)
+	_check(replay.get("secret") == true and Story.beat_the_master() and replay.get("kos", 0) >= int(row.secret_falls), "secret not earned")
+	_check(Story.beat_the_master("c6m15") == other, "one secret changed the other")
+	await _secret_trial()
+
+
+## Nobody moves. The student is credited two knockouts at the start and a third on the given fight tick, if any.
+func _trial_clock(game: Node, third: int) -> void:
+	var view = game.view
+	var session: Session = game.session
+	attempted += 1
+	view.set_physics_process(false)
+	game._begin()
+	var inputs := PackedInt32Array()
+	inputs.resize(view.cfg.players.size())
+	while session.sim.S[C.H.PHASE] != C.Ph.DONE and session.sim.S[C.H.TICK] < (view.cfg.time + 60) * C.TICK_RATE:
+		if session.sim.S[C.H.PHASE] == C.Ph.GAME_SET and session.sim.S[C.H.PHASE_T] == Session.Sim.GAME_SET_TICKS - 1:
+			view.input_override = func(_tick: int, _sim: RefCounted) -> PackedInt32Array: return inputs
+			view._physics_process(1.0 / C.TICK_RATE)
+			break
+		if session.sim.S[C.H.PHASE] == C.Ph.FIGHT and session.outcome == 0:
+			session.put(0, C.F.KOS, 3 if third >= 0 and session.fight_ticks >= third else 2)
+			session.put(session.enemies[0], C.F.FALLS, session.value(0, C.F.KOS))
+		session.advance(inputs)
+		session.poll_events()
+	await process_frame
+	if game._outcome.is_empty():
+		await process_frame
+	fight_ticks += session.fight_ticks
+	all_ticks += session.sim.S[C.H.TICK] if session.sim != null else 0
+	print("TRIAL CLOCK third=", third, " won=", game._outcome.get("won"), " kos=", session.value(0, C.F.KOS), " ticks=", session.fight_ticks, " reason=", session.reason, " / ", game._summary.text.replace("\n", " / "))
+
+
+## Asking for the trial before the first clear must start the ordinary exam.
+func _no_early_trial(row: Dictionary) -> void:
+	var game = load(MATCH).instantiate()
+	root.add_child(game)
+	game.set_process(false)
+	game.enter({"mission": row, "difficulty": "easy", "secret_trial": true})
+	_check(game._rounds == Setup.rounds(Story.resolved(row)) and game.session.kind == row.kind, "trial opened before the final was cleared")
+	game.leave()
+	game.queue_free()
+	await process_frame
+
+
+func _secret_trial() -> void:
+	current = "c6m15"
+	var row := Story.mission(current)
+	var first := Story.beat_the_master()
+	var known := Story.beat_the_master(current)
+	var story: Dictionary = (save.profile.story as Dictionary).duplicate(true)
+	var paid := [int(save.profile.coins), save.profile.mastery.duplicate(true)]
+	var screen = load("res://UI/Screens/story.tscn").instantiate()
+	root.add_child(screen)
+	screen.enter({"id": current})
+	_check(screen._trial.visible and not screen._trial.disabled, "a cleared final does not offer the trial")
+	screen.queue_free()
+	var game = load(MATCH).instantiate()
+	root.add_child(game)
+	game.set_process(false)
+	# The whole clock with two knockouts and no fight. Standing until the bell must lose, on the tick, and save nothing.
+	game.enter({"mission": row, "difficulty": "easy", "secret_trial": true})
+	await _trial_clock(game, -1)
+	_check(game._outcome.get("won") == false and not game._secret and game.session.reason == "time", "two knockouts at the bell did not lose the trial")
+	_check(game.session.fight_ticks == Setup.SECRET_SECONDS * C.TICK_RATE, "the trial bell rang after %d ticks" % game.session.fight_ticks)
+	_check("2 / 3" in game._summary.text, "the lost trial does not show its knockouts")
+	save.load_profile()
+	_check(save.profile.story == story and [int(save.profile.coins), save.profile.mastery] == paid, "a lost trial changed the save")
+	var tries := 0
+	while tries < 8 and not game._secret:
+		seed(SEED + 9000 + tries)
+		_check(game._primary.text == "Try again" and not game._retry.visible, "trial retry")
+		game._primary.pressed.emit()
+		tries += 1
+		attempted += 1
+		var session: Session = game.session
+		_check(game._rounds == 1 and session.kind == "secret_trial" and game.view.cfg.time == Setup.SECRET_SECONDS and session.secret_falls == 3
+			and game.view.cfg.players.map(func(pl: Dictionary) -> String: return pl.char) == ["natalie", "mastergeorge"], "wrong trial")
+		if not _drive_round(game, true):
+			break
+		await process_frame
+		if game._outcome.is_empty():
+			await process_frame
+		var kos := session.value(0, C.F.KOS)
+		var won: bool = game._outcome.get("won") == true
+		failures += int(not won)
+		save.load_profile()
+		_check(session.fight_ticks <= Setup.SECRET_SECONDS * C.TICK_RATE and (won or session.reason in ["time", "stocks"]), "trial ran past its clock")
+		print("TRIAL ", tries, " won=", won, " kos=", kos, " falls=", session.value(0, C.F.FALLS), " ticks=", session.fight_ticks, " reason=", session.reason)
+		_check(won == (kos >= 3) and game._secret == won, "trial result does not follow the player's knockouts")
+		if won:
+			story["standard_secret"] = true
+		_check(save.profile.story == story, "the trial changed something besides the secret")
+		_check([int(save.profile.coins), save.profile.mastery] == paid, "the trial paid coins or mastery")
+	_check(game._secret and Story.beat_the_master(current), "secret trial not won")
+	_check(Story.beat_the_master() == first and (known or game._secret), "one secret changed the other")
+	# The third knockout in the last second still counts. The secret is already earned honestly at this point.
+	game.enter({"mission": row, "difficulty": "easy", "secret_trial": true})
+	await _trial_clock(game, Setup.SECRET_SECONDS * C.TICK_RATE - 30)
+	_check(game._outcome.get("won") == true and game._secret, "a third knockout before the bell did not win the trial")
+	save.load_profile()
+	_check(save.profile.story == story and [int(save.profile.coins), save.profile.mastery] == paid, "winning the trial again changed the save")
+	game.leave()
+	game.queue_free()
+	await process_frame
+	if Story.beat_the_master(current):
+		_conversation(row, true, true)
 
 
 ## Exercise every retry button even on a perfect first run.
@@ -531,6 +631,8 @@ func _keyboard(rows: Array) -> void:
 	Engine.physics_ticks_per_second = 1800
 	Engine.max_physics_steps_per_frame = 120
 	physics_frame.connect(_press_fight_keys)
+	var cleared := 0
+	var from_row: Array[String] = []
 	app.goto(&"story")
 	await _settle()
 	if not _check(app.current == &"story", "campaign did not open"):
@@ -548,8 +650,13 @@ func _keyboard(rows: Array) -> void:
 		var started := Time.get_ticks_msec()
 		var coins := int(save.profile.coins)
 		var screen = app.screen
-		if not _check(app.current == &"story" and screen._mission.id == current and screen._play.has_focus() and screen._play.text == "Start Mission", "list is not ready for the next mission"):
+		# Without an epilogue the player lands on the mission's row instead of its button, one Enter earlier.
+		if app.current == &"story" and screen._mission.id == current and screen._rows[screen._selected].has_focus():
+			from_row.append(current)
+			await _key(KEY_ENTER)
+		if not _check(app.current == &"story" and screen._mission.id == current and screen._play.has_focus() and screen._play.text == "Start Mission", "list is not ready for the next mission, focus is on %s" % root.gui_get_focus_owner()):
 			break
+		_train_for(Story.resolved(row))
 		await _key(KEY_ENTER)
 		_check(screen._conversation.visible, "Enter did not open the conversation")
 		await _read_with_keys(screen, row)
@@ -572,6 +679,7 @@ func _keyboard(rows: Array) -> void:
 		if not _check(game._outcome.get("won") == true, "not cleared with the keyboard"):
 			break
 		wins += 1
+		cleared += 1
 		_check(Story.stars(current) > 0 and int(save.profile.coins) == coins + int(row.reward), "keyboard clear was not saved")
 		_check(game._primary.has_focus() and game._primary.text == "Continue", "Continue is not focused")
 		var stars := Story.stars(current)
@@ -586,9 +694,43 @@ func _keyboard(rows: Array) -> void:
 			await _read_with_keys(screen, row)
 		print("KEYS ", current, " tries=", tries, " stars=", stars, " ticks=", ticks, " ms=", Time.get_ticks_msec() - started)
 		await _settle()
+	if cleared == rows.size() and Story.stars("c6m15") > 0:
+		await _trial_with_keys()
 	physics_frame.disconnect(_press_fight_keys)
-	print("KEYBOARD wins=", wins, "/", rows.size(), " next=", Story.next_id(), " flags=", save.profile.story.get("flags"))
-	_check(wins == rows.size(), "not every mission was cleared with the keyboard")
+	Engine.physics_ticks_per_second = 60
+	Engine.max_physics_steps_per_frame = 6
+	print("KEYBOARD wins=", cleared, "/", rows.size(), " next=", Story.next_id(), " flags=", save.profile.story.get("flags"), " extra_enter=", from_row)
+	_check(cleared == rows.size(), "not every mission was cleared with the keyboard")
+
+
+## From Replay Mission one step left, Enter, and one fight. Either result has to lead back to the story.
+func _trial_with_keys() -> void:
+	current = "c6m15 trial"
+	var screen = app.screen
+	_check(screen._mission.id == "c6m15" and screen._play.has_focus() and screen._play.text == "Replay Mission", "the finished campaign does not rest on its final")
+	await _key(KEY_LEFT)
+	if not _check(screen._trial.has_focus(), "the trial cannot be reached with the arrow keys"):
+		return
+	var story: Dictionary = (save.profile.story as Dictionary).duplicate(true)
+	await _key(KEY_ENTER)
+	await _settle()
+	var game = app.screen
+	if not _check(app.current == &"story_match" and game._kind == "secret_trial", "Enter did not start the trial"):
+		return
+	var started := Time.get_ticks_msec()
+	while game._mode != game.Mode.RESULT and Time.get_ticks_msec() - started < 60000:
+		await process_frame
+	var won: bool = game._outcome.get("won") == true
+	if won:
+		story["standard_secret"] = true
+	_check(save.profile.story == story, "the trial changed something besides the secret")
+	print("KEYS TRIAL won=", won, " ", game._summary.text.replace("\n", " / "))
+	if not won:
+		await _key(KEY_DOWN)
+		_check(game._leave.has_focus(), "Leave cannot be reached after a lost trial")
+	await _key(KEY_ENTER)
+	await _settle()
+	_check(app.current == &"story" and app.screen._conversation.visible == won, "the trial did not lead back to the story")
 
 
 ## Enter through the lines. The last option of a question is reached with the down arrow.
@@ -676,8 +818,7 @@ func _style_for(mission: Dictionary) -> String:
 	return "kaden"
 
 
-func _play(row: Dictionary, index: int, secret := false, retry_probe := false) -> Dictionary:
-	var mission := Story.resolved(row)
+func _train_for(mission: Dictionary) -> void:
 	var draft := Custom.active()
 	var style := _style_for(mission)
 	if draft.moveset != style:
@@ -685,6 +826,11 @@ func _play(row: Dictionary, index: int, secret := false, retry_probe := false) -
 		_check(Custom.save_slot(2, draft), "style change")
 		save.load_profile()
 		_check(Custom.active().moveset == style, "style did not persist")
+
+
+func _play(row: Dictionary, index: int, secret := false, retry_probe := false) -> Dictionary:
+	var mission := Story.resolved(row)
+	_train_for(mission)
 	var game = load(MATCH).instantiate()
 	root.add_child(game)
 	game.set_process(false)

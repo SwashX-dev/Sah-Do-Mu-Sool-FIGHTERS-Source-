@@ -48,6 +48,15 @@ func partial_roster() -> void:
 	check(members.size() == 2 and members[0].me and members[0].team == 0 and not members[0].voice \
 		and not members[1].connected and service.recipients().is_empty(), "partial seats default to disconnected with no team or voice")
 	service.free()
+	var received: Array = []
+	net.gift_message.connect(func(_id: String, packet: Dictionary) -> void: received.append(packet))
+	net._set_state(net.S.IN_MATCH)
+	net._receive_gift("guest", {"kind": "give"})
+	check(received.is_empty(), "combat defers incoming wallet work until a later retry")
+	net._set_state(net.S.LOBBY)
+	net._receive_gift("guest", {"kind": "give"})
+	check(received.size() == 1 and net.allow_new_payment("guest") and not net.allow_new_payment("guest")
+			and net.allow_new_payment("other"), "new payment budget applies independently for each sender")
 	store.free()
 	await close_all()
 

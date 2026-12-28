@@ -65,7 +65,7 @@ def studies():
     bounds. Preserve the taper on both sides of the elbow when it flexes."""
     source = np.asarray(Image.open(ART / "arms210.png").convert("RGBA"))
     result = []
-    for i, (left, right) in enumerate(((40, 284), (320, 599), (626, 932), (940, 1230))):
+    for left, right in ((40, 284), (320, 599), (626, 932), (940, 1230)):
         study = source[111:1151, left:right]
         opaque = study[..., 3] > 190
         lo = opaque.argmax(1).astype(np.float32)
@@ -159,8 +159,23 @@ def insignia(x, y, rgba, frame, u, v, width, depth, name):
     red = (r > 103) & (g < r*.48) & (b < r*.58)
     blue = (b > 84) & (b > r*1.75) & (b > g*1.22)
     gold = (r > 145) & (g > 97) & (b < .49*g)
+    if name == "natalie":
+        # On the violet dobok the gold outer ring is more reliable than
+        # the tiny red centre. It never shares the lapel's hue. Fill the
+        # ring to prevent the jersey from showing through the Taegeuk.
+        brass = (r > 130) & (g > 111) & (r < 1.30*g) & (b < .78*g)
+        swirl = ((r > 125) & (g < r*.61) & (b < r*.91)) | ((b > 94) & (b > r*1.24) & (b > g*1.03))
+        centre = swirl & (blurred(brass, 5) > .065) & chest
+        ring = (brass & grow(centre, 9)) | grow(centre, 3)
+        contours, _ = cv2.findContours(grow(ring, 2).astype(np.uint8),
+                                        cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+        crest = np.zeros_like(r, np.uint8)
+        for contour in contours:
+            if cv2.contourArea(contour) >= 56:
+                cv2.fillConvexPoly(crest, cv2.convexHull(contour), 1)
+        return patch | (crest > 0)
     seeds = (red | blue | gold) & chest
-    if name in ("younggeorge", "mastergeorge", "annemarie", "natalie"):
+    if name in ("younggeorge", "mastergeorge", "annemarie"):
         if name in ("younggeorge", "mastergeorge"):
             # The long red lapel has the same dye as the lettering patch.
             # The roundel contains a blue arc and the name patch contains
@@ -175,6 +190,18 @@ def insignia(x, y, rgba, frame, u, v, width, depth, name):
     badge = grow(seeds, 2) & chest
     badge = cv2.morphologyEx(badge.astype(np.uint8), cv2.MORPH_CLOSE,
                              cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (11, 11))) > 0
+    if name in ("younggeorge", "mastergeorge", "annemarie"):
+        # Find the roundel by the radial run of white around a red centre.
+        # A long coloured lapel has no such rim.
+        rim = (np.minimum(np.minimum(r, b), g) > 132) & (np.abs(r-b) < 47)
+        seeds = red & (blurred(rim, 4) > .18) & chest
+        logo = grow(seeds, 6) & grow(rim, 2)
+        badge = (badge & (grow(patch, 2) | grow(text, 4))) if name in ("younggeorge", "mastergeorge") else (badge & grow(patch, 2))
+        badge |= cv2.morphologyEx(logo.astype(np.uint8), cv2.MORPH_CLOSE,
+                                  cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (11, 11))) > 0
+        # Include the bottom of the ring, even when its arc crosses a
+        # white highlight or the sleeve ends in a similar colour.
+        return patch | badge | grow(seeds, 3) | (grow(badge, 5) & grow(rim, 1))
     return patch | badge | (grow(badge, 4) & (np.minimum(r, b) > 105) & chest)
 
 
@@ -185,7 +212,8 @@ def tailor(rgba, name, frame, rig, joints):
     j = joints.copy()
     adjustments = rig.get("arm_adjustments", {})
     for index, point in adjustments.items():
-        j[int(index)] = point
+        if index.isdigit():
+            j[int(index)] = point
     sc = (j[11] + j[12]) * .5
     belt = np.asarray(frame["belt"][:2], dtype=np.float32)
     depth = max(np.linalg.norm(belt - sc), 2.9 * radius)
@@ -203,6 +231,21 @@ def tailor(rgba, name, frame, rig, joints):
     y, x = np.mgrid[y0:y1, x0:x1].astype(np.float32)
     u = (x - sc[0])*side[0] + (y - sc[1])*side[1]
     v = (x - sc[0])*down[0] + (y - sc[1])*down[1]
+    def marked(field):
+        area = np.zeros_like(x, np.uint8)
+        vertices = adjustments.get(field)
+        if vertices:
+            cv2.fillPoly(area, [np.int32(vertices) - [x0, y0]], 1)
+        return area > 0
+
+    # In a deep wind-up the far arm passes behind the torso. In an
+    # overhead reach the face passes between the two forearms.
+    rear = adjustments.get('rear')
+    overhead = 'reach' in adjustments
+    # In a tuck, inverted dodge or one-frame sweep an arm can pass in
+    # front of a thigh. Explicitly ordered joints supersede the depth guess.
+    crossing = adjustments.get('front', False)
+    between = marked('reach')
     a = src[..., 3] / np.float32(255)
     rgb = src[..., :3].astype(np.float32)
     r, g, b = rgb.transpose(2, 0, 1)
@@ -220,21 +263,32 @@ def tailor(rgba, name, frame, rig, joints):
         skin[:] = False
     insignia_mask = insignia(x, y, src, frame, u, v, width, depth, name)
     weapon = rig["_weapon_mask"][box]
+    if adjustments.get('spear'):
+        # Violet cuff pixels inside the source weapon's large colour
+        # mask sit just beyond either edge of the straight spear shaft.
+        shaft = y + .356*(x-240)
+        cuff_box = (x > 218) & (x < 269) & (y > 123) & (y < 161)
+        weapon = np.where(cuff_box, (shaft > 142) & (shaft < 154), weapon)
     hair = grow((blurred(hair, 1.7) > .40) & (v < -radius*1.10), 2)
     if shadow:
         # With no skin hue to isolate Noel's face, follow his white eye
         # and the manually marked head through reversals and rolls.
         eyes = rig.get("head", j[0])
-        face = (np.hypot(x - eyes[0], y - eyes[1]) < 1.92*radius) & (v < -.67*radius)
-    protect = weapon | insignia_mask
+        face = np.hypot(x - eyes[0], y - eyes[1]) < 1.94*radius
+    reserve = marked("keep")
+    protect = weapon | insignia_mask | reserve
     # The collar can pass behind the neck, but not through the jaw.
     jaw = (skin & (nose < radius*2.3)) | (face & (v < -radius*1.5))
     if shadow:
         jaw |= face
     # Suppress stray slivers of lapel in the centre of the jersey neck.
     # A hand held at the chin has its own, separate mask.
-    throat = jaw & (v < -.2*radius)
-    throat |= skin & (v < .45*radius) & (nose < 1.8*radius)
+    throat = (face & (v < -radius*1.33)) | (skin & (nose < radius*3.45) & (v < .44*radius))
+    throat |= grow(skin & (nose < radius*2.43) & (v < -1.05*radius))
+    if overhead:
+        throat = between | (throat & skin)
+    if rear:
+        throat |= (nose < radius*2.27) & (v < -.32*radius)
     if shadow:
         throat |= face
     hand_mask = np.zeros_like(alpha)
@@ -248,7 +302,7 @@ def tailor(rgba, name, frame, rig, joints):
             cv2.fillPoly(area, [vertices], 1)
             protect |= (area > 0) & grow(weapon, 7)
     if back:
-        protect |= (np.abs(u) < width * .89) & (v > 0) & (v < depth) & ((r > 112) | (b > 112))
+        protect |= (np.abs(u) < width * .89) & (v > 0) & (v < depth) & (g > 138) & (b > 125)
     legs = np.minimum.reduce([distance(x, y, j[hp], j[kn]) for hp, kn in ((23,25),(24,26),(25,27),(26,28))])
     waist = (np.abs(v-depth) < radius*.70) & (np.abs(u) < half*1.20)
     spine = (j[23] + j[24]) * .5 - sc
@@ -271,7 +325,7 @@ def tailor(rgba, name, frame, rig, joints):
         wrist = np.hypot(x-j[s+4, 0], y-j[s+4, 1])
         arm = np.minimum(distance(x, y, j[s], j[s+2]), distance(x, y, j[s+2], j[s+4]))
         if shadow:
-            hand_mask |= (wrist < radius*1.48) & (t > .89)
+            hand_mask |= (wrist < radius*(3.35 if crossing else 1.48)) & (t > .89)
         else:
             hand = skin & (wrist < radius*2.3) & (t > .76)
             hand_mask |= grow(hand) & (t > .79)
@@ -282,7 +336,7 @@ def tailor(rgba, name, frame, rig, joints):
         if not shadow:
             painted = skin & (lower > -radius*.67) & (t > .08)
             core = blurred(painted, 1.2)
-            color = blend(color, rgb, clip((t-.28)*3.7)*clip(core*2.1-.15))
+            color = blend(color, rgb, clip((t-.28)*3.7)*clip(core*2.1-.15)*skin)
         visible = np.ones_like(alpha)
         if s != near and span < width*.77:
             visible &= (np.abs(u) > width*.54) | (v < -radius*.62) | (lower > 0)
@@ -301,6 +355,14 @@ def tailor(rgba, name, frame, rig, joints):
             visible &= ~((hair | (jaw & (nose < radius*1.80))) & (v < -.32*radius))
         if shadow:
             visible &= ~face | (front & (lower > 1.))
+        if overhead:
+            visible = ~between if s != near else np.ones_like(alpha)
+            if s != near:
+                d = np.maximum(d, np.where(marked('cover') & (arm < radius*1.5), -.5, -100))
+        if rear:
+            visible = (x < j[12,0]+.4*radius) if s != near else np.ones_like(alpha)
+        if crossing:
+            visible = ~face | (lower > 0)
         limbs.append((d, color, visible, arm, lower, t, upper))
     arm_dist = np.minimum(limbs[0][3], limbs[1][3])
     # Only remove cloth outside the torso. Keep the existing trouser outline,
@@ -326,16 +388,70 @@ def tailor(rgba, name, frame, rig, joints):
     # The far hand may be entirely behind the head. Retain all the host
     # paint in that area and let the visible arm composite in front of it.
     uncut |= head_shield | ((nose < radius*2.38) & (v < -.75*radius))
+    if overhead:
+        # A marked silhouette is more precise than the automatic face
+        # guard. Clip any old fabric protruding from a raised elbow.
+        over_head = (v < -.79*radius) & (arm_dist < 2.08*radius)
+        edges = (x < j[12,0] - .79*radius) | (x > j[11,0] + .85*radius)
+        trim = (over_head & edges) | marked('trim')
+        trim &= ~(between | grow(skin, 1) | hair | protect)
+        body[trim] = False
+        uncut[trim] = False
+        uncut |= between
     keep = clip((blurred(body, 2.3)-.47)*5.2)
     keep = np.maximum(keep, clip((arm_dist-radius*2.26)/4. + .5) * clip((field-1.0)/6.))
     keep = np.maximum(keep, clip((soft_skin-.15)*4.) * warm_hand)
     clean = a * np.maximum(keep, uncut)
+    if rear:
+        # Preserve the second hand and the trouser behind it. Loose cuffs
+        # on the two arms can overlap before the shoulders separate.
+        outline = rear + .44*(j[13,1]-y)
+        arc = .44 * (j[12,0]-x) + j[12,1] - 1.02*radius
+        trim_rear = ((x < outline) & (y < adjustments['trouser'])) | ((y < arc) & (x < j[12,0]))
+        trim_rear &= (y > min(j[13,1], j[14,1]) - radius*2.06)
+        trim_rear |= marked('trim')
+        clean = np.where(trim_rear & ~(weapon | reserve | grow(skin,1) | hand_mask | hair | waist), 0, a)
+        uncut |= ~trim_rear
+    if overhead:
+        clean[trim] = 0
+    edge_trim = marked('edge') & ~(weapon | hand_mask | reserve | face | jaw)
+    if rear:
+        # Round the back of the shoulder where the two arms separate.
+        edge_trim |= (x < j[12,0]-.18*radius) & (y < j[12,1]) & ~(reserve | hand_mask | skin | hair)
+        edge_trim &= (y > j[12,1]-2.85*radius)
+        edge_trim &= ~face
+    clean[edge_trim] = 0
+
     cloth = rgb.copy()
+    if name == 'isaiah' and back:
+        # Keep the curved back lettering as the torso turns but let the
+        # shoulder cover the diagonal highlight on the old folded sleeve.
+        protect &= ~(insignia_mask & ~weapon & ~hand_mask & (b > r*.83))
+    if name == 'natalie' and weapon.any():
+        # The spear's polygon also contains a sliver of violet cuff.
+        purple = (b > g*1.42) & (r < b*1.36) & (b > 53) & (arm_dist < 1.55*radius)
+        protect &= ~(purple & ~weapon & ~hand_mask)
+        if adjustments.get('spear'):
+            clean[cuff_box & ~weapon & ~hand_mask & (shaft > 139)] = 0
+            protect[cuff_box & ~weapon & ~hand_mask] = False
     # Both garments share original belt, patches and hands, but their shoulder
     # openings differ. The sleeveless dobok keeps the existing wrap and trim.
-    neck_mask = protect | hair | throat | waist
+    neck_mask = protect | hair | throat | (waist & (v > depth - radius*.47))
+    # Keep the inside of the neck clean where a hidden logo socket
+    # overlaps an open lapel. Never mask blank surrounding cloth.
+    neckline = (v < radius*.34) & (np.abs(local_u) < half*.42)
+    neck_mask &= ~(neckline & insignia_mask & (r < 95) & ~weapon & ~hand_mask & ~hair & ~throat)
+    if rear:
+        neck_mask |= (v > depth*.84) | (x < rear+8) | (v < -.8*radius)
+    if name == "isaiah" and back:
+        neck_mask |= (v > -.8*radius) & (v < depth*.95) & (np.abs(local_u) < width*1.15)
     # Neck and binding sit underneath a raised forearm.
     neck_mask |= skin & (arm_dist < radius*1.31) & (np.abs(u) > width*.23)
+    if name == 'natalie':
+        # The old violet lapel may cross a bounding contour of the badge.
+        # Leave only the gold border and its red-blue centre in the knit.
+        violet = (b > 44) & (r > 41) & (b > g*1.30) & (r < b*1.38) & (r > b*.72)
+        neck_mask &= ~(grow(violet) & ~weapon & ~skin & (v > -.86*radius))
     if back:
         neck_mask |= (v > 0) & (v < depth*.92) & (np.abs(local_u) < width*.87)
     tank = jersey_panel(rgb, local_u, v, half*1.13, depth, radius, name, back, span,
@@ -356,15 +472,32 @@ def tailor(rgba, name, frame, rig, joints):
     for cut, body in (("tank", tank), ("sleeveless", cloth)):
         result = body
         opacity = clean.copy()
-        for d, color, visible, arm, lower, t, upper in limbs:
+        for order, (d, color, visible, arm, lower, t, upper) in enumerate(limbs):
             allowed = visible & ~protect & (~waist | (lower > 0) | (d > 2))
+            if rear or overhead or crossing:
+                allowed = visible & ~protect
+            # A chest print sits underneath the moving arm, including the
+            # foreground of a tight guard and a reach across the chest.
+            if order == 1 or span > .82*half or rear:
+                allowed |= (d > 0) & visible & ~weapon & ~hand_mask & ~reserve & ~waist
+            if adjustments.get('guard') and order == 1:
+                allowed |= (lower > 0) & ~hand_mask & ~weapon
+            if name == 'isaiah' and back:
+                allowed |= (d > 0) & ~weapon & ~hand_mask & ~reserve & ~face
             # Keep the inner strip of the cap under the jersey binding.
-            if span > half*1.40 and cut == "tank":
+            if span > half*1.40 and cut == "tank" and not (rear or overhead or crossing):
                 strap = (np.abs(local_u) < half*.62) & (np.abs(v) < radius*.86)
                 allowed &= ~strap | (lower > 0) | (upper > .23*radius)
             # Blend a narrow contour fringe into the old ink to prevent
             # clipping the tip of a moving elbow against the source sleeve.
             extend = raised & allowed & (d > -radius*np.where(cuff, .76, .38)) & (clean > .6)
+            if adjustments.get('spear'):
+                extend |= cuff_box & ~weapon & (d > -radius*.54) & (shaft > 132) & (shaft < 148) & alpha
+            if rear:
+                extend[:] = False
+            if overhead:
+                extend = marked('cover') & allowed & ~between & (d > -radius*.97) & alpha
+                extend &= (arm < arm_dist+.01)
             if extend.any():
                 # Propagate the nearest painted skin into the old cuff
                 # instead of sampling transparent pixels outside the study.
@@ -375,12 +508,20 @@ def tailor(rgba, name, frame, rig, joints):
                     fill = extend & (d < 1.5)
                     color = color.copy()
                     color[fill] = palette[source[fill]] * .84
-            weight = np.maximum(clip(d+.5), extend) * allowed * fringe
+            weight = np.maximum(clip(d+.5), extend) * allowed
+            if not (rear or overhead or crossing):
+                weight *= fringe
+            if rear and order == 0:
+                weight *= clip((j[12,0]+.4*radius-x)/6)
+            if overhead and order == 1:
+                weight *= 1 - (between & (d < .25*radius))
+            if overhead and order == 0:
+                weight *= 1 - clip(blurred(between, .62)*1.25)
             result = blend(result, color, weight)
             opacity = np.maximum(opacity, weight)
         # Any tassel of old sleeve left completely detached by the new
         # silhouette is discarded. Preserve weapon markings and smoke.
-        n, labels, stats, _ = cv2.connectedComponentsWithStats((opacity > .32).astype(np.uint8))
+        _, labels, stats, _ = cv2.connectedComponentsWithStats((opacity > .32).astype(np.uint8))
         scrap = (stats[:, 4] < radius**2 * 1.8)
         scrap[0] = False
         scrap[np.unique(labels[weapon | (arm_dist > 3.20*radius)])] = False
@@ -396,7 +537,27 @@ def tailor(rgba, name, frame, rig, joints):
         exterior = np.zeros(int(void.max())+1, bool)
         exterior[np.unique(void[a < .2])] = True
         interior = (void > 0) & ~exterior[void]
+        interior &= ~edge_trim
+        if rear:
+            interior &= ~trim_rear
         opacity[interior] = a[interior]
+        if overhead:
+            opacity[reserve] = a[reserve]
+            # Small remnants tight against the face are groomed as
+            # hair, behind the foreground arm. They have the same dye
+            # as the lapels, even where they cross the brow.
+            if name in ('natalie', 'younggeorge'):
+                colored = (result[..., 2] > result[..., 1]*1.38) if name == 'natalie' else (result[..., 0] > result[..., 1]*2.5)
+                strand = colored & (v < -.74*radius) & (y > j[0,1]-2.0*radius)
+                result[strand] = np.float32([46, 26, 23])
+        # An insignia stitched into a turned torso must stay on the fabric,
+        # behind the shoulder. Reposition from the fighter's own painting.
+        if 'crest' in adjustments:
+            px, py, w0, h0, dx, dy = adjustments['crest']
+            patch = rgba[py:py+h0,px:px+w0,:3].astype(np.float32)
+            area = np.s_[dy-y0:dy-y0+h0,dx-x0:dx-x0+w0]
+            keep_patch = (patch[...,0] > 85) & (patch[...,1] > 51) & (patch[...,2] < .8*patch[...,1])
+            result[area] = blend(result[area], patch, keep_patch)
         edge = cv2.erode(opacity.astype(np.float32), np.ones((3, 3), np.uint8))
         ink = (1-edge) * clip((2.08*radius-arm_dist)*.5) * (~protect)
         result = blend(result, np.float32([18, 13, 16]), ink*.89)
@@ -423,11 +584,13 @@ def jersey_panel(rgb, u, v, width, depth, radius, name, back, span, saved, shade
     result = blend(rgb, content, panel * .98)
     if not back and span > width*.75:
         # The scoop follows the camera turn, and stops before the badge.
-        opening = np.hypot((u-offset) / (width*.38), np.maximum(v+radius*.42, 0) / (radius*1.58))
+        rise = clip((-v/radius-.2)*.76)
+        opening = np.hypot((u-offset) / (width*(.38-.15*rise)), np.maximum(v+radius*.42, 0) / (radius*1.58))
         skin = np.array([246, 169, 117], np.float32) * [shade, warmth, warmth]
         if name == "noel":
             skin = np.float32([19, 19, 20])
-        neck = skin * (.75 + .25 * clip((v + radius*.42)/radius))[..., None]
+        neck = skin * (.88 + .12 * clip((v + radius*.42)/radius))[..., None]
+        neck *= (1-.13*clip((u-offset)/width*3))[..., None]
         clavicle = clip(1.05 - np.abs(v - radius*.26 + .33*np.abs(u-offset)))
         neck *= (1 - .13*clavicle)[..., None]
         binding = np.float32([131, 147, 167])
@@ -467,10 +630,12 @@ def coverage(src, name, rig):
     j = np.asarray(rig["landmarks"], np.float32)[:, :2].copy()
     for field in ("points", "arm_adjustments"):
         for k, xy in rig.get(field, {}).items():
-            j[int(k)] = xy
+            if k.isdigit():
+                j[int(k)] = xy
     radius = FIT[name][0]
     envelope = np.zeros(src.shape[:2], np.uint8)
     shadow = name == "noel"
+    hands = np.zeros_like(envelope) if shadow else None
     for s in (11, 12):
         a, b, c = np.rint(j[[s, s+2, s+4]]).astype(int)
         if shadow:
@@ -478,7 +643,8 @@ def coverage(src, name, rig):
             cv2.line(envelope, a, b, 255, round(radius*1.36))
             cv2.line(envelope, b, c, 255, round(radius*1.09))
             palm = np.rint(c + unit(c-b)*radius*.56).astype(int)
-            cv2.circle(envelope, palm, round(radius*.75), 255, -1)
+            cv2.line(hands, c, palm, 255, round(radius*1.79))
+            cv2.circle(hands, palm, round(radius*.99), 255, -1)
         else:
             cv2.line(envelope, a, b, 255, round(radius*2.43))
             cv2.line(envelope, b, c, 255, round(radius*2.05))
@@ -492,5 +658,22 @@ def coverage(src, name, rig):
         center = np.rint(rig.get('head', j[0])).astype(int)
         cv2.circle(head, center, round(radius*1.58), 255, -1)
         envelope[head > 0] = 0
-    envelope[(a < 140) | rig['_weapon_mask']] = 0
+    hidden = (a < 140) | rig['_weapon_mask']
+    envelope[hidden] = 0
+    if shadow:
+        hands[hidden] = 0
+        # Separate palm coverage enables full-sleeve custom shadow fighters
+        # to use the same sheet without tinting the painted fabric.
+        bare = np.maximum(envelope, hands)
+        # The cuff plane cuts across the wrist. Trim just the green
+        # full-sleeve channel there, retaining the full bare forearm.
+        yy, xx = np.nonzero(hands)
+        palm_region = np.zeros(len(yy), bool)
+        for s in (11, 12):
+            b, c = j[[s+2, s+4]]
+            axis = unit(c-b)
+            along = (xx-c[0])*axis[0] + (yy-c[1])*axis[1]
+            palm_region |= (along > -.22*radius) & (np.hypot(xx-c[0], yy-c[1]) < radius*2)
+        hands[yy[~palm_region], xx[~palm_region]] = 0
+        return np.dstack([bare, hands, np.zeros_like(hands)])
     return envelope
