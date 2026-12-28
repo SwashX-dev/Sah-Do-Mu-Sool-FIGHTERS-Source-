@@ -17,7 +17,7 @@ The Release workflow does the rest. To try everything without publishing, run it
 
 - The tag matches the project version, and the changelog has a section for it.
 - Godot, its templates and Inno Setup match pinned checksums.
-- The headless tests pass on Windows and macOS, in three parts side by side, except those listed as skipped in `Tools/build/tests.json`. Run those by hand before a release: `python Tools/build/run_tests.py --godot <godot> --all`.
+- The headless tests pass on Windows and macOS, in three parallel Windows jobs and one macOS job, except those listed as skipped in `Tools/build/tests.json`. Run those by hand before a release: `python Tools/build/run_tests.py --godot <godot> --all`.
 - The app is signed ad hoc, passes `codesign --verify --deep --strict`, and passes its self-check when copied out of the finished disk image on Apple silicon, and out of the zip on Intel.
 - The portable Windows game and the installed Windows game pass the self-check, and the uninstaller removes the game.
 - The updater updates a real test game on both systems, and keeps the old version after damaged, interrupted and wrong downloads.
@@ -26,7 +26,7 @@ If anything fails, nothing is published. The release is a draft until all files 
 
 ## What it checks after publishing
 
-The `previous-client` job downloads the published 1.0.0 and 1.1.0 games on fresh Windows and Intel Mac machines. Each finds the new release by itself, shows its own update window, downloads, installs and restarts. The job then checks that coins, fighters, rarities, records, settings and buttons survived, starts the game a second time and runs the self-check. If it fails, treat the release as a bad release, see below.
+The `previous-client` job downloads the published 1.0.0, 1.1.0 and 1.1.1 games on fresh Windows and Intel Mac machines. Each finds the new release by itself, shows its own update window, downloads, installs and restarts. The job then checks that coins, fighters, rarities, records, settings and buttons survived, starts the game a second time and runs the self-check. If it fails, treat the release as a bad release, see below.
 
 ## Size
 

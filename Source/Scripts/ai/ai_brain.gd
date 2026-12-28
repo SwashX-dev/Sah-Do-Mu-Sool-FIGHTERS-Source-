@@ -1306,6 +1306,12 @@ func _weapon() -> int:
 		return -1
 	var x := px / SUB
 	var rise := _y - py / SUB
+	if _ground and rise > _me.jump_height + _me.djump_height - 40:
+		# Too high for one climb: go by way of the highest platform within reach.
+		var step := _step_toward(x, py / SUB)
+		if step.y < _y:
+			x = step.x
+			rise = _y - step.y
 	var distance := absi(x - _x)
 	# A nearly broken drop is worth taking within reach, but not a long detour.
 	if int(item.durability) > 0 and int(item.durability) < distance * SUB / maxi(1, _me.run) + 45:
@@ -1333,6 +1339,22 @@ func _weapon() -> int:
 	if _vy > 0 and py / SUB > land + 40 and _floor_below(_x, land + 6) < 9000:
 		bits |= DOWN
 	return bits
+
+
+## The highest floor one climb can reach on the way up to a point, and where to
+## stand on it. Returns our own position when there is none.
+func _step_toward(x: int, y: int) -> Vector2i:
+	var best := Vector2i(_x, _y)
+	for i: int in range(0, _floors.size(), 4):
+		var top := _floors[i + 2]
+		# Allow the full double-jump arc with an eight-pixel landing margin.
+		# A larger margin skips the Observatory's reachable middle deck.
+		if top <= y or top >= best.y or _y - top > _me.jump_height + _me.djump_height - 8:
+			continue
+		var at := clampi(x, _floors[i] + 30, _floors[i + 1] - 30)
+		if absi(at - _x) <= 600:
+			best = Vector2i(at, top)
+	return best
 
 
 ## Mirror pickup eligibility against history, not sim.nearest_pickup(): that

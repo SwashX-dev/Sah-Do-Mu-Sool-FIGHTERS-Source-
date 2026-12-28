@@ -90,6 +90,7 @@ var _belt_mat: ShaderMaterial
 var _ledge_grip := Vector2.INF
 var _high_hurt_frame := 0
 var _body: Canvas
+var _far_arm: Canvas
 var _aura: Canvas
 var _shadow: Canvas
 var _ghost_node: Canvas
@@ -183,6 +184,9 @@ func _init() -> void:
 	_belt_mat = ShaderMaterial.new()
 	_belt_mat.shader = BELT_SHADER
 	belt.material = _belt_mat
+	_far_arm = _canvas(&"_draw_far_arm", 2)
+	_far_arm.material = _belt_mat
+	_far_arm.visible = false
 	belt.z_index = 4
 	add_child(belt)
 	weapon = Weapon.new()
@@ -789,6 +793,24 @@ func frame(delta: float, pos: Vector2, mv: Dictionary, move_t: float) -> void:
 		var count: int = bank.anims.armed_run.size()
 		frame_index = roundi(stride * count / 6.0) % count
 	if weapon.visible:
+		# Short batons need a lowered wrist. Use the kneeling chamber
+		# instead of a low kick with the hands at chin height.
+		if state == C.St.ATTACK and frame_index == 1 and weapon.carries_batons():
+			if anim == "light_down" and char_id in ["nolan", "owen", "mason"]:
+				anim = "crouch" if char_id == "mason" else "throw_u"
+				frame_index = 0
+			elif anim == "air_d" and char_id == "nolan":
+				anim = "air_n"
+		# The grab reaches with spread fingers. Close the hands on the
+		# shaft for contact, retaining each fighter's windup and recovery.
+		if state == C.St.ATTACK and frame_index == 1 and weapon.carries_staff():
+			if anim == "grab" and char_id == "gavin":
+				anim = "light1"
+			elif anim == "grab" and char_id == "jonathan":
+				anim = "throw_f"
+			elif char_id == "logan" and _move_id in ["weapon_heavy_side", "weapon_light3"]:
+				anim = "hold"
+				frame_index = 0
 		if char_id == "kaden" and _is_dual_swords() and frame_index == 1 and state == C.St.ATTACK:
 			# Present both hands ahead for the crossed finish. The turning
 			# off-hand cut instead reaches across with the other wrist.
@@ -886,6 +908,9 @@ func _present(delta: float, pos: Vector2, jitter: Vector2) -> void:
 		elif _draw_left > 0:
 			weapon.pickup_from(_draw_origin - pos, float(C.DRAW_TICKS - _draw_left) / (C.DRAW_TICKS - 1))
 	_body.visible = not hidden_body
+	_far_arm.visible = _body.visible and char_id == "kaden" and _cur.get("source_pose", "") == "a4"
+	if _far_arm.visible:
+		_far_arm.queue_redraw()
 	_aura.visible = not hidden_body and _rar_level != 0
 	_shadow.visible = show_shadow and not hidden_body
 	var r: Rect2 = _cur["rect"]
@@ -1062,6 +1087,23 @@ func _draw_frame(ci: CanvasItem, f: Dictionary, xf: Transform2D, col: Color, pad
 	var g := r.grow(pad)
 	ci.draw_set_transform_matrix(xf)
 	ci.draw_texture_rect_region(f["tex"], Rect2(Vector2(-pad, -pad), g.size), g, col, false, false)
+
+
+## Flying Crosscut has an occluded wrist behind the crossed blades.
+## Draw the far forearm in source coordinates underneath both hilts, so
+## the two painted hands, skins, outlines and costume stay in front.
+func _draw_far_arm(ci: Canvas) -> void:
+	var top := PackedVector2Array([Vector2(352,113), Vector2(366,117), Vector2(381,127), Vector2(394,139), Vector2(404,150)])
+	var underside := PackedVector2Array([Vector2(410,172), Vector2(398,168), Vector2(384,157), Vector2(368,144), Vector2(350,136)])
+	var skin := PackedColorArray()
+	for i in top.size():
+		skin.append(Color("f5b778"))
+	for i in underside.size():
+		skin.append(Color("ad623c"))
+	ci.draw_set_transform_matrix(_xf)
+	ci.draw_polygon(top + underside, skin)
+	ci.draw_polyline(top, Color("25151b"), 2.3, true)
+	ci.draw_polyline(underside, Color("25151b"), 2.3, true)
 
 
 func _draw_body(ci: Canvas) -> void:

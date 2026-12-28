@@ -1208,7 +1208,10 @@ func _touchdown(i: int, b: int, age: int) -> void:
 		if age <= 47 or victim >= 0:
 			var point := _landing_point(S[b + F_X] + S[b + F_FACING] * touchdown_speed(age), S[b + F_Y], false)
 			S[b + F_VX] = 0
-			S[b + F_X] = point[0]
+			# The nearest safe landing can switch sides across a gap. Move
+			# towards it at charge speed instead of snapping to its inset.
+			var stride := touchdown_speed(age)
+			S[b + F_X] += clampi(point[0] - S[b + F_X], -stride, stride)
 			_touchdown_settle(b, point[1])
 		elif S[b + F_GROUNDED] == 0:
 			_touchdown_settle(b, _landing_point(S[b + F_X], S[b + F_Y], false)[1])

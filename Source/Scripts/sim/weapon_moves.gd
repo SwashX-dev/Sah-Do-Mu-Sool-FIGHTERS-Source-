@@ -354,10 +354,10 @@ static func _dual_swords() -> Dictionary:
 			_hit(10, 14, [0, -150, 86, 63], 111, 39, 630, 1390, 12)],
 			{"motion": [{"at": 5, "vx": 315, "set": false}], "landing_lag": 13}),
 		"air_b": _move("Reverse Edge", "air_b", "reverse", 41, [
-			_hit(8, 12, [-44, -134, 42, 48], 110, 142, 640, 1480, 12)],
+			_hit(8, 12, [-113, -134, 111, 48], 110, 142, 640, 1480, 12)],
 			{"motion": [{"at": 3, "vx": -285, "set": false}], "landing_lag": 13}),
 		"air_u": _move("Skyward Blades", "air_u", "rise", 39, [
-			_hit(7, 13, [-10, -171, 49, 103], 94, 85, 570, 1110, 12)], {"landing_lag": 11}),
+			_hit(7, 13, [-10, -199, 81, 131], 94, 85, 570, 1110, 12)], {"landing_lag": 11}),
 		"air_d": _move("Descending Blades", "air_d", "dive", 48, [
 			_hit(10, 19, [-46, -116, 126, 62], 128, 284, 590, 1330, 16)],
 			{"motion": [{"at": 3, "vy": -95}, {"at": 10, "vx": 290, "vy": 1050}],

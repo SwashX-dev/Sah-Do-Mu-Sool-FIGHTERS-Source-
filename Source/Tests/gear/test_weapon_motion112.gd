@@ -24,7 +24,6 @@ const WORN := {"grab_hold": [C.St.GRAB_HOLD, 10, 1], "ledge": [C.St.LEDGE, 10, 0
 var passed := 0
 var failed := 0
 var log_rows: Array = []
-var limits: PackedStringArray = []
 var dumping := false
 var view: View
 var state := PackedInt64Array()
@@ -85,8 +84,6 @@ func run() -> void:
 		print("DUMP ", ProjectSettings.globalize_path("user://weapon_motion112.json"))
 	Skins.clear()
 	Bank.clear()
-	for line in limits:
-		print("LIMIT ", line)
 	print("Elapsed %.1f s" % (Time.get_ticks_msec() / 1000.0))
 	print("test_weapon_motion112: %d passed, %d failed" % [passed, failed])
 	quit(1 if failed else 0)
@@ -185,14 +182,26 @@ func attack(id: String, kit: String, move: Dictionary, loadout: Dictionary) -> v
 	var poses := {}
 	var w := view.weapon
 	var closest: Array = []
-	var highest := -INF
 	for hit: Dictionary in move.hits:
 		closest.append(INF)
 	for t in int(move.total):
 		var now := step(id, kit, move.id, t, move, loadout)
 		poses["%s/%d" % [now.anim, now.frame]] = true
 		check(now.baked or not now.stowed, "%s keeps the weapon drawn at %d" % [name, t])
-		if not now.baked:
+		if now.baked and id == "kaden" and move.id in ["weapon_air_b", "weapon_air_u", "weapon_air_f"]:
+			var hit: Dictionary = move.hits[0]
+			if t >= int(hit.from) and t <= int(hit.to):
+				var box := Rect2(float(hit.box[0]), float(hit.box[1]), float(hit.box[2]), float(hit.box[3]))
+				var crosses := false
+				for line: Array in view.current_frame().get("weapon_lines", []):
+					var a := view._xf * Vector2(line[0][0], line[0][1])
+					var b := view._xf * Vector2(line[1][0], line[1][1])
+					for j in 17:
+						crosses = crosses or box.has_point(a.lerp(b, j / 16.0))
+				check(crosses, "%s visible blade enters the active box at %d" % [name, t])
+				if move.id == "weapon_air_f":
+					check(view._far_arm.visible, "Flying Crosscut keeps the far grip connected")
+		elif not now.baked:
 			for i in (2 if w._dual else 1):
 				var grip: Vector2 = now.grip[i]
 				var anim: String = now.anim
@@ -205,7 +214,6 @@ func attack(id: String, kit: String, move: Dictionary, loadout: Dictionary) -> v
 				if t >= int(hit.from) and t <= int(hit.to):
 					var box := Rect2(float(hit.box[0]), float(hit.box[1]), float(hit.box[2]), float(hit.box[3]))
 					for i in (2 if w._dual else 1):
-						highest = maxf(highest, float(now.grip[i].y) + float(now.tip[i]))
 						for k in 13:
 							var p: Vector2 = now.grip[i] + Vector2.from_angle(now.angle[i]) * (float(now.tip[i]) * k / 12.0)
 							closest[h] = minf(closest[h], p.distance_to(p.clamp(box.position, box.end)))
@@ -215,11 +223,6 @@ func attack(id: String, kit: String, move: Dictionary, loadout: Dictionary) -> v
 		if closest[h] == INF:
 			continue
 		check(turned > 0.25, "%s weapon swings (%.2f rad)" % [name, turned])
-		if closest[h] >= 6.0 and kit == "batons" and highest < float(move.hits[h].box[1]) + 6.0:
-			# A kick with both fists at the chin. The foot fills the box and no
-			# baton angle can reach it. Reported, never counted as a pass.
-			limits.append("%s hit %d: batons end %.1f short of the box, the drawn kick makes contact" % [name, h, closest[h]])
-			continue
 		check(closest[h] < 6.0, "%s weapon enters hit region %d (%.1f)" % [name, h, closest[h]])
 
 

@@ -115,6 +115,18 @@ These isolated runs are separate from the independent results above. Initial fai
 - Expanded `tutorial/test_tutorial` initially failed 12 recovery and prompt checks. The team rerun passed all 120 checks and the tutorial UI suite reported no failures.
 - `gear/test_weapon_motion112` initially failed 38 checks, including floor clearance during rolls and low strikes missing their visible contact areas. The first sweep omitted the reinforced staff. The expanded five-kit sweep passed 131,095 checks. These measurements supplement combat tests and still need visual review.
 
-## Release checks outside this audit
+## Integrated follow-up checks
 
-The visual samples predate bake 7. Review the freshly imported outfits, Kyle's classic jacket and armed motion in the integrated build. Record native Windows and macOS packaging, a real prior-client upgrade with a disposable profile and a cross-machine match against the final artifacts. Publication, a live upgrade and physical controller compatibility remain unverified here.
+The second Windows review used imported textures for every sample. All 101 eligible fighter and outfit combinations and ten Uncommon Isaiah variants rendered in 16 poses each. All 1,600 alternate poses differed from their defaults. In the 130 comparable Isaiah samples, the green glow persisted without changing any of 208,737 sampled warm interior pixels by more than one channel level. This pass covered the sleeve and collar revisions before the final belt and edge-color corrections.
+
+The grip review led to closed-hand poses for three staff attacks, lower wrists during short baton sweeps, a connected far forearm for Flying Crosscut and corrected Reverse Edge and Skyward Blades contact areas. After those changes, all 700 sampled attack midpoints intersected their active region within the four-pixel visual tolerance. The automated motion suite passed 131,122 checks including the five short-baton cases originally excluded. Sampling a midpoint does not verify every animation frame.
+
+Owen no longer snaps horizontally when a charge crosses a gap. The integration test covered 120 platform edges with a maximum horizontal step of 32 pixels and a maximum vertical drop of 26 pixels. All 166 checks passed. The Windows save suite passed 124 checks including live lock file protection. The UI flow passed with cleanup warnings at process exit.
+
+Two isolated Windows clients played an online match from the menu, saw matching results, started a rematch and handled a guest forfeit. The host returned to the lobby alone. Both clients used local signaling and separate profiles on the same computer.
+
+At Starlit Observatory, Noel now aims for the reachable middle deck when climbing to the highest pickup. At Temple of the Falls, a five-hit match ended with two credited KOs and no self-destructs. For a short finish like this the AI suite now also requires a completed return match with hits by both fighters and at least ten hits total. Reversing the fighters at the same seed yielded 18 and 15 hits.
+
+## Platform verification
+
+The release workflow records packaging and previous-client upgrade results separately. Cross-machine matches and physical controllers remain outside the scope of these automated checks.

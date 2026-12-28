@@ -226,6 +226,14 @@ func configure_frames(bank: Dictionary) -> void:
 	_bank = bank
 
 
+func carries_batons() -> bool:
+	return _weapon_id == "batons"
+
+
+func carries_staff() -> bool:
+	return not _short
+
+
 func uses_painted_poses() -> bool:
 	return _weapon_id.is_empty()
 
@@ -448,6 +456,13 @@ func sample(move: Dictionary, t: float, anim: String, frame: int, stage: int, ti
 				swing = PI
 				if i == 1 and hit == h:
 					end += PI
+		# A short downward strike has only a few pixels of overlap at full
+		# extension. Keep it pointed inside the target through contact.
+		if _short and _action == "dive" and t >= first and t <= last:
+			swing = 0.0
+			if _grip[i].x > region.end.x:
+				# Counter the forward lean of the diving body.
+				end += 0.14
 		var windup := lerp_angle(float(_angle[i]), end - swing, load_up)
 		var cutting := lerp_angle(windup, end - 0.24 * swing, release) + swing * 0.48 * follow
 		_angle[i] = lerp_angle(cutting, float(_angle[i]), recovery)
@@ -461,6 +476,8 @@ func sample(move: Dictionary, t: float, anim: String, frame: int, stage: int, ti
 				reach += 24.0
 			_tip[i] = lerpf(float(_tip[i]), clampf(reach, _length * 0.25, _length * 0.91), contact)
 		_active[i] = t >= first - 3.0 and t <= last + 2.0
+	if _id == "logan" and move_id == "weapon_air_n" and not _short and struck.end.x < 12.0:
+		_tip[0] = maxf(_tip[0], _length * 0.83 * contact)
 	if _dual:
 		_sword_clearance(anim, frame)
 	elif not _short:

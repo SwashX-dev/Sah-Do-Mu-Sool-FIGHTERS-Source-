@@ -6,15 +6,16 @@ The newest version is at the top. The section of a version is also shown as its 
 
 Sah Do Mu Sool: FIGHTERS — Completion & Stability Update
 
-- Lantern Rain Market, Starlit Observatory and Han River Daybreak bring the arena count to 22.
+- Lantern Rain Market, Starlit Observatory and Han River Daybreak bring the arena count to 22. CPU fighters can climb to high weapon pickups using intermediate platforms.
 - Nolan, Mason, Owen and Jonathan now wear purchased outfits in matches. You keep your existing purchases.
 - The main menu now has three tabs. Fight contains the match modes, tutorial and training. Collection holds your fighters, crates, shop and statistics. More opens the Velvet Lounge, settings and exit.
 - Press Left or Right, Q or E, or the controller shoulder buttons to switch tabs. Each tab remembers your last selection.
 - Tank tops, sleeveless uniforms and tees use a fitted base layer to keep sleeves and elbows consistent across poses. Kyle can wear a crossover jacket or his exclusive quarter-zip.
 - Dropped weapons keep their original finish and length. Kaden crouches to draw his short swords from the stage.
+- Owen descends smoothly from platforms during Touchdown. Gavin resists slow effects during his ultimate. Friendly fire no longer charges either player’s meter.
 - Training keeps ultimates off when you disable them and restores the correct stamina for your equipment.
 - Equipped banners, victory poses and ultimate accents now carry through to matches and results.
-- Logan’s Skipping Thrust stays active through its intended strike. Improved weapon grips, low sweeps and Kaden’s off-hand sword positioning.
+- Logan’s Skipping Thrust stays active through its intended strike. Improved weapon grips and low sweeps. Kaden’s Reverse Edge and Skyward Blades now hit where the blades pass.
 - Tutorial lessons recover after missed ultimates and expired weapons. Short trigger taps register more reliably, and you can delete unused controller profiles.
 - Windows saves retry brief file locks. The game warns you when a profile needs a newer version or a backup fails.
 - Online matches recover more reliably from interrupted starts and rematch changes. The Velvet Lounge keeps hidden cards and pending bets private until the appropriate reveal.
