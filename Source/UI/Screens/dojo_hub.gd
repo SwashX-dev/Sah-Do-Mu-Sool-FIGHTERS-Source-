@@ -1,0 +1,463 @@
+extends "res://UI/widgets/screen.gd"
+## The open training hall. Story progress is read-only here. Drills are free practice.
+
+const Progress := preload("res://Scripts/story/story_progress.gd")
+const Custom := preload("res://Scripts/story/custom_fighter.gd")
+const Fighter := preload("res://Scripts/match/fighter_view.gd")
+const Kit := preload("res://UI/Screens/select_kit.gd")
+const STOPS := [245.0, 595.0, 960.0, 1325.0, 1675.0]
+const SIGNS := ["MY FIGHTER", "TRAINING", "MISSIONS", "CHALLENGE", "WEAPON RACK"]
+const ROUTE := [1, 4, 2, 0]
+const SPEED := Vector2(475, 215)
+const MIN_POS := Vector2(148, 770)
+const MAX_POS := Vector2(1772, 906)
+
+var _room := Node2D.new()
+var _layers: Array[Texture2D] = []
+var _player: Fighter
+var _coach: Fighter
+var _rival: Fighter
+var _foot := Vector2(960, 864)
+var _target := Vector2.ZERO
+var _auto_use := false
+var _face := 1
+var _walking := false
+var _near := 2
+var _elapsed := 0.0
+var _reduced := false
+var _cleared := 0
+var _total := 0
+var _last := ""
+var _next_title := "All missions cleared"
+var _student := ""
+var _drill := ""
+var _step := 0
+var _timer := 0.0
+var _swing := 0.0
+var _practice_start := 0.0
+var _practice_time := 0.0
+var _feedback := ""
+
+
+func _ready() -> void:
+	bg = &"none"
+	focus_mode = Control.FOCUS_ALL
+	add_child(_room)
+	for layer: String in ["sky", "far", "mid", "near", "stage"]:
+		_layers.append(T.art("res://Arenas/Dojo/%s.webp" % layer))
+	resized.connect(_layout)
+	_layout()
+
+
+func _layout() -> void:
+	_room.scale = Vector2.ONE * minf(size.x / 1920.0, size.y / 1080.0)
+	_room.position = (size - Vector2(1920, 1080) * _room.scale) * 0.5
+	queue_redraw()
+
+
+func enter(args: Dictionary = {}) -> void:
+	AudioDirector.play_music(&"dojo")
+	_reduced = T.reduced_motion()
+	var next := Progress.next_id()
+	for mission: Dictionary in Progress.missions():
+		_total += 1
+		if mission.id == next:
+			_next_title = str(mission.title)
+		if Progress.stars(mission.id) > 0:
+			_cleared += 1
+			_last = mission.id
+	var custom := Custom.active()
+	var equipped := Save.equipped()
+	var base := str(custom.get("base", equipped.get("char", "noel")))
+	_student = str(custom.get("name", Kit.char_name(base)))
+	var trainer := "noel" if base != "noel" else "owen"
+	var partner := "kyle" if base != "kyle" else "logan"
+	_coach = _fighter(trainer, Vector2(STOPS[1] - 66, 761), 1.13)
+	_rival = _fighter(partner, Vector2(STOPS[3] + 66, 761), -1.13)
+	_player = _fighter(base, _foot, 1.32, str(equipped.get("rarity", "standard")) if custom.is_empty() else "standard")
+	_player.set_gear(Kit.gear_for(base) if custom.is_empty() else custom.gear)
+	_player.set_player_color(T.player_color(0))
+	_player.z_index = 12
+	_foot.x = STOPS[clampi(int(args.get("station", 2)), 0, 4)]
+	_near = _nearest(_foot.x)
+	_place()
+	_controls()
+	set_process(true)
+
+
+func _fighter(id: String, at: Vector2, zoom: float, rarity := "standard") -> Fighter:
+	var view := Fighter.new()
+	view.preview_effects = false
+	view.position = at
+	view.floor_y = at.y
+	view.scale = Vector2(zoom, absf(zoom))
+	_room.add_child(view)
+	view.setup(id, rarity)
+	view.set_light(Color("fff6ea"), Color(1, 0.85, 0.6, 0.45), Vector2(-0.7, -0.7))
+	return view
+
+
+func first_focus() -> Control:
+	return self
+
+
+func leave() -> void:
+	exit()
+
+
+func exit() -> void:
+	set_process(false)
+	set_process_unhandled_input(false)
+
+
+func _controls() -> void:
+	if _drill == "weapon":
+		footer([[&"ui_accept", "Strike", _strike], [&"ui_cancel", "End practice", App.back]])
+	elif _drill == "shuttle":
+		footer([[&"nav", "Run to the marked station"], [&"ui_cancel", "Stop drill", App.back]])
+	else:
+		var action := "Interact"
+		if _near >= 0:
+			action = ["Edit fighter", "Talk to " + Kit.char_name(_coach.char_id), "Open missions",
+				"Talk to " + Kit.char_name(_rival.char_id), "Practice strikes"][_near]
+		var keys := [[&"nav", "Walk"], [&"ui_accept", action, _use]]
+		if not _last.is_empty():
+			keys.append([&"menu_alt", "Review last mission", _review])
+		keys.append([&"ui_cancel", "Back", App.back])
+		footer(keys)
+	prompts.z_index = 32
+
+
+func _nearest(x: float) -> int:
+	for i in STOPS.size():
+		if absf(x - STOPS[i]) <= 143.0:
+			return i
+	return -1
+
+
+func _place() -> void:
+	_player.position = _foot
+	_player.floor_y = _foot.y
+	_player.scale = Vector2(_face, 1) * lerpf(1.19, 1.39, inverse_lerp(MIN_POS.y, MAX_POS.y, _foot.y))
+
+
+func _process(delta: float) -> void:
+	if _player == null or App.is_blocked():
+		return
+	var before := _elapsed
+	_elapsed += delta
+	if not _reduced:
+		if int(before / 4.1) != int(_elapsed / 4.1):
+			_coach.play("light1", false)
+		if int(before / 5.3) != int(_elapsed / 5.3):
+			_rival.play("light_side", false)
+	if _drill == "weapon":
+		if _swing > 0.0:
+			_swing -= delta
+			if _swing <= 0.0:
+				if _step == 5:
+					_end_drill("Five clean strikes in %.1f seconds!" % _practice_time)
+					queue_redraw()
+					return
+				_player.preview_weapon()
+		else:
+			_timer += delta
+		queue_redraw()
+		return
+	var direction := Input.get_vector(&"ui_left", &"ui_right", &"ui_up", &"ui_down")
+	var old := _foot
+	if direction != Vector2.ZERO:
+		_target = Vector2.ZERO
+		_auto_use = false
+		_foot = (_foot + direction * SPEED * delta).clamp(MIN_POS, MAX_POS)
+	elif _target != Vector2.ZERO:
+		_foot = _foot.move_toward(_target, SPEED.x * delta)
+	if _foot.x != old.x:
+		_face = 1 if _foot.x > old.x else -1
+	var moving := _foot != old
+	if moving != _walking:
+		_walking = moving
+		_player.play(("run" if _drill == "shuttle" else "walk") if moving else "idle")
+	_place()
+	var station := _nearest(_foot.x)
+	if station != _near:
+		_near = station
+		if _drill.is_empty():
+			_controls()
+	if _drill == "shuttle":
+		_timer -= delta
+		if _timer <= 0.0:
+			_end_drill("Time! You reached %d of 4 stations." % _step)
+		elif _near == ROUTE[_step]:
+			_step += 1
+			AudioDirector.play_ui(&"confirm")
+			if _step == ROUTE.size():
+				_end_drill("Four stations in %.1f seconds!" % (14.0 - _timer))
+	if _foot == _target:
+		_target = Vector2.ZERO
+		if _auto_use:
+			_auto_use = false
+			_use()
+	queue_redraw()
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if App.is_blocked() or event.is_echo() or _player == null:
+		return
+	if event.is_action_pressed(&"ui_accept"):
+		get_viewport().set_input_as_handled()
+		_use()
+	elif event.is_action_pressed(&"menu_alt"):
+		get_viewport().set_input_as_handled()
+		_review()
+
+
+func _gui_input(event: InputEvent) -> void:
+	if not event is InputEventMouseButton or not event.pressed or event.button_index != MOUSE_BUTTON_LEFT:
+		return
+	if App.is_blocked() or _player == null:
+		return
+	var point: Vector2 = (event.position - _room.position) / _room.scale
+	if point.y > 950 or (point.y < 125 and _drill != "weapon"):
+		return
+	accept_event()
+	if _drill == "weapon":
+		_strike()
+		return
+	var station := _nearest(point.x)
+	_auto_use = point.y >= 414 and point.y < MIN_POS.y and station >= 0 and _drill.is_empty()
+	_target = Vector2(STOPS[station], 856) if _auto_use else point.clamp(MIN_POS, MAX_POS)
+
+
+func handle_back() -> bool:
+	if _drill.is_empty():
+		return false
+	_end_drill("")
+	return true
+
+
+func _review() -> void:
+	if not App.is_blocked() and _drill.is_empty() and not _last.is_empty():
+		App.goto(&"story", {"id": _last})
+
+
+func _use() -> void:
+	if App.is_blocked():
+		return
+	if _drill == "weapon":
+		_strike()
+		return
+	if not _drill.is_empty():
+		return
+	_target = Vector2.ZERO
+	_auto_use = false
+	_walking = false
+	_player.play("idle")
+	AudioDirector.play_ui(&"confirm")
+	match _near:
+		0:
+			App.goto(&"creator")
+		1:
+			var tip := "Start just outside reach. Step in for one clean hit, then step back out. Want me to set up the dummy?"
+			if _cleared >= 15:
+				tip = "Everyone wants the first hit today. Try blocking it. Watch how long it takes your partner to get their guard back."
+			if await App.confirm(Kit.char_name(_coach.char_id), tip, "Start training", "Keep walking"):
+				App.goto(&"training")
+		2:
+			App.goto(&"story")
+		3:
+			if await App.confirm(Kit.char_name(_rival.char_id), "Master George caught me timing my laps again. Want a turn? Reach four marked stations in 14 seconds. Start at Training.", "Run drill", "Maybe later"):
+				_drill = "shuttle"
+				_step = 0
+				_timer = 14.0
+				_controls()
+		4:
+			_drill = "weapon"
+			_face = -1
+			_place()
+			_step = 0
+			_timer = 0.0
+			_swing = 0.0
+			_practice_start = _elapsed
+			_feedback = "Strike when the marker enters the gold band"
+			_player.preview_weapon()
+			_controls()
+		_:
+			App.toast("Walk closer to a station or click its sign.")
+
+
+func _marker() -> float:
+	return fposmod(_timer * (0.85 + 0.08 * _step), 1.0)
+
+
+func _strike() -> void:
+	if _swing > 0.0 or App.is_blocked() or _drill != "weapon":
+		return
+	_swing = 0.36
+	_player.preview_weapon("light_side" if _step % 2 == 1 else "light1")
+	var offset := _marker() - 0.5
+	if absf(offset) <= 0.13:
+		_step += 1
+		_feedback = "Clean strike!"
+		AudioDirector.play_ui(&"confirm")
+		if _step == 5:
+			_practice_time = _elapsed - _practice_start
+	else:
+		_feedback = "Too early" if offset < 0 else "Too late"
+		AudioDirector.play_ui(&"back")
+	_timer = 0.0
+
+
+func _end_drill(message: String) -> void:
+	_drill = ""
+	_target = Vector2.ZERO
+	_auto_use = false
+	_walking = false
+	_player.play("idle")
+	_controls()
+	if not message.is_empty():
+		App.toast(message)
+
+
+func _draw() -> void:
+	draw_rect(Rect2(Vector2.ZERO, size), T.INK)
+	if _player == null:
+		return
+	draw_set_transform(_room.position, 0, _room.scale)
+	# Stretch only the paving, keeping the banners, roof and skyline in proportion.
+	var scene := Rect2(0, -80, 1920, 1080)
+	for i in 3:
+		draw_texture_rect(_layers[i], scene, false)
+	draw_texture_rect_region(_layers[2], Rect2(0, 752, 1920, 198), Rect2(0, 1110, 2560, 117))
+	draw_texture_rect(_layers[3], scene, false)
+	draw_rect(Rect2(0, 950, 1920, 130), T.INK)
+	draw_texture_rect_region(_layers[4], Rect2(0, 944, 1920, 27), Rect2(8, 10, 2400, 86))
+	# Sunlight and petals drifting in from the courtyard.
+	draw_colored_polygon(PackedVector2Array([Vector2(240, 124), Vector2(470, 124),
+		Vector2(980, 939), Vector2(598, 939)]), Color("fff4b818"))
+	var t := 0.0 if _reduced else _elapsed
+	for i in 24:
+		var x := fposmod(137.0 * i + t * 23.0 + 20 * sin(i + t), 1910.0)
+		var y := fposmod(213.0 * i + t * (28 + i % 11), 750.0) + 160.0
+		draw_line(Vector2(x, y), Vector2(x + cos(t + i) * 7, y + 4), Color("ffd5e4bc"), 4, true)
+	_bench()
+	_notice_board()
+	_rack()
+	for i in STOPS.size():
+		_sign(i, STOPS[i], t)
+	# This marker remains visible underneath the player even when passing another fighter.
+	var player_color := T.player_color(0)
+	draw_set_transform(_room.position + _foot * _room.scale, 0, _room.scale * Vector2(1, 0.23))
+	draw_arc(Vector2.ZERO, 85, 0, TAU, 64, Color(T.INK, 0.65), 12, true)
+	draw_arc(Vector2.ZERO, 85, 0, TAU, 64, player_color, 6, true)
+	draw_set_transform(_room.position, 0, _room.scale)
+	draw_rect(Rect2(_foot.x - 36, _foot.y + 21, 72, 28), T.INK_3)
+	_text("YOU", _foot.x, _foot.y + 42, 70, 21, T.PAPER)
+	_status()
+
+
+func _text(value: String, x: float, baseline: float, width: float, px: int, color: Color, font_id := &"display") -> void:
+	var font := T.font(font_id)
+	var fitted := Kit.fit_px(font, value, px, width)
+	draw_string(font, Vector2(x - width * 0.5, baseline), value, HORIZONTAL_ALIGNMENT_CENTER, width, fitted, color)
+
+
+func _status() -> void:
+	draw_rect(Rect2(0, 0, 1920, 125), Color("100c10"))
+	draw_rect(Rect2(0, 121, 1920, 5), T.RED)
+	draw_texture_rect(T.logo(), Rect2(66, 12, 96, 96), false)
+	_text("DOJO HALL", 315, 79, 280, 58, T.PAPER, &"poster")
+	if _drill == "shuttle":
+		_text("FOOTWORK     %d / 4" % _step, 705, 75, 390, 38, T.PAPER_DIM)
+		_text("Run to " + str(SIGNS[ROUTE[_step]]), 1185, 77, 480, 45, T.PAPER)
+		_text("%.1f s" % _timer, 1690, 82, 285, 62, T.GOLD, &"num")
+	elif _drill == "weapon":
+		_text("STRIKES    %d / 5" % _step, 650, 76, 310, 39, T.PAPER)
+		_text(_feedback, 1320, 47, 930, 28, T.PAPER, &"strong")
+		draw_rect(Rect2(870, 69, 900, 22), T.LINE)
+		draw_rect(Rect2(1203, 69, 234, 22), T.GOLD)
+		draw_rect(Rect2(864 + 900 * _marker(), 59, 12, 42), T.PAPER)
+	else:
+		_text(_student, 692, 74, 375, 34, T.PAPER_DIM, &"strong")
+		_text("MISSION BOARD", 1175, 44, 465, 23, T.PAPER_DIM, &"strong")
+		_text(_next_title, 1175, 89, 515, 37, T.PAPER)
+		_text("%d / %d CLEARED" % [_cleared, _total], 1680, 62, 320, 32, T.PAPER)
+		draw_rect(Rect2(1530, 80, 300, 7), T.LINE)
+		draw_rect(Rect2(1530, 80, 300.0 * _cleared / maxi(1, _total), 7), T.GOLD)
+
+
+func _sign(index: int, x: float, t: float) -> void:
+	var selected := index == _near
+	if _drill == "shuttle":
+		selected = index == ROUTE[_step]
+	var edge := T.PAPER if selected else T.PAPER_MUTE
+	var panel := Rect2(x - 131, 423, 262, 60)
+	draw_rect(panel.grow(3), Color(T.INK, 0.8))
+	draw_rect(panel, T.RED if selected else Color(T.INK_3, 0.92))
+	draw_rect(panel.grow(-4), edge, false, 1.5)
+	_text(SIGNS[index], x, 464, 241, 32, T.PAPER)
+	if selected:
+		var tip := 510.0 + sin(t * 4.0) * 5.0
+		draw_colored_polygon(PackedVector2Array([Vector2(x - 17, tip - 19), Vector2(x + 17, tip - 19),
+			Vector2(x, tip)]), T.RED)
+		draw_line(Vector2(x - 17, tip - 19), Vector2(x, tip), T.PAPER, 3.0, true)
+		draw_line(Vector2(x, tip), Vector2(x + 17, tip - 19), T.PAPER, 3.0, true)
+
+
+func _bench() -> void:
+	# A low wooden bench with a stack of focus pads.
+	for x: float in [165.0, 299.0]:
+		draw_rect(Rect2(x, 697, 23, 64), Color("482426"))
+		draw_rect(Rect2(x + 3, 697, 7, 62), Color("955033"))
+	draw_texture_rect_region(_layers[4], Rect2(118, 667, 250, 44), Rect2(9, 9, 2398, 208))
+	for i in 3:
+		var pad := Rect2(179 + (i % 2) * 13, 640 - i * 28, 123, 24)
+		draw_rect(pad.grow(3), T.INK_4)
+		draw_rect(pad, T.RED_DEEP if i != 1 else T.INK_3)
+		draw_rect(Rect2(pad.position, Vector2(123, 5)), T.RED_HOT if i != 1 else T.LINE)
+		draw_rect(Rect2(pad.position + Vector2(75, 1), Vector2(14, 22)), T.PAPER_DIM)
+
+
+func _notice_board() -> void:
+	for x: float in [839.0, 1057.0]:
+		draw_rect(Rect2(x, 568, 24, 195), Color("442024"))
+		draw_rect(Rect2(x + 4, 564, 7, 197), Color("9c5836"))
+	draw_rect(Rect2(813, 538, 294, 163), Color("421e20"))
+	draw_rect(Rect2(820, 545, 280, 149), Color("a35b34"))
+	draw_rect(Rect2(829, 554, 262, 130), Color("382128"))
+	draw_texture_rect_region(_layers[4], Rect2(799, 522, 322, 36), Rect2(8, 8, 2400, 202))
+	var papers := T.ui_art("panel_paper.webp")
+	for i in 3:
+		var page := Rect2(843 + 82 * i, 570, 69, 99)
+		draw_texture_rect(papers, page, false)
+		draw_circle(page.position + Vector2(35, 5), 4, T.RED_DEEP)
+		_text("%02d" % (i + 1), page.get_center().x, 624, 54, 42, T.RED_DEEP, &"num")
+		var ink := T.GOLD if _cleared >= (i + 1) * 15 else Color("805948")
+		draw_rect(Rect2(page.position.x + 11, 636, 47, 3), ink)
+		draw_rect(Rect2(page.position.x + 11, 644, 33, 3), ink)
+		if _cleared >= (i + 1) * 15:
+			_cup(page.get_center().x)
+
+
+func _cup(x: float) -> void:
+	draw_rect(Rect2(x - 18, 731, 36, 8), Color("381c18"))
+	draw_rect(Rect2(x - 4, 712, 8, 19), T.GOLD_DEEP)
+	for side: int in [-1, 1]:
+		draw_circle(Vector2(x + 13 * side, 705), 10, T.GOLD, false, 4.0, true)
+	draw_circle(Vector2(x, 704), 15, T.GOLD)
+	draw_rect(Rect2(x - 17, 693, 34, 7), Color("fff0a3"))
+
+
+func _rack() -> void:
+	for x: float in [1596.0, 1726.0]:
+		draw_rect(Rect2(x, 547, 22, 212), Color("341c22"))
+		draw_rect(Rect2(x + 3, 547, 6, 208), Color("834130"))
+		draw_rect(Rect2(x - 17, 742, 56, 19), Color("381c1a"))
+	for i in 3:
+		var y := 576.0 + i * 55.0
+		draw_rect(Rect2(1545, y, 251, 14), Color("3b1e22"))
+		draw_rect(Rect2(1548, y + 2, 245, 5), Color("dda768"))
+		draw_rect(Rect2(1560, y - 1, 58, 16), T.INK_4)
+		for j in 6:
+			draw_line(Vector2(1561 + j * 9, y), Vector2(1567 + j * 9, y + 13), T.RED, 3.0, true)
+		draw_rect(Rect2(1618, y - 6, 7, 26), T.GOLD)

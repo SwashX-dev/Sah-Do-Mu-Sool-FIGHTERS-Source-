@@ -1,0 +1,59 @@
+{
+  "schema": 1,
+  "releases": [
+    {
+      "version": "2.0.0",
+      "display_version": "2.0",
+      "name": "The Legacy Update",
+      "published": false,
+      "release_date": null,
+      "artwork": "res://Arenas/Courtyard/thumbnail.webp",
+      "new_characters": [
+        "Five fighters are planned. Natalie carries a spear, Jovanni draws a steel sword and Anne Marie fights with twin fans.",
+        "Meet George at two points in his life, as Young George with his training cane and as Master George with his curved cane."
+      ],
+      "new_features": [
+        "Create a fighter for Story Mode and follow three chapters from your first day at the dojo to the championship.",
+        "Earn stars by completing bonus objectives, then revisit earlier missions to improve your results.",
+        "Browse past updates from the main menu and read saved release announcements offline."
+      ],
+      "balance_changes": [
+        "The planned Competitive rules exclude Master George. His Grandmaster form has seven stars in Power."
+      ],
+      "bug_fixes": [
+        "Confirmed fixes will be listed after testing."
+      ],
+      "known_issues": [
+        "This preview covers work in progress. Features and fighter balance may change before release."
+      ]
+    },
+    {
+      "version": "1.1.2",
+      "name": "Completion & Stability Update",
+      "published": true,
+      "release_date": "2026-12-28",
+      "artwork": "res://Arenas/Market/thumbnail.webp",
+      "new_characters": [
+        "No new fighters in this update. Nolan, Mason, Owen and Jonathan now wear your purchased outfits in matches."
+      ],
+      "new_features": [
+        "Lantern Rain Market, Starlit Observatory and Han River Daybreak bring the arena count to 22.",
+        "Switch between Fight, Collection and More with Left and Right, Q and E or the shoulder buttons. Each tab remembers your selection.",
+        "Kyle gains a crossover jacket and an exclusive quarter-zip. Equipped banners, victory poses and ultimate accents carry into matches and results."
+      ],
+      "balance_changes": [
+        "Friendly fire no longer charges either fighter’s ultimate. Gavin resists slow effects during his ultimate.",
+        "Logan’s Skipping Thrust stays active through the strike. Kaden’s Reverse Edge and Skyward Blades hit along the path of his swords."
+      ],
+      "bug_fixes": [
+        "Dropped weapons keep their finish and length. CPU fighters use intermediate platforms to reach high pickups.",
+        "Training respects disabled ultimates and restores stamina for your equipment. Tutorial lessons recover after a missed ultimate or an expired weapon.",
+        "Windows saves retry temporary file locks. Online matches recover more reliably from interrupted starts and rematch changes.",
+        "The Velvet Lounge keeps hidden cards and pending bets private until the reveal."
+      ],
+      "known_issues": [
+        "Everyone in an online room needs the same game version. If you cannot join, check that all players have updated."
+      ]
+    }
+  ]
+}

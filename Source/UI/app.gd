@@ -20,6 +20,8 @@ const MATCH_SCENE := "res://Scripts/match/match_view.tscn"
 const LOCAL_SESSION := "res://Scripts/match/local_session.gd"
 ## Fallback targets when there is no history.
 const PARENT: Dictionary = {
+	&"story": &"menu", &"creator": &"story", &"dojo_hub": &"story", &"story_match": &"story",
+	&"daily": &"menu", &"patch_notes": &"menu",
 	&"menu": &"title", &"online": &"menu", &"lobby": &"online", &"select": &"menu", &"results": &"menu",
 	&"collection": &"menu", &"crates": &"menu", &"training": &"menu", &"stats": &"menu", &"settings": &"menu",
 	&"credits": &"settings", &"shop": &"menu", &"tutorial": &"menu", &"lounge": &"menu", &"battle": &"menu",

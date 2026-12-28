@@ -1,0 +1,252 @@
+{
+  "title": "The New Student",
+  "missions": [
+    {
+      "id": "c1m01",
+      "title": "First Day at the Dojo",
+      "kind": "duel",
+      "opponents": ["owen"],
+      "arena": "dojo",
+      "goal": 1,
+      "bonus": "Land a 3-hit combo",
+      "reward": 100,
+      "objective": "Win a friendly welcome match against Owen.",
+      "dialogue": [
+        {"speaker": "Master George", "text": "Welcome. Shoes by the door, bag on the bench. Owen, show our new student how we say hello."},
+        {"speaker": "Owen", "text": "We say hello by sparring. It saves a lot of small talk."},
+        {"speaker": "You", "text": "Works for me. Do I get a warm-up?"},
+        {"speaker": "Owen", "text": "This is the warm-up."}
+      ]
+    },
+    {
+      "id": "c1m02",
+      "title": "Learning the Fundamentals",
+      "kind": "hits",
+      "opponents": ["noel"],
+      "arena": "courtyard",
+      "goal": 10,
+      "bonus": "Finish without using an ultimate",
+      "reward": 110,
+      "objective": "Land 10 clean hits on Noel.",
+      "dialogue": [
+        {"speaker": "Noel", "text": "Forget the fancy stuff for now. Step in, strike, step out. Ten times."},
+        {"speaker": "You", "text": "Just ten?"},
+        {"speaker": "Noel", "text": "Ten that land. I'm not going to stand here and hold still for you."}
+      ]
+    },
+    {
+      "id": "c1m03",
+      "title": "Noel's Training Challenge",
+      "kind": "combo",
+      "opponents": ["noel"],
+      "arena": "blossoms",
+      "goal": 3,
+      "bonus": "Finish in 90 seconds",
+      "reward": 120,
+      "objective": "Land a 3-hit combo on Noel.",
+      "dialogue": [
+        {"speaker": "Noel", "text": "Your single hits are fine. Now connect them. Three in a row, no gaps."},
+        {"speaker": "Kyle", "text": "Only three? I do three before breakfast."},
+        {"speaker": "Noel", "text": "And your stance falls apart by lunch. Basics first, then speed."},
+        {"speaker": "Kyle", "text": "Come find me after this, new student. We'll see who's right."}
+      ]
+    },
+    {
+      "id": "c1m04",
+      "title": "Kyle's Speed Drill",
+      "kind": "survive",
+      "opponents": ["kyle"],
+      "arena": "rooftop",
+      "goal": 40,
+      "bonus": "Block at least one strike",
+      "reward": 130,
+      "objective": "Stay in the match against Kyle for 40 seconds.",
+      "dialogue": [
+        {"speaker": "Kyle", "text": "Simple drill. I attack for forty seconds, and you try to still be here at the end."},
+        {"speaker": "You", "text": "Any advice?"},
+        {"speaker": "Kyle", "text": "Block early. If you wait until you see it, you're already late."}
+      ]
+    },
+    {
+      "id": "c1m05",
+      "title": "Logan's Mobility Test",
+      "kind": "hits",
+      "opponents": ["logan"],
+      "arena": "mist",
+      "goal": 14,
+      "bonus": "Land a 3-hit combo",
+      "reward": 140,
+      "objective": "Chase Logan across the platforms and land 14 hits.",
+      "dialogue": [
+        {"speaker": "Logan", "text": "Kyle says speed wins. Noel says basics win. Neither of them can catch me up here."},
+        {"speaker": "You", "text": "So I hit you fourteen times and we call it a draw?"},
+        {"speaker": "Logan", "text": "If you can get up here fourteen times, I'll call it whatever you want."}
+      ]
+    },
+    {
+      "id": "c1m06",
+      "title": "Gavin's Close-Range Challenge",
+      "kind": "damage",
+      "opponents": ["gavin"],
+      "arena": "temple",
+      "goal": 80,
+      "bonus": "Finish without using an ultimate",
+      "reward": 150,
+      "objective": "Deal 80% damage to Gavin.",
+      "dialogue": [
+        {"speaker": "Gavin", "text": "Everyone here loves to run around. Muay Thai is easier to explain. Stand close."},
+        {"speaker": "You", "text": "How close?"},
+        {"speaker": "Gavin", "text": "If you're asking, closer. Elbows and knees don't travel far, so make yours count first."}
+      ]
+    },
+    {
+      "id": "c1m07",
+      "title": "Learning to Recover",
+      "kind": "recovery",
+      "opponents": ["kaden"],
+      "arena": "forest",
+      "goal": 3,
+      "bonus": "Finish in 120 seconds",
+      "reward": 160,
+      "objective": "Get back to the stage 3 times after leaving the edge.",
+      "dialogue": [
+        {"speaker": "Kaden", "text": "Everybody gets knocked off sooner or later. The good ones make coming back look planned."},
+        {"speaker": "You", "text": "And the rest?"},
+        {"speaker": "Kaden", "text": "They use everything at once and panic. Save your second jump, then aim for the ledge."},
+        {"speaker": "Master George", "text": "Three good returns, please. Falling is allowed. Staying down there is not."}
+      ]
+    },
+    {
+      "id": "c1m08",
+      "title": "Nolan's Sparring Match",
+      "kind": "duel",
+      "opponents": ["nolan"],
+      "arena": "harbor",
+      "goal": 1,
+      "bonus": "Finish with under 60% damage",
+      "reward": 170,
+      "objective": "Defeat Nolan in a one-on-one match.",
+      "dialogue": [
+        {"speaker": "Nolan", "text": "I've been watching you train. A bit of Noel, a bit of Kyle, and something that might be Gavin."},
+        {"speaker": "You", "text": "Is that a problem?"},
+        {"speaker": "Nolan", "text": "No, it's what I do. So now we find out which of us copies better."}
+      ]
+    },
+    {
+      "id": "c1m09",
+      "title": "Mason's Defensive Lesson",
+      "kind": "protect",
+      "opponents": ["gavin", "owen"],
+      "arena": "citadel",
+      "goal": 45,
+      "bonus": "Block at least one strike",
+      "reward": 180,
+      "objective": "Protect your teammate from Gavin and Owen for 45 seconds.",
+      "dialogue": [
+        {"speaker": "Mason", "text": "Anyone can guard themselves. Guarding someone else means you have to pay attention."},
+        {"speaker": "Owen", "text": "Gavin and I volunteered to be the problem."},
+        {"speaker": "Mason", "text": "They volunteered very quickly. Stay between them and your teammate."}
+      ]
+    },
+    {
+      "id": "c1m10",
+      "title": "Isaiah's Knockback Demonstration",
+      "kind": "survive",
+      "opponents": ["isaiah"],
+      "arena": "summit",
+      "goal": 60,
+      "bonus": "Block at least one strike",
+      "reward": 190,
+      "objective": "Withstand Isaiah's heavy hits for 60 seconds.",
+      "dialogue": [
+        {"speaker": "Isaiah", "text": "They've all had their say about speed and footwork. My argument is shorter."},
+        {"speaker": "You", "text": "Let me guess. You hit things."},
+        {"speaker": "Isaiah", "text": "Once, usually. Keep to the middle, and don't let me line one up near the edge."}
+      ]
+    },
+    {
+      "id": "c1m11",
+      "title": "Staff Training",
+      "kind": "weapon",
+      "opponents": ["jonathan"],
+      "arena": "reeds",
+      "goal": 1,
+      "bonus": "Pick up a weapon",
+      "reward": 200,
+      "objective": "Defeat Jonathan in a weapons match.",
+      "dialogue": [
+        {"speaker": "Jonathan", "text": "First rule of the staff: know where both ends are. Ask Logan about the ceiling light."},
+        {"speaker": "Logan", "text": "That light was already loose."},
+        {"speaker": "Jonathan", "text": "Second rule: use the reach. If I can touch you and you can't touch me, move."}
+      ]
+    },
+    {
+      "id": "c1m12",
+      "title": "The First Team Battle",
+      "kind": "team",
+      "opponents": ["logan", "nolan"],
+      "arena": "bridge",
+      "goal": 1,
+      "bonus": "Finish with under 60% damage",
+      "reward": 220,
+      "objective": "Win a two-on-two match against Logan and Nolan.",
+      "dialogue": [
+        {"speaker": "Master George", "text": "I have heard the word \"best\" eleven times this morning. Today you will work in pairs."},
+        {"speaker": "Nolan", "text": "Logan takes the high ground and I cover the rest. We've got this planned."},
+        {"speaker": "Logan", "text": "We've got half of it planned."},
+        {"speaker": "You", "text": "That's half more than us. Let's go."}
+      ]
+    },
+    {
+      "id": "c1m13",
+      "title": "Owen's Endurance Challenge",
+      "kind": "ffa",
+      "opponents": ["owen", "isaiah", "mason"],
+      "arena": "glacier",
+      "goal": 1,
+      "bonus": "Land a 3-hit combo",
+      "reward": 240,
+      "objective": "Be the last fighter standing against Owen, Isaiah and Mason.",
+      "dialogue": [
+        {"speaker": "Owen", "text": "No teams, no turns. Whoever still has legs at the end wins."},
+        {"speaker": "Mason", "text": "I plan to stand in a corner and let you all get tired."},
+        {"speaker": "Isaiah", "text": "I plan to visit that corner."},
+        {"speaker": "Owen", "text": "See, this is why I like endurance day. Pace yourself, new student."}
+      ]
+    },
+    {
+      "id": "c1m14",
+      "title": "The Instructor Evaluation",
+      "kind": "gauntlet",
+      "opponents": ["noel", "gavin", "jonathan"],
+      "arena": "falls",
+      "goal": 3,
+      "bonus": "Finish without using an ultimate",
+      "reward": 280,
+      "objective": "Defeat Noel, Gavin and Jonathan one after another.",
+      "dialogue": [
+        {"speaker": "Master George", "text": "Three opponents, three distances. Do not show me their styles. Show me yours."},
+        {"speaker": "Noel", "text": "I'm up first. I'll know if you skipped your basics."},
+        {"speaker": "You", "text": "And if I pass?"},
+        {"speaker": "Master George", "text": "Then Kyle has asked for a word. A fast one, I expect."}
+      ]
+    },
+    {
+      "id": "c1m15",
+      "title": "First Trial: Kyle",
+      "kind": "duel",
+      "opponents": ["kyle"],
+      "arena": "skyline",
+      "goal": 1,
+      "bonus": "Finish in 120 seconds",
+      "reward": 400,
+      "objective": "Defeat Kyle at full speed to pass your first trial.",
+      "dialogue": [
+        {"speaker": "Kyle", "text": "That drill on the rooftop? I was being polite. This is my real pace."},
+        {"speaker": "You", "text": "Good. I've been taking notes from everyone you argue with."},
+        {"speaker": "Kyle", "text": "Then let's settle it. Guard the rush, find the gap, and don't blink."},
+        {"speaker": "Master George", "text": "Whoever wins, the mats still need sweeping. Begin."}
+      ]
+    }
+  ]
+}

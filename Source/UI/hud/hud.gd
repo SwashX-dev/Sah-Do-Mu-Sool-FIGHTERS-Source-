@@ -117,6 +117,9 @@ func _layout() -> void:
 
 func _build_rules() -> void:
 	_rule_labels.clear()
+	if cfg.get("campaign", false):
+		# Mission objectives occupy the usual rules panel.
+		return
 	var armed := bool(cfg.get("weapons", true))
 	var balanced := bool(cfg.get("balanced", false))
 	var bonuses := bool(cfg.get("bonuses", true))

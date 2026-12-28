@@ -108,6 +108,11 @@ func _build() -> void:
 		push_error("Unknown arena '%s'" % arena_id)
 		return
 	var loadouts: Array[Dictionary] = content.call(&"loadouts_for", cfg)
+	if cfg.get("campaign", false) and not online:
+		for index in loadouts.size():
+			var seat: Dictionary = cfg.players[index]
+			if seat.has("story_build"):
+				loadouts[index] = load("res://Scripts/story/story_build.gd").compile_player(seat)
 	sim = Sim.new()
 	sim.setup(cfg, loadouts, arena)
 	if session == null:

@@ -1,0 +1,249 @@
+{
+  "title": "The Dojo Championship",
+  "missions": [
+    {
+      "id": "c3m01",
+      "title": "Tournament Registration",
+      "kind": "hits",
+      "opponents": ["noel"],
+      "arena": "dojo",
+      "goal": 15,
+      "bonus": "Land a 3-hit combo",
+      "reward": 300,
+      "objective": "Land 15 hits on Noel to earn your place in the bracket.",
+      "dialogue": [
+        {"speaker": "Master George", "text": "You have all argued about who is best for weeks. So we will hold a championship, and I will enjoy the quiet afterward."},
+        {"speaker": "Noel", "text": "I'm running registration. Fifteen clean hits on me and your name goes on the board."},
+        {"speaker": "You", "text": "Everyone else just signed a form."},
+        {"speaker": "Noel", "text": "Everyone else showed up on time."}
+      ]
+    },
+    {
+      "id": "c3m02",
+      "title": "The Qualifying Round",
+      "kind": "ffa",
+      "opponents": ["noel", "gavin", "kyle"],
+      "arena": "courtyard",
+      "goal": 1,
+      "bonus": "Finish without using an ultimate",
+      "reward": 310,
+      "objective": "Be the last fighter standing in a four-way qualifier.",
+      "dialogue": [
+        {"speaker": "Gavin", "text": "Four in, one through. I like those odds."},
+        {"speaker": "Kyle", "text": "You liked your odds last week too."},
+        {"speaker": "Gavin", "text": "Last week I slipped. There was a towel on the floor."},
+        {"speaker": "Noel", "text": "It was your towel. Places, everyone."}
+      ]
+    },
+    {
+      "id": "c3m03",
+      "title": "Nolan and Logan",
+      "kind": "team",
+      "opponents": ["nolan", "logan"],
+      "arena": "bridge",
+      "goal": 1,
+      "bonus": "Finish in 120 seconds",
+      "reward": 320,
+      "objective": "Work with your partner to win the doubles match against Nolan and Logan.",
+      "dialogue": [
+        {"speaker": "Logan", "text": "We've got a system. I go high, Nolan goes low."},
+        {"speaker": "Nolan", "text": "I thought I was going high."},
+        {"speaker": "Logan", "text": "We've got most of a system."}
+      ]
+    },
+    {
+      "id": "c3m04",
+      "title": "Defensive Specialist",
+      "kind": "damage",
+      "opponents": ["mason"],
+      "arena": "citadel",
+      "goal": 100,
+      "bonus": "Finish with under 60% damage",
+      "reward": 330,
+      "objective": "Break through Mason's guard and deal 100% damage.",
+      "dialogue": [
+        {"speaker": "Mason", "text": "I don't need to beat you. I just need you to get tired and make a mistake."},
+        {"speaker": "You", "text": "What if I don't?"},
+        {"speaker": "Mason", "text": "Then I packed a snack for nothing. Try a grab when I turtle up. Most people forget."}
+      ]
+    },
+    {
+      "id": "c3m05",
+      "title": "Owen's Challenge",
+      "kind": "survive",
+      "opponents": ["owen"],
+      "arena": "canyon",
+      "goal": 75,
+      "bonus": "Block at least one strike",
+      "reward": 340,
+      "objective": "Stay in the match against Owen for 75 seconds.",
+      "dialogue": [
+        {"speaker": "Owen", "text": "Remember your first day? That was the warm-up."},
+        {"speaker": "You", "text": "You said that then, too."},
+        {"speaker": "Owen", "text": "Well, now you're warm. Seventy-five seconds. I'm not holding back this time."}
+      ]
+    },
+    {
+      "id": "c3m06",
+      "title": "Isaiah's Knockback Arena",
+      "kind": "recovery",
+      "opponents": ["isaiah"],
+      "arena": "skyline",
+      "goal": 4,
+      "bonus": "Finish in 120 seconds",
+      "reward": 350,
+      "objective": "Get launched off the stage and make it back 4 times.",
+      "dialogue": [
+        {"speaker": "Isaiah", "text": "I picked this arena myself. Great view. You'll be seeing a lot of it."},
+        {"speaker": "You", "text": "From the edge, I'm guessing."},
+        {"speaker": "Isaiah", "text": "From past the edge. Come back four times and I'll be impressed. Save a jump for the end."}
+      ]
+    },
+    {
+      "id": "c3m07",
+      "title": "Anne Marie's Trial",
+      "kind": "combo",
+      "opponents": ["annemarie"],
+      "arena": "blossoms",
+      "goal": 6,
+      "bonus": "Finish in 90 seconds",
+      "reward": 370,
+      "objective": "Land a 6-hit combo on Anne Marie.",
+      "dialogue": [
+        {"speaker": "Anne Marie", "text": "You hit hard enough. What I want to see is rhythm. Six in a row, each one setting up the next."},
+        {"speaker": "You", "text": "And if I drop it at five?"},
+        {"speaker": "Anne Marie", "text": "Then you start again from one, and I get to use the fans."}
+      ]
+    },
+    {
+      "id": "c3m08",
+      "title": "The SWAT Team Battle",
+      "kind": "protect",
+      "opponents": ["gavin", "mason"],
+      "arena": "harbor",
+      "goal": 60,
+      "bonus": "Block at least one strike",
+      "reward": 390,
+      "objective": "Keep your teammate in the match for 60 seconds against the SWAT team.",
+      "dialogue": [
+        {"speaker": "Gavin", "text": "SWAT team, in position. Mason, check your radio."},
+        {"speaker": "Mason", "text": "It's a walkie-talkie from the lost and found, and you're standing right next to me."},
+        {"speaker": "Master George", "text": "The rule is simple. They go after your teammate. You make sure that goes badly for them."}
+      ]
+    },
+    {
+      "id": "c3m09",
+      "title": "Jonathan's Quarterfinal",
+      "kind": "weapon",
+      "opponents": ["jonathan"],
+      "arena": "palace",
+      "goal": 1,
+      "bonus": "Pick up a weapon",
+      "reward": 410,
+      "objective": "Win a weapons match against Jonathan to reach the semifinals.",
+      "dialogue": [
+        {"speaker": "Jonathan", "text": "Quarterfinals are weapons only. I promise I didn't write the rules."},
+        {"speaker": "You", "text": "Your handwriting is on the rule sheet."},
+        {"speaker": "Jonathan", "text": "I copied them out neatly. Stay at the end of my reach and this will be a short one."}
+      ]
+    },
+    {
+      "id": "c3m10",
+      "title": "Jovanni's Semifinal",
+      "kind": "duel",
+      "opponents": ["jovanni"],
+      "arena": "tide",
+      "goal": 1,
+      "bonus": "Finish without using an ultimate",
+      "reward": 440,
+      "objective": "Defeat Jovanni and earn a place in the final rounds.",
+      "dialogue": [
+        {"speaker": "Jovanni", "text": "I watched your quarterfinal. You drop your guard after a big swing."},
+        {"speaker": "You", "text": "You're telling me before the match?"},
+        {"speaker": "Jovanni", "text": "I want to beat you at your best. Also, now you'll be thinking about it the whole time."}
+      ]
+    },
+    {
+      "id": "c3m11",
+      "title": "Natalie's High Honor Trial",
+      "kind": "damage",
+      "opponents": ["natalie"],
+      "arena": "observatory",
+      "goal": 120,
+      "bonus": "Finish in 120 seconds",
+      "reward": 470,
+      "objective": "Deal 120% damage to Natalie to pass the High Honor Trial.",
+      "dialogue": [
+        {"speaker": "Natalie", "text": "High Honor isn't about winning. It's about whether you keep your form when you're under pressure."},
+        {"speaker": "You", "text": "And where does the pressure come from?"},
+        {"speaker": "Natalie", "text": "Me. Bow first, then show me what you've learned."}
+      ]
+    },
+    {
+      "id": "c3m12",
+      "title": "The Instructor Championship",
+      "kind": "gauntlet",
+      "opponents": ["kyle", "kaden", "natalie"],
+      "arena": "summit",
+      "goal": 3,
+      "bonus": "Finish with under 60% damage",
+      "reward": 520,
+      "objective": "Defeat Kyle, Kaden and Natalie one after another.",
+      "dialogue": [
+        {"speaker": "Kyle", "text": "I'm up first, so this might be over quickly."},
+        {"speaker": "Kaden", "text": "You said that at the first trial. I was there. I brought popcorn."},
+        {"speaker": "Natalie", "text": "Focus, please. Three instructors, one after another. Pace yourself, because we won't."}
+      ]
+    },
+    {
+      "id": "c3m13",
+      "title": "George's Earlier Years",
+      "kind": "duel",
+      "opponents": ["younggeorge"],
+      "arena": "temple",
+      "goal": 1,
+      "bonus": "Land a 3-hit combo",
+      "reward": 560,
+      "objective": "Win the exhibition match against Young George.",
+      "dialogue": [
+        {"speaker": "Master George", "text": "Before the final, a little history. This exhibition shows how I fought when I was starting out."},
+        {"speaker": "Young George", "text": "Is this the challenger? Good. I've been practicing one kick all month."},
+        {"speaker": "You", "text": "Just the one?"},
+        {"speaker": "Young George", "text": "It's a very good kick."}
+      ]
+    },
+    {
+      "id": "c3m14",
+      "title": "A Challenge from the Master",
+      "kind": "hits",
+      "opponents": ["mastergeorge"],
+      "arena": "caldera",
+      "goal": 10,
+      "bonus": "Finish without using an ultimate",
+      "reward": 620,
+      "objective": "Land 10 hits on Master George.",
+      "dialogue": [
+        {"speaker": "Master George", "text": "You do not have to beat me today. Touch me ten times. That is all."},
+        {"speaker": "Owen", "text": "My record is four."},
+        {"speaker": "Master George", "text": "Three. One of those was my sleeve."}
+      ]
+    },
+    {
+      "id": "c3m15",
+      "title": "Final Evaluation \u2014 Master George",
+      "kind": "survive",
+      "opponents": ["mastergeorge"],
+      "arena": "dojo",
+      "goal": 90,
+      "bonus": "Block at least one strike",
+      "reward": 1000,
+      "objective": "Stay in the match against Master George for 90 seconds.",
+      "dialogue": [
+        {"speaker": "Master George", "text": "Same floor as your first day. Ninety seconds. Block, move, recover. Use everything they taught you."},
+        {"speaker": "You", "text": "And if I try to win?"},
+        {"speaker": "Master George", "text": "Then I will be delighted, and very surprised. Either way, rest up after. Another dojo has already asked about a team event."},
+        {"speaker": "Kyle", "text": "Wait, what team event?"}
+      ]
+    }
+  ]
+}

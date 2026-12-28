@@ -77,9 +77,9 @@ func _run() -> void:
 	await key(KEY_SPACE, 32)
 	await idle(6)
 	check(current() == "menu", "any key leaves the title (%s)" % current())
-	check(focus_text() == "Play Online", "menu focuses Play Online (%s)" % focus_text())
-	for group: Array in [["Play Online", "Single Player", "Local Multiplayer", "Custom Match", "Tutorial", "Training"], ["My Fighters", "Open Crates", "Shop", "Statistics"], ["The Velvet Lounge", "Settings", "Exit Game"]]:
-		if group[0] != "Play Online":
+	check(focus_text() == "Story Mode", "menu focuses Story Mode (%s)" % focus_text())
+	for group: Array in [["Story Mode", "Play Online", "Single Player", "Local Multiplayer", "Custom Match", "Tutorial", "Training"], ["My Fighters", "Create Fighter", "Daily Reward", "Open Crates", "Shop", "Statistics"], ["The Velvet Lounge", "Patch Notes", "Settings", "Exit Game"]]:
+		if group[0] != "Story Mode":
 			await key(KEY_RIGHT)
 		for i in group.size():
 			if i > 0:

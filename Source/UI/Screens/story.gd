@@ -1,0 +1,599 @@
+extends "res://UI/widgets/screen.gd"
+## Campaign browser and pre-match conversations. Progress belongs to StoryProgress.
+
+const StoryProgress := preload("res://Scripts/story/story_progress.gd")
+const Stars := preload("res://UI/widgets/stars.gd")
+const Cycler := preload("res://UI/widgets/cycler.gd")
+const CHAPTER_TITLES := ["The New Student", "The Rivalry", "The Dojo Championship"]
+const MISSION_TYPES := {
+	"duel": "Duel", "hits": "Strike drill", "damage": "Damage target", "survive": "Survival",
+	"combo": "Combo drill", "recovery": "Recovery", "weapon": "Weapon training",
+	"team": "Team battle", "ffa": "Free-for-all", "protect": "Protect your partner",
+	"gauntlet": "Gauntlet"
+}
+const LEVELS := [
+	["easy", "Casual"], ["normal", "Normal"], ["hard", "Advanced"],
+	["expert", "Instructor"], ["nightmare", "Grandmaster"]
+]
+
+static var _level := "normal"
+var _chapters: Array[Array] = []
+var _tabs: Array[Button] = []
+var _rows: Array[Button] = []
+var _chapter := 0
+var _selected := -1
+var _next := ""
+var _mission: Dictionary = {}
+var _heading: HBoxContainer
+var _browser: VBoxContainer
+var _list: VBoxContainer
+var _scroll: ScrollContainer
+var _resume: Button
+var _art: Control
+var _kind: Label
+var _title: Label
+var _venue: Label
+var _objective: Label
+var _bonus: Label
+var _reward: Label
+var _play: Button
+var _read: Button
+var _difficulty: Control
+var _conversation: VBoxContainer
+var _scene: Control
+var _speaker: Label
+var _speech: Label
+var _counter: Label
+var _previous: Button
+var _advance: Button
+var _line := 0
+var _lines: Array = []
+var _portrait := ""
+var _scenery: Array[Texture2D] = []
+var _arena_id := ""
+var _instructors: Dictionary = {}
+
+
+func _ready() -> void:
+	bg = &"dim"
+
+
+func enter(args: Dictionary) -> void:
+	AudioDirector.play_music(&"menu")
+	_instructors = Content.read_json("res://Data/Story/instructors.json")
+	_next = StoryProgress.next_id()
+	var target := str(args.get("id", _next))
+	var missions := StoryProgress.missions()
+	var groups := {}
+	var cleared := 0
+	var earned := 0
+	for m: Dictionary in missions:
+		var key := str(m.id).get_slice("m", 0)
+		if not groups.has(key):
+			groups[key] = _chapters.size()
+			_chapters.append([])
+		_chapters[groups[key]].append(m)
+		var score := StoryProgress.stars(m.id)
+		cleared += int(score > 0)
+		earned += score
+	_heading = header("Story Mode")
+	_heading.add_child(T.label("%d / %d cleared" % [cleared, missions.size()], &"small", T.PAPER_DIM))
+	_heading.add_child(T.label("%d / %d stars" % [earned, missions.size() * 3], &"label", T.GOLD))
+	_heading.add_child(Btn.make("My Fighter", &"secondary", func() -> void: App.goto(&"creator")))
+	_heading.add_child(Btn.make("Dojo Hub", &"secondary", func() -> void: App.goto(&"dojo_hub")))
+	var content := body(0, 166)
+	_browser = T.vbox(18)
+	content.add_child(_browser)
+	_browser_prompts()
+	if _chapters.is_empty():
+		_browser.add_child(T.label("No story missions available.", &"h3"))
+		return
+	var chapters := T.hbox(10)
+	_browser.add_child(chapters)
+	for i in _chapters.size():
+		var group := _chapters[i]
+		var count := 0
+		for m: Dictionary in group:
+			count += int(StoryProgress.stars(m.id) > 0)
+		var label_text: String = CHAPTER_TITLES[i] if i < CHAPTER_TITLES.size() else "Chapter %d" % (i + 1)
+		var chapter_title := str(group[0].get("chapter_title", label_text))
+		var tab := _choice("%02d    %s" % [i + 1, chapter_title.to_upper()], 26, 18, 182)
+		tab.name = "Chapter%d" % (i + 1)
+		tab.custom_minimum_size.y = 70
+		tab.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		var bosses: Array = group[-1].get("opponents", [])
+		var boss := str(bosses[0]) if not bosses.is_empty() else ""
+		tab.draw.connect(_draw_badge.bind(tab, count, group.size(), boss))
+		tab.pressed.connect(_open_chapter.bind(i))
+		chapters.add_child(tab)
+		_tabs.append(tab)
+	var columns := T.hbox(26)
+	columns.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_browser.add_child(columns)
+	var nav := T.vbox(14)
+	nav.custom_minimum_size.x = 610
+	columns.add_child(nav)
+	_list = T.vbox(3)
+	_scroll = T.scroll(_list)
+	nav.add_child(_scroll)
+	_resume = Btn.make("Continue Story", &"secondary", _continue_story)
+	_resume.visible = not _next.is_empty() and cleared < missions.size()
+	nav.add_child(_resume)
+	_build_brief(columns)
+	_build_conversation()
+	if not _find_mission(target) and not _find_mission(_next):
+		_open_chapter(0, 0, false)
+
+
+func _browser_prompts() -> void:
+	footer([[&"nav", "Move"], [&"ui_accept", "Select"],
+		[&"menu_tab_prev", "Previous chapter", _step_chapter.bind(-1)],
+		[&"menu_tab_next", "Next chapter", _step_chapter.bind(1)],
+		[&"ui_cancel", "Back", App.back]])
+
+
+func _choice(caption: String, px: int, left: int, right: int) -> Button:
+	var b := Button.new()
+	b.text = caption
+	b.tooltip_text = caption
+	b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	b.clip_text = true
+	b.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	b.add_theme_font_override(&"font", T.font(&"display" if px > 24 else &"strong"))
+	b.add_theme_font_size_override(&"font_size", mini(T.scaled(px), px + 5))
+	for state: StringName in [&"normal", &"hover", &"pressed", &"focus"]:
+		var box := T.flat(T.INK_4 if state == &"hover" else T.INK_3, 0, 4)
+		if state == &"pressed":
+			box.bg_color = T.RED_DEEP
+		elif state == &"focus":
+			box = T.outlined(Color.TRANSPARENT, T.PAPER, 2)
+		box.content_margin_left = left
+		box.content_margin_right = right
+		b.add_theme_stylebox_override(state, box)
+	return b
+
+
+func _paint_choice(b: Button, active: bool) -> void:
+	for state: StringName in [&"normal", &"hover"]:
+		var box := b.get_theme_stylebox(state) as StyleBoxFlat
+		box.bg_color = T.RED_DEEP if active else (T.INK_3 if state == &"normal" else T.INK_4)
+		box.border_color = T.RED_HOT
+		box.border_width_left = 6 if active else 0
+	b.queue_redraw()
+
+
+func _draw_badge(b: Button, count: int, total: int, boss: String) -> void:
+	var full := count == total
+	var color := T.GOLD if full else T.PAPER_DIM
+	var side := b.size.y - 6
+	_draw_bust(b, boss, Rect2(b.size.x - 174, 3, side, side))
+	var badge := Rect2(b.size.x - 94, b.size.y * 0.5 - 17, 80, 34)
+	b.draw_rect(badge, Color(T.INK, 0.52))
+	if full:
+		b.draw_rect(badge, color, false, 1.5)
+	var caption := "CLEAR" if full else "%d / %d" % [count, total]
+	b.draw_string(T.font(&"num"), badge.position + Vector2(0, 25), caption, HORIZONTAL_ALIGNMENT_CENTER, 80, 21, color)
+	b.draw_rect(Rect2(0, b.size.y - 4, b.size.x * count / float(total), 4), color)
+
+
+func _find_mission(id: String) -> bool:
+	for i in _chapters.size():
+		for j in _chapters[i].size():
+			if _chapters[i][j].id == id:
+				_open_chapter(i, j, false)
+				return true
+	return false
+
+
+func _open_chapter(index: int, row: int = -1, focus: bool = true) -> void:
+	_chapter = index
+	_selected = -1
+	for i in _tabs.size():
+		_paint_choice(_tabs[i], i == index)
+		_tabs[i].focus_neighbor_bottom = NodePath()
+	for old in _rows:
+		_list.remove_child(old)
+		old.queue_free()
+	_rows.clear()
+	_scroll.scroll_vertical = 0
+	var group := _chapters[index]
+	var preferred := 0
+	for i in group.size():
+		var m: Dictionary = group[i]
+		var score := StoryProgress.stars(m.id)
+		var available := StoryProgress.unlocked(m.id)
+		if m.id == _next:
+			preferred = i
+		var b := _choice(str(m.title), 22, 64, 104)
+		b.name = str(m.id)
+		b.custom_minimum_size.y = 49
+		if not available:
+			b.add_theme_color_override(&"font_color", T.PAPER_MUTE)
+		b.draw.connect(_draw_row.bind(b, i, score, available))
+		b.focus_entered.connect(_select.bind(i))
+		b.pressed.connect(_inspect.bind(i))
+		_list.add_child(b)
+		_rows.append(b)
+	_select(preferred if row < 0 else row)
+	for i in _rows.size():
+		var b := _rows[i]
+		b.focus_neighbor_top = b.get_path_to(_rows[i - 1] if i > 0 else _tabs[index])
+		if i + 1 < _rows.size():
+			b.focus_neighbor_bottom = b.get_path_to(_rows[i + 1])
+		elif _resume.visible:
+			b.focus_neighbor_bottom = b.get_path_to(_resume)
+		b.focus_neighbor_right = b.get_path_to(_difficulty)
+	if _resume.visible:
+		_resume.focus_neighbor_top = _resume.get_path_to(_rows[-1])
+	if focus:
+		_rows[_selected].grab_focus()
+	_reveal_selection.call_deferred()
+
+
+func _reveal_selection() -> void:
+	if is_inside_tree() and _browser.visible and _selected >= 0:
+		_scroll.ensure_control_visible(_rows[_selected])
+
+
+func _draw_row(b: Button, index: int, score: int, available: bool) -> void:
+	var center := b.size.y * 0.5
+	var tint := T.PAPER if available else T.PAPER_MUTE
+	b.draw_string(T.font(&"num"), Vector2(16, center + 8), "%02d" % (index + 1), HORIZONTAL_ALIGNMENT_CENTER, 34, 22, tint)
+	if not available:
+		var at := Vector2(b.size.x - 34, center)
+		b.draw_arc(at - Vector2(0, 2), 6, PI, TAU, 14, tint, 2.5, true)
+		b.draw_rect(Rect2(at - Vector2(9, 2), Vector2(18, 13)), tint)
+		b.draw_circle(at + Vector2(0, 4), 2.2, T.INK_2)
+		return
+	for i in 3:
+		Stars.star(b, Vector2(b.size.x - 76 + i * 25, center), 10, T.GOLD if score > i else Color(T.PAPER, 0.26))
+
+
+func _inspect(index: int) -> void:
+	_select(index)
+	if not _play.disabled:
+		_play.grab_focus()
+
+
+func _select(index: int) -> void:
+	if index == _selected:
+		return
+	if _selected >= 0:
+		_paint_choice(_rows[_selected], false)
+	_selected = index
+	_paint_choice(_rows[index], true)
+	_mission = _chapters[_chapter][index]
+	var available := StoryProgress.unlocked(_mission.id)
+	var score := StoryProgress.stars(_mission.id)
+	var arena := str(_mission.get("arena", "dojo"))
+	var opponents := PackedStringArray()
+	_portrait = ""
+	for opponent in _mission.get("opponents", []):
+		var id := str(opponent)
+		if _portrait.is_empty():
+			_portrait = id
+		var fighter: Dictionary = _instructors.get(id, Content.character(id))
+		opponents.append(str(fighter.get("name", id.capitalize())))
+	_title.text = str(_mission.title).to_upper()
+	var kind := str(MISSION_TYPES.get(_mission.kind, str(_mission.kind).capitalize()))
+	if index == _rows.size() - 1:
+		kind = "Chapter trial"
+	_kind.text = "MISSION %02d    /    %s" % [index + 1, kind.to_upper()]
+	_venue.text = str(Content.arena(arena).get("name", arena.capitalize()))
+	if not opponents.is_empty():
+		_venue.text += "    /    " + ", ".join(opponents)
+	_objective.text = str(_mission.objective)
+	_bonus.text = str(_mission.get("bonus", ""))
+	var reward: Variant = _mission.get("reward", 0)
+	var coins := int(reward.get("coins", 0)) if reward is Dictionary else int(reward)
+	_reward.text = "%d coins  /  %s" % [coins, "Claimed" if score > 0 else "First clear"]
+	_read.visible = score > 0 and not _mission.get("dialogue", []).is_empty()
+	_play.disabled = not available
+	_play.text = "Replay Mission" if score > 0 else "Start Mission"
+	if not available:
+		_play.text = "Clear the previous mission to unlock"
+	_play.focus_neighbor_left = _play.get_path_to(_read if _read.visible else _rows[index])
+	_read.focus_neighbor_left = _read.get_path_to(_rows[index])
+	_difficulty.focus_neighbor_top = _difficulty.get_path_to(_rows[index])
+	_difficulty.focus_neighbor_bottom = _difficulty.get_path_to(_play if available else _rows[index])
+	_tabs[_chapter].focus_neighbor_bottom = _tabs[_chapter].get_path_to(_rows[index])
+	_load_scenery(arena)
+	_art.queue_redraw()
+
+
+func _step_chapter(direction: int) -> void:
+	if _chapters.is_empty() or App.is_blocked():
+		return
+	AudioDirector.play_ui(&"move")
+	_open_chapter(posmod(_chapter + direction, _chapters.size()))
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if App.is_blocked() or event.is_echo() or _browser == null:
+		return
+	if not _browser.visible:
+		if event.is_action_pressed(&"menu_alt"):
+			get_viewport().set_input_as_handled()
+			_launch()
+		return
+	if event.is_action_pressed(&"menu_tab_prev") or event.is_action_pressed(&"menu_tab_next"):
+		_step_chapter(-1 if event.is_action_pressed(&"menu_tab_prev") else 1)
+		get_viewport().set_input_as_handled()
+
+
+func first_focus() -> Control:
+	if _rows.is_empty():
+		return _heading.get_child(-1) as Control
+	if _conversation.visible:
+		return _advance
+	return _rows[_selected]
+
+
+func _build_brief(columns: HBoxContainer) -> void:
+	var detail := T.vbox(12)
+	detail.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	columns.add_child(detail)
+	_art = _illustration(false)
+	detail.add_child(_art)
+	var caption := T.vbox(8)
+	caption.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	caption.anchor_right = 0.64
+	caption.offset_left = 32
+	caption.alignment = BoxContainer.ALIGNMENT_CENTER
+	_art.add_child(caption)
+	_kind = T.label("", &"small", T.PAPER_DIM)
+	caption.add_child(_kind)
+	_title = _wrapped(&"h2")
+	_title.add_theme_font_size_override(&"font_size", mini(51, T.scaled(48)))
+	caption.add_child(_title)
+	_venue = _wrapped(&"small", T.PAPER_DIM)
+	caption.add_child(_venue)
+	var notes := T.vbox(10)
+	var panel := PanelContainer.new()
+	panel.add_theme_stylebox_override(&"panel", T.flat(Color(T.INK_2, 0.96), 24, 16))
+	panel.add_child(notes)
+	detail.add_child(panel)
+	_objective = _brief_line(notes, "OBJECTIVE", T.PAPER)
+	_bonus = _brief_line(notes, "OPTIONAL", T.PAPER_DIM)
+	_reward = _brief_line(notes, "REWARD", T.GOLD)
+	_difficulty = Cycler.make("Difficulty", LEVELS, _level, func(value: Variant) -> void: _level = str(value))
+	detail.add_child(_difficulty)
+	var actions := T.hbox(14)
+	detail.add_child(actions)
+	_read = Btn.make("Read Dialogue", &"secondary", _begin_conversation)
+	actions.add_child(_read)
+	_play = Btn.make("Start Mission", &"primary", _start)
+	_play.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	actions.add_child(_play)
+
+
+func _wrapped(style: StringName, color: Color = T.PAPER) -> Label:
+	var label := T.label("", style, color)
+	label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	return label
+
+
+func _brief_line(notes: VBoxContainer, key: String, color: Color) -> Label:
+	var row := T.hbox(14)
+	notes.add_child(row)
+	var tag := T.label(key, &"button", T.PAPER_MUTE)
+	tag.add_theme_font_size_override(&"font_size", T.scaled(22))
+	tag.custom_minimum_size.x = T.scaled(125)
+	tag.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	row.add_child(tag)
+	var value := _wrapped(&"body", color)
+	row.add_child(value)
+	return value
+
+
+func _illustration(dialogue: bool) -> Control:
+	var canvas := Control.new()
+	canvas.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	canvas.clip_contents = true
+	canvas.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	canvas.custom_minimum_size.y = 160
+	canvas.resized.connect(canvas.queue_redraw)
+	canvas.draw.connect(_draw_art.bind(canvas, dialogue))
+	return canvas
+
+
+func _draw_bust(canvas: Control, id: String, rect: Rect2) -> bool:
+	if id.is_empty():
+		return false
+	var folder := Content.character_dir(id)
+	var portrait := T.art(folder + "/portraits/bust.webp") if not folder.is_empty() else T.portrait(id)
+	if portrait:
+		canvas.draw_texture_rect(portrait, rect, false)
+		return true
+	# Guest instructors use the silhouette of their configured sparring body.
+	var guest: Dictionary = _instructors.get(id, {})
+	if guest.is_empty():
+		return false
+	portrait = T.portrait(str(guest.base))
+	if portrait == null:
+		return false
+	var colors: Dictionary = guest.get("theme", {})
+	var accent := Color.from_string(str(colors.get("accent", "")), T.PAPER)
+	var ink := Color.from_string(str(colors.get("primary", "")), T.RED_DEEP)
+	var rim := rect
+	rim.position.x -= maxf(2, rect.size.x * 0.008)
+	canvas.draw_texture_rect(portrait, rim, false, accent)
+	canvas.draw_texture_rect(portrait, rect, false, ink.lerp(T.INK, 0.45))
+	return true
+
+
+func _load_scenery(arena: String) -> void:
+	if _arena_id == arena:
+		return
+	_arena_id = arena
+	_scenery.clear()
+	if Content.arena_dir(arena).is_empty():
+		arena = "dojo"
+	var folder := Content.arena_dir(arena) + "/"
+	var data := Content.arena(arena)
+	var thumbnail := T.art(folder + str(data.get("thumbnail", "thumbnail.webp")))
+	if thumbnail:
+		_scenery.append(thumbnail)
+		return
+	# Original stages have no thumbnail. Keep their full-resolution layers local
+	# so that browsing the campaign doesn't pin every stage in the theme cache.
+	for layer: Dictionary in data.get("layers", []):
+		var path := folder + str(layer.file)
+		if int(layer.get("z", 0)) < 0 and ResourceLoader.exists(path):
+			var texture := load(path) as Texture2D
+			if texture:
+				_scenery.append(texture)
+
+
+func _draw_art(canvas: Control, dialogue: bool) -> void:
+	if _mission.is_empty() or canvas.size.x <= 0 or canvas.size.y <= 0:
+		return
+	var bounds := Rect2(Vector2.ZERO, canvas.size)
+	canvas.draw_rect(bounds, T.INK_3)
+	for image in _scenery:
+		var ratio := maxf(canvas.size.x / image.get_width(), canvas.size.y / image.get_height())
+		var crop := canvas.size / ratio
+		canvas.draw_texture_rect_region(image, bounds, Rect2((image.get_size() - crop) * 0.5, crop))
+	# Ink at the caption edge leaves the other half open for the painted arena.
+	var dark := Color(T.INK, 0.98)
+	var light := Color(T.INK, 0.09)
+	var mid := Color(T.INK, 0.79)
+	var corner := canvas.size
+	var seam := corner.x * (0.45 if dialogue else 0.54)
+	canvas.draw_polygon(PackedVector2Array([Vector2.ZERO, Vector2(seam, 0),
+		Vector2(seam, corner.y), Vector2(0, corner.y)]), PackedColorArray([dark, mid, mid, dark]))
+	canvas.draw_polygon(PackedVector2Array([Vector2(seam, 0), Vector2(corner.x, 0),
+		corner, Vector2(seam, corner.y)]), PackedColorArray([mid, light, light, mid]))
+	var id := _portrait
+	if dialogue and not _lines.is_empty():
+		id = _speaker_id(str(_lines[_line].speaker))
+	var width := minf(corner.x * 0.41, corner.y * 1.4)
+	var pos := Vector2(corner.x - width, maxf(0, corner.y - width))
+	if not _draw_bust(canvas, id, Rect2(pos, Vector2.ONE * width)):
+		var logo := T.logo()
+		if logo:
+			var side := minf(corner.y * 0.75, corner.x * 0.3)
+			canvas.draw_texture_rect(logo, Rect2(corner * Vector2(0.8, 0.5) - Vector2.ONE * side * 0.5, Vector2.ONE * side), false)
+	canvas.draw_rect(Rect2(0, 0, 7, corner.y), T.RED)
+	T.draw_double(canvas, Vector2(0, corner.y - 2), Vector2(corner.x, corner.y - 2), T.RED, -6)
+
+
+func _speaker_id(speaker: String) -> String:
+	if speaker.to_lower() == "you":
+		return str(load("res://Scripts/story/custom_fighter.gd").active().get("base", "kaden"))
+	for id in Content.character_ids():
+		if speaker.nocasecmp_to(id) == 0 or speaker.nocasecmp_to(str(Content.character(id).get("name", ""))) == 0:
+			return id
+	return speaker.to_lower().replace(" ", "")
+
+
+func _build_conversation() -> void:
+	_conversation = T.vbox(18)
+	T.full(_conversation)
+	_conversation.offset_left = T.MARGIN_X
+	_conversation.offset_right = -T.MARGIN_X
+	_conversation.offset_top = 54
+	_conversation.offset_bottom = -T.MARGIN_BOTTOM - 24
+	_conversation.hide()
+	add_child(_conversation)
+	_scene = _illustration(true)
+	_conversation.add_child(_scene)
+	var caption := T.vbox(14)
+	T.full(caption)
+	caption.anchor_right = 0.56
+	caption.offset_left = 58
+	caption.alignment = BoxContainer.ALIGNMENT_CENTER
+	_scene.add_child(caption)
+	_counter = _wrapped(&"small", T.PAPER_DIM)
+	caption.add_child(_counter)
+	_speaker = _wrapped(&"h1")
+	caption.add_child(_speaker)
+	_speech = _wrapped(&"body")
+	_speech.add_theme_font_size_override(&"font_size", T.scaled(32))
+	caption.add_child(_speech)
+	var actions := T.hbox(20)
+	_conversation.add_child(actions)
+	actions.add_child(Btn.make("Mission List", &"ghost", App.back))
+	actions.add_child(T.grow())
+	_previous = Btn.make("Previous", &"secondary", _show_previous)
+	actions.add_child(_previous)
+	actions.add_child(Btn.make("Skip to Match", &"secondary", _launch))
+	_advance = Btn.make("Next", &"primary", _show_next)
+	_advance.custom_minimum_size.x = 300
+	actions.add_child(_advance)
+
+
+func _continue_story() -> void:
+	if _find_mission(StoryProgress.next_id()):
+		_start()
+
+
+func _start() -> void:
+	if StoryProgress.stars(_mission.id) > 0:
+		_launch()
+	else:
+		_begin_conversation()
+
+
+func _begin_conversation() -> void:
+	if not StoryProgress.unlocked(_mission.id):
+		return
+	_lines = _mission.get("dialogue", [])
+	if _lines.is_empty():
+		_launch()
+		return
+	_heading.hide()
+	_browser.hide()
+	_conversation.show()
+	footer([[&"ui_accept", "Select"], [&"menu_alt", "Skip to match", _launch], [&"ui_cancel", "Mission list", App.back]])
+	_line = 0
+	_show_line()
+	_advance.grab_focus()
+
+
+func _show_line() -> void:
+	var entry: Dictionary = _lines[_line]
+	_speaker.text = str(entry.speaker).to_upper()
+	_speech.text = str(entry.text)
+	_counter.text = "%s    /    %02d OF %02d" % [str(_mission.title).to_upper(), _line + 1, _lines.size()]
+	_previous.disabled = _line == 0
+	_advance.text = "Start Mission" if _line == _lines.size() - 1 else "Next"
+	_scene.queue_redraw()
+	if not T.reduced_motion():
+		_speech.modulate.a = 0.35
+		create_tween().tween_property(_speech, "modulate:a", 1.0, T.FAST)
+
+
+func _show_previous() -> void:
+	_line = maxi(0, _line - 1)
+	_show_line()
+	if _line == 0:
+		_advance.grab_focus()
+
+
+func _show_next() -> void:
+	if _line + 1 >= _lines.size():
+		_launch()
+		return
+	_line += 1
+	_show_line()
+
+
+func handle_back() -> bool:
+	if _conversation == null or not _conversation.visible:
+		return false
+	_conversation.hide()
+	_heading.show()
+	_browser.show()
+	_browser_prompts()
+	_reveal_selection.call_deferred()
+	_play.grab_focus()
+	AudioDirector.play_ui(&"back")
+	return true
+
+
+func _launch() -> void:
+	if App.is_blocked() or not StoryProgress.unlocked(_mission.id):
+		return
+	App.goto(&"story_match", {"mission": _mission, "difficulty": _level, "hero": _speaker_id("You")})
