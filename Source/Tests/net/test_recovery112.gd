@@ -284,7 +284,7 @@ func sizes() -> void:
 		custom.look["accessory%d" % i] = "v".repeat(16)
 	check(Proto.custom_shape_ok(custom), "a custom fighter with every field at its longest fits (%d bytes)" % JSON.stringify(custom).to_utf8_buffer().size())
 	for i in 6:
-		players.append({"slot": i, "id": "a".repeat(16), "name": "\u4e00".repeat(16), "char": "c".repeat(32), "rarity": "r".repeat(24),
+		players.append({"slot": i, "id": "%016x" % (i + 1), "name": "\u4e00".repeat(16), "char": "c".repeat(32), "rarity": "r".repeat(24),
 			"ready": false, "connected": false, "kind": "human", "team": 3, "difficulty": "nightmare", "gear": gear, "voice": false, "custom": custom})
 	var settings := Proto.DEFAULT_SETTINGS.duplicate()
 	settings.arena = "a".repeat(32)

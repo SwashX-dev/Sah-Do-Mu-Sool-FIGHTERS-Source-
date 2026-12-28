@@ -90,7 +90,7 @@ func make(chars: Array, gear: Array = [], rules: Dictionary = {}, changes: Dicti
 	for i: int in rules.get("teams", []).size():
 		players[i].team = rules.teams[i]
 	var cfg := {"seed": 200, "arena": arena, "stocks": 3, "time": 0, "balanced": false, "mode": "solo", "players": players}
-	cfg.merge(rules)
+	cfg.merge(rules, true)
 	var sim := Sim.new()
 	sim.setup(cfg, loads_for(cfg, changes), content.call("arena", arena))
 	sim.S[C.H.PHASE] = C.Ph.FIGHT
@@ -219,10 +219,8 @@ func _bow_flight(out: PackedStringArray) -> void:
 					var move: Moves.Move = cpu._me.by_id[name]
 					var flight := cpu._flight(move, 1, move.shot_at)
 					var plan := -1
-					if not flight.is_empty() and cpu._in_line(move, flight[1]):
+					if not flight.is_empty() and absi(flight[1]) <= cpu._foe.height / 2 + move.shot_h / 2:
 						plan = move.shot_at + flight[0]
-					elif not flight.is_empty() and cpu._in_line(move, flight[1], 24):
-						continue # it may graze the head or the feet, which nobody plans on
 					var landed := -1
 					var struck := false
 					for t: int in 130:
@@ -241,11 +239,11 @@ func _bow_flight(out: PackedStringArray) -> void:
 					if (landed >= 0) != (plan >= 0) or (landed >= 0 and absi(landed - plan) > 3):
 						wrong.append("%s %s %s %d px: planned %d, was %d" % [id, weapon, name.trim_prefix("weapon_"), gap, plan, landed])
 	check(out, wrong.is_empty() and hits > 60 and misses > 20, "arrows arrive where and when they were planned to, %d hits and %d misses, wrong: %s" % [hits, misses, wrong])
-	# Raising and lowering the shot.
-	for rise: int in [205, 0]:
+	# Also start too close for the bow's tilt. The CPU must make its own room to aim.
+	for start: Vector2i in [Vector2i(-140, 0), Vector2i(-260, -205), Vector2i(120, 0)]:
+		var rise := 205 if start.y == 0 else 0
 		var sim := make(["noel", "noel"], ["longbow"], {}, {}, "palace")
-		# A bow tilts by 30 degrees at most, so the platform has to be some way off.
-		place(sim, 0, -260 if rise == 0 else -140, -205 if rise == 0 else 0)
+		place(sim, 0, start.x, start.y)
 		place(sim, 1, 330, -rise)
 		arm(sim, 0)
 		var cpu := brain(0, "nightmare", 11, {"act": 100})
@@ -253,17 +251,13 @@ func _bow_flight(out: PackedStringArray) -> void:
 		var hit := false
 		for t: int in 260:
 			var bits := cpu.think(sim)
-			# Only the bow is wanted here, not a walk to the same height.
-			if at(sim, 0, C.F.STATE) != C.St.ATTACK:
-				cpu._find_attack(cpu._kit.shots)
-				bits = cpu._press(cpu._best, cpu._best_face) if cpu._best != null else 0
 			sim.step(PackedInt32Array([bits, 0]))
 			if absi(at(sim, 0, C.F.AIM)) > absi(tilt):
 				tilt = at(sim, 0, C.F.AIM)
 			hit = hit or _arrow_hit(sim, 0)
 			if hit:
 				break
-		check(out, hit and (tilt < 0 if rise > 0 else tilt > 0), "an archer %s the shot for a target %s and hits (%d degrees)" % ["raises" if rise else "lowers", "on a platform" if rise else "below", tilt])
+		check(out, hit and (tilt < 0 if rise > 0 else tilt > 0), "an archer %s the shot for a target %s and hits (starting %d px away, %d degrees)" % ["raises" if rise else "lowers", "on a platform" if rise else "below", 330 - start.x, tilt])
 	var friendly := make(["noel", "noel", "noel"], ["short_bow"], {"teams": [1, 1, 2], "friendly_fire": true})
 	place(friendly, 0, -200)
 	place(friendly, 1, -20)
@@ -503,25 +497,26 @@ func _answers(out: PackedStringArray) -> void:
 func _pursuit(out: PackedStringArray) -> void:
 	for arena: String in ["reeds", "caldera"]:
 		for match_seed: int in [11, 48]:
-			var sim := make(["noel", "mastergeorge"], [], {"weapons": false, "seed": match_seed, "no_george": 0}, {}, arena)
-			var cpu := brain(1, "expert", match_seed + 7919)
-			if arena == "reeds":
-				place(sim, 0, -700)
-				place(sim, 1, 455, -260)
-			else:
-				place(sim, 0, 0, -335)
-				place(sim, 1, 302)
-			var first := -1
-			var again := -1
-			for t: int in 2700:
-				sim.step(PackedInt32Array([0, cpu.think(sim)]))
-				if at(sim, 0, C.F.DAMAGE) > 0:
-					if first < 0:
-						first = t
-					if at(sim, 0, C.F.STOCKS) == 2 and at(sim, 0, C.F.STATE) < C.St.RESPAWN:
-						again = t
-						break
-			check(out, first >= 0 and again > first, "Master George reaches the idle student before and after respawn on %s (seed %d, ticks %d and %d)" % [arena, match_seed, first, again])
+			for staged: bool in [false, true]:
+				var sim := make(["noel", "mastergeorge"], [], {"weapons": false, "seed": match_seed, "no_george": 0}, {}, arena)
+				var cpu := brain(1, "expert", match_seed + 7919) # MatchView's slot seed
+				if staged and arena == "reeds":
+					place(sim, 0, -700)
+					place(sim, 1, 455, -260)
+				elif staged:
+					place(sim, 0, 0, -335)
+					place(sim, 1, 302)
+				var first := -1
+				var again := -1
+				for t: int in 45 * C.TICK_RATE:
+					sim.step(PackedInt32Array([0, cpu.think(sim)]))
+					if at(sim, 0, C.F.DAMAGE) > 0 and at(sim, 0, C.F.STATE) < C.St.RESPAWN:
+						if first < 0 and at(sim, 0, C.F.STOCKS) == 3:
+							first = t
+						if at(sim, 0, C.F.STOCKS) == 2:
+							again = t
+							break
+				check(out, first >= 0 and again > first, "Master George reaches the idle student before and after respawn on %s (%s, seed %d, ticks %d and %d)" % [arena, "platform" if staged else "spawn", match_seed, first, again])
 
 
 # ---------------------------------------------------------------- temperament

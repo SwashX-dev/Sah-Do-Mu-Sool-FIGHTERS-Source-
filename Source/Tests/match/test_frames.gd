@@ -88,6 +88,9 @@ func _run() -> void:
 			v.setup(id, "standard")
 			v.set_process(false)
 			v.show_shadow = false
+			# Anne Marie's contact trails extend beyond the painted fan by design.
+			# Isolate the source texture for the same silhouette check on every fighter.
+			v._reduce_motion = true
 			v.belt.visible = false
 			v.scale = Vector2.ONE * float(bank["ppu"])
 			v.position = Vector2(SIZE * 0.5, SIZE * 0.68).round()

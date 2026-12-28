@@ -67,7 +67,8 @@ func _run() -> void:
 	var settings := root.get_node("/root/Settings")
 	var save := root.get_node("/root/Save")
 	save.set("load_status", "ok")
-	root.add_child((load("res://UI/Main.tscn") as PackedScene).instantiate())
+	var main := (load("res://UI/Main.tscn") as PackedScene).instantiate()
+	root.add_child(main)
 	await idle()
 	var limit := Time.get_ticks_msec() + 15000
 	while current() != "title" and Time.get_ticks_msec() < limit:
@@ -189,6 +190,12 @@ func _run() -> void:
 		check(is_equal_approx(Engine.time_scale, 1.0) and not paused, "time runs normally afterwards")
 		await interrupted_starts()
 	print("%s: ui flow, %d failed" % ["FAIL" if failed > 0 else "PASS", failed])
+	# Let deferred screen removals and the audio fade finish before the renderer exits.
+	app._close_screen()
+	app._set_backdrop(&"none")
+	root.get_node("AudioDirector").stop_music(0.01)
+	main.queue_free()
+	await create_timer(0.25).timeout
 	quit(1 if failed > 0 else 0)
 
 

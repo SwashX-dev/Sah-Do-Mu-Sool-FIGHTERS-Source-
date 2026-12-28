@@ -13,14 +13,15 @@ enum Kind { GROUND, AIR, SPECIAL, GRAB, THROW }
 ## Temperament of the 2.0 fighters. A fighter without an entry plays from the hints in character.json alone.
 ## evade: percent chance to change sides or slip away after a committed attack.
 ## weave: percent chance to step in and out while waiting for an opening.
-## calm: percent chance to walk or stand where another fighter would run.
+## calm: percent chance to walk or stand where another fighter would run. Also brakes before a platform landing.
+## stand_off: keep room for a thrust. slide: use the evasive step to close the distance.
 ## tip: percent of the quick reach kept while closing in. counter: extra percent for a counter move.
 ## patience: extra percent for guarding and stepping back. press: extra eagerness to close in.
 ## spacing: score points for a strike with the end of the reach. sweep: for one that covers both sides.
-## finish: for a strike that takes the stock. crack: for a grab on a raised guard.
+## finish: for a strike that takes the stock. crack: close in to grab or batter a raised guard.
 const STYLES := {
 	"jovanni": {"evade": 62, "slide": 55, "weave": 70, "press": 8, "counter": 40, "spacing": 6},
-	"natalie": {"tip": 86, "calm": 45, "counter": 30, "patience": 16, "spacing": 16, "stand_off": true},
+	"natalie": {"tip": 86, "calm": 45, "counter": 30, "patience": 16, "spacing": 16, "stand_off": true, "press": -18},
 	"annemarie": {"evade": 18, "slide": 18, "calm": 25, "counter": 34, "patience": 20, "sweep": 18},
 	"younggeorge": {"press": 18, "counter": 36, "crack": 24, "finish": 10},
 	"mastergeorge": {"calm": 80, "slide": 14, "tip": 74, "counter": 45, "patience": 24, "spacing": 8, "finish": 22, "press": 6},

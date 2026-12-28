@@ -109,12 +109,14 @@ func run() -> void:
 			ultimates += r["ultimates"]
 			games += 1
 			var played: bool = r["done"] and r["hits"][0] + r["hits"][1] >= 10
-			# A quick two-stock finish can take fewer than ten hits. Require
-			# two credited KOs, no self-destructs, and a competitive return leg.
-			if not played and r["done"] and r["kos"].max() == 2 and r["sd"].max() == 0:
-				var back := runner.play([b, a], ["nightmare", "nightmare"], arenas[k], 300 + i * 10 + k, 2, 120)
-				played = back["done"] and back["hits"].min() > 0 and back["hits"][0] + back["hits"][1] >= 10
-				print("  Quick finish %s vs %s on %s, hits %s, return leg %s" % [a, b, arenas[k], r["hits"], back["hits"]])
+			# A powerful fighter can take two stocks in just a few hits. Both
+			# must have attacked, with two credited KOs and no self-destructs.
+			# Give the reversed match four stocks to demonstrate a full exchange.
+			if (not played and r["done"] and r["kos"].max() == 2 and r["sd"].max() == 0
+					and not r["moves"][0].is_empty() and not r["moves"][1].is_empty()):
+				var back := runner.play([b, a], ["nightmare", "nightmare"], arenas[k], 300 + i * 10 + k, 4, 120)
+				played = back["done"] and back["sd"].max() == 0 and back["hits"].min() > 0 and back["hits"][0] + back["hits"][1] >= 10
+				print("  Quick finish %s vs %s on %s, hits %s, four-stock return leg %s" % [a, b, arenas[k], r["hits"], back["hits"]])
 			if not played:
 				bad.append("%s vs %s on %s" % [a, b, arenas[k]])
 	check(bad.is_empty(), "every character plays a full match on every arena %s" % [bad])

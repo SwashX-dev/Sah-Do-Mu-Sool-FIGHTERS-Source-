@@ -363,6 +363,7 @@ func _wire() -> bool:
 	for i in 6:
 		var p := _seat(i % 5)
 		p.slot = i
+		p.id = "%016x" % (i + 1)
 		p.name = "P%d" % i
 		var request := Proto.parse_ctl(Proto.encode_ctl(p.merged({"t":"loadout"})))
 		if request.get("custom") != p.custom or net._check_rules(request, settings) != "":

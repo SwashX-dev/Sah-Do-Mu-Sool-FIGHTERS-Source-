@@ -984,6 +984,10 @@ func _score(move: Moves.Move, face: int, chain: bool) -> void:
 				break
 	if lands < 0 or _ult_shields(lands):
 		return
+	# A later kick may reach Owen after Touchdown, but committing to the
+	# opening punch during his protected slam leaves no time to evade it.
+	if _o_guard > 0 and _foe.ult_id == "owen" and (move.first * 100 + _attack_rate - 1) / _attack_rate < _o_guard:
+		return
 	if not _stays_safe(move, face):
 		return
 	if _friendly_fire and _would_hit_ally(move, face):
@@ -1089,7 +1093,7 @@ func _flight(move: Moves.Move, face: int, t: int, tilt: int = 0) -> PackedInt32A
 			return none
 		foe = _foe_at(t + k)
 	var ax := ox + face * vx * k / SUB
-	var ay := oy + (vy * k + move.shot_g * k * k / 2) / SUB
+	var ay := oy + (vy * k + move.shot_g * k * (k + 1) / 2) / SUB
 	var speed := Vector2i(vx, vy).length()
 	var flown := int(speed * k) / SUB
 	if int(speed * maxi(0, k - 1)) / SUB >= move.shot_range or _behind_wall(ox, oy, ax, ay):
@@ -1986,9 +1990,9 @@ func _on_ground(st: int) -> int:
 		var weapon := _weapon()
 		if weapon >= 0:
 			return weapon
-		# Walk through the edge of striking range to grab a held guard. Attacking
-		# at the first opportunity here would just feed light hits into the block.
-		if _ost == C.St.BLOCK and _oground and _y == _oy and _me.style.has("crack") and _d[_ob + C.F.GRAB_IMM] <= _delay and _kit.shots.is_empty():
+		# Close to grab range instead of feeding light hits into a held guard.
+		if (_ost == C.St.BLOCK and _oground and _y == _oy and _me.style.has("crack")
+				and _d[_ob + C.F.GRAB_IMM] <= _delay and _kit.shots.is_empty()):
 			var reach: int = _me.by_id.grab.reach + _foe.half_w - 8
 			if absi(_ox - _x) > reach:
 				return _mind_edge(_toward(_ox))
@@ -2099,6 +2103,14 @@ func _walk() -> int:
 	var gap := absi(_ox - _x)
 	var bits := 0
 	var rise := _y - _oy ## positive when the opponent is higher
+	# A target directly above the bow can be too steep even at full tilt.
+	# Make room for the shot on this floor before committing to a climb.
+	if _mode == Mode.KITE and _oground and rise > 70 and gap < _kit.shot_spot:
+		for shot: Moves.Move in _kit.shots:
+			if shot.tilt > 0 and rise + shot.shot_y < (_kit.shot_spot - shot.shot_x) * shot.tilt / 57:
+				var back := _back_step(LEFT if _ox > _x else RIGHT)
+				if back:
+					return _mind_edge(back, _x)
 	# Another height: go where they stand or will land.
 	if absi(rise) > 70 and _mode != Mode.RETREAT and _mode != Mode.IDLE and (_oground or rise > 0):
 		var climb := _change_height(_ox, rise)
@@ -2156,9 +2168,14 @@ func _walk() -> int:
 			if bits & (JUMP | DODGE):
 				return bits
 	if bits & (LEFT | RIGHT):
-		if _steady and gap < 300 and _o_stun == 0:
+		# Slow down before running past the tip of a thrust. Keep running
+		# against an archer or while there is an opening to punish.
+		var thrust := (_me.style.has("stand_off") and _oground and absi(rise) < 70
+				and _foe_kit.shots.is_empty() and bits == _toward(_ox)
+				and gap < _kit.long_reach + _me.run * _delay / SUB + 80)
+		if _o_stun == 0 and (thrust or (_steady and gap < 300)):
 			bits |= C.IN_WALK
-		if gap > 340 and _mode != Mode.HOVER and _mode != Mode.KITE and _s[_b + STAMINA] > 620:
+		elif gap > 340 and _mode != Mode.HOVER and _mode != Mode.KITE and _s[_b + STAMINA] > 620:
 			bits |= C.IN_SPRINT
 		bits = _mind_edge(bits)
 	return bits
@@ -2201,7 +2218,7 @@ func _can_cross(edge: int, dir: int) -> bool:
 func _leap() -> int:
 	var bits := RIGHT if _cross > 0 else LEFT
 	# A platform over the gap may itself be the destination. Start braking on the way up.
-	if _calm > 0 and _oground and _oy < _cross_y and _floor_below(_ox, _oy) == _oy:
+	if _calm > 0 and _foe_slot >= 0 and _oground and _oy < _cross_y and _d[_ob + PLATFORM] >= 0:
 		_cross = 0
 		return 0
 	if _tick < _hold_jump_until:
@@ -2280,7 +2297,7 @@ func _in_air(st: int) -> int:
 		bits = _toward(_ox) if _mode != Mode.RETREAT and not (_mode == Mode.KITE and absi(_ox - _x) < _kit.shot_spot / 2) else (LEFT if _ox > _x else RIGHT)
 	# At high speed a jump can carry us right over a narrow platform. Steer for the
 	# landing point using the distance needed to brake with the fighter's air control.
-	if _calm > 0 and _oground and _oy < 0 and not _chasing and _mode != Mode.KITE:
+	if _calm > 0 and _oground and _d[_ob + PLATFORM] >= 0 and not _chasing and _mode not in [Mode.KITE, Mode.RETREAT]:
 		var stop := _x + _vx * absi(_vx) / (2 * maxi(1, _me.air_accel) * SUB)
 		bits = 0 if absi(stop - _ox) < 12 else (RIGHT if stop < _ox else LEFT)
 	bits = _safe_drift(bits)

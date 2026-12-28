@@ -70,6 +70,15 @@ static var _textures: Dictionary = {}
 static var _noise: NoiseTexture2D = null
 
 
+## Drop shared rendering resources before the engine tears down its servers.
+static func release_resources() -> void:
+	_theme = null
+	_theme_scale = 0.0
+	_noise = null
+	_textures.clear()
+	_fonts.clear()
+
+
 # ---- Settings that change the look ----
 
 static func _settings() -> Node:

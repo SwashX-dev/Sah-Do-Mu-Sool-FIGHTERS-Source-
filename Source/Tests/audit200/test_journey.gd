@@ -117,7 +117,8 @@ func _run() -> void:
 	_check(parts >= 27 and part_lines >= parts and choices >= 4, "missing later parts or choices")
 	print("CAMPAIGN wins=", wins, " attempts=", attempted, " losses=", failures, " fights=", fight_ticks, " total_ticks=", all_ticks,
 		" wall_ms=", Time.get_ticks_msec() - origin, " stars=", stars, " coins=", int(save.profile.coins) - start_coins,
-		" later_parts=", parts, " choices=", choices, " lines=", line_count, " part_lines=", part_lines, " step_lines=", step_lines)
+		" later_parts=", parts, " choices=", choices, " lines=", line_count, " part_lines=", part_lines, " step_lines=", step_lines,
+		" steps=", step_count, " phases=", boss_phases)
 	_check(not Story.beat_the_master(), "evaluation should clear via steps before the knockout replay")
 	for row: Dictionary in missions:
 		if row.get("secret_falls", 0) > 0:
@@ -133,13 +134,16 @@ func _run() -> void:
 		_check(retried.get("won") == true, "retry probe did not finish")
 	var dojo_wins := 0
 	var before_dojo := int(save.profile.coins)
+	var dojo_start := fight_ticks
+	var dojo_total_start := all_ticks
 	for extra: Dictionary in extras:
 		current = extra.id
 		_check(Story.unlocked(current), "dojo challenge locked")
 		var result: Dictionary = await _play(extra, missions.size() + int(extra.id.trim_prefix("h")) - 1)
 		_check(result.get("won") == true and Story.cleared() == missions.size(), "dojo challenge")
 		dojo_wins += int(result.get("won") == true)
-	print("DOJO wins=", dojo_wins, "/", extras.size(), " coins=", int(save.profile.coins) - before_dojo)
+	print("DOJO wins=", dojo_wins, "/", extras.size(), " coins=", int(save.profile.coins) - before_dojo,
+		" fights=", fight_ticks - dojo_start, " total_ticks=", all_ticks - dojo_total_start)
 	_check(not save.owns("mastergeorge"), "secret granted Master George")
 	await _challenge_modes()
 	await _realtime_sample(Story.mission("c1m07"))
@@ -225,6 +229,8 @@ func _play(row: Dictionary, index: int, secret := false, retry_probe := false) -
 				break
 			expected_ticks += game.session.fight_ticks
 			expected_falls += game.session.value(0, C.F.FALLS)
+			var stocks: int = game.session.value(0, C.F.STOCKS)
+			var damage: int = game.session.value(0, C.F.DAMAGE)
 			print("ROUND ", current, " ", rounds, "/", Setup.rounds(mission), " ", part.kind, " seed=", view.cfg.seed,
 				" fight_ticks=", game.session.fight_ticks, " total_ticks=", view.sim.S[C.H.TICK])
 			await process_frame
@@ -232,6 +238,12 @@ func _play(row: Dictionary, index: int, secret := false, retry_probe := false) -
 				await process_frame
 			if game._outcome.is_empty() and not _check(view != game.view, "round transition stalled"):
 				break
+			if game._outcome.is_empty():
+				_check(Story.stars(current) == best and int(save.profile.coins) == coins, "paid for incomplete mission")
+				if rounds < Setup.opening_rounds(mission):
+					# Damage is stored in tenths. A gauntlet heals 30% between opponents.
+					_check(game.session.value(0, C.F.STOCKS) == stocks and game.session.value(0, C.F.DAMAGE) == maxi(0, damage - 300),
+						"gauntlet did not carry stocks and heal damage")
 		result = game._outcome.duplicate()
 		if not _check(not result.is_empty(), "no result"):
 			break
@@ -253,6 +265,9 @@ func _play(row: Dictionary, index: int, secret := false, retry_probe := false) -
 		if result.won:
 			_check(rounds == Setup.rounds(mission) and rating in [1, 2, 3], "rounds/stars")
 			_check(expected_falls == 0 or rating < 3, "clean star after losing a stock")
+			if mission.bonus_rule == "time":
+				var bonus := expected_ticks <= int(mission.bonus_goal) * C.TICK_RATE
+				_check(rating == 1 + int(expected_falls == 0) + int(bonus), "wrong clean or time star")
 			if not secret or game._secret:
 				break
 		else:

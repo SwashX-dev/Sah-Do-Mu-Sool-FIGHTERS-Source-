@@ -63,6 +63,10 @@ var _pause_frame := -1
 var _pause_closed_at := -1000
 
 
+func _exit_tree() -> void:
+	T.release_resources()
+
+
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	_setup_actions()

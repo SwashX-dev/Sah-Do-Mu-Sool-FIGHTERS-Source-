@@ -58,6 +58,8 @@ func play(mission: Dictionary, save: Node) -> void:
 	# A longer combo wants Kyle's moves, which is one change in the fighter creator.
 	var parts: Array = [mission] + mission.get("stages", [])
 	var long := parts.any(func(p: Dictionary) -> bool: return p.get("kind") == "combo" and int(p.get("goal", 0)) > 3)
+	# Use a legal defensive build when surviving two attackers is the whole objective.
+	draft["stats"] = Custom.preset("Defensive Specialist" if mission.kind == "survive" and mission.opponents.size() > 1 else "Balanced Fighter")
 	draft["moveset"] = "kyle" if long else "kaden"
 	Custom.save_slot(0, draft)
 	while tries < ATTEMPTS and Story.stars(id) == 0:

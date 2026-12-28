@@ -13,13 +13,13 @@ git tag v1.0.1
 git push origin v1.0.1
 ```
 
-The Release workflow does the rest. You can also run it by hand from the Actions tab. With **publish** unticked it only builds and tests. If the Mac build waits too long for an Apple silicon machine, choose `macos-26-intel` for **mac_runner**. The tests and the launch check on Apple silicon still need one, and nothing is published without them.
+The Release workflow does the rest. You can also run it by hand from the Actions tab. With **publish** unticked it only builds and tests. The default Mac build uses Intel to produce a universal app. The tests and the launch check on Apple silicon still need one, and nothing is published without them.
 
 ## What the workflow checks before it publishes
 
 - The tag matches the project version and the commit being built, the changelog has a section for it, and the patch notes in the game are published.
 - Godot, its templates and Inno Setup match pinned checksums.
-- The headless tests pass on Windows and macOS, in three parallel Windows jobs and one macOS job, except those listed as skipped in `Tools/build/tests.json`. Run those by hand before a release: `python Tools/build/run_tests.py --godot <godot> --all`.
+- The headless tests pass on Windows and macOS, in three parallel Windows jobs and two macOS jobs, except those listed as skipped in `Tools/build/tests.json`. Run those by hand before a release: `python Tools/build/run_tests.py --godot <godot> --all`.
 - Every file and the game data inside are smaller than 2 GiB, see [Building](BUILDING.md#size-limits).
 - The Mac app has the right name and version, the text for the microphone question and the right to use it.
 - The app is signed ad hoc, passes `codesign --verify --deep --strict`, and passes its self-check when copied out of the finished disk image on Apple silicon, and out of the zip on Intel.
