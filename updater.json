@@ -1,19 +1,19 @@
 {
   "schema": 1,
-  "version": "2.0.0",
-  "minimum_version": "2.0.0",
-  "title": "Sah Do Mu Sool: FIGHTERS \u2014 The Legacy Update",
-  "notes": "Sah Do Mu Sool: FIGHTERS \u2014 The Legacy Update\n\n- Begin as a new student, choose a training partner and work toward the dojo championship. Three chapters contain 45 missions with replayable bonus objectives. Visit the dojo between matches to practice, or take on the Grandmaster Trial.\n- Save up to five custom fighters. Choose how they look, distribute 44 stars and combine a moveset, an ultimate and a weapon. Online hosts control whether custom fighters can enter.\n- Meet Natalie, Jovanni, Anne Marie, Young George and Master George. Master George has a separate Grandmaster rarity with seven-star power. Competitive rules exclude him. Private rooms can also exclude both versions of George.\n- Jonathan now fights with paired short staffs. Try a spear, fans, steel sword, training cane, curved cane or bow. Explore new gear and follow each fighter's mastery progress.\n- Seven additional rarity tiers join the existing collection. Transcendent keeps its multiplier. Claim 1,000 coins once per UTC day from Collection.\n- Use the Play, Dojo, Collection and More tabs to find your modes, fighters, gear and settings. More also contains optional text chat and private-room voice controls. Voice starts off.\n- Choose a soundtrack in Audio settings. Story chapters, instructor battles and the final stock have their own music.\n- This update uses a new online protocol. Everyone in a room needs the same release. Your previous profile is backed up before migration.",
+  "version": "2.1.0",
+  "minimum_version": "2.1.0",
+  "title": "Sah Do Mu Sool: FIGHTERS \u2014 Rivals & Legacy",
+  "notes": "Sah Do Mu Sool: FIGHTERS \u2014 Rivals & Legacy\n\n- Continue your student's story in Friendly Competition, The Instructor Games and The Master's Standard. Each chapter adds 15 missions.\n- Compete in King of the Dojo, Dodgeball, The Floor Is Lava and Staff Frenzy with friends or CPUs.\n- Claim the OG Founders collection and 50,000 gold during the first 168 hours after release. Open the event from the main menu to check the deadline. Claiming requires an internet connection.\n- Track achievements on your profile, pin three favorites, earn new solo and co-op Grandmaster rewards, and find exclusive items in the shop.\n- Gift in-game gold to another player in your private room. Review the recipient and amount before confirming. Promotional rewards can be redeemed from the shop or settings.\n- Switch between tank tops and sleeveless uniforms with new arm artwork for all 15 fighters and custom students. Favorite gear, filter recent unlocks and save up to eight sets of match rules.\n- Mason and Nolan gain faster movement and opening attacks. Noel starts his front kick sooner. Natalie and Anne Marie get quicker spear and fan openings.\n- Kyle's Holy Spin Kick launches about 35% harder. His follow-up hits deal 50% more damage until the marked rival has lost two stocks. Steer Kaden's Heavenfall and catch near misses with an expanding 680-pixel shockwave.\n- Mason's blessing lasts 18 seconds and rescues him from one lethal launch. Nolan's pulse reaches 550 pixels. Owen still guarantees a knockout on a tackle, with 12 more recovery frames when he misses. Anne Marie pulls from farther away and Natalie can counter from a grounded block.\n- Review the match MVP, recoveries, combos and progress toward your next rewards on the results screen.\n- Version 2.1.0 is required for online play. Earlier profiles migrate automatically with a backup.",
   "files": {
     "windows": {
       "name": "SahDoMuSoolFighters-Windows.zip",
-      "size": 1024291327,
-      "sha256": "c221b9338935af5299ae0d22c717f040f70ed4b0ee8ee6496a2d421a28dcf980"
+      "size": 1102053531,
+      "sha256": "cc483ea312d744577073672b7603a12a78de247f68cb475344553def537565cd"
     },
     "macos": {
       "name": "SahDoMuSoolFighters-macOS.zip",
-      "size": 1046485767,
-      "sha256": "5d61e24c174fe773b9013764db6130633f4acc9e6b869672b1704439f5639e37"
+      "size": 1124222155,
+      "sha256": "c603588a9788eeb6092cbe61e73b8773c4a790cb98f18b05abb265b09eacafd6"
     }
   }
 }
