@@ -78,9 +78,17 @@ func _run() -> void:
 	await idle(6)
 	check(current() == "menu", "any key leaves the title (%s)" % current())
 	check(focus_text() == "Play Online", "menu focuses Play Online (%s)" % focus_text())
-	for want: String in ["Single Player", "Local Multiplayer", "Custom Match", "Character Collection", "Character Crates", "Shop", "The Velvet Lounge", "Tutorial", "Training", "Statistics", "Settings", "Exit Game"]:
-		await key(KEY_DOWN)
-		check(focus_text() == want, "down reaches %s (%s)" % [want, focus_text()])
+	for group: Array in [["Play Online", "Single Player", "Local Multiplayer", "Custom Match", "Tutorial", "Training"], ["My Fighters", "Open Crates", "Shop", "Statistics"], ["The Velvet Lounge", "Settings", "Exit Game"]]:
+		if group[0] != "Play Online":
+			await key(KEY_RIGHT)
+		for i in group.size():
+			if i > 0:
+				await key(KEY_DOWN)
+			check(focus_text() == group[i], "menu reaches %s (%s)" % [group[i], focus_text()])
+	await key(KEY_E)
+	check(focus_text() == "Training", "next tab wraps and restores the last fight entry")
+	await key(KEY_Q)
+	check(focus_text() == "Exit Game", "previous tab restores More")
 	await key(KEY_UP)
 	await key(KEY_ENTER)
 	check(current() == "settings", "accept opens settings")

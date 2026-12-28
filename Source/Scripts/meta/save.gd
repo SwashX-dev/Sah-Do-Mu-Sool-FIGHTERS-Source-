@@ -26,6 +26,12 @@ const GEAR_KEYS: Array[String] = ["outfit", "weapon", "skin", "animation", "styl
 const COIN_LIMIT := 999_999_999
 ## JSON numbers must round-trip exactly, including monotonic receipt/revision counters.
 const COUNTER_LIMIT := 9_007_199_254_740_991
+## Virus scanners and backup tools hold a file for a moment. Wait briefly instead of failing at once.
+const HELD_WAIT_MS := 30
+const HELD_TRIES := 10
+const HELD_TRIES_AT_START := 50
+## Stands in for the signature of a file that exists but cannot be read. Never equal to a real one.
+const UNREADABLE := "unreadable"
 
 var profile: Dictionary = {}
 ## "new", "ok", "recovered", "reset", "unsupported", "migration_failed" or "recovery_failed".
@@ -109,7 +115,6 @@ func commit() -> bool:
 	var ok := _write()
 	if ok:
 		_disk_revision = int(profile["revision"])
-		_disk_signature = _signature(dir + FILE)
 		_migration_text = ""
 		_dirty = false
 	else:
@@ -137,7 +142,7 @@ func load_profile() -> void:
 	_disk_revision = -1
 	_autosave_in = AUTOSAVE_SECONDS
 	var path := dir + FILE
-	_disk_signature = _signature(path)
+	_disk_signature = _signature(path, HELD_TRIES_AT_START)
 	var main := _read_document(path)
 	if not main.is_empty():
 		profile = _clean(_migrate(main))
@@ -201,23 +206,51 @@ func _write() -> bool:
 		last_error = "write"
 		return false
 	var ok := _unchanged_disk()
+	var committed := Files.read_text(path)
 	# Never rotate corrupt main/backup bytes over a valid recovery copy.
 	if ok and not _read_document(path).is_empty():
 		if not _read_document(path + ".bak1").is_empty():
-			ok = Files.write_atomic(path + ".bak2", Files.read_text(path + ".bak1"))
+			ok = _write_backup(path + ".bak2", Files.read_text(path + ".bak1"))
 		if ok:
-			ok = Files.write_atomic(path + ".bak1", Files.read_text(path))
+			ok = _write_backup(path + ".bak1", committed)
 		if not ok:
 			last_error = "backup"
 	if ok:
 		ok = _unchanged_disk()
 	if ok:
-		ok = _promote(pending, path)
-		if not ok:
-			last_error = "replace"
-	if not ok:
+		ok = _replace_main(pending, path, committed)
+	if ok:
+		# Taken from the written text, so a scanner reading the new file cannot look like another writer.
+		_disk_signature = text.sha256_text()
+	else:
 		DirAccess.remove_absolute(pending)
 	return ok
+
+
+## On Windows a rename removes the old file first. If the new file is held at that moment the main file is
+## gone, so try again, and put the committed profile back when the new one still cannot take its place.
+func _replace_main(pending: String, path: String, committed: String) -> bool:
+	for attempt: int in HELD_TRIES:
+		if attempt > 0:
+			OS.delay_msec(HELD_WAIT_MS)
+			if FileAccess.file_exists(path) and not _unchanged_disk():
+				return false
+		if _promote(pending, path):
+			return true
+	last_error = "replace"
+	if not FileAccess.file_exists(path) and (committed == "" or not _write_backup(path, committed)):
+		# This commit removed the file, not another copy of the game. The next commit may write it again.
+		_disk_signature = ""
+	return false
+
+
+static func _write_backup(path: String, text: String) -> bool:
+	for attempt: int in HELD_TRIES:
+		if attempt > 0:
+			OS.delay_msec(HELD_WAIT_MS)
+		if Files.write_atomic(path, text):
+			return true
+	return false
 
 
 func _promote(pending: String, path: String) -> bool:
@@ -225,7 +258,12 @@ func _promote(pending: String, path: String) -> bool:
 
 
 func _unchanged_disk() -> bool:
-	if _signature(dir + FILE) == _disk_signature:
+	var found := _signature(dir + FILE)
+	if found == UNREADABLE:
+		# Held by another program. Nothing shows that the profile changed, so a later commit may succeed.
+		last_error = "held"
+		return false
+	if found == _disk_signature:
 		return true
 	_conflict = true
 	_dirty = false
@@ -234,8 +272,16 @@ func _unchanged_disk() -> bool:
 	return false
 
 
-static func _signature(path: String) -> String:
-	return FileAccess.get_sha256(path) if FileAccess.file_exists(path) else ""
+static func _signature(path: String, tries: int = HELD_TRIES) -> String:
+	for attempt: int in tries:
+		if attempt > 0:
+			OS.delay_msec(HELD_WAIT_MS)
+		if not FileAccess.file_exists(path):
+			return ""
+		var found := FileAccess.get_sha256(path)
+		if found != "":
+			return found
+	return UNREADABLE
 
 
 func _backup_migration() -> bool:

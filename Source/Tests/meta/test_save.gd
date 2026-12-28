@@ -10,6 +10,24 @@ class ReplaceFailureSave extends SaveScript:
 	func _promote(pending: String, path: String) -> bool:
 		return false if fail_replace else super._promote(pending, path)
 
+## Holds one file open during the rename, as a virus scanner does. Windows then refuses to move or delete it.
+class ScannedSave extends SaveScript:
+	var target := ""
+	var held_tries := 0
+	var remove_main := false
+	func _promote(pending: String, path: String) -> bool:
+		if held_tries <= 0:
+			return super._promote(pending, path)
+		held_tries -= 1
+		if remove_main:
+			# The same end state on every system: the old file is gone and the new one did not move.
+			DirAccess.remove_absolute(path)
+			return false
+		var handle := FileAccess.open(pending if target == "pending" else path, FileAccess.READ)
+		var ok := super._promote(pending, path)
+		handle.close()
+		return ok
+
 var t := Harness.new()
 var dir := ""
 
@@ -128,6 +146,8 @@ func run() -> void:
 	_future_schema()
 	_types_and_stats()
 	_conflict_guards()
+	_held_files()
+	await _exclusive_reader()
 
 	# Settings file.
 	var a := SettingsScript.new()
@@ -430,6 +450,8 @@ func _conflict_guards() -> void:
 	var owner := Files.acquire_lock(lock_path)
 	t.check(owner != "" and not s.commit() and s.last_error == "busy", "a live writer holds an exclusive commit lock")
 	t.check(Files.acquire_lock(lock_path) == "", "a second writer cannot replace a live lock directory")
+	if OS.get_name() == "Windows":
+		t.check(DirAccess.remove_absolute(lock_path.path_join(owner)) != OK, "a second writer cannot reclaim an open Windows token even if the PID looks dead")
 	Files.release_lock(lock_path, owner)
 	t.check(s.commit(), "a blocked commit succeeds after the other writer releases its lock")
 	DirAccess.make_dir_absolute(lock_path)
@@ -439,5 +461,66 @@ func _conflict_guards() -> void:
 	t.check(s.commit(), "a crash halfway through releasing a lock cannot block future saves")
 	DirAccess.remove_absolute(path)
 	t.check(not s.commit() and s.last_error == "conflict", "a deleted main file cannot be silently replaced by an older open instance")
+	s.free()
+	Files.remove_dir(at)
+
+func _held_files() -> void:
+	for target: String in ["pending", "main", "removed"]:
+		var at := _fixture_dir("held_" + target)
+		var path := at + SaveScript.FILE
+		var s := ScannedSave.new()
+		s.dir = at
+		s.load_profile()
+		s.target = target
+		s.remove_main = target == "removed"
+		s.profile["coins"] = 500
+		t.check(s.commit(), target + ": held-file fixture saves")
+		var original := Files.read_text(path)
+		s.held_tries = 2
+		s.profile["coins"] = 450
+		t.check(s.commit() and s.profile["coins"] == 450 and not s._conflict, target + ": a file held for a moment only delays the save")
+		original = Files.read_text(path)
+		var before := s.profile.duplicate(true)
+		if target != "main":
+			s.held_tries = SaveScript.HELD_TRIES
+			s.remove_main = true
+			s.profile["coins"] = 100
+			t.check(not s.commit() and s.last_error == "replace" and Files.read_text(path) == original, target + ": a save that cannot finish puts the committed file back")
+			s.profile = before.duplicate(true)
+		s.profile["coins"] = 300
+		t.check(s.commit() and s.last_error == "", target + ": the next save works, without a false conflict")
+		s.free()
+		var reopened := boot(at)
+		t.check(reopened.load_status == "ok" and reopened.profile["coins"] == 300, target + ": restart loads the main file, not a backup")
+		reopened.free()
+		Files.remove_dir(at)
+
+
+## Another program opens the profile and refuses to share it. Only Windows locks files in this way.
+func _exclusive_reader() -> void:
+	if OS.get_name() != "Windows":
+		return
+	var at := _fixture_dir("exclusive")
+	var path := at + SaveScript.FILE
+	var s := boot(at)
+	var conflicts := [0]
+	s.save_conflict.connect(func() -> void: conflicts[0] += 1)
+	var marker := at + "held.txt"
+	var script := "$f=[IO.File]::Open('%s','Open','Read','None'); [IO.File]::WriteAllText('%s','x'); Start-Sleep -Milliseconds 1500; $f.Close(); [IO.File]::Delete('%s')" % [
+		ProjectSettings.globalize_path(path), ProjectSettings.globalize_path(marker), ProjectSettings.globalize_path(marker)]
+	OS.create_process("powershell.exe", ["-NoProfile", "-Command", script])
+	var waited := 0
+	while not FileAccess.file_exists(marker) and waited < 200:
+		waited += 1
+		await create_timer(0.05).timeout
+	s.profile["coins"] = 70
+	t.check(FileAccess.file_exists(marker) and not s.commit() and s.last_error == "held" and conflicts[0] == 0, "a locked profile is reported as held, never as another copy of the game")
+	while FileAccess.file_exists(marker) and waited < 400:
+		waited += 1
+		await create_timer(0.05).timeout
+	t.check(s.commit() and conflicts[0] == 0, "saving works again as soon as the other program lets go")
+	s.free()
+	s = boot(at)
+	t.check(s.load_status == "ok" and s.profile["coins"] == 70, "the profile saved after the lock survives a restart")
 	s.free()
 	Files.remove_dir(at)

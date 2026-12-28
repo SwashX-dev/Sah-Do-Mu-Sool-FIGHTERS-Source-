@@ -9,6 +9,7 @@ const Preview = preload("res://UI/Screens/select_preview.gd")
 const Portrait = preload("res://UI/Screens/select_portrait.gd")
 const Tile = preload("res://UI/Screens/collection_tile.gd")
 const Tabs = preload("res://UI/widgets/tabs.gd")
+const GEAR_MODES := ["stance", "weapon", "ultimate", "victory"]
 const WEAPON_TIPS := {
 	"noel": "Start with a light jab. Use a low sweep when opponents rush in.",
 	"kyle": "Thrust from beyond kicking range. Chain two quick taps into a full spin.",
@@ -63,6 +64,8 @@ var _stats_box: VBoxContainer
 var _gear_scroll: ScrollContainer
 var _gear_box: VBoxContainer
 var _gear: Dictionary = {}
+var _gear_mode := "weapon"
+var _gear_buttons: Dictionary = {}
 var _status: Label
 
 
@@ -95,10 +98,11 @@ func enter(args: Dictionary) -> void:
 	_meta = T.label("", &"label", T.PAPER_DIM)
 	_rank = T.label("", &"num")
 	_move = T.label("", &"label", T.PAPER)
-	_move.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_move.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	for l: Label in [_name, _meta, _rank, _move]:
 		_stage.add_child(l)
-	_preview.move_shown.connect(func(s: String) -> void: _move.text = s)
+	_preview.move_shown.connect(func(s: String) -> void:
+		Kit.fit(_move, s, &"small", _move.size.x, 14))
 	for id in Rarity.ids():
 		var t := Tile.new()
 		t.rarity = id
@@ -209,7 +213,10 @@ func _unhandled_input(e: InputEvent) -> void:
 
 
 func _demo() -> void:
-	_preview.next_demo()
+	if _gear_scroll.visible:
+		_preview_gear(GEAR_MODES[(GEAR_MODES.find(_gear_mode) + 1) % GEAR_MODES.size()])
+	else:
+		_preview.next_demo()
 
 
 func _pick(id: String) -> void:
@@ -217,7 +224,6 @@ func _pick(id: String) -> void:
 	if c.is_empty() or id == char_id:
 		return
 	char_id = id
-	var save := Kit.node("Save")
 	rarity = Kit.preferred_rarity(id)
 	_gear = Kit.gear_for(id)
 	_page = maxi(0, Rarity.ids().find(rarity)) / _per_page
@@ -232,8 +238,17 @@ func _pick(id: String) -> void:
 	for action: String in _skill_titles:
 		var title: Label = _skill_titles[action]
 		title.text = str(c.get(action, ""))
+		var details := str(c.get(action + "_description", WEAPON_TIPS.get(id, "") if action == "weapon" else ""))
+		if action == "weapon":
+			var weapon := Kit.weapon_info(id, _gear)
+			if weapon.get("shop", false):
+				title.text = str(weapon.name)
+				details = str(Kit.gear_item("weapon", str(weapon.id)).get("description", ""))
+			details += "\nDurability · %d s" % int(weapon.duration_seconds)
+			if _gear.has("skin"):
+				details += "   /   " + Kit.gear_name("skin", _gear.skin)
 		title.add_theme_font_size_override(&"font_size", Kit.fit_px(T.style_font(&"h3"), title.text, mini(T.fs(&"h3"), 38), 490.0))
-		_skill_details[action].text = str(c.get(action + "_description", WEAPON_TIPS.get(id, "") if action == "weapon" else ""))
+		_skill_details[action].text = details
 	_skills_scroll.scroll_vertical = 0
 	_moves_scroll.scroll_vertical = 0
 	_build_moves(c)
@@ -388,6 +403,10 @@ func _show_tab() -> void:
 	_moves_scroll.visible = _tabs.current == 1
 	_skills_scroll.visible = _tabs.current == 2
 	_gear_scroll.visible = _tabs.current == 3
+	if _gear_scroll.visible and _preview.equipment_mode != _gear_mode:
+		_preview_gear(_gear_mode)
+	elif not _gear_scroll.visible and _preview.equipment_mode != "":
+		_preview.preview_equipment("", true)
 	# A hidden tab must not retain keyboard focus.
 	var owner := get_viewport().gui_get_focus_owner()
 	if owner != null and not owner.is_visible_in_tree():
@@ -463,12 +482,33 @@ func _turn_page(dir: int) -> void:
 		_variants[first].grab_focus()
 
 
+func _preview_gear(mode: String) -> void:
+	if _gear_buttons.is_empty():
+		return
+	_gear_mode = mode
+	_preview.preview_equipment(mode, true)
+	for key: String in _gear_buttons:
+		_gear_buttons[key].add_theme_color_override(&"font_color", T.GOLD if key == mode else T.PAPER)
+
+
 func _build_gear() -> void:
+	_gear_scroll.scroll_vertical = 0
+	_gear_buttons.clear()
 	for child in _gear_box.get_children():
 		_gear_box.remove_child(child)
 		child.queue_free()
 	var title := T.label("Equipped gear", &"h3")
 	_gear_box.add_child(title)
+	if Save.owns(char_id):
+		var modes := T.hbox(6)
+		for mode: String in GEAR_MODES:
+			var button := _small_button(mode.capitalize(), _preview_gear.bind(mode))
+			_gear_buttons[mode] = button
+			button.add_theme_font_size_override(&"font_size", 20)
+			button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			modes.add_child(button)
+		_gear_box.add_child(modes)
+	_gear_box.add_child(_small_button("Customize / saved loadouts", func() -> void: App.goto(&"shop", {"char": char_id, "rarity": rarity})))
 	for entry: Array in [["outfit", "Outfit"], ["weapon", "Pickup weapon"], ["skin", "Weapon skin"], ["animation", "Stance"], ["style", "Fighting style"], ["attribute", "Attribute"], ["effect", "Ultimate effect"], ["victory", "Victory pose"], ["banner", "Player banner"]]:
 		var key := str(entry[0])
 		var id := str(_gear.get(key, ""))
@@ -484,10 +524,9 @@ func _build_gear() -> void:
 			var note := T.label("%+.1f%% %s · when gear bonuses are on" % [bonus, str(item.get("stat", "")).replace("_", " ")], &"small", T.PAPER_DIM)
 			note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 			_gear_box.add_child(note)
-	var help := T.label("Weapons are collected in the arena. Gear bonuses can be disabled in match rules; your appearance is retained.", &"small", T.PAPER_DIM)
+	var help := T.label("Collect your weapon in the arena. With gear bonuses off, you use your signature weapon and keep your cosmetics.", &"small", T.PAPER_DIM)
 	help.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_gear_box.add_child(help)
-	_gear_box.add_child(_small_button("Customize / saved loadouts", func() -> void: App.goto(&"shop", {"char": char_id})))
 
 
 func _process(delta: float) -> void:
@@ -546,15 +585,16 @@ func _layout() -> void:
 	_portrait.size = Vector2(sw * 0.75, maxf(40.0, _stage.size.y - 112.0))
 	_preview.size = Vector2(minf(sw, 460.0), _stage.size.y - 82.0)
 	_preview.position = Vector2(sw * 0.58 - _preview.size.x * 0.5, 38)
+	_preview.weapon_zoom_limit = sw * 0.4 / 168.0
 	_preview.zoom = clampf((_stage.size.y - 148.0) / 200.0, 0.55, 3.6)
 	Kit.fit(_name, _name.text, &"title", sw - 36.0)
 	_name.position = Vector2(18, 4)
 	_name.size = Vector2(sw - 36.0, _name.get_theme_font_size(&"font_size") * 1.18)
 	_meta.position = Vector2(20, _name.position.y + _name.size.y + 4.0)
 	_rank.position = Vector2(20, _meta.position.y + _meta.get_combined_minimum_size().y + 8.0)
-	_move.position = Vector2(16, _stage.size.y - 80.0)
-	_move.size = Vector2(sw - 32.0, 34)
-	Kit.fit(_move, _move.text, &"small", sw - 32.0, 16)
+	_move.position = Vector2(sw * 0.45, _stage.size.y - 40.0)
+	_move.size = Vector2(sw * 0.55 - 16.0, 34)
+	Kit.fit(_move, _move.text, &"small", _move.size.x, 14)
 	_shade.position = Vector2(rx - 12, top - 12)
 	_shade.size = Vector2(rw + 24, bottom - top + 12)
 	_tabs.position = Vector2(rx, top - 12)

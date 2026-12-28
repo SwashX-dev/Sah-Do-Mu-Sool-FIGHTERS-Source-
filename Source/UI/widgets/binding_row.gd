@@ -39,13 +39,19 @@ func _step(dir: int) -> void:
 	queue_redraw()
 
 
+## Esc is a normal choice for these two keyboard actions. Everywhere else it cancels the capture.
+func _esc_binds() -> bool:
+	return action in ["pause", "menu_cancel"] and not Controls.is_pad_profile(profile)
+
+
 func _activate() -> void:
 	_listening = true
 	_pending = null
 	_pending_entry = {}
 	_released = false
 	_since = Time.get_ticks_msec()
-	capture_status.emit("Press a button or move an axis. Esc or a mouse click cancels. Capture times out after 10 seconds.")
+	var prompt := "Press a button or move an axis." if Controls.is_pad_profile(profile) else "Press a key."
+	capture_status.emit("%s %s cancels. Capture times out after 10 seconds." % [prompt, "A mouse click" if _esc_binds() else "Esc or a mouse click"])
 	AudioDirector.play_ui(&"confirm")
 	queue_redraw()
 
@@ -83,6 +89,7 @@ func _input(e: InputEvent) -> void:
 	if e is InputEventMouseButton:
 		if e.is_pressed():
 			_stop()
+			capture_status.emit("No binding changed.")
 			get_viewport().set_input_as_handled()
 		return
 	get_viewport().set_input_as_handled()
@@ -90,8 +97,9 @@ func _input(e: InputEvent) -> void:
 	# confirming a swap must count, so the wait only applies to the first press.
 	if _pending == null and Time.get_ticks_msec() - _since < 180 or e.is_echo():
 		return
-	if e is InputEventKey and (e as InputEventKey).keycode == KEY_ESCAPE and e.is_pressed() and action != "pause":
+	if e is InputEventKey and (e as InputEventKey).keycode == KEY_ESCAPE and e.is_pressed() and not _esc_binds():
 		_stop()
+		capture_status.emit("No binding changed.")
 		return
 	if _pending != null:
 		if e is InputEventJoypadMotion and absf((e as InputEventJoypadMotion).axis_value) < 0.25:
@@ -122,8 +130,8 @@ func _input(e: InputEvent) -> void:
 	if bool(res.get("ok", false)):
 		_stop()
 		AudioDirector.play_ui(&"confirm")
-		rebound.emit(PackedStringArray(res.get("swapped", [])))
 		capture_status.emit("Binding saved.")
+		rebound.emit(PackedStringArray(res.get("swapped", [])))
 	else:
 		_stop()
 		capture_status.emit("Binding was not changed. Keep a button for every required action; replace an existing binding to swap.")

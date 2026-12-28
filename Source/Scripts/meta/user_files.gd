@@ -8,6 +8,7 @@ extends RefCounted
 
 static var _base := ""
 static var _temporary := false
+static var _held_tokens: Dictionary = {}
 
 
 static func base() -> String:
@@ -104,6 +105,15 @@ static func acquire_lock(path: String) -> String:
 					DirAccess.remove_absolute(path)
 	lock_dir = null
 	if DirAccess.rename_absolute(staging, path) == OK:
+		if OS.get_name() == "Windows":
+			# Windows may report a peer PID as dead. An open handle prevents
+			# deletion of this exact ownership file until release or process exit.
+			# If a contender won the race before open, we must not start writing.
+			var held := FileAccess.open(path.path_join(token), FileAccess.READ)
+			if held == null:
+				release_lock(path, token)
+				return ""
+			_held_tokens[token] = held
 		return token
 	DirAccess.remove_absolute(staging.path_join(token))
 	DirAccess.remove_absolute(staging)
@@ -111,6 +121,9 @@ static func acquire_lock(path: String) -> String:
 
 
 static func release_lock(path: String, token: String) -> void:
+	if _held_tokens.has(token):
+		_held_tokens[token].close()
+		_held_tokens.erase(token)
 	if token == "" or not FileAccess.file_exists(path.path_join(token)):
 		return
 	DirAccess.remove_absolute(path.path_join(token))

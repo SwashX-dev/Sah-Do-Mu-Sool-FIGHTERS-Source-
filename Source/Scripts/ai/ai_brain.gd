@@ -133,6 +133,7 @@ var _ovy := 0
 var _oground := false
 var _ost := 0
 var _o_stun := 0 ## ticks the opponent still cannot act, as far as we can tell
+var _o_guard := 0 ## ticks the opponent's ultimate still protects them
 
 var _best: Moves.Move = null
 var _best_face := 1
@@ -282,6 +283,7 @@ func _observe_foe(i: int) -> void:
 	_ovx = _d[_ob + VX]
 	_ovy = _d[_ob + VY]
 	_o_stun = _stuck_for(_ost)
+	_o_guard = maxi(0, _guarded_until(_foe.id) + 1 - _d[_ob + C.F.ULT_AGE] - _delay) if _d[_ob + C.F.ULT_STAGE] else 0
 	var now := _foe_at(0)
 	_ox = now.x
 	_oy = now.y
@@ -365,6 +367,22 @@ func _stuck_for(st: int) -> int:
 				if _d[_ob + MOVE_T] + _delay > move.last:
 					left = move.free_at - _d[_ob + MOVE_T]
 	return maxi(0, left - _delay)
+
+
+## Last age at which a fighter posing in their ultimate cannot be hit. Mirrors MatchSim._can_hit().
+static func _guarded_until(id: String) -> int:
+	if Sim.ULT_INTRO.has(id):
+		return int(Sim.ULT_INTRO[id]) - 1
+	if Sim.ULT_BOXES.has(id):
+		return Sim.ULT_BOXES[id][Sim.HB.TO]
+	return {"kaden": Sim.HEAVENFALL_LAND, "nolan": 41, "owen": Sim.TOUCHDOWN_IMPACT, "jonathan": Sim.JUDGMENT_LAND}.get(id, -1)
+
+
+## Last age at which it is wiser to watch the ultimate than to start an attack.
+static func _strike_until(id: String) -> int:
+	if Sim.ULT_BOXES.has(id):
+		return Sim.ULT_BOXES[id][Sim.HB.TO]
+	return {"kaden": Sim.HEAVENFALL_LAND, "nolan": Sim.SLUR_PULSE, "owen": 47, "jonathan": Sim.JUDGMENT_LAND}.get(id, -1)
 
 
 ## Where the opponent should be `t` ticks from now.
@@ -478,6 +496,11 @@ func _play() -> int:
 			_sloppy = false
 	if _foe_slot < 0:
 		_script.clear()
+		# Nobody to fight for a moment: the best time to fetch a weapon.
+		if (st <= C.St.CROUCH or st == C.St.AIR) and _s[_b + HITLAG] == 0:
+			var errand := _weapon()
+			if errand >= 0:
+				return errand
 		return _mind_edge(_toward(_home_x())) if _ground and absi(_x - _home_x()) > 80 else 0
 	if not _script.is_empty():
 		return _run_script()
@@ -595,13 +618,15 @@ func _on_ledge() -> int:
 
 func _holding() -> int:
 	var t := _s[_b + STATE_T]
-	if t < 6 + _delay / 2 or _foe_slot < 0:
+	# In a crowd the fighter in our hands is not always the one we were chasing.
+	var held := _s[_b + C.F.GRAB_OTHER]
+	if t < 6 + _delay / 2 or held < 0:
 		return 0
 	# Throw toward the nearer side when it can finish the stock or force a recovery, otherwise up for a follow-up.
 	var span := _stage_span()
 	var out_dir := 1 if span.y - _x < _x - span.x else -1
 	var edge := mini(span.y - _x, _x - span.x)
-	var hurt := _d[_ob + DAMAGE] / 10
+	var hurt := _d[HS + held * FS + DAMAGE] / 10
 	if edge < 320 or hurt > 90:
 		return RIGHT if out_dir > 0 else LEFT
 	if _chance(_k["combo"]):
@@ -804,10 +829,7 @@ func _find_attack(options: Array[Moves.Move]) -> void:
 		return
 	if _d[_ob + C.F.ULT_STAGE]:
 		# Don't commit into an invulnerable windup and lose the chance to defend.
-		var age := _d[_ob + C.F.ULT_AGE] + _delay
-		if _foe.id == "kaden" and age <= Sim.HEAVENFALL_LAND:
-			return
-		if Sim.ULT_BOXES.has(_foe.id) and age <= Sim.ULT_BOXES[_foe.id][Sim.HB.TO]:
+		if _d[_ob + C.F.ULT_AGE] + _delay <= _strike_until(_foe.id):
 			return
 	# Nothing to hit from far away.
 	if absi(_ox - _x) > 420 or absi(_oy - _y) > 420:
@@ -879,7 +901,7 @@ func _score(move: Moves.Move, face: int, chain: bool) -> void:
 			kb = w[6] + w[7] * (hurt + w[5]) / 1000
 			if kb > 420:
 				break
-	if lands < 0:
+	if lands < 0 or lands < _o_guard:
 		return
 	if not _stays_safe(move, face):
 		return
@@ -1074,6 +1096,9 @@ func _defend_ultimate() -> int:
 	var first := Sim.HEAVENFALL_LAND
 	var last := first
 	var evade := false
+	var early := 10 ## how long before the danger to answer
+	var phase := 0 ## one decision for each part of an ultimate
+	var side := 0
 	if _foe.id == "nolan":
 		first = Sim.SLUR_PULSE
 		last = first
@@ -1082,20 +1107,37 @@ func _defend_ultimate() -> int:
 			return 0
 	elif _foe.id == "owen":
 		if age < 48:
-			first = 18
-			last = 47
-			var gap := (_x - _ox) * _d[_ob + FACING]
-			if gap < -80 or gap > 340 or absi(_y - _oy) > 185:
+			# The charge follows a known run-up, so work out when it arrives.
+			var face := _d[_ob + FACING]
+			var charge := _d[_ob + X] / SUB
+			for t: int in range(maxi(18, _d[_ob + C.F.ULT_AGE] + 1), age + 1):
+				charge += face * Sim.touchdown_speed(t) / SUB
+			var gap := (_x - charge) * face
+			if gap < -60 - _me.half_w or absi(_y - _d[_ob + Y] / SUB) > 185:
 				return 0
+			gap -= 155 + _me.half_w
+			first = maxi(18, age)
+			while gap > 0 and first < 48:
+				gap -= Sim.touchdown_speed(first) / SUB
+				first += 1
+			if gap > 0:
+				return 0 # it stops short
+			last = 47
+			early = 7 # The roll is safe from its third tick and closes the distance itself.
 			evade = true # The tackle grabs through a guard.
+			side = LEFT if face > 0 else RIGHT # Roll past them, not along with them.
 		else:
 			if _d[_ob + C.F.ULT_MASK] & (1 << slot):
 				return 0
 			first = Sim.TOUCHDOWN_IMPACT
 			last = first
+			phase = 1000
 	elif _foe.id == "jonathan":
-		first = Sim.JUDGMENT_LOCK
+		# The dive reaches the floor only in its last few ticks. Dodging at the lock
+		# would end the roll's protection before the landing.
+		first = Sim.JUDGMENT_LAND if _ground else Sim.JUDGMENT_LOCK + 6
 		last = Sim.JUDGMENT_LAND
+		early = 11 if _ground else 4
 		var landing := _d[_ob + C.F.ULT_X] / SUB
 		if absi(_x - landing) > Sim.JUDGMENT_RADIUS / SUB + _me.half_w:
 			return 0
@@ -1118,8 +1160,8 @@ func _defend_ultimate() -> int:
 		return 0
 	# Include the active tick of a single-frame pulse. Slot is part of threat
 	# identity: simultaneous ultimates are separate decisions.
-	var id := _tick - age + first
-	if age < first - 10 or age > last or (_threat_slot == enemy and _threat_id == id):
+	var id := _tick - age + phase
+	if age < first - early or age > last or (_threat_slot == enemy and _threat_id == id):
 		return 0
 	_threat_id = id
 	_threat_slot = enemy
@@ -1128,7 +1170,7 @@ func _defend_ultimate() -> int:
 	if not _ground:
 		return DODGE if _s[_b + C.F.AIRDODGE_USED] == 0 else 0
 	if evade:
-		return DODGE | _mind_edge(_roll_side())
+		return DODGE | (side if side else _roll_side()) # rolls stop at the end of the floor
 	if _s[_b + STAMINA] > 120:
 		_threat_plan = BLOCK
 		_threat_until = _tick + last - age + 1
@@ -1235,11 +1277,12 @@ func _roll_side() -> int:
 func _weapon() -> int:
 	if not _weapons or _chasing:
 		return -1
+	var busy := _foe_slot >= 0
 	var gap := absi(_ox - _x)
-	var level := absi(_oy - _y) < 120
+	var level := busy and absi(_oy - _y) < 120
 	# Isaiah keeps his staff for spacing and crowd control. In a duel he can
 	# put it away to finish a damaged opponent with his stronger bare kicks.
-	if _me.id == "isaiah" and _s[C.H.COUNT] == 2 and _d[_ob + DAMAGE] >= 950:
+	if busy and _me.id == "isaiah" and _s[C.H.COUNT] == 2 and _d[_ob + DAMAGE] >= 950:
 		if _kit == _me.armed and _ground and level and gap <= _me.unarmed.long_reach:
 			return C.IN_WEAPON
 		return -1

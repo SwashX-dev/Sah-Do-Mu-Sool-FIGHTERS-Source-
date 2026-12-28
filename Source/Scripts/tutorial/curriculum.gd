@@ -21,6 +21,16 @@ static func chapter(index: int) -> Dictionary:
 	return chapters()[clampi(index, 0, chapters().size() - 1)]
 
 
+## The instructions of a chapter. Toggle charge and Toggle block replace "hold" with "press again".
+static func steps(index: int, toggle_charge: bool = false, toggle_block: bool = false) -> Array:
+	var entry := chapter(index)
+	if toggle_charge and entry.has("toggle_charge_steps"):
+		return entry.toggle_charge_steps
+	if toggle_block and entry.has("toggle_block_steps"):
+		return entry.toggle_block_steps
+	return entry.steps
+
+
 static func ids() -> Array[String]:
 	var out: Array[String] = []
 	for entry: Dictionary in chapters():

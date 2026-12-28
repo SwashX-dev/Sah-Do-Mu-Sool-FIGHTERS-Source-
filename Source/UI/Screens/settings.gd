@@ -133,12 +133,19 @@ func first_focus() -> Control:
 	return null
 
 
+## Back closes the controller test first, both on its own screen and from the pause menu.
+func handle_back() -> bool:
+	if not _testing or String(SECTIONS[_section][0]) != "controls":
+		return false
+	_testing = false
+	Controls.release_all()
+	AudioDirector.play_ui(&"back")
+	_show(_section)
+	return true
+
+
 func cancel() -> void:
-	if _testing:
-		_capture_test = false
-		_testing = false
-		Controls.release_all()
-		_show(_section)
+	if handle_back():
 		return
 	AudioDirector.play_ui(&"back")
 	answered.emit(false)
@@ -274,8 +281,23 @@ func _fill_bindings() -> void:
 				for s in swapped:
 					names.append(String(Controls.ACTION_NAMES.get(s, s)))
 				App.toast("Also changed: " + ", ".join(names))
+			_warn_shared(a)
 			_redraw_rows())
 		_add(r, text, ACTION_HINTS.get(a, "Up to three inputs. If an input is already used, review the warning and press it again to confirm a swap."))
+
+
+## Two players on one keyboard would both react to a key that both layouts use.
+func _warn_shared(action: String) -> void:
+	if not _profile in ["kb1", "kb2"]:
+		return
+	var mine := 0 if _profile == "kb1" else 1
+	var names: PackedStringArray = []
+	for pair: Array in Controls.shared_keyboard_conflicts():
+		if pair[mine] == action:
+			names.append(String(Controls.ACTION_NAMES.get(pair[1 - mine], pair[1 - mine])))
+	if not names.is_empty():
+		_hint.text = "Binding saved. %s also uses this key for %s, so both players react to it on a shared keyboard." % [
+			Controls.profile_name("kb2" if mine == 0 else "kb1"), ", ".join(names)]
 
 
 func _build_controls() -> void:
@@ -285,7 +307,8 @@ func _build_controls() -> void:
 	_button_row("Keyboard & controller bindings", "Open", "Remap movement, attacks, weapon actions, pause and menu buttons.", func() -> void: _tabs.select(3))
 	for key: String in Settings.SPEC:
 		if Settings.SPEC[key]["section"] == "controls":
-			_add(_row_for(key), TEXT[key][0], TEXT[key][1])
+			var shared := " A controller with its own saved profile uses the value of that profile." if key in Controls.SHARED_OPTIONS else ""
+			_add(_row_for(key), TEXT[key][0], TEXT[key][1] + shared)
 
 
 func _devices_changed() -> void:
@@ -337,11 +360,16 @@ func _build_test() -> void:
 	_button_row("Edit this profile's buttons", "Open", "Set movement, combat and menu bindings for this profile.", func() -> void:
 		_profile = profile
 		_tabs.select(3))
+	if profile != "pad":
+		_button_row("Delete this profile", "Delete", "Controllers that use this profile return to the default gamepad layout.", func() -> void:
+			if await App.confirm("Delete %s?" % Controls.profile_name(profile), "Its buttons and options are removed.", "Delete"):
+				Controls.delete_pad_profile(profile))
+	var saved_with := "Shared with the Controls tab. " if profile == "pad" else "Saved with this profile. "
 	var values: Dictionary = Controls.pad_options(profile)
 	for key: String in ["stick_deadzone", "trigger_deadzone", "run_threshold", "rumble_strength"]:
 		var spec: Dictionary = Settings.SPEC[key]
 		_add(SliderRow.make(str(TEXT[key][0]), spec["min"], spec["max"], spec["step"], values[key], "%", func(v: Variant) -> void:
-			Controls.set_pad_option(profile, key, v)), str(TEXT[key][0]), "Saved with this profile. " + str(TEXT[key][1]))
+			Controls.set_pad_option(profile, key, v)), str(TEXT[key][0]), saved_with + str(TEXT[key][1]))
 	_add(ToggleRow.make("Profile vibration", bool(values["rumble"]), func(v: Variant) -> void:
 		Controls.set_pad_option(profile, "rumble", v)), "Profile vibration", "The main Vibration setting must also be on. No vibration is played by this screen.")
 

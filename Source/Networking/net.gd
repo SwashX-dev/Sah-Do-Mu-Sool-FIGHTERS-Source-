@@ -117,7 +117,6 @@ var _linger_at := 0
 var _my_result := {}
 var _peer_result := {}
 var _votes: Array = [null, null]
-var _peer_in_lobby := false
 var _slot := 0
 var _lounge := false
 var _peers: Dictionary = {} # slot -> authenticated human link, reconnect identity and timers
@@ -295,6 +294,8 @@ func report_result(result: Dictionary) -> void:
 func vote_rematch(yes: bool) -> void:
 	if state != S.RESULTS or _session == null:
 		return
+	if _host and not yes:
+		_invalidate_start()
 	_votes[local_slot()] = yes
 	if _host:
 		_broadcast_votes()
@@ -453,10 +454,11 @@ func _on_signal(m: Dictionary) -> void:
 
 
 func _mismatch(m: Dictionary) -> String:
-	if m.proto != Proto.PROTOCOL:
-		return "protocol"
+	# The version first: its message names both numbers, so the player knows who has to update.
 	if m.ver != _version():
 		return "version"
+	if m.proto != Proto.PROTOCOL:
+		return "protocol"
 	return "content" if m.hash != _content_hash() else ""
 
 
@@ -476,6 +478,12 @@ func _on_find(m: Dictionary) -> void:
 		if m.token != "" and m.token == peer.token and m.cid == peer.cid and m.pub == peer.pub:
 			slot = candidate
 			break
+		# The same caller without a token: a late copy of a search that was answered, or its welcome got lost.
+		if m.token == "" and m.cid == peer.cid and m.pub == peer.pub:
+			if m.nj == peer.get("nj"):
+				return
+			slot = candidate
+			break
 	if why == "":
 		if _attempts.has(m.nj):
 			_send_offer(true, _attempts[m.nj])
@@ -487,6 +495,12 @@ func _on_find(m: Dictionary) -> void:
 			for nonce: String in _attempts.keys():
 				if _attempts[nonce].cid == m.cid:
 					_drop_host_attempt(nonce)
+			for link: RefCounted in _pending.keys():
+				if _pending[link].cid == m.cid and _pending[link].pub == m.pub:
+					if _pending[link].nj == m.nj:
+						return
+					link.close()
+					_pending.erase(link)
 			if lobby.players.size() + _reserved_joins() >= Proto.MAX_PLAYERS:
 				why = "full"
 	if why != "":
@@ -618,6 +632,7 @@ func _on_link_open(link: RefCounted) -> void:
 				if peer.link != null:
 					peer.link.close()
 				peer.link = link
+				peer["nj"] = a.nj
 				peer.at = Time.get_ticks_msec()
 				peer.bad = 0
 				_send_welcome(int(a.slot))
@@ -711,6 +726,7 @@ func _restored(slot: int = -1) -> void:
 		_set_connected(true, slot)
 		_send({"t": "peer_state", "slot": slot, "state": Rollback.Peer.OK})
 		_sync_lobby()
+		_linger_again()
 		if state == S.RESULTS:
 			if not _my_result.is_empty():
 				_send_to(slot, _my_result)
@@ -720,6 +736,7 @@ func _restored(slot: int = -1) -> void:
 	_interrupted = false
 	_session_peer(0, Rollback.Peer.OK)
 	_set_connected(true)
+	_linger_again()
 	if state in [S.LOBBY, S.WAITING] and not lobby.is_empty():
 		_send(_loadout_message())
 		if not _lounge:
@@ -729,6 +746,12 @@ func _restored(slot: int = -1) -> void:
 			_send(_my_result)
 		if _votes[local_slot()] != null:
 			_send({"t": "rematch", "mid": _session.match_id, "yes": _votes[local_slot()]})
+
+
+## A match can end while somebody reconnects. They still need the last inputs of everyone who finished.
+func _linger_again() -> void:
+	if _session != null and _session.finished and state != S.IN_MATCH:
+		_linger_until = Time.get_ticks_msec() + LINGER_MS
 
 
 func _set_connected(on: bool, slot: int = -1) -> void:
@@ -787,8 +810,10 @@ func _peer_gone(reason: String, slot: int = -1) -> void:
 		_votes[0] = false
 		rematch_changed.emit(_votes.duplicate())
 	if abort_multi:
-		_abort_match(reason)
+		# There is no lobby to go back to, so close the room before anyone hears about it.
+		_end_session()
 		leave_room()
+		match_aborted.emit(reason)
 		return
 	peer_left.emit(reason)
 	if state not in [S.IN_MATCH, S.RESULTS]:
@@ -894,9 +919,13 @@ func _check_timers(now: int) -> void:
 			if now - int(_pending[pending_link].at) > WELCOME_TIMEOUT_MS:
 				pending_link.close()
 				_pending.erase(pending_link)
-		for slot: int in _peers.keys():
-			var p: Dictionary = _peers[slot]
-			if p.interrupted and now - int(p.lost) > GRACE_MS:
+		# Highest first: a freed seat moves the ones above it down.
+		var slots := _peers.keys()
+		slots.sort()
+		slots.reverse()
+		for slot: int in slots:
+			var p: Dictionary = _peers.get(slot, {})
+			if p.get("interrupted", false) and now - int(p.lost) > GRACE_MS:
 				_peer_gone("timeout", slot)
 	if _interrupted:
 		if now - _lost_since > GRACE_MS:
@@ -1068,7 +1097,7 @@ func _on_hello(m: Dictionary, link: RefCounted = null) -> void:
 	var player := _new_player(slot, m)
 	_check_ids(player)
 	lobby.players.append(player)
-	_peers[slot] = {"slot": slot, "link": link, "token": Box.random_hex(16), "cid": a.cid, "pub": a.pub,
+	_peers[slot] = {"slot": slot, "link": link, "token": Box.random_hex(16), "cid": a.cid, "pub": a.pub, "nj": a.get("nj", ""),
 		"at": Time.get_ticks_msec(), "interrupted": false, "lost": 0, "ping": -1.0, "jitter": 0.0,
 		"ping_at": 0, "bad": 0, "ctl_window": 0, "ctl_count": 0}
 	for p: Dictionary in lobby.players:
@@ -1094,13 +1123,31 @@ func _on_welcome(m: Dictionary) -> void:
 	if resumed:
 		diagnostics["reconnects"] = int(diagnostics.get("reconnects", 0)) + 1
 		diagnostics["reconnect_ms"] = Time.get_ticks_msec() - _lost_since
-		if state in [S.IN_MATCH, S.RESULTS] and m.phase in [S.LOBBY, S.WAITING]:
-			_abort_match("connection")
+		_catch_up(m)
 		_restored()
 	else:
 		_set_state(S.LOBBY)
 		peer_joined.emit((lobby.players[0] as Dictionary).duplicate(true))
 	lobby_changed.emit(lobby)
+
+
+## Compares where the host is with where this side was when the connection dropped. Messages sent in
+## between are gone, and the host would wait forever for a player who never got them.
+func _catch_up(m: Dictionary) -> void:
+	var mine: int = _session.match_id if _session != null else 0
+	if m.phase in [S.LOBBY, S.WAITING]:
+		_abort_match("connection")
+	elif m.mid != mine:
+		# The go-ahead for this match was lost. Without this player it cannot be played.
+		_start = {}
+		_send({"t": "start_fail", "mid": m.mid, "why": "connection"})
+		_abort_match("connection")
+	elif state == S.LOBBY:
+		_send({"t": "to_lobby", "mid": mine, "forfeit": _my_result.is_empty()})
+	if _multi and state == S.IN_MATCH:
+		for p: Dictionary in lobby.players:
+			if p.slot != 0 and p.slot != local_slot() and p.get("kind") != "cpu":
+				_session_peer(p.slot, Rollback.Peer.OK if p.connected else Rollback.Peer.INTERRUPTED)
 
 
 func _on_message(m: Dictionary, sender: int = 0) -> void:
@@ -1151,6 +1198,9 @@ func _on_message(m: Dictionary, sender: int = 0) -> void:
 				_compare_results()
 		"rematch":
 			if _host and _session != null and _session.match_id == m.mid and state in [S.RESULTS, S.IN_MATCH] and sender < _votes.size():
+				# Somebody who changes their mind must not be pulled into a start that is still being agreed.
+				if not m.yes:
+					_invalidate_start()
 				_votes[sender] = m.yes
 				_broadcast_votes()
 				_check_rematch()
@@ -1161,12 +1211,13 @@ func _on_message(m: Dictionary, sender: int = 0) -> void:
 		"to_lobby":
 			if _session == null or _session.match_id != m.mid:
 				return
-			if _host:
-				_peers[sender]["in_lobby"] = true
-			if _multi and state == S.IN_MATCH:
+			# Without "forfeit" that player has a result already. This side is a few ticks behind and gets its own.
+			if _multi and state == S.IN_MATCH and m.forfeit:
 				_abort_match("forfeit")
-			elif state == S.IN_MATCH and m.forfeit:
-				_peer_in_lobby = true
+			elif state == S.IN_MATCH and not m.forfeit:
+				if sender < _votes.size():
+					_votes[sender] = false
+			elif state == S.IN_MATCH:
 				_session.set_peer_state(Rollback.Peer.FORFEIT)
 				peer_left.emit("forfeit")
 			elif state == S.RESULTS:
@@ -1299,6 +1350,7 @@ func _on_start_go(m: Dictionary) -> void:
 		return
 	for i in nonces.size():
 		if (_start.lobby.players[i].get("kind") == "cpu") != (nonces[i] == ""):
+			_send({"t": "start_fail", "mid": m.mid, "why": "commit"})
 			_cancel_start()
 			return
 	var cfg := _build_cfg(_start.lobby, _seed_nonces(nonces))
@@ -1307,6 +1359,11 @@ func _on_start_go(m: Dictionary) -> void:
 		_cancel_start()
 		_fail("content")
 		return
+	# The host locked these fighters. A change made while the go-ahead was on its way comes too late,
+	# and keeping it would make this side refuse every rematch.
+	var agreed: Dictionary = _start.lobby.players[local_slot()]
+	_me.merge({"char": agreed.char, "rarity": agreed.rarity, "gear": agreed.gear.duplicate()}, true)
+	lobby.players[local_slot()].merge({"char": agreed.char, "rarity": agreed.rarity, "gear": agreed.gear.duplicate()}, true)
 	_enter_match(cfg, m.mid)
 
 
@@ -1321,7 +1378,7 @@ func _cancel_start() -> void:
 			lobby_changed.emit(lobby)
 	elif state == S.RESULTS:
 		_reset_votes()
-		rematch_changed.emit(_votes.duplicate())
+		_broadcast_votes()
 
 
 static func _seed_from(host_nonce: String, guest_nonce: String) -> int:
@@ -1367,13 +1424,10 @@ func _enter_match(cfg: Dictionary, mid: int) -> void:
 	_peer_result = {}
 	_results = {}
 	_reset_votes()
-	_peer_in_lobby = false
 	_multi = cfg.players.size() != 2
 	for p: Dictionary in lobby.players:
 		p.ready = p.get("kind") == "cpu"
 		_multi = _multi or p.get("kind") == "cpu"
-	for peer: Dictionary in _peers.values():
-		peer["in_lobby"] = false
 	if _multi:
 		_session = load("res://Networking/multi_session.gd").new()
 		_session.outgoing.connect(_send_session_packet)
@@ -1435,7 +1489,6 @@ func _check_rematch() -> void:
 func _go_lobby() -> void:
 	_end_session()
 	_start = {}
-	_peer_in_lobby = false
 	if _host and not _lounge:
 		for i in range(lobby.players.size() - 1, 0, -1):
 			if lobby.players[i].get("kind") != "cpu" and not _peers.has(i):
@@ -1507,7 +1560,6 @@ func _reset() -> void:
 	_peer_result = {}
 	_results = {}
 	_votes = [null, null]
-	_peer_in_lobby = false
 	_ping = -1.0
 	_jitter = 0.0
 	_quality = 0
@@ -1730,7 +1782,8 @@ func _send_to(slot: int, msg: Dictionary) -> void:
 
 
 func _send_welcome(slot: int) -> void:
-	_send_to(slot, {"t": "welcome", "slot": slot, "token": _peers[slot].token, "lobby": lobby, "phase": state})
+	_send_to(slot, {"t": "welcome", "slot": slot, "token": _peers[slot].token, "lobby": lobby, "phase": state,
+		"mid": _session.match_id if _session != null and state in [S.IN_MATCH, S.RESULTS] else 0})
 
 
 func _send_session_packet(bytes: PackedByteArray, reliable: bool, target: int = -1) -> void:
@@ -1819,6 +1872,7 @@ func _broadcast_votes() -> void:
 func _abort_match(reason: String) -> void:
 	if state not in [S.IN_MATCH, S.RESULTS]:
 		return
+	var playing := state == S.IN_MATCH
 	if _session != null and (_host or reason == "desync"):
 		_send({"t": "match_abort", "mid": _session.match_id, "why": reason})
 	_end_session()
@@ -1826,7 +1880,9 @@ func _abort_match(reason: String) -> void:
 	_my_result = {}
 	_results.clear()
 	_go_lobby()
-	match_aborted.emit(reason)
+	# Whoever finished has a valid, already rewarded result and only goes back to the lobby.
+	if playing:
+		match_aborted.emit(reason)
 
 func _opponents_exist() -> bool:
 	if lobby.players.size() < 2:

@@ -1,0 +1,268 @@
+{
+  "schema": 1,
+  "id": "market",
+  "name": "Lantern Rain Market",
+  "order": 19,
+  "description": "A rain-polished stage below two high market balconies and a low central platform.",
+  "thumbnail": "thumbnail.webp",
+  "solids": [
+    [
+      -820,
+      0,
+      1640,
+      180
+    ]
+  ],
+  "platforms": [
+    [
+      -220,
+      -170,
+      440
+    ],
+    [
+      -650,
+      -330,
+      260
+    ],
+    [
+      390,
+      -330,
+      260
+    ]
+  ],
+  "ledges": [
+    [
+      -820,
+      0,
+      -1
+    ],
+    [
+      820,
+      0,
+      1
+    ]
+  ],
+  "blast": [
+    -1510,
+    -1160,
+    1510,
+    650
+  ],
+  "camera": [
+    -1300,
+    -950,
+    1300,
+    450
+  ],
+  "spawns": [
+    [
+      -190,
+      0
+    ],
+    [
+      190,
+      0
+    ],
+    [
+      -440,
+      0
+    ],
+    [
+      440,
+      0
+    ],
+    [
+      -700,
+      0
+    ],
+    [
+      700,
+      0
+    ]
+  ],
+  "respawn": [
+    0,
+    -590
+  ],
+  "music": "rooftop",
+  "layers": [
+    {
+      "file": "sky.webp",
+      "parallax": 0.04,
+      "z": -100,
+      "water": [
+        {
+          "rect": [
+            265,
+            935,
+            1490,
+            117
+          ],
+          "speed": 0.7,
+          "color": "#ffcd9544"
+        },
+        {
+          "rect": [
+            1220,
+            890,
+            514,
+            48
+          ],
+          "speed": 0.52,
+          "color": "#a4caff38"
+        }
+      ],
+      "glows": [
+        [
+          378,
+          735,
+          76
+        ],
+        [
+          430,
+          741,
+          80
+        ],
+        [
+          615,
+          740,
+          89
+        ],
+        [
+          799,
+          757,
+          71
+        ],
+        [
+          921,
+          758,
+          69
+        ],
+        [
+          1070,
+          770,
+          61
+        ],
+        [
+          1275,
+          772,
+          68
+        ],
+        [
+          1718,
+          806,
+          62
+        ]
+      ]
+    },
+    {
+      "file": "mid.webp",
+      "parallax": 0.21,
+      "z": -80,
+      "glows": [
+        [
+          40,
+          846,
+          155
+        ],
+        [
+          354,
+          833,
+          141
+        ],
+        [
+          1567,
+          871,
+          140
+        ],
+        [
+          1878,
+          777,
+          151
+        ]
+      ]
+    },
+    {
+      "file": "near.webp",
+      "parallax": 0.36,
+      "z": -60,
+      "glows": [
+        [
+          148,
+          304,
+          182
+        ],
+        [
+          1757,
+          333,
+          198
+        ]
+      ]
+    }
+  ],
+  "stage_art": [
+    {
+      "file": "stage.webp"
+    },
+    {
+      "file": "platform.webp"
+    }
+  ],
+  "ambient": [
+    {
+      "kind": "rain",
+      "rate": 65,
+      "color": "#b8d2f18c",
+      "parallax": 1,
+      "z": 32
+    },
+    {
+      "kind": "mist",
+      "rate": 4,
+      "color": "#a4a9c72a",
+      "parallax": 0.3,
+      "z": -65,
+      "area": [
+        -1300,
+        150,
+        2600,
+        350
+      ]
+    }
+  ],
+  "light": {
+    "tint": "#e9e6f5",
+    "rim": "#ffd29a",
+    "rim_strength": 0.26,
+    "outline": 0.58,
+    "key": [
+      -0.4,
+      -0.9
+    ],
+    "shadow": 0.72,
+    "dust": "#b7b2cd",
+    "reflection": 0.21,
+    "points": [
+      {
+        "pos": [
+          -600,
+          -190
+        ],
+        "color": "#ffc473",
+        "radius": 380,
+        "energy": 0.2,
+        "flicker": 0.08
+      },
+      {
+        "pos": [
+          600,
+          -190
+        ],
+        "color": "#ffc473",
+        "radius": 380,
+        "energy": 0.2,
+        "flicker": 0.08
+      }
+    ]
+  }
+}

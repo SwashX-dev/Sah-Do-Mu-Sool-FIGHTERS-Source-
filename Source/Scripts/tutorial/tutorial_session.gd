@@ -23,6 +23,9 @@ var launch_high := 0
 var sim: Sim
 var ticks := 0
 var evidence: Dictionary = {}
+## Accessibility settings that change how a lesson's buttons work. The screen sets them.
+var toggle_charge := false
+var toggle_block := false
 
 var _events: Array = []
 var _baseline := PackedInt64Array()
@@ -111,7 +114,7 @@ func advance(local_inputs: PackedInt32Array) -> int:
 		if _reset_in == 0:
 			_checkpoint(true)
 			_step_tick = 0
-			feedback = "Try the same attack at 100%"
+			feedback = "Try the same attack at 100%" if step > 0 else "Dummy back at 0%. Tap Heavy once, without a direction."
 			changed.emit()
 		player = 0
 	var inputs := PackedInt32Array([player, _dummy_input()])
@@ -249,6 +252,8 @@ func _observe(player: int, old_x: int) -> void:
 				4:
 					if move.begins_with("heavy") and _charge >= 200:
 						_pass("Charged heavy connected")
+					elif move.begins_with("heavy"):
+						_hint("That heavy was not charged. Let it charge a little longer.")
 				5:
 					if move in ["light2", "light3"] and value(0, C.F.COMBO_HITS) >= 2:
 						_pass("Two-hit chain connected")
@@ -264,6 +269,10 @@ func _observe(player: int, old_x: int) -> void:
 						else:
 							launch_high = int(event[6])
 							_pass("More damage, stronger launch")
+					else:
+						# Any other hit adds damage, so the comparison would no longer start where the lesson says.
+						_reset_in = 60
+						_hint("Use a quick Heavy without a direction. Resetting the dummy.")
 				11:
 					if step == 1 and value(0, C.F.WEAPON) != 0:
 						_pass("Weapon hit connected")
@@ -300,6 +309,8 @@ func _observe(player: int, old_x: int) -> void:
 						_pass("Staff equipped")
 					elif step == 2 and type == C.Ev.DISCARD:
 						_pass("Weapon put down")
+					elif step == 1 and type == C.Ev.DISCARD:
+						_hint("Pick the staff up again, then land a weapon attack.")
 				12:
 					if step == 0 and type == C.Ev.PICKUP:
 						_put(0, C.F.DURABILITY, mini(value(0, C.F.DURABILITY_MAX), int(Book.data().get("durability_sample_ticks", 240))))
@@ -307,6 +318,8 @@ func _observe(player: int, old_x: int) -> void:
 						_pass("Watch the worn staff's remaining time")
 					elif step == 1 and type == C.Ev.WEAPON_BREAK and _worn:
 						_pass("Weapon expired; move close and fight unarmed")
+					elif step == 1 and type == C.Ev.DISCARD:
+						_hint("Pick the staff up again. Its timer only runs while you hold it.")
 				13:
 					if (step == 0 and type == C.Ev.ULTIMATE) or (step == 1 and type == C.Ev.ULT_IMPACT and attacker == 1):
 						_pass("Ultimate activated" if step == 0 else "Mark applied; strike the dummy")
@@ -336,6 +349,19 @@ func _pass(message: String) -> void:
 	changed.emit()
 
 
+func _hint(message: String) -> void:
+	feedback = message
+	changed.emit()
+
+
+## Back to the first objective with fresh positions, pickups and meter.
+func _restart(message: String) -> void:
+	step = 0
+	_checkpoint(true)
+	_step_tick = 0
+	_hint(message)
+
+
 func _rescue() -> void:
 	# A fall is a retryable teaching moment, never a forced chapter advance.
 	if value(0, C.F.STATE) == C.St.KO or value(1, C.F.STATE) == C.St.KO:
@@ -363,6 +389,15 @@ func _rescue() -> void:
 		_checkpoint(true)
 		feedback = "The grab escaped. Grab again, then hold a direction."
 		changed.emit()
+	if chapter == 2 and step == 1 and value(0, C.F.GROUNDED) == 1 and value(0, C.F.PLATFORM) < 0 and _step_tick > 2:
+		step = 0
+		_step_tick = 0
+		_hint("You are on the floor. Land on the platform again, then drop through it.")
+	# A worn-out staff has no replacement within a lesson, and a missed ultimate leaves an empty meter.
+	if (chapter == 11 and step > 0 or chapter == 12 and step == 1) and value(0, C.F.WEAPON) == 0 and value(0, C.F.WEAPON_DROP_DUR) <= 0:
+		_restart("Your staff is gone. Pick up a new one.")
+	if chapter == 13 and step == 1 and _step_tick > 30 and value(0, C.F.ULT_T) <= 0 and value(0, C.F.ULT_STAGE) == 0:
+		_restart("The ultimate missed. Your meter is full again. Stand close to the dummy.")
 
 
 func _dummy_input() -> int:
@@ -396,7 +431,10 @@ func demo_input() -> int:
 			return C.IN_JUMP if step == 0 or age == 18 else 0
 		2:
 			if step == 0:
-				return C.IN_JUMP if age < 25 or (value(0, C.F.GROUNDED) == 1 and age % 100 < 25) else 0
+				# Walk back under the platform after falling off it.
+				if value(0, C.F.GROUNDED) == 1 and absi(x + 330 * C.SUB) > 70 * C.SUB:
+					return (C.IN_LEFT if x > -330 * C.SUB else C.IN_RIGHT) | C.IN_WALK
+				return C.IN_JUMP if age % 100 < 25 else 0
 			return C.IN_DOWN | C.IN_JUMP if step == 1 else 0
 		3, 5:
 			if absi(dx) > 65 * C.SUB:
@@ -439,7 +477,7 @@ func demo_input() -> int:
 			return C.IN_LIGHT if age % 30 == 1 else 0
 		13:
 			if step == 0:
-				return C.IN_ULTIMATE if age == 1 else 0
+				return C.IN_ULTIMATE if age % 40 == 1 else 0
 			if step == 1 or value(0, C.F.ULT_STAGE) > 0:
 				return 0
 			if absi(dx) > 65 * C.SUB:
@@ -472,5 +510,5 @@ func objective() -> String:
 		return "Now try it yourself"
 	if _practice_over:
 		return feedback
-	var steps: Array = Book.chapter(chapter).steps
+	var steps := Book.steps(chapter, toggle_charge, toggle_block)
 	return str(steps[mini(step, steps.size() - 1)])

@@ -7,6 +7,9 @@ const ATTACKS := [
 	"light1", "light2", "light3", "light_side", "light_up", "light_down",
 	"heavy_side", "heavy_up", "heavy_down", "air_n", "air_f", "air_b", "air_u", "air_d"]
 const COMBO := ["weapon_light1", "weapon_light2", "weapon_light3"]
+## Their light2 drawing is a kick with both fists at the chin. Strike with the
+## two-handed reach instead. Pose only: timing, reach and damage are unchanged.
+const KICKING_LIGHT2 := ["jonathan", "kaden", "isaiah", "logan"]
 
 
 static func for_fighter(id: String, unarmed: Dictionary, weapon: Dictionary = {}, authored_height: int = 173) -> Dictionary:
@@ -33,6 +36,8 @@ static func for_fighter(id: String, unarmed: Dictionary, weapon: Dictionary = {}
 	var trail := "sword" if kind in ["sword", "dual_swords"] else "staff"
 	for attack: String in ATTACKS:
 		var move: Dictionary = moves[attack]
+		if id in KICKING_LIGHT2 and move["anim"] == "light2":
+			move["anim"] = "grab"
 		move["trail"] = trail
 		move["extra"]["weapon_kind"] = kind
 		var heavy := attack.begins_with("heavy_")
@@ -483,7 +488,7 @@ static func _vaulting_staff() -> Dictionary:
 			"extra": {"drift": 45, "impact": 305}}),
 		"light_side": _move("Skipping Thrust", "air_f", "thrust", 36, [
 			_hit(9, 13, [8, -102, 146, 43], 67, 32, 490, 765, 12)],
-			{"motion": [{"at": 5, "vx": 395, "vy": -235}], "landing_lag": 7}),
+			{"motion": [{"at": 5, "vx": 260, "vy": -350}], "landing_lag": 7}),
 		"light_up": _move("Vault Starter", "throw_u", "rise", 32, [
 			_hit(7, 11, [-18, -236, 112, 151], 61, 83, 610, 460, 13)],
 			{"cancel": _link(14, "", ["jump", "special_u"])}),

@@ -112,6 +112,7 @@ var _step_px := 0.0
 var _hip_offset := Vector2.ZERO
 var _arm_swing := Vector2.ZERO
 var _running_mesh := false
+var _bow_angle := 0.0
 var _run_indices := PackedInt32Array()
 var _run_vertices := PackedVector2Array()
 var _run_uv := PackedVector2Array()
@@ -159,6 +160,7 @@ var _solo := false
 var _solo_weapon := false
 var _solo_anim := "idle"
 var _solo_loop := true
+var _solo_finished := false
 var _solo_move: Dictionary = {}
 var _solo_t := 0.0
 var _own_fx := false
@@ -355,11 +357,14 @@ func play(p_anim: String, loop: bool = true) -> void:
 	_draw_left = 0
 	_floor_catch = false
 	_ult_stage = 0
+	_pose_angle = 0.0
+	_pose_shift = Vector2.ZERO
 	_run_weight = 0.0
 	_solo_anim = p_anim
 	anim = p_anim
 	frame_index = 0
 	_solo_loop = loop
+	_solo_finished = false
 	_solo_move = {}
 	_solo_t = 0.0
 	_smeared.clear()
@@ -376,6 +381,7 @@ func play_move(move_id: String) -> void:
 	_solo_anim = str(_solo_move.get("anim", move_id))
 	_move_id = move_id
 	_solo_loop = false
+	_solo_finished = false
 	_solo_t = 0.0
 	_smeared.clear()
 
@@ -410,7 +416,8 @@ func _process(delta: float) -> void:
 			_stride = _solo_t * fps
 			frame_index = roundi(_stride) % n
 		ended = not _solo_loop and f >= n + 2
-	if ended:
+	if ended and not _solo_finished:
+		_solo_finished = true
 		var done := anim
 		if anim != "victory" and anim != "defeat":
 			play("idle", true)
@@ -433,14 +440,14 @@ func tick(S: PackedInt64Array, b: int, mv: Dictionary, loadout: Dictionary) -> v
 	velocity = Vector2(S[b + C.F.VX] + S[b + C.F.KBX], S[b + C.F.VY] + S[b + C.F.KBY]) * (60.0 / C.SUB)
 	_hitlag = S[b + C.F.HITLAG]
 	_invuln = S[b + C.F.INVULN]
-	stamina = S[b + C.F.STAMINA] / 1000.0
+	stamina = S[b + C.F.STAMINA] / maxf(1.0, float(loadout.get("stamina_max", 1000)))
 	_charge = S[b + C.F.CHARGE] / 1000.0
 	_ult_age = S[b + C.F.ULT_AGE]
 	_ult_stage = S[b + C.F.ULT_STAGE] if S[b + C.F.ULT_T] > 0 else 0
 	hidden_body = state == C.St.KO
 	# Stow the weapon during a signature pose. As soon as normal attacks
 	# are available the held weapon returns, including during timed fields.
-	weapon.visible = S[b + C.F.WEAPON] != 0 and not hidden_body and _ult_stage == 0
+	weapon.visible = S[b + C.F.WEAPON] != 0 and state not in [C.St.KO, C.St.VICTORY, C.St.DEFEAT] and _ult_stage == 0
 	_draw_left = S[b + C.F.DRAW_T] if weapon.visible else 0
 	if _draw_left:
 		_draw_origin = Vector2(S[b + C.F.DRAW_X], S[b + C.F.DRAW_Y]) / C.SUB
@@ -546,7 +553,8 @@ func tick(S: PackedInt64Array, b: int, mv: Dictionary, loadout: Dictionary) -> v
 	_floor_catch = false
 	if weapon.visible and _uses_painted_weapon():
 		_weapon_pose(S[b + C.F.GROUNDED] != 0)
-		if weapon.visible and char_id == "kaden":
+		# The opening crouch is unarmed. Keep the blades on the floor until the painted draw starts.
+		if weapon.visible and not _floor_catch and char_id == "kaden":
 			_select_kaden_weapon(mv if state == C.St.ATTACK else {}, float(_move_t))
 	_prev_state = state
 
@@ -804,6 +812,9 @@ func frame(delta: float, pos: Vector2, mv: Dictionary, move_t: float) -> void:
 func _present(delta: float, pos: Vector2, jitter: Vector2) -> void:
 	var pose_time := _solo_t if _solo else (float(_state_t) / 60.0 if anim == "victory" else _time)
 	var cosmetic := OutfitMotion.select(bank, gear if _ult_stage == 0 else {}, anim, frame_index, pose_time, _reduce_motion)
+	_bow_angle = 0.0
+	if anim == "victory" and _ult_stage == 0 and bank.anims.has("victory"):
+		_victory_pose(cosmetic, pose_time)
 	var seq := Bank.resolve(bank, str(cosmetic.anim))
 	_cur = Outfit.apply(char_id, gear, seq[posmod(int(cosmetic.index), seq.size())])
 	_cur = WeaponSkin.apply_skin(char_id, gear, _cur)
@@ -867,9 +878,11 @@ func _present(delta: float, pos: Vector2, jitter: Vector2) -> void:
 			weapon.pump_arms(_arm_swing)
 		weapon.present(_xf, _cur, ppu, pos, facing, delta, _reduce_motion or (fx != null and fx.density <= 0.0))
 		if _floor_catch:
-			# Keep the weapon horizontal / embedded right up to contact.
-			var catch := float(C.DRAW_TICKS - _draw_left) / 3.0
-			weapon.pickup_from((_draw_origin - pos).lerp(Vector2(12.0 * facing, 0), catch * catch), 0.0)
+			# Three floor samples, ages 0..2. Reach the painted grip on the
+			# last sample, including when the pickup was at maximum range.
+			var catch := float(C.DRAW_TICKS - _draw_left) * 0.5
+			var grip_x := 5.0 if _is_dual_swords() else 12.0
+			weapon.pickup_from((_draw_origin - pos).lerp(Vector2(grip_x * facing, 0), catch), 0.0)
 		elif _draw_left > 0:
 			weapon.pickup_from(_draw_origin - pos, float(C.DRAW_TICKS - _draw_left) / (C.DRAW_TICKS - 1))
 	_body.visible = not hidden_body
@@ -904,6 +917,31 @@ func _present(delta: float, pos: Vector2, jitter: Vector2) -> void:
 	_front.queue_redraw()
 	if _aura.visible:
 		_aura.queue_redraw()
+
+
+## These clips are individual paintings, not a uniform salute-to-bow sequence.
+## Hold the finish in a match. Only a looping menu preview stands back up.
+func _victory_pose(pose: Dictionary, seconds: float) -> void:
+	var t := fmod(seconds, 4.2) if _solo and _solo_loop else seconds
+	if _reduce_motion:
+		t = 1.0
+	match str(gear.get("victory", "")):
+		"confident":
+			# Owen's fist, Nolan's salute and Jonathan's flex precede the last frame.
+			var finish := 2 if char_id in ["owen", "nolan"] else (1 if char_id == "jonathan" else 3)
+			pose.index = 0 if t < 0.24 else finish
+		"bow":
+			var depth := smoothstep(0.18, 0.76, t)
+			if _solo and _solo_loop:
+				depth *= 1.0 - smoothstep(2.85, 3.55, t)
+			if char_id in ["nolan", "owen"]:
+				# Both raise a hand at frame 2. Bend their two-feet-planted guard instead.
+				pose.index = 3
+				_bow_angle = 0.53 * depth
+			else:
+				pose.index = 2 if depth >= 0.5 else 1
+				if char_id == "jonathan" and pose.index == 2:
+					_bow_angle = 0.22 * depth
 
 
 func _ambient_effects(delta: float, mv: Dictionary) -> void:
@@ -1031,12 +1069,12 @@ func _draw_body(ci: Canvas) -> void:
 		return
 	if reflection > 0.0 and floor_y < INF and position.y > floor_y - 60.0:
 		var m := Transform2D(Vector2(1, 0), Vector2(0, -0.42), Vector2(0, (floor_y - position.y) * 1.42))
-		if _running_mesh:
-			_draw_stride(ci, m * _xf, reflection * 0.4)
+		if _running_mesh or _bow_angle > 0.0:
+			_draw_pose_mesh(ci, m * _xf, reflection * 0.4)
 		else:
 			_draw_frame(ci, _cur, m * _xf, Color(1, 1, 1, reflection * 0.4), 0.0)
-	if _running_mesh:
-		_draw_stride(ci, _xf, 1.0)
+	if _running_mesh or _bow_angle > 0.0:
+		_draw_pose_mesh(ci, _xf, 1.0)
 	else:
 		_draw_frame(ci, _cur, _xf, Color.WHITE, PAD)
 
@@ -1044,7 +1082,7 @@ func _draw_body(ci: Canvas) -> void:
 # Piecewise leg rig for the hand-painted run. Work in the current drawing's
 # local space. The torso and fists follow one rigid transform, each ankle
 # travels independently and the knee takes up the remaining bend.
-func _draw_stride(ci: Canvas, xf: Transform2D, alpha: float) -> void:
+func _draw_pose_mesh(ci: Canvas, xf: Transform2D, alpha: float) -> void:
 	if _run_indices.is_empty():
 		_run_vertices.resize(RUN_COLS * RUN_ROWS)
 		_run_uv.resize(RUN_COLS * RUN_ROWS)
@@ -1056,6 +1094,28 @@ func _draw_stride(ci: Canvas, xf: Transform2D, alpha: float) -> void:
 	var tex := _cur["tex"] as Texture2D
 	var rect: Rect2 = _cur["rect"]
 	var pivot: Vector2 = _cur["pivot"]
+	if _bow_angle > 0.0:
+		# Rotate the torso around the belt knot. Blend through the hips only,
+		# leaving both legs planted and the physics belt attached to its socket.
+		var hip: Vector2 = _cur["belt"]
+		var band := height * float(bank.ppu) * 0.12
+		for row in RUN_ROWS:
+			var y := -PAD + (rect.size.y + 2 * PAD) * row / (RUN_ROWS - 1)
+			var bend := _bow_angle * (1.0 - smoothstep(hip.y - band, hip.y + band, y))
+			for col in RUN_COLS:
+				var point := Vector2(-PAD + (rect.size.x + 2 * PAD) * col / (RUN_COLS - 1), y)
+				var index := row * RUN_COLS + col
+				_run_vertices[index] = hip + (point - hip).rotated(bend)
+				_run_uv[index] = (rect.position + point) / tex.get_size()
+	else:
+		_stride_vertices(rect, pivot, tex.get_size())
+	_run_colors[0] = Color(1, 1, 1, alpha)
+	ci.draw_set_transform_matrix(xf)
+	RenderingServer.canvas_item_add_triangle_array(ci.get_canvas_item(), _run_indices, _run_vertices, _run_colors, _run_uv,
+		PackedInt32Array(), PackedFloat32Array(), tex.get_rid())
+
+
+func _stride_vertices(rect: Rect2, pivot: Vector2, tex_size: Vector2) -> void:
 	var ppu := float(bank["ppu"])
 	var waist := float((_cur["belt"] as Vector2).y - pivot.y) / ppu
 	var f := _stride - roundf(_stride)
@@ -1079,7 +1139,6 @@ func _draw_stride(ci: Canvas, xf: Transform2D, alpha: float) -> void:
 			rear = Vector2(plant, -maxf(f, 0.0) * 14.0)
 			knee = -8.0 * sin((f + 0.5) * PI)
 	var region := rect.grow(PAD)
-	var tex_size := tex.get_size()
 	for row in RUN_ROWS:
 		var y := -PAD + region.size.y * row / (RUN_ROWS - 1)
 		var py := (y - pivot.y) / ppu
@@ -1102,10 +1161,6 @@ func _draw_stride(ci: Canvas, xf: Transform2D, alpha: float) -> void:
 			var index := row * RUN_COLS + column
 			_run_vertices[index] = Vector2(x,y) + offset * ppu
 			_run_uv[index] = (rect.position + Vector2(x,y)) / tex_size
-	_run_colors[0] = Color(1, 1, 1, alpha)
-	ci.draw_set_transform_matrix(xf)
-	RenderingServer.canvas_item_add_triangle_array(ci.get_canvas_item(), _run_indices, _run_vertices, _run_colors, _run_uv,
-		PackedInt32Array(), PackedFloat32Array(), tex.get_rid())
 
 
 func _draw_ghosts(ci: Canvas) -> void:

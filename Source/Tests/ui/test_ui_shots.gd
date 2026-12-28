@@ -4,7 +4,7 @@ extends SceneTree
 ## Output: <repo>/../shots/ui/<size>/<screen>.png. Checks clipped text, focus and off-screen controls.
 
 const T_PATH := "res://UI/theme/ui_theme.gd"
-const DEFAULT_SCREENS: Array[String] = ["title", "menu", "online", "online_join", "online_private", "online_busy", "lobby_wait", "lobby", "lobby_rules", "stats", "settings_video", "settings_audio",
+const DEFAULT_SCREENS: Array[String] = ["title", "menu", "menu_collection", "menu_more", "online", "online_join", "online_private", "online_busy", "lobby_wait", "lobby", "lobby_rules", "stats", "settings_video", "settings_audio",
 	"settings_controls", "settings_buttons", "settings_accessibility", "settings_online", "settings_game", "training", "credits", "name_prompt", "update_prompt", "update_progress", "confirm", "pause", "pause_training", "boot", "wipe_cover", "wipe_reveal",
 	"select_fighters", "select_arena", "select_arena_page", "select_local", "battle", "battle_six", "battle_editor", "lobby_six", "shop", "shop_weapon", "shop_loadouts",
 	"collection", "collection_moves", "collection_gear", "crates", "crates_confirm", "crates_reveal", "lounge", "lounge_blackjack", "lounge_roulette", "lounge_high_card", "lounge_rules",
@@ -138,6 +138,10 @@ func _open(s: String) -> void:
 	var updater := root.get_node("/root/Updater")
 	var parts := s.split("_")
 	match parts[0]:
+		"menu":
+			await _app.goto(&"menu")
+			var strip: Control = _app.get("screen").get("_tabs")
+			strip.call("select", ["menu", "menu_collection", "menu_more"].find(s), true)
 		"settings":
 			await _app.goto(&"settings", {"tab": parts[1] if s != "settings_test" else "controls"})
 			if s == "settings_test":

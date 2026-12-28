@@ -107,6 +107,18 @@ static func roulette_bet(choice: Variant) -> Dictionary:
 	return {"type": kind, "numbers": numbers, "gross_multiplier": 36 / numbers.size(), "probability": float(numbers.size()) / 37.0, "odds": "%d / 37" % numbers.size()}
 
 
+## The same bet without anything else a client may have added. Every seat receives this value.
+static func canonical_choice(choice: Variant) -> Variant:
+	var bet := roulette_bet(choice)
+	if bet.is_empty():
+		return ""
+	if bet.type == "straight":
+		return {"type": "straight", "number": bet.numbers[0]}
+	if bet.type in ["split", "street", "corner", "six_line", "trio", "basket"]:
+		return {"type": bet.type, "numbers": bet.numbers}
+	return bet.type
+
+
 static func _inside_valid(kind: String, n: Array) -> bool:
 	if kind == "split" and n.size() == 2:
 		return (n[0] == 0 and n[1] in [1, 2, 3]) or (n[0] > 0 and (n[1] - n[0] == 3 or (n[1] == n[0] + 1 and (int(n[0]) - 1) / 3 == (int(n[1]) - 1) / 3)))

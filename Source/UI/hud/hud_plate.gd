@@ -5,6 +5,7 @@ const T = preload("res://UI/theme/ui_theme.gd")
 const Kit = preload("res://UI/Screens/select_kit.gd")
 const Rarity = preload("res://UI/widgets/rarity.gd")
 const Ability = preload("res://UI/hud/hud_ability.gd")
+const Banner = preload("res://UI/hud/player_banner.gd")
 const C = preload("res://Scripts/sim/sim_const.gd")
 
 const SIZE := Vector2(352, 178)
@@ -47,6 +48,8 @@ var _drop := 0.0
 var _clock := 0.0
 var _seed := 0.0
 var _weapon_label := ""
+var _weapon_kind := ""
+var _banner: Dictionary = {}
 
 
 func _ready() -> void:
@@ -57,7 +60,7 @@ func _ready() -> void:
 	ability.position = Vector2(0, 116)
 
 
-func setup(p: Dictionary, col: Color, stocks: int, player_slot := 0, rules: Dictionary = {}) -> void:
+func setup(p: Dictionary, col: Color, stocks: int, player_slot := 0, rules: Dictionary = {}, kit: Dictionary = {}) -> void:
 	player_name = str(p.get("name", ""))
 	char_id = str(p.get("char", ""))
 	rarity = str(p.get("rarity", "standard"))
@@ -70,9 +73,13 @@ func setup(p: Dictionary, col: Color, stocks: int, player_slot := 0, rules: Dict
 	ability.enabled = bool(rules.get("ultimates", true))
 	var data := Kit.character(char_id) if Kit.content() != null else {}
 	ability.setup(char_id, str(data.get("ultimate", "Ultimate")))
-	_weapon_label = str(data.get("weapon", "Staff")).to_upper().trim_prefix("TRADITIONAL ").trim_prefix("BASIC ")
+	var weapon: Dictionary = kit.get("weapon", {})
+	_weapon_label = str(weapon.get("name", data.get("weapon", "Staff"))).to_upper().trim_prefix("TRADITIONAL ").trim_prefix("BASIC ")
 	_weapon_label = _weapon_label.replace("EXTENDED BAMBOO", "LONG").replace("DUAL SHORT", "DUAL")
-	var gear: Dictionary = p.get("gear", {}) if p.get("gear", {}) is Dictionary else {}
+	var worn: Variant = kit.get("gear", p.get("gear", {}))
+	var gear: Dictionary = worn if worn is Dictionary else {}
+	_banner = Banner.item_for(gear)
+	_weapon_kind = str(weapon.get("kind", "dual_swords" if char_id == "kaden" else "staff"))
 	var weapon_names := {"wood_staff": "WOOD STAFF", "batons": "BATONS", "reinforced": "REINFORCED", "practice_sword": "PRACTICE SWORD"}
 	_weapon_label = weapon_names.get(str(gear.get("weapon", "")), _weapon_label)
 	if player_name.strip_edges().is_empty():
@@ -202,8 +209,11 @@ func _draw() -> void:
 	var npx := maxi(20, Kit.fit_px(nf, title, 22, name_w))
 	# Player colours fade on bright stages, so the name gets its own dark strip.
 	var title_w := nf.get_string_size(title, HORIZONTAL_ALIGNMENT_LEFT, -1, npx).x
-	draw_colored_polygon(PackedVector2Array([Vector2(112, 5), Vector2(134 + title_w, 5), Vector2(130 + title_w, 34), Vector2(108, 34)]), Color(T.INK, 0.72))
-	_outlined(nf, Vector2(122, 27), title, npx, color.lightened(0.3), 6)
+	if _banner.is_empty():
+		draw_colored_polygon(PackedVector2Array([Vector2(112, 5), Vector2(134 + title_w, 5), Vector2(130 + title_w, 34), Vector2(108, 34)]), Color(T.INK, 0.72))
+	else:
+		Banner.draw(self, Rect2(112, 4, title_w + 19, 31), _banner)
+	_outlined(nf, Vector2(122, 27), title, npx, color.lightened(0.3) if _banner.is_empty() else T.PAPER, 6)
 	if team > 0:
 		_tag(Rect2(4, 86, 96, 20), "TEAM %d" % team, team_color(), 18)
 	if marked:
@@ -274,7 +284,9 @@ func _draw_compact() -> void:
 	var title := "P%d %s" % [slot + 1, player_name]
 	var name_w := w - (68 if team > 0 else 24)
 	title = _fit_title(f, title, 22, name_w)
-	_outlined(f, Vector2(12, 24), title, 22, color.lightened(0.3), 4)
+	if not _banner.is_empty():
+		Banner.draw(self, Rect2(5, 0, w - 7, 31), _banner)
+	_outlined(f, Vector2(12, 24), title, 22, color.lightened(0.3) if _banner.is_empty() else T.PAPER, 4)
 	if team > 0:
 		_tag(Rect2(w - 46, 5, 38, 23), "T%d" % team, team_color(), 20)
 	var r := Rect2(10, 34, 60, 68)
@@ -377,12 +389,19 @@ func _weapon_patch(caption: bool) -> void:
 	var left := 239.0 if caption else 320.0
 	draw_colored_polygon(PackedVector2Array([Vector2(left, 5), Vector2(359, 5), Vector2(353, 31), Vector2(left - 6, 31)]), Color(T.INK, 0.9))
 	var c := Vector2(left + 14, 18)
-	if char_id == "kaden":
+	if _weapon_kind == "dual_swords":
 		for side: float in [-1.0, 1.0]:
 			var d := Vector2(side, -1.0)
 			var h := d.orthogonal()
 			draw_line(c - d * 9, c + d * 8, T.PAPER, 2.6, true)
 			draw_line(c - d * 5 - h * 3, c - d * 5 + h * 3, T.PAPER, 2.0, true)
+	elif _weapon_kind == "batons":
+		for x: int in [-5, 5]:
+			var grip := c + Vector2(x, 0)
+			draw_line(grip + Vector2(-4, 8), grip + Vector2(4, -8), T.PAPER, 3.5, true)
+	elif _weapon_kind == "sword":
+		draw_line(c + Vector2(-9, 9), c + Vector2(9, -9), T.PAPER, 3.5, true)
+		draw_line(c + Vector2(-9, 1), c + Vector2(-1, 9), T.PAPER, 2.5, true)
 	else:
 		var d := Vector2(1, -0.72)
 		var reach := 12.0 if char_id == "kyle" else 10.0

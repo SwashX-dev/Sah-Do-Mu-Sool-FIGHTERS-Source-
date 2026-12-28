@@ -269,6 +269,8 @@ func run() -> void:
 	c.reset_bindings("")
 	t.check(c.glyph("kb_solo", "light") == "J" and c.glyph("pad:ps5", "jump") == "Cross", "reset restores the defaults")
 	await check_expansion_controls()
+	await check_every_binding()
+	await check_profile_audit()
 
 	# Cost.
 	c.add_pad(50, "DualSense", "guid-c")
@@ -405,3 +407,126 @@ func check_expansion_controls() -> void:
 	c.release_all()
 	c.use_single_player_devices()
 	c.reset_bindings("")
+
+
+## Injects one binding as an event and returns whether only this action answers.
+func answers(profile: String, action: String, entry: Dictionary) -> bool:
+	c.release_all()
+	c._active_keyboard = profile if not c.is_pad_profile(profile) else "kb_solo"
+	c.apply_menu_bindings()
+	var event := c._input_event(entry, 95)
+	if not event is InputEventJoypadMotion:
+		event.set(&"pressed", true)
+	if ControlsScript.MENU_ACTIONS.has(action):
+		if not event.is_action_pressed(ControlsScript.MENU_ACTIONS[action]):
+			return false
+	c.handle_event(event)
+	var raw := c._read_raw(0)
+	c.release_all()
+	if action.begins_with("menu_"):
+		return true
+	var bit := int(ControlsScript.BITS[action])
+	if action == "weapon" and not c.binding(profile, "discard").is_empty():
+		bit = ControlsScript.BIT_PICKUP
+	return raw == bit
+
+
+## All actions of all layouts, with their default inputs and after a remap to a spare input.
+func check_every_binding() -> void:
+	c.add_pad(95, "Test gamepad", "sweep-guid")
+	for profile: String in ControlsScript.PROFILES:
+		c.assign(0, ControlsScript.keyboard_device(profile) if profile != "pad" else {"type": "pad", "id": 95})
+		var bad: Array = []
+		var tested := 0
+		for action: String in ControlsScript.ACTIONS:
+			for entry: Dictionary in c.binding(profile, action):
+				tested += 1
+				if not answers(profile, action, entry):
+					bad.append(action + " default")
+			var spare: Dictionary = ControlsScript._k(KEY_F13) if profile != "pad" else ControlsScript._b(JOY_BUTTON_PADDLE1)
+			tested += 1
+			if not c.set_binding(profile, action, [spare]) or not answers(profile, action, spare):
+				bad.append(action + " remapped")
+			c.reset_bindings(profile)
+		t.check(bad.is_empty(), "%s: all %d default and remapped inputs reach their action %s" % [profile, tested, bad])
+	c.remove_pad(95)
+	c.assign(0, {})
+
+
+func check_profile_audit() -> void:
+	var settings := root.get_node("/root/Settings")
+	c.release_all()
+	c.use_single_player_devices()
+	var lost: Array = []
+	var on_lost := func(slot: int) -> void: lost.append(slot)
+	c.device_lost.connect(on_lost)
+	c.add_pad(90, "Xbox Controller", "audit-a")
+	c.handle_event(button(JOY_BUTTON_X, 90))
+	c.remove_pad(90)
+	t.check(lost == [0], "unplugging the automatic controller in use is reported for player one %s" % [lost])
+	lost.clear()
+	c.add_pad(91, "Xbox Controller", "audit-b")
+	c.handle_event(key(KEY_J))
+	c.handle_event(key(KEY_J, false))
+	c.remove_pad(91)
+	t.check(lost.is_empty(), "unplugging an idle controller does not interrupt a keyboard player")
+	c.device_lost.disconnect(on_lost)
+
+	c.add_pad(92, "Xbox Controller", "audit-c")
+	c.handle_event(button(JOY_BUTTON_X, 92))
+	c.release_all()
+	await physics_frame
+	c.handle_event(axis(JOY_AXIS_TRIGGER_RIGHT, 0.9, 92))
+	c.handle_event(axis(JOY_AXIS_TRIGGER_RIGHT, 0.0, 92))
+	t.check(await next(0) == C.IN_DODGE, "a trigger tap shorter than a tick still counts")
+	t.check(await next(0) == 0, "and the trigger tap counts once")
+
+	# The Controls tab and the default gamepad profile are two views of the same values.
+	c.set_pad_option("pad", "stick_deadzone", 0.5)
+	t.check(is_equal_approx(settings.call("get_value", "stick_deadzone"), 0.5), "default profile thresholds show in the Controls tab")
+	var custom := c.create_pad_profile("Own thresholds")
+	c.set_pad_option(custom, "stick_deadzone", 0.6)
+	settings.call("set_value", "stick_deadzone", 0.1)
+	t.check(is_equal_approx(c.pad_options("pad")["stick_deadzone"], 0.1), "the stick dead zone setting still works after the default profile was edited")
+	t.check(is_equal_approx(c.pad_options(custom)["stick_deadzone"], 0.6), "a separate profile keeps its own dead zone")
+	settings.call("reset_defaults", "controls")
+
+	# Deleting.
+	c.assign(0, {"type": "pad", "id": 92})
+	c.set_pad_profile(92, custom)
+	if t_has_delete():
+		t.check(c.call(&"delete_pad_profile", custom), "a saved controller profile can be deleted")
+		t.check(not custom in c.profiles() and c.assigned(0)["profile"] == "pad" and c.pad_snapshot(92)["profile"] == "pad", "its controller returns to the default layout")
+		t.check(not c.call(&"delete_pad_profile", "pad") and not c.call(&"delete_pad_profile", "kb_solo"), "built-in layouts cannot be deleted")
+		for i: int in ControlsScript.MAX_PAD_PROFILES:
+			c.create_pad_profile("Fill %d" % i)
+		t.check(c.create_pad_profile("One too many") == "", "the profile limit holds")
+		var full := c.profiles()
+		t.check(c.call(&"delete_pad_profile", full[-1]) and c.create_pad_profile("Room again") != "", "deleting a profile makes room at the limit")
+		for id: String in c.profiles():
+			if id.begins_with("pad_"):
+				c.call(&"delete_pad_profile", id)
+		var again := ControlsScript.new()
+		again.dir = c.dir
+		again.load_bindings()
+		t.check(again.profiles() == c.profiles() and again.profiles().size() == 4, "deleted profiles stay deleted after a restart")
+		again.free()
+	c.remove_pad(92)
+	c.use_single_player_devices()
+
+	# Returning from a shared keyboard uses the one-player menu keys again.
+	c.set_binding("kb2", "menu_accept", [key(KEY_BACKSLASH)])
+	c.assign(0, ControlsScript.keyboard_device("kb1"))
+	c.assign(1, ControlsScript.keyboard_device("kb2"))
+	c.handle_event(key(KEY_LEFT))
+	c.release_all()
+	c.use_single_player_devices()
+	t.check(key(KEY_ENTER).is_action_pressed(&"ui_accept"), "one-player menu confirmation returns after a shared keyboard match")
+	c.reset_bindings("")
+	var names: Array = [KEY_KP_SUBTRACT, KEY_KP_MULTIPLY, KEY_KP_DIVIDE, KEY_KP_PERIOD].map(func(code: int) -> String: return ControlsScript.event_label({"t": "key", "c": code, "l": 0}))
+	t.check(names == ["Num -", "Num *", "Num /", "Num ."], "number pad operators have readable names %s" % [names])
+
+
+func t_has_delete() -> bool:
+	t.check(c.has_method(&"delete_pad_profile"), "saved controller profiles can be removed")
+	return c.has_method(&"delete_pad_profile")

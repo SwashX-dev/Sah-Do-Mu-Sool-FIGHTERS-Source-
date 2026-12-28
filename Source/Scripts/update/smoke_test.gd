@@ -3,14 +3,15 @@ extends Node
 ## Release builds are launched with it on Windows and macOS before anything is published.
 
 const C = preload("res://Scripts/sim/sim_const.gd")
+const Outfit = preload("res://Scripts/match/outfit.gd")
 const MATCH_SIM := "res://Scripts/sim/match_sim.gd"
 const MAIN_SCENE_FRAMES := 30
 const SIM_TICKS := 600
 const TIME_LIMIT_MS := 240000
-const RELEASE_VERSION := "1.1.1"
+const RELEASE_VERSION := "1.1.2"
 const FIGHTERS: PackedStringArray = ["noel", "kyle", "kaden", "gavin", "isaiah", "logan", "nolan", "mason", "owen", "jonathan"]
 const RARITIES: PackedStringArray = ["shattered", "cursed", "weakened", "worn", "standard", "uncommon", "rare", "epic", "legendary", "mythical", "celestial", "transcendent"]
-const ARENA_COUNT := 19
+const ARENA_COUNT := 22
 
 var _failures := PackedStringArray()
 
@@ -71,10 +72,10 @@ func _check_content(content: Node) -> void:
 	var rarities: PackedStringArray = content.call("rarity_ids")
 	for id: String in FIGHTERS:
 		_check(characters.has(id), id + " in release roster")
-	for id: String in ["courtyard", "falls", "summit"]:
+	for id: String in ["courtyard", "falls", "summit", "market", "observatory", "skyline"]:
 		_check(arenas.has(id), id + " in arena list")
 	_check(characters.size() == FIGHTERS.size(), "10 fighters found: %s" % ", ".join(characters))
-	_check(arenas.size() == ARENA_COUNT, "19 maps found: %s" % ", ".join(arenas))
+	_check(arenas.size() == ARENA_COUNT, "expected %d maps, found %d: %s" % [ARENA_COUNT, arenas.size(), ", ".join(arenas)])
 	_check(rarities.size() == RARITIES.size(), "12 rarities found: %s" % ", ".join(rarities))
 	for id: String in RARITIES:
 		_check(rarities.has(id), id + " in rarity list")
@@ -86,7 +87,7 @@ func _check_content(content: Node) -> void:
 			var loadout: Dictionary = content.call("loadout", id, rarity, false)
 			if loadout.is_empty():
 				_check(false, "loadout %s/%s compiles" % [id, rarity])
-		_check_art(content.call("character_dir", id))
+		_check_art(id, content.call("character_dir", id))
 		await get_tree().process_frame
 	for id in arenas:
 		var data: Dictionary = content.call("arena", id)
@@ -122,8 +123,10 @@ func _check_scene(characters: PackedStringArray, arena_id: String) -> void:
 	for count in [2, 6]:
 		var players: Array[Dictionary] = []
 		for i in count:
-			players.append({"name": "CPU %d" % i, "char": characters[(i + characters.size() - count) % characters.size()],
-				"rarity": "standard", "kind": "cpu", "local_slot": -1, "difficulty": "normal", "team": 0, "gear": {}})
+			var fighter: String = ["kyle", "kaden"][i] if count == 2 else characters[(i + characters.size() - count) % characters.size()]
+			var outfit := "classic" if fighter == "kyle" else "tank"
+			players.append({"name": "CPU %d" % i, "char": fighter,
+				"rarity": "standard", "kind": "cpu", "local_slot": -1, "difficulty": "normal", "team": 0, "gear": {"outfit": outfit}})
 		await app.start_match({"seed": 7, "arena": arena_id, "stocks": 3, "time": 420, "balanced": false,
 			"mode": "local", "difficulty": "normal", "players": players, "weapons": true, "ultimates": true})
 		var view: Node = app.match_view
@@ -133,6 +136,10 @@ func _check_scene(characters: PackedStringArray, arena_id: String) -> void:
 			return
 		for _i in 200:
 			await get_tree().physics_frame
+		for i in count:
+			var expected: String = players[i].gear.outfit
+			_check(view.fighters[i].gear.get("outfit") == expected and view.fighters[i]._cur.get("outfit_id") == expected,
+					"%s wears %s during a match" % [players[i].char, expected])
 		_check(view.sim.S[0] >= 180, "%d-player match advances through the countdown" % count)
 		await app.quit_match()
 		_check(app.current == &"menu" and app.match_view == null, "leaving the match restores the menu")
@@ -151,11 +158,11 @@ func _check_arena_art(folder: String, data: Dictionary) -> void:
 		_check(ResourceLoader.exists(path) and load(path) is Texture2D, "%s loads" % path)
 
 
-func _check_art(folder: String) -> void:
+func _check_art(id: String, folder: String) -> void:
 	var poses := folder + "/sprites/weapon.json"
-	if FileAccess.file_exists(poses):
+	if _check(FileAccess.file_exists(poses), "%s weapon poses are packaged" % id):
 		var clips: Variant = JSON.parse_string(FileAccess.get_file_as_string(poses))
-		_check(clips is Dictionary and clips.get("anims", {}).has_all(["draw", "armed"]) and
+		_check(clips is Dictionary and clips.get("anims", {}).has_all(["draw", "armed", "armed_run"]) and
 				load(folder + "/sprites/weapon.webp") is Texture2D, "%s weapon poses load" % folder)
 	var path := folder + "/sprites/sprites.json"
 	if not _check(FileAccess.file_exists(path), "%s is packaged" % path):
@@ -170,6 +177,20 @@ func _check_art(folder: String) -> void:
 	for i in last + 1:
 		var atlas := "%s/sprites/atlas_%d.webp" % [folder, i]
 		_check(ResourceLoader.exists(atlas) and load(atlas) is Texture2D, "%s loads" % atlas)
+	# A missing outfit silently falls back to the base sprite in the game.
+	# Check every packaged sheet without decoding hundreds of textures at boot.
+	var variants: Dictionary = Outfit.manifest(id).get("outfits", {})
+	var sheets := PackedStringArray(["weapon.webp"])
+	for i in last + 1:
+		sheets.append("atlas_%d.webp" % i)
+	for outfit: String in Outfit.IDS:
+		if outfit == "classic" and id != "kyle":
+			continue
+		var mapping: Dictionary = variants.get(outfit, {})
+		for sheet_name in sheets:
+			var relative := str(mapping.get(sheet_name, ""))
+			if relative.is_empty() or not ResourceLoader.exists("res://Assets/Outfits/%s/%s" % [id, relative]):
+				_check(false, "missing outfit sheet %s/%s/%s" % [id, outfit, sheet_name])
 
 
 ## Plays the same scripted match twice. Both runs must end in the same state.

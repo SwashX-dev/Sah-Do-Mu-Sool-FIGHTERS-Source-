@@ -65,6 +65,8 @@ func _run() -> void:
 	controls.call(&"set_binding", "kb_solo", "jump", old_map)
 	screen._set_active(false)
 	check(screen.lesson.paused, "tutorial pause freezes local session")
+	await separate_discard(controls)
+	await unplugged_controller(controls)
 	screen.leave()
 	check(screen.view == null and is_equal_approx(Engine.time_scale, 1.0), "leave cleans up match and restores time scale")
 	# App still owns the shell node; it can dispose it through normal navigation.
@@ -75,3 +77,48 @@ func _run() -> void:
 		await process_frame
 	print("tutorial UI: %d failed" % failed)
 	quit(1 if failed else 0)
+
+
+func key(code: int, pressed: bool) -> InputEventKey:
+	var e := InputEventKey.new()
+	e.physical_keycode = code as Key
+	e.pressed = pressed
+	return e
+
+
+func separate_discard(controls: Node) -> void:
+	const C := preload("res://Scripts/sim/sim_const.gd")
+	controls.call(&"set_binding", "kb_solo", "discard", [{"t": "key", "c": KEY_V, "l": 0}])
+	# A match may have ended while the player held a weapon.
+	controls.call(&"set_weapon_equipped", 0, true)
+	screen._select_chapter(11)
+	screen._set_active(true)
+	for item: Array in [[KEY_Q, true, "pickup"], [KEY_V, false, "discard"]]:
+		for frame in 45:
+			await physics_frame
+		controls.call(&"handle_event", key(item[0], true))
+		for frame in 3:
+			await physics_frame
+		controls.call(&"handle_event", key(item[0], false))
+		for frame in 3:
+			await physics_frame
+		check((screen.lesson.value(0, C.F.WEAPON) != 0) == item[1], "separate %s binding works in the weapon chapter" % item[2])
+	screen._set_active(false)
+	controls.call(&"set_binding", "kb_solo", "discard", [])
+
+
+## Simulated controller only; nothing here reads or drives hardware.
+func unplugged_controller(controls: Node) -> void:
+	controls.call(&"add_pad", 70, "Xbox Controller", "tutorial-test")
+	var press := InputEventJoypadButton.new()
+	press.device = 70
+	press.button_index = JOY_BUTTON_X
+	press.pressed = true
+	controls.call(&"handle_event", press)
+	screen._select_chapter(3)
+	screen._set_active(true)
+	check(screen._objective.text.contains("X"), "objective names the simulated controller's button")
+	controls.call(&"remove_pad", 70)
+	await process_frame
+	check(screen.lesson.paused and screen._feedback.text.contains("disconnected"), "unplugging the controller in use pauses the lesson")
+	check(screen._objective.text.contains("J"), "prompts fall back to the keyboard after an unplug")

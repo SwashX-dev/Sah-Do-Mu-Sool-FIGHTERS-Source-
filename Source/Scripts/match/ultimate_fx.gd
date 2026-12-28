@@ -291,8 +291,7 @@ func _sync_pickups(live: bool) -> void:
 		return
 	# Query the declared site layout, including future additions, rather than
 	# treating every odd site as swords or assuming a two-player roster.
-	var slots: Array = (C as Script).get_script_constant_map().get("PICKUP_SLOTS", [0, C.OTHER_SITE])
-	for site: int in slots:
+	for site: int in C.PICKUP_SLOTS:
 		var left := int(_s[C.H.PICKUP_T + site])
 		if left < 0 or left > C.PICKUP_WARNING:
 			continue
@@ -309,7 +308,10 @@ func _sync_pickups(live: bool) -> void:
 			var kind := str(drop.get("kind", "staff"))
 			if _simulation.has_method(&"pickup_kind"):
 				kind = str(_simulation.call(&"pickup_kind", site))
-			_pickups.append({"at": Vector2(float(drop.get("x", 0)), float(drop.get("y", 0))) / C.SUB,
+			var slot := int(drop.get("owner", -1))
+			var known := slot >= 0 and slot < _actors.size()
+			_pickups.append({"owner_id": _actors[slot].char_id if known else "",
+				"gear": _gears[slot] if known else {}, "at": Vector2(float(drop.get("x", 0)), float(drop.get("y", 0))) / C.SUB,
 				"left": 0, "kind": kind, "dropped": true,
 				"durability": int(drop.get("durability", 0)), "max": maxi(1, int(drop.get("durability_max", 1)))})
 
@@ -375,7 +377,8 @@ func _draw_sky(ci: Node2D) -> void:
 func _draw_under(ci: Node2D) -> void:
 	var t := _tick if _motion else 0.0
 	for pickup: Dictionary in _pickups:
-		Marks.weapon(ci, pickup.at, pickup.left, t, _density, pickup.kind)
+		Marks.weapon(ci, pickup.at, pickup.left, t, _density, pickup.kind,
+			pickup.get("owner_id", ""), pickup.get("gear", {}))
 		if pickup.dropped:
 			var ratio := clampf(float(pickup.durability) / float(pickup.max), 0, 1)
 			var start: Vector2 = pickup.at + Vector2(-23, 12)
@@ -538,42 +541,43 @@ func present_event(event: Array, snapshot: PackedInt64Array = PackedInt64Array()
 	var gear: Dictionary = _gears[slot] if slot < _gears.size() else {}
 	if type == C.Ev.WEAPON_BREAK:
 		_fx.reduce_motion = _cam.reduce_motion
-		var kind := "dual_swords" if f.char_id == "kaden" else "staff"
 		var weapon_id := str(gear.get("weapon", ""))
-		if weapon_id == "batons":
-			kind = "batons"
-		elif weapon_id == "practice_sword":
-			kind = "sword"
+		var kind := "dual_swords" if f.char_id == "kaden" and weapon_id.is_empty() else "staff"
+		if weapon_id in ["batons", "practice_sword"]:
+			kind = "batons" if weapon_id == "batons" else "sword"
 		_fx.weapon_break(at - Vector2(0, f.height * 0.58), kind, str(gear.get("skin", "")), f.facing)
 		cue.emit(&"swords" if kind in ["sword", "dual_swords"] else &"bamboo", at, 0.78)
 		return true
-	if f.char_id not in Timeline.NEW_FIGHTERS or type not in [C.Ev.ULTIMATE, C.Ev.ULT_IMPACT]:
+	if type not in [C.Ev.ULTIMATE, C.Ev.ULT_IMPACT]:
 		return false
 	var color: Color = _colors[slot]
 	var effect := _effects[slot] if slot < _effects.size() else ""
+	# Everyone gets the equipped accent. Legacy cinematics still belong to MatchView.
+	# Sample contact at the victim for strikes, at the landing point for area attacks.
+	var victim := int(event[4])
+	if type == C.Ev.ULT_IMPACT and victim >= 0 and victim < _actors.size():
+		var base := C.H.SIZE + victim * C.F.SIZE
+		var target := _actors[victim].position
+		if snapshot.size() >= base + C.F.SIZE:
+			target = Vector2(snapshot[base + C.F.X], snapshot[base + C.F.Y]) / C.SUB
+		_fx.ultimate_accent(target - Vector2(0, _actors[victim].height * 0.32), effect, color, true)
+	else:
+		_fx.ultimate_accent(at, effect, color, type == C.Ev.ULT_IMPACT)
+	if f.char_id not in Timeline.NEW_FIGHTERS:
+		return false
 	if type == C.Ev.ULTIMATE:
-		_fx.ultimate_accent(at, effect, color, false)
 		if f.char_id != "nolan":
 			cue.emit(&"burst", at, 0.6 if f.char_id == "mason" else 0.75)
 		return true
-	var victim := int(event[4])
 	match f.char_id:
 		"nolan":
 			cue.emit(&"nolan_censor", at, 0.68)
-			_fx.ultimate_accent(at, effect, color, true)
 			_cam.shake(0.15, Vector2(f.facing, 0))
-		"mason":
-			_fx.ultimate_accent(at, effect, color, true)
 		"owen":
 			if victim < 0:
-				# ULT_IMPACT's event origin is normally the caster. Football
-				# particles belong at ULT_X/Y even when he is across the arena.
-				var state := snapshot if not snapshot.is_empty() else _s
-				var b := C.H.SIZE + slot * C.F.SIZE
-				if state.size() >= b + C.F.SIZE:
-					at = Vector2(state[b + C.F.ULT_X], state[b + C.F.ULT_Y]) / C.SUB
+				# The confirmed football event already carries its landing coordinates.
+				# A later snapshot can have cleared ULT_X/Y by the time it arrives.
 				_fx.ground_impact(at, 0.65, color)
-				_fx.ultimate_accent(at, effect, color, true)
 				_cam.shake(0.38, Vector2.DOWN)
 				cue.emit(&"ground_impact", at, 0.85)
 			else:
@@ -582,7 +586,6 @@ func present_event(event: Array, snapshot: PackedInt64Array = PackedInt64Array()
 		"jonathan":
 			if victim < 0:
 				_fx.ground_impact(at, 0.45, color)
-				_fx.ultimate_accent(at, effect, color, true)
 				_cam.shake(0.32, Vector2.DOWN)
 				cue.emit(&"ground_impact", at, 0.78)
 			else:

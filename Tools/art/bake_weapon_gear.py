@@ -172,9 +172,12 @@ def bake(characters, report=None):
     masks_path, grips_path = OUT / "weapon_masks.json", OUT / "weapon_grips.json"
     masks = json.loads(masks_path.read_text()) if masks_path.exists() else {"schema": 1, "atlases": {}}
     grips = json.loads(grips_path.read_text()) if grips_path.exists() else {"schema": 1, "characters": {}}
+    grips.setdefault("measured", {})
     known = known_grips()
     overrides_path = Path(__file__).with_name("weapon_grip_overrides.json")
     overrides = json.loads(overrides_path.read_text()) if overrides_path.exists() else {}
+    # Corrections for painted frames whose artist metadata misses the weapon.
+    painted_fixes = overrides.get("_painted", {})
     previews = []
     summaries = []
     for directory in sorted((SOURCE / "Characters").iterdir()):
@@ -195,6 +198,7 @@ def bake(characters, report=None):
             for anim, frames in data["anims"].items():
                 sockets[anim] = []
                 for n, f in enumerate(frames):
+                    f = {**f, **painted_fixes.get(char, {}).get(f.get("source_pose", ""), {})}
                     atlas = base / ("weapon.webp" if manifest.stem == "weapon" else f"atlas_{f.get('atlas', 0)}.webp")
                     if atlas not in atlases:
                         atlases[atlas] = np.asarray(Image.open(atlas).convert("RGBA"))
@@ -216,10 +220,13 @@ def bake(characters, report=None):
                             tile.alpha_composite(preview, ((260-preview.width)//2, 24))
                             ImageDraw.Draw(tile).text((6, 5), f"{char} {anim}/{n} ({mask.sum()})", fill="white")
                             previews.append(tile)
+        verified = []
         for anim, pairs in overrides.get(char, {}).items():
             if anim in sockets and len(pairs) == len(sockets[anim]):
                 sockets[anim] = pairs
+                verified.append(anim)
         grips["characters"][char] = sockets
+        grips["measured"][char] = verified
         for atlas, mask in all_masks.items():
             key = "res://" + atlas.relative_to(SOURCE).as_posix()
             masks["atlases"][key] = {"width": mask.shape[1], "height": mask.shape[0], "source": hashlib.sha256(atlas.read_bytes()).hexdigest(), "runs": runs(mask)}

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Exercise the published portable client on a fresh GitHub-hosted runner.
 
-    python3 Tools/build/previous_client/run.py --previous 1.1.0 --expected 1.1.1
+    python3 Tools/build/previous_client/run.py --previous 1.1.1 --expected 1.1.2
 
 Use windows-2025 or macos-15-intel after publication. No editor, token, local
 install path or alternate release feed is needed. Only the OLD zip is fetched
@@ -36,8 +36,16 @@ PREVIOUS = {
         "Windows": "038fe9ac4d1d50bf34082f15b3d34f6f2b7e06a9532ed84b58a957388a6baff0",
         "macOS": "06abe26dd351e9a31b99c9c5c37123e395067b56d93d1e512975a96080ca758c",
     },
+    "1.1.1": {
+        "Windows": "0f54763afae0f3337a768e728e7a6a20e2319e5b3a8a4fdf954fdaf4deeb9028",
+        "macOS": "94ca3d7d88060715c55faba2ab855484f10aeb18489c77f478ead3649993c72a",
+    },
 }
-UPGRADES = {"1.1.0": ("1.0.0",), "1.1.1": ("1.0.0", "1.1.0")}
+UPGRADES = {
+    "1.1.0": ("1.0.0",),
+    "1.1.1": ("1.1.0", "1.0.0"),
+    "1.1.2": ("1.1.1", "1.1.0", "1.0.0"),
+}
 
 
 def runner_temp() -> Path:

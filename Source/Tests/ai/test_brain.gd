@@ -48,7 +48,7 @@ func run() -> void:
 	var ids: PackedStringArray = content.call("character_ids")
 	var arenas: PackedStringArray = content.call("arena_ids")
 	check(ROSTER.all(func(id: String) -> bool: return ids.has(id)), "all ten fighters are available")
-	check(STAGES.all(func(id: String) -> bool: return arenas.has(id)) and arenas.size() == 19, "all 19 arenas, including the original seven, are available")
+	check(STAGES.all(func(id: String) -> bool: return arenas.has(id)), "the original seven arenas are among the %d installed" % arenas.size())
 	if failed:
 		quit(1)
 		return

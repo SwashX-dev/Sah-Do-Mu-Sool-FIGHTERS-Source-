@@ -31,6 +31,8 @@ func configure(row: Dictionary, status: String, selected: bool) -> void:
 		_title.max_lines_visible = 2
 		_title.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 		_status = T.label("", &"small", T.PAPER_DIM)
+		_status.clip_text = true
+		_status.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 		_status.add_theme_font_size_override(&"font_size", mini(T.scaled(20), 26))
 		col.add_child(_title)
 		col.add_child(_status)
@@ -41,6 +43,8 @@ func configure(row: Dictionary, status: String, selected: bool) -> void:
 		mouse_entered.connect(func() -> void: grab_focus())
 	_title.text = str(row.get("name", ""))
 	_status.text = status
+	_status.add_theme_color_override(&"font_color", T.GOLD if status == "EQUIPPED" else T.PAPER_DIM)
+	tooltip_text += "\n" + status
 	add_theme_stylebox_override(&"normal", T.outlined(T.INK_4 if selected else T.INK_2, T.PAPER_MUTE if selected else T.LINE_SOFT, 1))
 	add_theme_stylebox_override(&"hover", T.outlined(T.INK_4, T.PAPER_MUTE, 1))
 	add_theme_stylebox_override(&"pressed", T.outlined(T.RED_DEEP, T.RED, 1))

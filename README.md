@@ -1,7 +1,7 @@
 <h1 align="center">Sah Do Mu Sool: FIGHTERS</h1>
 
 <p align="center">
-  A free platform fighter with ten martial artists and 19 maps, for one to six players.<br>
+  A free platform fighter with ten martial artists and 22 maps, for one to six players.<br>
   Take on the computer, share a keyboard, or invite friends online.
 </p>
 
@@ -29,7 +29,7 @@
 ![Kyle lands Holy Spin Kick against Kaden in Moonlit Courtyard](Documentation/screenshots/fight.png)
 
 <p align="center">
-  <a href="Documentation/screenshots/title.png"><img src="Documentation/screenshots/title.png" width="32%" alt="Title screen with Kyle and Kaden"></a>
+  <a href="Documentation/screenshots/title.jpg"><img src="Documentation/screenshots/title.jpg" width="32%" alt="Title screen with Kyle and Kaden"></a>
   <a href="Documentation/screenshots/select.png"><img src="Documentation/screenshots/select.png" width="32%" alt="Gavin’s agility and Isaiah’s six-star knockback in fighter selection"></a>
   <a href="Documentation/screenshots/crates.png"><img src="Documentation/screenshots/crates.png" width="32%" alt="Crate odds for each fighter and rarity"></a>
 </p>
@@ -39,7 +39,30 @@
   <a href="Documentation/screenshots/summit.png"><img src="Documentation/screenshots/summit.png" width="32%" alt="Golden Summit arena"></a>
 </p>
 
-## New in 1.1.1: The Expansion & Customization Update
+## Finding your way around
+
+Switch tabs with **Q / E**, the **left and right arrows**, or the controller **shoulder buttons**. Each tab remembers where you left off.
+
+| Fight | Collection | More |
+| --- | --- | --- |
+| Online, solo, local and custom matches | Fighters and equipped gear | The Velvet Lounge |
+| Tutorial and training | Crates, shop and statistics | Settings and exit |
+
+![Main menu showing the Fight, Collection and More tabs](Documentation/screenshots/menu.jpg)
+
+## Completion & Stability Update · 1.1.2
+
+- Fight in **Lantern Rain Market**, **Starlit Observatory** and **Han River Daybreak**.
+- Wear your outfits in matches as Nolan, Mason, Owen or Jonathan. Existing purchases carry over.
+- Switch tabs to find every game mode and return to the last item you selected.
+
+<p align="center">
+  <a href="Documentation/screenshots/market.jpg"><img src="Documentation/screenshots/market.jpg" width="32%" alt="Lantern Rain Market"></a>
+  <a href="Documentation/screenshots/skyline.jpg"><img src="Documentation/screenshots/skyline.jpg" width="32%" alt="Six fighters at Han River Daybreak"></a>
+  <a href="Documentation/screenshots/observatory.jpg"><img src="Documentation/screenshots/observatory.jpg" width="32%" alt="Starlit Observatory"></a>
+</p>
+
+## The Expansion & Customization Update
 
 - **Four new fighters:** Nolan, Mason, Owen and Jonathan.
 - **Matches for up to six**, everyone for themselves or in teams, on one computer or online. Computer opponents can fill the empty places.
@@ -70,9 +93,9 @@ The [changelog](CHANGELOG.md) has the full list.
 Deal or take damage to fill your meter. When it’s full, press **U** while grounded to use your ultimate.
 
 <details>
-<summary><strong>All 19 maps</strong></summary>
+<summary><strong>All 22 maps</strong></summary>
 
-Mountain Dojo · City Rooftop · Temple Courtyard · Forest Clearing · Moonlit Courtyard · Temple of the Falls · Golden Summit · Glacier Crown · Amber Reedwater · Moonpool Coast · Petalwind Grove · Emberlake Caldera · Cloudveil Karst · Aurora Wilds · Saffron Gorge · Jade Tide Harbor · Blossom Moon Palace · Winter Citadel · Cloud River Crossing
+Mountain Dojo · City Rooftop · Temple Courtyard · Forest Clearing · Moonlit Courtyard · Temple of the Falls · Golden Summit · Glacier Crown · Amber Reedwater · Moonpool Coast · Petalwind Grove · Emberlake Caldera · Cloudveil Karst · Aurora Wilds · Saffron Gorge · Jade Tide Harbor · Blossom Moon Palace · Winter Citadel · Cloud River Crossing · Lantern Rain Market · Starlit Observatory · Han River Daybreak
 
 </details>
 
@@ -103,7 +126,7 @@ The game looks for a new release on GitHub each time it starts. Choose **Update 
 
 ## Your first match
 
-Choose **Single Player** to start as **Noel** against another Noel on Easy. Each hit raises your opponent’s damage percentage, which makes the next hit send them farther. Knock them out of the arena to take a stock. Take their last stock to win.
+Choose **Fight → Single Player** to start as **Noel** against another Noel on Easy. Each hit raises your opponent’s damage percentage, which makes the next hit send them farther. Knock them out of the arena to take a stock. Take their last stock to win.
 
 **Off the edge?** Jump back toward the stage, then use **Up + Special** (`W` + `L` on the keyboard) to gain height. In **Training**, turn on **Show hit areas** and **Show frame data** to practice timing.
 

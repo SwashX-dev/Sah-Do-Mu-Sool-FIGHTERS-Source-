@@ -45,7 +45,7 @@ func _ready() -> void:
 	var min_size := _label.get_minimum_size()
 	custom_minimum_size = Vector2(maxf(custom_minimum_size.x, min_size.x + 200.0), maxf(custom_minimum_size.y, maxf(112.0, T.fs(&"title") * 1.33) if big else maxf(64.0, T.fs(&"item") * 1.2)))
 	if compact:
-		custom_minimum_size = Vector2(min_size.x + 48.0, maxf(88.0 if big else 52.0, min_size.y + 4.0))
+		custom_minimum_size = Vector2(min_size.x + 48.0, maxf(custom_minimum_size.y, maxf(88.0 if big else 52.0, min_size.y + 4.0)))
 	resized.connect(_layout)
 	focus_entered.connect(_set_active.bind(true))
 	focus_exited.connect(_set_active.bind(false))

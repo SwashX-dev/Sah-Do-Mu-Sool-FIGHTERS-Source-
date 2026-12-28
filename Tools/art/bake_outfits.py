@@ -14,6 +14,7 @@ import argparse
 import hashlib
 import json
 import math
+import os
 from pathlib import Path
 import sys
 import numpy as np
@@ -23,7 +24,7 @@ from PIL import Image, ImageDraw
 ROOT = Path(__file__).resolve().parents[2]
 ART = ROOT / 'ArtSource/Outfits'
 OUT = ROOT / 'Source/Assets/Outfits'
-VERSION = 6
+VERSION = 7
 OUTFITS = ('classic', 'tank', 'hoodie', 'sleeveless', 'white', 'red', 'midnight', 'dragon', 'tee', 'elite')
 PREVIEW = ('idle', 'run', 'light1', 'air_u', 'heavy_down', 'armed', 'victory')
 HEIGHTS = {'kyle': 170, 'kaden': 186, 'gavin': 175, 'isaiah': 165, 'logan': 168, 'noel': 170,
@@ -36,7 +37,13 @@ def digest(data):
 
 def write_json(path, value):
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(value, ensure_ascii=False, separators=(',', ':')) + '\n', encoding='utf-8')
+    replace_file(path, lambda p: p.write_text(json.dumps(value, ensure_ascii=False, separators=(',', ':')) + '\n', encoding='utf-8'))
+
+
+def replace_file(path, write):
+    """Swap in a finished file. Isolated test projects hard-link the atlases, so never write into one."""
+    part = path.with_name(path.name + '.tmp')
+    write(part); os.replace(part, path)
 
 
 def mask_poly(shape, points):
@@ -110,10 +117,8 @@ def source_sets(directory):
             if path.exists(): yield path, frames, float(data.get('px_per_unit', 2.2))
 
 
-S = 2                       # the sleeve cut is drawn at twice the size
 LUM=np.array([.299,.587,.114],np.float32)
 def ell(r): return cv2.getStructuringElement(cv2.MORPH_ELLIPSE,(2*r+1,2*r+1))
-def ek(k): return ell(max(1,round(k*S/3)))
 def segd(P,a,b):
     """Distance to a bone and the place along it."""
     x,y=P[...,0]-float(a[0]),P[...,1]-float(a[1]); vx,vy=float(b[0]-a[0]),float(b[1]-a[1]); t=np.clip((x*vx+y*vy)*(1/max(vx*vx+vy*vy,1e-3)),0,1); x-=t*vx; y-=t*vy; return np.sqrt(x*x+y*y),t
@@ -124,179 +129,12 @@ def bright_cores(mask, lum):
 def skinmask(q):
     r,g,b,a=[q[...,i].astype(np.float32) for i in range(4)]
     return (a>128)&(r>g*1.10)&(g>b*1.08)&(r>95)&(g>50)&(r<g*1.95)
-def torso(shape,L,B,alpha,unit,skip,belt):
-    """Body under the sleeves: shoulders to the belt, belt width measured in the picture."""
-    h,w=shape; sc=(L[11]+L[12])/2; down=B-sc; n=np.linalg.norm(down)
-    if n<unit*.08: down=(L[23]+L[24])/2-sc; n=max(np.linalg.norm(down),1)
-    down=down/n; side=np.array([down[1],-down[0]]); hw=[]
-    for sg in (-1,1):
-        o=np.arange(0,unit*.12,1.); X=np.rint(B[0]+side[0]*sg*o).astype(int); Y=np.rint(B[1]+side[1]*sg*o).astype(int); ok=(X>=0)&(X<w)&(Y>=0)&(Y<h)
-        k=np.zeros(len(o),bool); k[ok]=(alpha[Y[ok],X[ok]]>128)&~skip[Y[ok],X[ok]]; m=np.flatnonzero(~k[3:]); hw.append(float(np.clip((m[0]+3) if len(m) else len(o),unit*.045,unit*.088)))
-    s=sorted([L[11],L[12]],key=lambda p:float((p-sc)@side)); a,b=[float((p-sc)@side) for p in s]; a,b=min(a,-unit*.05),max(b,unit*.05)
-    T=np.zeros((h,w),np.uint8); poly=[sc+side*a*.96,sc+side*b*.96,sc+side*b*.98+down*n*.45,B+side*hw[1],B-side*hw[0],sc+side*a*.98+down*n*.45]
-    cv2.fillPoly(T,[np.rint(poly).astype(np.int32)],1); cv2.fillPoly(T,[np.rint([B+side*hw[1],B+side*hw[1]*1.12+down*unit*.11,B-side*hw[0]*1.12+down*unit*.11,B-side*hw[0]]).astype(np.int32)],1)
-    rot=math.radians(float(belt[2]) if len(belt)>2 else 0); bs=np.array([math.cos(rot),math.sin(rot)]); bd=np.array([-bs[1],bs[0]]); yy,xx=np.mgrid[:h,:w]; dx,dy=xx-B[0],yy-B[1]
-    band=(np.abs(dx*bd[0]+dy*bd[1])<unit*.034)&(dx*bs[0]+dy*bs[1]<hw[1]+2)&(dx*bs[0]+dy*bs[1]>-hw[0]-2)
-    return T>0,band
-def cut(crop,lm,belt,cm,ppu=2.2,tc=.50,head_r=.062,long_sleeve=False,keep=None,body=(),front=(),leave=(),printed=False):
-    """-> new crop, mask of drawn skin, list of notes per arm (first letter: k ok, h hidden, x problem)"""
-    h,w=crop.shape[:2]; unit=cm*ppu; L=np.asarray(lm,np.float32)[:,:2]; B=np.array(belt[:2],np.float32)
-    yy,xx=np.mgrid[:h,:w].astype(np.float32); G=np.stack([xx,yy],-1)
-    skin1=skinmask(crop); sc=(L[11]+L[12])/2; down=(B-sc)/max(np.linalg.norm(B-sc),1); headc=L[0]-down*unit*.022
-    head1=np.linalg.norm(G-headc,axis=-1)<unit*head_r
-    T1,band1=torso((h,w),L,B,crop[...,3],unit,skin1,belt)
-    for poly in body: T1|=mask_poly((h,w),poly)>.5      # drawn by hand where an arm hides the back
-    ahead=np.zeros((h,w),bool)
-    for poly in front: ahead|=mask_poly((h,w),poly)>.5   # a leg or the head in front of the arm
-    leg1=np.full((h,w),1e9,np.float32)
-    for a,b in ((23,25),(24,26),(25,27),(26,28)): leg1=np.minimum(leg1,segd(G,L[a],L[b])[0])
-    px=crop[skin1&(cv2.erode(skin1.astype(np.uint8),ell(1))>0)&(leg1>unit*.05)][:,:3].astype(np.float32); notes=[]; exposed=np.zeros((h,w),np.float32); hems=np.zeros((h,w),np.float32); res=crop.copy()
-    if len(px)<60: return crop,exposed,hems,['x nocolour']
-    lu=px@LUM; pc=np.percentile(lu,[8,22,45,80,90]); base=np.median(px[(lu>=pc[2])&(lu<=pc[3])],0); hi=np.median(px[lu>=pc[4]],0); shd=np.median(px[(lu>=pc[0])&(lu<=pc[1])],0)
-    for s,e,wr in ((11,13,15),(12,14,16)):
-        if s in leave: notes.append('h'); continue
-        r0=unit*.032; sh,el,ha=L[s],L[e],L[wr]; path=[]
-        for a,b,part in ((sh,el,0),(el,ha,1)):
-            v=b-a; ln=float(np.linalg.norm(v))
-            if ln<1: continue
-            v=v/ln; nr=np.array([-v[1],v[0]])
-            for t in np.arange(ln*.45 if part==0 else 0,ln*(1. if part==0 else 1.6 if long_sleeve else .97),1.): path.append((a+v*t,v,nr,part,t))
-        cs=[]
-        for c,v,nr,part,t in path:
-            o=np.arange(-1.7*r0,1.7*r0,.5); X=np.rint(c[0]+nr[0]*o).astype(int); Y=np.rint(c[1]+nr[1]*o).astype(int); ok=(X>=0)&(X<w)&(Y>=0)&(Y<h); k=np.zeros(len(o),int); k[ok]=(skin1[Y[ok],X[ok]]&~head1[Y[ok],X[ok]])
-            ed=np.flatnonzero(np.diff(np.r_[0,k,0])); runs=[(ed[i],ed[i+1]) for i in range(0,len(ed),2) if ed[i+1]-ed[i]>r0*.9]
-            best=min(runs,key=lambda z:abs((z[0]+z[1])/2-len(o)/2)) if runs else None
-            cs.append(None if best is None or abs((best[0]+best[1])/2-len(o)/2)*.5>r0*1.1 else ((o[best[0]]+o[best[1]-1])/2,(best[1]-best[0])*.25))
-        nu=sum(q[3]==0 for q in path); tail=cs[max(0,nu-int(r0*.8)):nu+2]
-        start=0 if tail and sum(bool(q) for q in tail)>len(tail)*.8 else nu
-        i0=next((i for i in range(start,len(cs)-5) if all(cs[i:i+5])),None)
-        if start==0 and nu>6:
-            i0=nu-1
-            while i0>0 and (cs[i0-1] or (i0>2 and cs[i0-2] and cs[i0-3])): i0-=1
-            while i0<len(cs)-1 and not cs[i0]: i0+=1
-            if not cs[i0]: i0=None
-        # sleeve present at the elbow?
-        if long_sleeve:
-            # only the hand is painted: the arm ends at the first skin near the wrist
-            q=[i for i in range(nu,len(cs)) if cs[i] and path[i][4]>.45*np.linalg.norm(ha-el)]; i0=q[0] if q else max(range(len(path)),key=lambda i:(path[i][3],-abs(path[i][4]-np.linalg.norm(ha-el))))
-            if not path or path[i0][3]!=1 or np.linalg.norm(ha-el)<unit*.018: notes.append('x wrist'); continue
-        if i0 is None: notes.append('h'); continue
-        c,v,nr,part,t=path[i0]; ul=float(np.linalg.norm(el-sh))
-        if ul<unit*(.02 if long_sleeve else .045): notes.append('x stub'); continue
-        if part==0:
-            rs=[q[1] for q in cs[i0:i0+int(r0*1.5)] if q]; f0=c+nr*np.median([q[0] for q in cs[i0:i0+8] if q]); el2=f0; ax=v
-        else:
-            tl=[(t,0.,r0)] if long_sleeve else [(path[i][4],)+cs[i] for i in range(i0,len(cs)) if cs[i] and path[i][4]<t+max(12,.45*np.linalg.norm(ha-el))]; tl=np.array(tl); med=np.median(tl[:,1]); g=tl[abs(tl[:,1]-med)<r0*.5]
-            k=np.polyfit(g[:,0],g[:,1],1) if len(g)>8 and np.ptp(g[:,0])>r0 else [0.,med]; k=[np.clip(k[0],-.45,.45),k[1]] if abs(k[0])<.45 else [0.,med]
-            rs=list(g[:max(4,len(g)//2),2]); f0=el+v*t+nr*(k[0]*t+k[1]); q=el+v*(t+20)+nr*(k[0]*(t+20)+k[1]); ax=(q-f0)/np.linalg.norm(q-f0); el2=f0-ax*max(t,0)
-        long_=long_sleeve
-        if long_: el2=el; f0=el+v*t; ax=v; rs=[unit*.029]
-        re=float(np.clip(np.median(rs),unit*.024,unit*.036)); uv=el2-sh; ul=float(np.linalg.norm(uv)); uh=uv/ul
-        if ul<unit*(.02 if long_sleeve else .05): notes.append('x stub'); continue
-        cutl=max(ul*tc,ul-unit*.085) if part==1 else min(ul*tc,ul-2) # distance of the hem from the shoulder
-        C=sh+uh*cutl; Rz=unit*(.066 if abs(down[0])>.42 and part==1 else .115)     # leaning over, the back lies right behind the arm
-        bb=np.array([C,el2,f0]); x0,y0=np.maximum(np.floor(bb.min(0)-Rz-6),0).astype(int); x1,y1=np.minimum(np.ceil(bb.max(0)+Rz+6),[w,h]).astype(int)
-        if x1-x0<8 or y1-y0<8: notes.append('x box'); continue
-        sub=res[y0:y1,x0:x1]; hh,ww=sub.shape[:2]; al=sub[...,3:].astype(np.float32)/255
-        big=cv2.resize(np.dstack([sub[...,:3]*al,al*255]),(ww*S,hh*S),interpolation=cv2.INTER_CUBIC).clip(0,255); A=big[...,3]/255; rgb=np.where(A[...,None]>.02,big[...,:3]/np.maximum(A[...,None],.02),0).clip(0,255).astype(np.float32)
-        edgeink=None; up=lambda m:cv2.resize(m[y0:y1,x0:x1].astype(np.float32),(ww*S,hh*S),interpolation=cv2.INTER_LINEAR)
-        Y,X=np.mgrid[:hh*S,:ww*S].astype(np.float32); P=np.stack([(X+.5)/S-.5+x0,(Y+.5)/S-.5+y0],-1)      # source pixels
-        Q=np.dstack([rgb,A*255]).astype(np.uint8); sil=A>.5; skin=skinmask(Q)&sil; skin=cv2.morphologyEx(skin.astype(np.uint8),cv2.MORPH_CLOSE,ek(2))>0; exb=up(exposed)>.5; skin|=exb
-        lum=rgb@LUM; chroma=rgb.max(-1)-rgb.min(-1); head=up(head1)>.5; T=up(cv2.GaussianBlur((T1|band1).astype(np.float32),(0,0),1.6))>.5; leg=up(np.minimum(leg1,999))
-        colour=(chroma>58)&~skin&sil&(cv2.dilate(skin.astype(np.uint8),ek(4))==0)&(lum>45)   # patches, belt
-        colour=cv2.morphologyEx(colour.astype(np.uint8),cv2.MORPH_OPEN,ek(2))|((lum>185)&(chroma<40)&sil&(cv2.dilate(colour.astype(np.uint8),ek(12))>0)).astype(np.uint8)
-        colour=cv2.dilate(cv2.morphologyEx(colour,cv2.MORPH_CLOSE,ek(4)),ek(4))>0
-        crown=cv2.morphologyEx(((rgb[...,0]>140)&(rgb[...,1]>95)&(rgb[...,2]<rgb[...,1]*.55)).astype(np.uint8),cv2.MORPH_OPEN,ek(4))
-        if printed and crown.sum()>150: colour|=cv2.dilate(bright_cores((lum>140)&(chroma<40)&sil&(cv2.dilate(crown,ell(int(unit*.125*S)))>0),lum).astype(np.uint8),ek(4))>0
-        band=up(cv2.GaussianBlur(band1.astype(np.float32),(0,0),1.))>.5
-        if front: colour|=up(ahead)>.5
-        cloth=sil&~skin&~head&~colour
-        if keep is not None and keep.any(): held=cv2.dilate(up(keep),ell(1))>.3; cloth&=~held; colour|=held
-        d1,t1=segd(P,C,el2); d2,t2=segd(P,el2,f0); d=np.minimum(d1,d2) if part else d1
-        al1=(P-sh)@uh; ac=(P-sh)@np.array([-uh[1],uh[0]]); hem=cutl+unit*.007*(1-np.clip(ac/(unit*.05),-1,1)**2)
-        beyond=al1>hem
-        ot=[q for q in ((11,13,15),(12,14,16)) if q[0]!=s][0]; do=np.minimum(segd(P,L[ot[0]],L[ot[1]])[0],segd(P,L[ot[1]],L[ot[2]])[0])
-        zone=beyond&(d<Rz)&(d<leg*1.15)&(d<do*1.1+unit*.01)&cloth
-        # only cloth joined to the sleeve itself; forget the thin ink around painted hands
-        thick=cv2.morphologyEx(cloth.astype(np.uint8),cv2.MORPH_OPEN,ek(5))>0
-        skr=cv2.dilate(skin.astype(np.uint8),ell(int(2.2*S)))>0
-        far=(P-f0)@ax>re*.35+1.5 if part else (P-f0)@uh>2.5
-        line=skr&far&~(cv2.dilate(thick.astype(np.uint8),ek(2))>0)
-        handink=skr&far
-        zone&=~(line|(skr&~(cv2.dilate(thick.astype(np.uint8),ell(1))>0)&(d>re*1.35)))
-        zone&=~((cv2.erode(cv2.dilate(skin.astype(np.uint8),ek(6)),ek(6))>0)&(d>re*1.25))
-        nz,lz=cv2.connectedComponents((zone&~T).astype(np.uint8)); hit=np.unique(lz[(zone&~T)&(d<re*1.8)]); zone&=T|np.isin(lz,hit[hit>0])
-        # shape of the arm
-        ra=re*(1.16-.16*t1)+0*d1; sd=d1-ra
-        if part: rb=re*(1.02-(.30*t2 if long_ else 0)); sd=np.minimum(sd,d2-rb)
-        else: sd=np.minimum(sd,np.maximum(d1-ra,0)+sd*0+1e3*(d1-ra>0))
-        silsd=cv2.distanceTransform(sil.astype(np.uint8),cv2.DIST_L2,5)/S; sd=np.maximum(sd,-silsd+.2)
-        # sleeve pixels become air outside the body, cloth inside it
-        air=zone&~T; body=zone&T&~band
-        # a gap closed in by the body is the back or the hip behind the arm, not air
-        gap=air&~(sd<0); ng,lg,sg,_=cv2.connectedComponentsWithStats(gap.astype(np.uint8),connectivity=4)
-        if ng>1:
-            for gi in range(1,ng):
-                gx,gy,gw,gh=sg[gi,:4]; sl=(slice(max(0,gy-2),gy+gh+2),slice(max(0,gx-2),gx+gw+2)); m1=lg[sl]==gi; r1=(cv2.dilate(m1.astype(np.uint8),ell(1))>0)&~m1
-                no=(r1&~sil[sl]).sum(); nb=(r1&((cloth[sl]&~zone[sl])|(T[sl]&sil[sl]))).sum()
-                if nb and no<.5*nb: air[sl]&=~m1          # stays as painted
-        fringe=(cv2.dilate(air.astype(np.uint8),ell(int(1.6*S)))>0)&(A<=.5)&~skr; air=air|fringe
-        if body.any():
-            src=(cloth&T&(lum<70)); wsrc=cv2.GaussianBlur(src.astype(np.float32),(0,0),6*S); bl=cv2.GaussianBlur(rgb*src[...,None],(0,0),6*S)/np.maximum(wsrc,.02)[...,None]; bl=np.where((wsrc>.05)[...,None],bl,34.)
-            wt=cv2.GaussianBlur(body.astype(np.float32),(0,0),1.*S)[...,None]*body[...,None]; rgb2=rgb*(1-wt)+bl*wt
-        else: rgb2=rgb
-        a2=np.where(air,0,A)
-        # new body edge gets the ink line
-        ed=T&zone&(cv2.dilate((air).astype(np.uint8),ell(int(1.5*S)))>0); rgb2=np.where(ed[...,None],np.array([15,15,18.]),rgb2)
-        # cel shading: light from above left, as painted
-        lit=np.array([-.45,-.89]); n1=(P-(C+t1[...,None]*(el2-C)))/re; 
-        if part: nn=np.where((d1-ra<d2-re*1.02)[...,None],n1,(P-(el2+t2[...,None]*(f0-el2)))/re)
-        else: nn=n1
-        l=nn@lit; under=np.clip((hem+unit*.013-al1)/2,0,1)            # shadow under the hem
-        col=np.where((l<-.50)[...,None],shd,np.where((l>.58)[...,None],hi,base)); col=np.where((under>.5)[...,None],shd*.96,col); col=cv2.GaussianBlur(col.astype(np.float32),(0,0),.55*S)
-        ink=np.array([28,17,15.]); edge=np.clip((sd+1.55)/.5,0,1)
-        if part: along=(P-f0)@ax; near=(d2<re*1.25)
-        else: along=(P-f0)@uh; near=(np.abs(ac-float((f0-sh)@np.array([-uh[1],uh[0]])))<re*1.3)
-        edge=np.where((along>-1.)&near,0,edge); col=col*(1-edge[...,None])+ink*edge[...,None]
-        inside=np.clip(.5-sd*S,0,1)*beyond
-        inner=cv2.erode(skin.astype(np.uint8),ek(2))>0
-        m=inside*(~head)*(~colour)*(~inner)*(~line)
-        # hide the old hem line and its shadow where arm and painted forearm meet
-        soft=np.where(inner&near&(along<5.5),np.clip(1-(along-1)/4.5,0,1)*np.clip(-(sd+1.6)/1.2,0,1),0)*inside*(~head)
-        m=np.maximum(m,soft)*(1-exb)
-        rgb3=rgb2*(1-m[...,None])+col*m[...,None]; a3=np.maximum(a2,m*np.clip(inside,0,1))
-        # hem of the short sleeve
-        slv=cloth&(al1<=hem)&(d1<Rz)&(np.abs(ac)<unit*.075)&~skr|(cloth&(al1<=hem)&(np.abs(ac)<re*1.3)); slv&=(leg*1.3>np.abs(ac)); q=hem-al1; act=(cv2.dilate((air|(m>.5)).astype(np.uint8),ell(int(3.5*S)))>0)
-        hl=np.clip(1.4-np.abs(q-.4),0,1)*slv*act; rgb3=rgb3*(1-hl[...,None])+np.array([14,14,17.])*hl[...,None]
-        hs=np.clip(.9-np.abs(q-4.2),0,1)*.55*slv*(cv2.dilate((air|(m>.5)).astype(np.uint8),ell(int(6*S)))>0); hems[y0:y1,x0:x1]=np.maximum(hems[y0:y1,x0:x1],cv2.resize(hs.astype(np.float32),(ww,hh),interpolation=cv2.INTER_AREA))
-        o=cv2.resize(np.dstack([rgb3*a3[...,None],a3*255]).astype(np.float32),(ww,hh),interpolation=cv2.INTER_AREA); oa=o[...,3:]/255; o=np.dstack([np.where(oa>.01,o[...,:3]/np.maximum(oa,.01),0),o[...,3]]).clip(0,255).astype(np.uint8)
-        ch=cv2.resize((np.abs(rgb3-rgb).max(-1)+255*np.abs(a3-A)>4).astype(np.float32),(ww,hh),interpolation=cv2.INTER_AREA)>.02
-        res[y0:y1,x0:x1]=np.where(ch[...,None],o,sub); exposed[y0:y1,x0:x1]=np.maximum(exposed[y0:y1,x0:x1],cv2.resize(m.astype(np.float32),(ww,hh),interpolation=cv2.INTER_AREA))
-        notes.append('k%d'%part)
-    # threads: anything thin that only the cut has left behind
-    a1=(res[...,3]>60).astype(np.uint8); thin=(a1>0)&~(cv2.dilate(cv2.morphologyEx(a1,cv2.MORPH_OPEN,ell(2)),ell(1))>0); a0=(crop[...,3]>60).astype(np.uint8); was=(a0>0)&~(cv2.dilate(cv2.morphologyEx(a0,cv2.MORPH_OPEN,ell(2)),ell(1))>0)
-    thin&=~was&~skin1&(exposed<.1); res[cv2.dilate(thin.astype(np.uint8),ell(1)).astype(bool)&(thin|(res[...,3]<=60)),3]=0
-    # loose scraps of the old sleeve; a loose hand means the pose cannot be cut
-    k=(res[...,3]>40).astype(np.uint8); n,lab,st,_=cv2.connectedComponentsWithStats(k,connectivity=8); k0=(crop[...,3]>40).astype(np.uint8); n0,lab0,st0,_=cv2.connectedComponentsWithStats(k0,connectivity=8)
-    changed=(np.abs(res.astype(int)-crop.astype(int)).max(-1)>3)
-    big0=lab0==(1+int(st0[1:,4].argmax()))
-    if n>2:
-        main_=1+int(st[1:,4].argmax())
-        for i in range(1,n):
-            if i==main_: continue
-            m=lab==i
-            if not (m&big0).any(): continue      # was loose in the painting too
-            if st[i,4]>60 and (m&skin1).sum()>.25*st[i,4]: notes.append('x split')
-            else: res[cv2.dilate(m.astype(np.uint8),ell(1)).astype(bool)&(m|(k==0)),3]=0
-    return res,exposed,hems,notes
-
-
-KIDS = ('mason', 'nolan')   # drawn as children: painted sleeves and neckline in every outfit
+KIDS = ('mason', 'nolan')   # drawn as children: painted neckline in every outfit
 BROWN = ('gavin', 'isaiah')  # coloured belts are found by colour, black ones by their ink lines
 LONG = ('kyle',)            # painted with sleeves to the wrist
 CURLS = {'nolan': .27, 'isaiah': .19}     # reach of the hair round the nose, in body heights
 PRINTED = ('gavin', 'isaiah', 'kaden')   # white lettering round a gold crown on the back
-CUT = ('tank', 'sleeveless', 'tee')
+UNDER = {'tank': [88, 92, 102], 'sleeveless': [134, 137, 144], 'tee': [62, 80, 118]}     # long undersleeve below these three
 
 
 def soft(mask, sigma): return cv2.GaussianBlur(mask.astype(np.float32), (0, 0), sigma)
@@ -416,17 +254,25 @@ def segmentation(rgba, f, rig, name, cm, ppu, drawn=None):
         curls = cv2.morphologyEx(cv2.morphologyEx(curls.astype(np.uint8), cv2.MORPH_CLOSE, ell(3)), cv2.MORPH_OPEN, ell(3)); cn, cl, cs, _ = cv2.connectedComponentsWithStats(curls)
         if cn > 1:
             pts = np.argwhere(cl == 1+int(cs[1:, 4].argmax()))[:, ::-1].astype(np.int32); ball = np.zeros((h, w), np.uint8); cv2.fillConvexPoly(ball, cv2.convexHull(pts), 1); hair |= grow(ball, 2) & solid & ~skin
+    if f.get('back') and name.lower() in PRINTED:      # the gold crest on the back is as warm as hair, and lies close to the head
+        hair &= (v < unit*.02) | (nearhead < unit*.07); hn, hl, hs, hc = cv2.connectedComponentsWithStats(hair.astype(np.uint8))
+        if name.lower() in CURLS and hn > 1:      # near black curls at the nape
+            i = 1+int(hs[1:, 4].argmax()); hair |= solid & ~skin & (v < -unit*.012) & (np.linalg.norm(grid-hc[i], axis=-1) < math.sqrt(hs[i, 4]/math.pi)*1.38)
     red = (r > 95) & (r > g*1.7) & (r > b*1.5) & solid; blue = (b > r*1.8) & (b > 75) & (chroma > 55) & solid; gold &= (nearhead > unit*.09) & ~skin
+    dim = (r > 60) & (r > g*1.55) & (r > b*1.3) & (lum < 95) & (u > -sw*.6) & (u < sw*.6) & (v > unit*.03) & (v < length*.7) & ~grow(skin, 5) & ~grow(red | blue, 6) & solid; dim = cv2.morphologyEx(dim.astype(np.uint8), cv2.MORPH_OPEN, ell(2)) > 0      # a flag in shadow
     seeds = cv2.morphologyEx((red | blue).astype(np.uint8), cv2.MORPH_OPEN, ell(1)) > 0
     white = (lum > 165) & (chroma < 45) & solid; badge = (red | blue) & grow(seeds, 2) & ~grow(skin, 1); badge |= white & grow(seeds & ~skin, 7)
+    badge |= dim | ((lum > 88) & (chroma < 50) & grow(dim, 6) & ~skin); seeds |= dim
     badge = cv2.morphologyEx(badge.astype(np.uint8), cv2.MORPH_CLOSE, ell(4)) > 0
     badge = (grow(badge & grow(seeds, 9), 1) | gold) & ~skin
+    dark = badge & (lum < 70) & (chroma < 48) & ~gold; dn, dl = cv2.connectedComponents(dark.astype(np.uint8), connectivity=4); rim = np.unique(dl[dark & grow(~badge, 1)]); inside = badge & ~np.isin(dl, rim[rim > 0]); badge &= grow(inside, 1)      # cloth round a patch is cloth
     outline = grow(skin & (alpha > .4), 2) & ~skin & (lum < 52)                   # ink round hands, face and feet
     outline |= grow(hair & (nearhead < unit*.12), 3) & ~skin & ~hair & (lum < 60) & (nearhead < unit*.13)
     beltmask = trace_belt(rgba, f['belt'] if not rig.get('belt') else rig['belt'], unit, skin) if not mono else (lum > 170) & (np.linalg.norm(grid-belt, axis=-1) < unit*.13) & (np.abs((grid-belt)@down) < unit*.06)
     if mono: beltmask = grow(cv2.morphologyEx(beltmask.astype(np.uint8), cv2.MORPH_OPEN, ell(2)) > 0, 3) & (soft(beltmask, 3) > .2)
     if name.lower() in BROWN:
         beltmask = warm & (np.linalg.norm(grid-belt, axis=-1) < unit*.16); beltmask = cv2.morphologyEx(cv2.morphologyEx(beltmask.astype(np.uint8), cv2.MORPH_CLOSE, ell(4)), cv2.MORPH_OPEN, ell(2)) > 0; beltmask = grow(beltmask, 2)
+        if f.get('back'): beltmask &= np.abs((grid-belt)@down) < unit*.050      # not the crest above it
     if rig.get('belt') is False: beltmask[:] = False
     if rig.get('belt_line'): beltmask = belt_strip((h, w), rig['belt_line'])
     beltmask &= ~skin
@@ -440,6 +286,11 @@ def segmentation(rgba, f, rig, name, cm, ppu, drawn=None):
         limbs = shadow_skin(rgba, L, belt, unit, nearhead, down, rig)
         limbs |= solid & ~grow(cv2.morphologyEx((alpha > .4).astype(np.uint8), cv2.MORPH_OPEN, ell(5)) > 0, 2)      # smoke
         garment &= ~limbs
+    solidcloth = grow(cv2.morphologyEx(garment.astype(np.uint8), cv2.MORPH_OPEN, ell(2)) > 0, 1); garment &= solidcloth | ~grow(skin | hair, 4)
+    if not mono:      # nothing above the mouth is cloth, except a raised sleeve
+        mouth = (L[9]+L[10])*.5; brow = (L[2]+L[5])*.5-mouth; brow = brow/max(float(np.linalg.norm(brow)), 1e-3); sleeve = np.zeros((h, w), bool)
+        for s, el, ha in ((11, 13, 15), (12, 14, 16)): sleeve |= np.minimum(segd(grid, L[s], L[el])[0], segd(grid, L[el], L[ha])[0]) < unit*.05
+        garment &= ~((((grid-mouth)@brow) > unit*.004) & (nearhead < unit*.085) & ~sleeve)
     trunk = (np.abs(u) < sw*(.62-.06*np.clip(v/max(length, 1), 0, 1))) & (v > -unit*.03) & (v < length-unit*.012)
     arms = np.zeros((h, w), bool)
     for s, el, ha in ((11, 13, 15), (12, 14, 16)): arms |= np.minimum(segd(grid, L[s]+(L[el]-L[s])*.35, L[el])[0], segd(grid, L[el], L[ha])[0]) < unit*.040
@@ -475,7 +326,65 @@ COLLAR = {'classic': ([74, 76, 84], None), 'tank': ([112, 115, 123], None), 'sle
           'red': ([26, 22, 26], None), 'dragon': ([190, 146, 62], None), 'midnight': ([92, 106, 132], None), 'elite': ([176, 142, 78], None), 'hoodie': ([88, 92, 103], None)}
 
 
-def paint(rgba, seg, outfit, materials, hems=None):
+def undersleeves(seg, J, outfit):
+    """Which cloth is sleeve. The ink lines of the painting part arm, body and leg; the joints only say where to start."""
+    garment, unit, g, u, v, sw, ln = seg['garment'], seg['unit'], seg['grid'], seg['u'], seg['v'], seg['sw'], seg['length']; h, w = garment.shape
+    m = np.zeros((h, w), np.int32); far = np.full((h, w), 1e6, np.float32); leg = far.copy(); start = np.zeros((h, w), bool); cut = .52 if outfit == 'tee' else .14
+    def mark(a, b, value, thick):
+        q = np.zeros((h, w), np.uint8); cv2.line(q, tuple(int(round(float(z))) for z in a), tuple(int(round(float(z))) for z in b), 1, thick); m[(q > 0) & garment] = value
+    for a, b in ((23, 25), (24, 26), (25, 27), (26, 28)): mark(J[a]+(J[b]-J[a])*.25, J[b], 4, 5); leg = np.minimum(leg, segd(g, J[a], J[b])[0])
+    mark(seg['sc']+seg['down']*unit*.01, seg['sc']+seg['down']*ln*.97, 2, max(3, round(unit*.05)))
+    for s, el, ha in ((11, 13, 15), (12, 14, 16)):
+        e = J[s]+(J[el]-J[s])*cut; mark(J[s]+(seg['sc']-J[s])*.25, J[s]+(seg['sc']-J[s])*.7, 2, 5); mark(J[s]+(J[el]-J[s])*max(cut, .35), J[el], 3, 5); mark(J[el], J[ha], 3, 5)
+        d1, d2 = segd(g, e, J[el])[0], segd(g, J[el], J[ha])[0]; ahead = ((g-e)@(J[el]-J[s])) > 0; start |= (ahead & (d1 < unit*.085)) | (d2 < unit*(.080 if seg['front'] or seg['neck'].any() else .05)); far = np.minimum(far, np.where(ahead, np.minimum(d1, d2), np.where(d2 < unit*.05, d2, 1e6)))
+    m[~garment & (m == 0)] = 1; q = np.clip(255-seg['lum']*3.2, 0, 255).astype(np.uint8); cv2.watershed(np.dstack([q, q, q]), m)
+    side = (np.abs(u) > sw*.60) & (v < ln*1.05) & (far < unit*.062) & (far < leg*.9)      # hangs clear of the body
+    arm = garment & start & (((m == 3) & (far < np.where((np.abs(u) < sw*.52) & (v > 0) & (not seg['front'] and not seg['neck'].any()), unit*.046, unit*.080))) | side | (far < unit*(.044 if seg['front'] or seg['neck'].any() else .018))) & (far < leg*1.2)
+    arm = cv2.morphologyEx(cv2.morphologyEx(arm.astype(np.uint8), cv2.MORPH_CLOSE, ell(6)), cv2.MORPH_OPEN, ell(3)); n, lab, st, _ = cv2.connectedComponentsWithStats(arm)
+    arm = np.isin(lab, [i for i in range(1, n) if st[i, 4] > unit*unit*.0021]) & garment
+    rest = garment & ~arm; n, lab, st, _ = cv2.connectedComponentsWithStats(rest.astype(np.uint8)); size = np.maximum(st[:, 4], 1)      # crumbs of body colour inside a sleeve
+    crumb = (size < unit*unit*.0035) & (np.bincount(lab[grow(arm, 2)], minlength=n) > 0) & (np.bincount(lab.ravel(), weights=far.ravel(), minlength=n)/size < unit*.06); crumb[0] = False
+    arm |= crumb[lab]
+    return arm
+
+
+def open_collar(put, seg, k, outfit, shape):
+    """Bare neck, then the band that frames it. Everything stays behind fists, sleeves, patches and weapons."""
+    unit, down, side, room = seg['unit'], seg['down'], seg['side'], k['room'].astype(np.float32); c, thin = COLLAR[outfit]; ink = [17, 16, 20]
+    t = np.clip(k['along']/(unit*.012)+.5, 0, 1)[..., None]; put(k['mask'], [28, 17, 15]); inner = np.clip(cv2.GaussianBlur((cv2.erode((k['mask'] > .5).astype(np.uint8), ell(1)) > 0).astype(np.float32), (0, 0), .6), 0, 1)*k['mask']
+    put(inner, k['shd']); put(inner*t[..., 0], k['base'])
+    L_, R_ = k['poly'][4 if k['gi'] else -1], k['poly'][2]
+    if k['gi']:
+        end = seg['sc']+down*seg['length']*1.03+side*seg['sw']*.22; back = down*unit*.030
+        for a, b in ((R_-back, k['tip']+(k['tip']-R_)*.18), (L_-back, None)):
+            line = [a, a+back, b] if b is not None else [a, a+back, k['tip'], end]
+            put(line_mask(shape, line, unit*.0165)*room, ink); put(line_mask(shape, line, unit*.0105)*room, c)
+            if thin: put(line_mask(shape, line, 1.1)*room, thin)
+    else:
+        rim = np.concatenate([k['poly'][2:], k['poly'][:0]]); put(line_mask(shape, rim, unit*.014)*room, ink); put(line_mask(shape, rim, unit*.009)*room, c)
+        if thin: put(line_mask(shape, rim, 1.1)*room, thin)
+
+
+def open_neck(rgba, seg, L, outfit):
+    """Kyle is painted in a stand collar. Uniforms cross over below a bare neck, shirts have a round neck."""
+    unit, down, side, sc, grid = seg['unit'], seg['down'], seg['side'], seg['sc'], seg['grid']; h, w = seg['garment'].shape
+    mouth = (L[9]+L[10])*.5; ears = (L[7]+L[8])*.5; turn = float(np.clip(((L[0]-ears)@side)/(unit*.035), -1, 1))
+    pit = sc+side*turn*unit*.014-down*unit*.004; top = mouth+(pit-mouth)*.12; ax = pit-top; n = float(np.linalg.norm(ax))
+    if not seg['front'] or n < unit*.028 or n > unit*.13 or (ax/n)@down < .35: return None
+    ax = ax/n; sd = np.array([ax[1], -ax[0]]); gi = outfit not in ('tank', 'tee')
+    if gi: tip = pit+down*seg['length']*.23+side*turn*unit*.004; poly = [top-sd*unit*.015, top+sd*unit*.015, pit+side*unit*.027-down*unit*.012, tip, pit-side*unit*.027-down*unit*.012]
+    else:
+        a = np.linspace(0, math.pi, 13); poly = [top-sd*unit*.018, top+sd*unit*.018]+[pit-down*unit*.006+side*unit*.036*math.cos(t)+down*unit*.026*math.sin(t) for t in a]; tip = pit+down*unit*.02
+    arms = np.zeros((h, w), bool)
+    for s, el, ha in ((11, 13, 15), (12, 14, 16)): arms |= np.minimum(segd(grid, L[s]+(L[el]-L[s])*.5, L[el])[0], segd(grid, L[el], L[ha])[0]) < unit*.027
+    room = seg['garment'] & ~arms & (np.linalg.norm(grid-pit, axis=-1) < unit*.10)
+    band = seg['garment'] & ~arms & (seg['v'] < seg['length']*1.04); m = mask_poly((h, w), poly)*room*((segd(grid, top, pit)[0] < unit*.023) | ((grid-pit)@down > 0)); px = rgba[seg['skin'] & (seg['alpha'] > .9)][:, :3].astype(np.float32)
+    if m.sum() < unit*unit*.0006 or len(px) < 60: return None
+    lu = px@LUM; q = np.percentile(lu, [12, 28, 45, 80]); shd = np.median(px[(lu >= q[0]) & (lu <= q[1])], 0); base = np.median(px[(lu >= q[2]) & (lu <= q[3])], 0)
+    return dict(mask=m, room=band, pit=pit, tip=tip, gi=gi, shd=shd, base=base, along=(grid-pit)@down, poly=np.array(poly))
+
+
+def paint(rgba, seg, outfit, materials, joints=None):
     rgb = rgba[..., :3].astype(np.float32).copy(); h, w = rgb.shape[:2]; u, v, sw, ln, unit = seg['u'], seg['v'], seg['sw'], seg['length'], seg['unit']; garment, trunk = seg['garment'], seg['trunk']; sc, side, down = seg['sc'], seg['side'], seg['down']
     kid = seg['name'] in KIDS; kyle = seg['name'] in LONG; lum = seg['lum']
     if (outfit in ('tank', 'tee', 'hoodie', 'midnight', 'elite') and not kid and seg['front']) or (kyle and seg['front']):
@@ -492,7 +401,12 @@ def paint(rgba, seg, outfit, materials, hems=None):
         k = .90; sample = tile[np.mod(np.rint(v*k).astype(int), tile.shape[0]), np.mod(np.rint(u*k).astype(int), tile.shape[1])].astype(np.float32)
         gold = (sample[..., 0] > sample[..., 2]*1.8) & (sample[..., 0] > 85) & trunk & (v > unit*.05) & (v < ln*.93) & (np.abs(u) > sw*.08) & (seg['front'] or seg['letters'].sum() > 20) & ~grow(seg['letters'], 6)
         out = np.where(gold[..., None], sample*(.55+.38*np.clip(shade, 0, 1))[..., None], out)
-    a = np.clip(cv2.GaussianBlur(garment.astype(np.float32), (0, 0), .6)*1.6-.3, 0, 1)*garment; rgb = rgb*(1-a[..., None])+out*a[..., None]
+    if outfit in UNDER:
+        shape = 'arm_tee' if outfit == 'tee' else 'arm_vest'      # two vests share one shape
+        if shape not in seg: seg[shape] = undersleeves(seg, joints, outfit)
+        arm = seg[shape]; k = np.clip(soft(arm, .9)*1.5-.25, 0, 1)*garment; seam = grow(arm, 1) & ~arm & garment & ~grow(~garment, 1)
+        out = out*(1-k[..., None])+(np.array(UNDER[outfit], np.float32)*np.interp(lum, [0, 10, 30, 95, 150], [.15, .22, .58, 1.0, 1.12])[..., None])*k[..., None]; out = np.where(seam[..., None], out*.4, out)
+    a = np.clip(cv2.GaussianBlur(garment.astype(np.float32), (0, 0), .75)*1.5-.25, 0, 1)*(garment if seg['name'] == 'noel' else ~(seg['skin'] | seg['badge'] | seg['belt'] | seg['letters'])); rgb = rgb*(1-a[..., None])+out*a[..., None]
     chest = garment & trunk
     def put(m, color, lit=.0):
         nonlocal rgb
@@ -502,7 +416,10 @@ def paint(rgba, seg, outfit, materials, hems=None):
     def stroke(points, color, width=1.1, strength=1.): put(line_mask((h, w), [world(x, y) for x, y in points], width)*chest*strength, color)
     low = seg['low']
     cross = [(seg['at']-sw*.20, -unit*.012), (seg['at']+sw*.02, ln*.34), (sw*.16, ln*.74)]; free = line_mask((h, w), [world(x, y) for x, y in cross], 2.) if kyle else chest
-    if seg['front'] and kyle and (free*chest).sum() > .8*free.sum() and outfit in ('classic', 'white', 'red', 'dragon', 'sleeveless'):
+    neck = open_neck(rgba, seg, joints, outfit) if kyle and joints is not None and outfit not in ('hoodie', 'midnight', 'elite') else None
+    if neck is not None:
+        open_collar(put, seg, neck, outfit, (h, w))
+    elif seg['front'] and kyle and (free*chest).sum() > .8*free.sum() and outfit in ('classic', 'white', 'red', 'dragon', 'sleeveless'):
         c = COLLAR[outfit][0]; x = seg['at']; stroke([(x-sw*.20, -unit*.012), (x+sw*.02, ln*.34), (sw*.16, ln*.74)], [16, 16, 20], 3.6); stroke([(x-sw*.20, -unit*.012), (x+sw*.02, ln*.34), (sw*.16, ln*.74)], c, 2.2); stroke([(x+sw*.20, -unit*.012), (x+sw*.03, ln*.31)], c, 2.2)
     if seg['front'] and outfit == 'hoodie':
         for q in (-1, 1): stroke([(middle(low)+q*sw*.09, low+unit*.016), (middle(ln*.5)+q*sw*.11, max(low+unit*.05, ln*.52))], [186, 185, 178], 1.2)
@@ -512,12 +429,11 @@ def paint(rgba, seg, outfit, materials, hems=None):
     if seg['front'] and outfit in ('midnight', 'elite'):
         for q in (-1, 1): stroke([(q*sw*.36, unit*.012), (q*sw*.43, ln*.3), (q*sw*.37, ln*.95)], COLLAR[outfit][0], 1.2, .8)
     # collar: follows the painted edge of the open neck, so it is right in every turn of the body
-    if seg['neck'].any():
+    if seg['neck'].any() and neck is None:
         near = garment & (v > -unit*.055) & (np.abs(u-seg['at']) < unit*.075); d = cv2.distanceTransform((~seg['neck']).astype(np.uint8), cv2.DIST_L2, 5); c, thin = COLLAR[outfit]; wide = {'hoodie': 7.5, 'tee': 4.6, 'white': 4.4, 'elite': 5.}.get(outfit, 3.4)
         put(np.clip(wide+.5-d, 0, 1)*np.clip(d-1.2, 0, 1)*near, c, .5)
         if thin: put(np.clip(1.1-np.abs(d-wide-.6), 0, 1)*near, thin)
         if outfit == 'hoodie': put(np.clip(1.1-np.abs(d-wide-.4), 0, 1)*near, [24, 25, 30])
-    if hems is not None and hems.any(): put(hems*garment*.8, COLLAR[outfit][1] or COLLAR[outfit][0])
     if seg['letters'].any():
         m = np.clip((seg['lum']-70)/110, 0, 1)*grow(seg['letters'], 1)*~seg['badge']; base = np.array(PALETTE[outfit], np.float32)*(.86 if outfit == 'white' else .8); ink = np.array([30, 30, 35.] if outfit == 'white' else [236, 234, 226.]); z = grow(seg['letters'], 1) & ~seg['badge'] & ~seg['skin']; rgb = np.where(z[..., None], base*(1-m[..., None])+ink*m[..., None], rgb)
     out = np.dstack([np.clip(rgb, 0, 255).astype(np.uint8), rgba[..., 3]])
@@ -540,24 +456,14 @@ def whole_staff(mask):
     return mask | (m > 0)
 
 
-def dress(name, crop, f, rig, cm, ppu, materials, wanted, painted):
-    """All outfits of one pose. `painted` keeps the painted sleeves. -> pictures, notes of the sleeve cut"""
+def dress(name, crop, f, rig, cm, ppu, materials, wanted):
+    """All outfits of one pose. Alpha is never touched, so an outfit cannot tear a hole in the painted figure."""
     if rig.get('points'):      # single joints corrected by hand
         rig = dict(rig, landmarks=[list(q) for q in rig['landmarks']])
         for k, q in rig['points'].items(): rig['landmarks'][int(k)][:2] = q
-    low = name.lower()
-    if low != 'kaden' and rig.get('_weapon_mask') is not None: rig = dict(rig, _weapon_mask=whole_staff(rig['_weapon_mask']))      # he carries swords
-    plain = None; notes = []; short = None
-    if any(o in CUT for o in wanted) and not painted and low not in KIDS and low != 'noel':
-        src = crop.copy(); keep = rig.get('_weapon_mask'); pic, drawn, hems, notes = cut(src, rig['landmarks'], f['belt'], cm, ppu, long_sleeve=low in LONG, keep=keep, body=rig.get('body', []), front=rig.get('front', []), leave=rig.get('leave', []), printed=low in PRINTED)
-        if not any(n[0] == 'x' for n in notes): short = (pic, segmentation(pic, f, rig, name, cm, ppu, drawn), hems)
-    result = {}
-    for o in wanted:
-        if o in CUT and short: result[o] = paint(short[0], short[1], o, materials, short[2])
-        else:
-            if plain is None: plain = segmentation(crop, f, rig, name, cm, ppu)
-            result[o] = paint(crop, plain, o, materials)
-    return result, notes
+    if name.lower() != 'kaden' and rig.get('_weapon_mask') is not None: rig = dict(rig, _weapon_mask=whole_staff(rig['_weapon_mask']))      # he carries swords
+    seg = segmentation(crop, f, rig, name, cm, ppu); joints = np.asarray(rig['landmarks'], np.float32)[:, :2]
+    return {o: paint(crop, seg, o, materials, joints) for o in wanted}
 
 
 def bake(name,args,fitter,materials):
@@ -586,7 +492,7 @@ def bake(name,args,fitter,materials):
             entry=masks.get(f'res://Characters/{name}/sprites/{path.name}',{})
             if entry.get('width')==source.shape[1] and entry.get('height')==source.shape[0]:
                 for wy,wx,count in entry.get('runs',[]): weapon_mask[wy,wx:wx+count]=True
-        rendered={}; skip=set(override.get('painted_sleeves',[])); clip=lambda a:('w:' if path.stem=='weapon' else '')+a
+        rendered={}
         order=[]
         for anim,index,f in frames:
             x,y,w,h=f['rect']; crop=source[y:y+h,x:x+w]
@@ -604,23 +510,17 @@ def bake(name,args,fitter,materials):
             order.append((anim,index,f,crop,fitted))
             manifest['poses']+=1
         write_json(rigfile,rigs)
-        # A clip with one pose that cannot be cut keeps the painted sleeves from start to end.
         for anim,index,f,crop,fitted in order:
-            identity=(tuple(f['rect']),tuple(f['belt']),f.get('back',False))
-            if identity not in rendered: rendered[identity]=dress(name,crop,f,fitted,cm,ppu,materials,selected,clip(anim) in skip)
-            if any(n[0]=='x' for n in rendered[identity][1]): skip.add(clip(anim))
-        for anim,index,f,crop,fitted in order:
-            identity=(tuple(f['rect']),tuple(f['belt']),f.get('back',False)); x,y,w,h=f['rect']; looks,notes=rendered[identity]
-            if clip(anim) in skip and notes and all(n[0]!='x' for n in notes) and all(clip(a) in skip for a,_,q,_,_ in order if q['rect']==f['rect']):
-                looks=dict(looks,**dress(name,crop,f,fitted,cm,ppu,materials,[o for o in selected if o in CUT],True)[0])
+            identity=(tuple(f['rect']),tuple(f['belt']),f.get('back',False)); x,y,w,h=f['rect']
+            if identity not in rendered: rendered[identity]=dress(name,crop,f,fitted,cm,ppu,materials,selected)
+            looks=rendered[identity]
             for o in selected: atlases[o][y:y+h,x:x+w]=looks[o]
             pick=0 if anim in ('idle','armed') else (2 if anim in ('run','heavy_down','victory') else 1)
             if anim in PREVIEW and index==pick:
                 for o in selected: thumbnails[o].append((anim,Image.fromarray(looks[o])))
-        manifest.setdefault('painted_sleeves',[]).extend(sorted(skip&{clip(a) for a,_,_,_,_ in order}))
         for outfit,atlas in atlases.items():
             dest=target/outfit/path.name; dest.parent.mkdir(parents=True,exist_ok=True)
-            Image.fromarray(atlas).save(dest,'WEBP',quality=84,method=4,exact=True)
+            replace_file(dest,lambda p: Image.fromarray(atlas).save(p,'WEBP',quality=84,method=4,exact=True))
             manifest['outfits'].setdefault(outfit,{})[path.name]=f'{outfit}/{path.name}'
         print(f'{name} {path.name}: fitted {len(frames)} poses x {len(selected)} costumes',flush=True)
     write_json(target/'manifest.json',manifest)
@@ -656,6 +556,7 @@ def check(names):
                 rel=manifest['outfits'].get(outfit,{}).get(path.name)
                 if not rel or not (mpath.parent/rel).exists(): failures.append(f'{name}: missing {outfit}/{path.name}')
                 elif Image.open(mpath.parent/rel).size!=Image.open(path).size: failures.append(f'{name}: size mismatch {rel}')
+                elif Image.open(mpath.parent/rel).convert('RGBA').getchannel('A').tobytes()!=Image.open(path).convert('RGBA').getchannel('A').tobytes(): failures.append(f'{name}: outline changed {rel}')
         print(f'{name}: {manifest.get("poses",0)} poses / {len(manifest.get("outfits",{}))} baked outfits',flush=True)
     for failure in failures: print('FAIL',failure)
     return not failures

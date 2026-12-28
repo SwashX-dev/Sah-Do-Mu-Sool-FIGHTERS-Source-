@@ -118,6 +118,7 @@ func run() -> void:
 	t.check(memory.profile.shop_transactions.size() == 256 and not shop.purchase("token", "char_gold", tx).ok, "bounded ledger rejects evicted stale confirmations")
 	t.check(memory.profile.inventory == {"noel":["standard"], "kyle":["epic"]} and memory.profile.equipped == {"char":"kyle", "rarity":"epic"}, "purchases and loadouts never downgrade fighters or rarity")
 	_test_disk()
+	_test_everything()
 	memory.free()
 	t.finish(self)
 
@@ -147,3 +148,87 @@ func _test_disk() -> void:
 	Files.remove_dir(save.dir)
 	save.free()
 	restarted.free()
+
+## Every item, every fighter: bought once, equipped, kept in three sets and spent, across a restart.
+func _test_everything() -> void:
+	# Hundreds of changes run in memory. The finished profile then goes through a real save and restart.
+	var store := MemorySave.new()
+	store.profile = SaveScript._new_profile()
+	var fighters: PackedStringArray = root.get_node("/root/Content").call("character_ids")
+	t.check(fighters.size() == 10, "all ten fighters are installed")
+	for id: String in fighters:
+		store.profile.inventory[id] = ["rare"]
+	store.profile.coins = 100_000
+	store.profile.first_crate_opened = true
+	shop.save = store
+	var spent := 0
+	var failed := PackedStringArray()
+	for category: Dictionary in shop.categories():
+		for row: Dictionary in shop.items(str(category.id)):
+			if int(row.price) == 0:
+				continue
+			var bought := shop.purchase(row.category, row.id, shop.new_transaction_id())
+			spent += int(row.price)
+			if not bought.ok or shop.coins() != 100_000 - spent:
+				failed.append("%s:%s" % [row.category, row.id])
+	t.check(failed.is_empty(), "every priced item sells once at its exact price " + str(failed))
+	var sets := {}
+	for id: String in fighters:
+		sets[id] = []
+		for slot: int in 3:
+			var wanted := {}
+			for key: String in Shop.GEAR_KEYS:
+				var rows := shop.items(key).filter(func(row: Dictionary) -> bool: return shop.eligible(key, str(row.id), id))
+				wanted[key] = str(rows[(slot + fighters.find(id)) % rows.size()].id)
+				if not shop.equip(id, key, wanted[key]).ok:
+					failed.append("%s %s:%s" % [id, key, wanted[key]])
+			if not shop.save_loadout(id, slot).ok or shop.gear_for(id) != wanted:
+				failed.append("%s set %d" % [id, slot])
+			sets[id].append(wanted)
+		for key: String in Shop.GEAR_KEYS:
+			for row: Dictionary in shop.items(key):
+				if shop.owns(key, str(row.id), id) != shop.eligible(key, str(row.id), id):
+					failed.append("%s owns %s:%s" % [id, key, row.id])
+	t.check(failed.is_empty(), "every fighter equips and stores three complete sets " + str(failed))
+	var save := SaveScript.new()
+	save.dir = Files.base() + "shop_everything/"
+	save.load_profile()
+	save.profile = store.profile.duplicate(true)
+	t.check(save.commit(), "the complete collection saves")
+	save.free()
+	store.free()
+	save = SaveScript.new()
+	save.dir = Files.base() + "shop_everything/"
+	save.load_profile()
+	shop.save = save
+	for id: String in fighters:
+		if shop.loadouts_for(id) != Array(sets[id], TYPE_DICTIONARY, &"", null) or shop.gear_for(id) != sets[id][2]:
+			failed.append(id + " after restart")
+		for slot: int in [fighters.find(id) % 2]:
+			if not shop.apply_loadout(id, slot).ok or shop.gear_for(id) != sets[id][slot] or save.gear_for(id) != sets[id][slot]:
+				failed.append("%s set %d" % [id, slot])
+	t.check(failed.is_empty() and shop.coins() == 100_000 - spent, "after a restart all thirty sets are intact, apply for free, and the match reads the same gear " + str(failed))
+	# The tokens sold here are the tokens the crates accept.
+	var economy: Node = (load("res://Scripts/meta/economy.gd") as GDScript).new()
+	economy.set("save", save)
+	var known: Dictionary = economy.call("token_catalog")
+	t.check(known.size() == shop.items("token").size(), "the shop and the crates list the same tokens")
+	save.profile.inventory.erase("gavin")
+	for row: Dictionary in shop.items("token"):
+		var id := str(row.id)
+		var axis := str(known.get(id, {}).get("axis", ""))
+		var options := {axis + "_token": id, axis: "kyle" if axis == "character" else "epic"}
+		if id == "discovery" and shop.save.call("owns", "gavin"):
+			save.profile.inventory.erase("gavin")
+		var before := shop.coins()
+		var quote: Dictionary = economy.call("crate_quote", "standard", options)
+		var opened: Dictionary = economy.call("open_crate", "standard", options, str(quote.get("transaction_id", "")))
+		var refund := int(opened.get("result", {}).get("refund", -1))
+		if not opened.ok or shop.token_count(id) != 0 or shop.coins() != before - 200 + refund:
+			failed.append(id)
+		if economy.call("open_crate", "standard", options).get("error") not in ["token_missing", "token_incompatible"]:
+			failed.append(id + " twice")
+	t.check(failed.is_empty(), "every purchased token opens one crate and is then used up " + str(failed))
+	economy.free()
+	Files.remove_dir(save.dir)
+	save.free()

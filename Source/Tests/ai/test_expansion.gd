@@ -73,11 +73,13 @@ func run() -> void:
 	_durability()
 	_gear()
 	_new_ultimates()
+	_answer_ultimates()
+	_downtime()
 	_six_deterministic()
 	if not OS.get_cmdline_user_args().has("--focused"):
 		_matrix(ids, content.call("arena_ids"))
 	else:
-		print("Focused mechanics only; full 10 x 19 arena coverage remains in the default run and test_brain.gd.")
+		print("Focused mechanics only; full fighter x arena coverage remains in the default run and test_brain.gd.")
 	quit(1 if failed else 0)
 
 
@@ -296,6 +298,95 @@ func _new_ultimates() -> void:
 	check(jonathan.think(aim) == 0, "Jonathan respects the locked dive trajectory")
 
 
+## One scripted caster against a CPU that always tries to defend.
+func _cast(id: String, victim: String, gap: int, level: String = "nightmare") -> Dictionary:
+	var sim := make([id, victim], [], {"weapons": false})
+	place(sim, 0, 0)
+	place(sim, 1, gap)
+	sim.S[H + C.F.FACING] = 1
+	sim.S[H + F + C.F.FACING] = -1
+	sim.S[H + C.F.ULT_METER] = C.ULT_MAX
+	var cpu := Brain.new()
+	cpu.setup(1, level, 7 + gap)
+	cpu._k = cpu._k.duplicate()
+	cpu._k.defend = 100
+	var out := {"hit": false, "early": 0}
+	for t: int in 113:
+		var bits := cpu.think(sim)
+		# Hold still until the windup is visible, so every case starts from the same distance.
+		sim.step(PackedInt32Array([C.IN_ULTIMATE if t == 0 else 0, bits if t > cpu._delay else 0]))
+		var age := sim.S[H + C.F.ULT_AGE]
+		var until: int = 66 if id == "owen" else Sim.JUDGMENT_LAND
+		if age <= until and (sim.S[H + C.F.ULT_MASK] & 2 or sim.S[H + C.F.HITS] > 0):
+			out.hit = true
+		for e: Array in sim.events:
+			if e[0] == C.Ev.SWING and e[1] == 1 and sim.S[H + C.F.ULT_STAGE] and age + int(cpu._me.moves[e[4]].first) <= Brain._guarded_until(id):
+				out.early += 1
+	return out
+
+
+func _answer_ultimates() -> void:
+	for id: String in ["owen", "jonathan"]:
+		var hits := 0
+		var cases := 0
+		var early := 0
+		for victim: String in ROSTER:
+			for gap: int in [120, 260, 420, 560]:
+				var r := _cast(id, victim, gap)
+				cases += 1
+				hits += int(r.hit)
+				early += int(r.early)
+		print("%s direct hits on a defending CPU: %d of %d" % [id, hits, cases])
+		check(hits * 4 <= cases, "a CPU that reads %s's ultimate usually evades it (%d of %d hit)" % [id, hits, cases])
+		check(early == 0, "a CPU does not swing at %s while the ultimate protects him (%d)" % [id, early])
+	var wrong: Array[String] = []
+	for id: String in ROSTER:
+		var sim := make([id, "noel"])
+		sim.S[H + C.F.ULT_T] = Sim.ULT_DURATION[id]
+		var until := Brain._guarded_until(id)
+		for age: int in [until, until + 1]:
+			sim.S[H + C.F.ULT_AGE] = age
+			sim.S[H + C.F.ULT_STAGE] = 1
+			if id == "mason":
+				continue
+			if Sim.ULT_BOXES.has(id):
+				sim.S[H + C.F.ULT_STAGE] = 2 if age <= until else 3
+			elif Sim.ULT_INTRO.has(id) or id == "nolan":
+				sim.S[H + C.F.ULT_STAGE] = 1 if age <= until else 0
+			if sim._can_hit(H + F, 0, H) != (age > until):
+				wrong.append("%s %d" % [id, age])
+	check(wrong.is_empty(), "the CPU's protected-ultimate ages match the simulation for all ten fighters: %s" % [wrong])
+
+
+func _downtime() -> void:
+	var sim := make(["noel", "noel"])
+	place(sim, 0, 0)
+	place(sim, 1, 400)
+	sim.S[H + F + C.F.STATE] = C.St.KO
+	sim.S[C.H.PICKUP_T] = 0
+	sim.S[C.H.PICKUP_X] = 300 * C.SUB
+	sim.S[C.H.PICKUP_Y] = 0
+	sim.S[H + F + C.F.STATE_D] = 9999
+	var cpu := brain(sim)
+	for t: int in 90:
+		sim.step(PackedInt32Array([cpu.think(sim), 0]))
+	check(cpu._foe_slot == -1 and sim.S[H + C.F.WEAPON] == 1, "a CPU fetches a weapon while its only opponent is out")
+	# The fighter in hand decides the throw, not the one being chased.
+	var crowd := make(["noel", "noel", "noel"])
+	place(crowd, 0, 0)
+	place(crowd, 1, 48)
+	place(crowd, 2, -60)
+	crowd.S[H + C.F.STATE] = C.St.GRAB_HOLD
+	crowd.S[H + C.F.STATE_T] = 20
+	crowd.S[H + C.F.GRAB_OTHER] = 1
+	crowd.S[H + F + C.F.STATE] = C.St.GRABBED
+	crowd.S[H + F + C.F.GRAB_OTHER] = 0
+	crowd.S[H + F + C.F.DAMAGE] = 1500
+	crowd.S[H + 2 * F + C.F.MARK] = 1
+	var hands := brain(crowd)
+	check(hands._foe_slot == 2 and hands._last & (C.IN_LEFT | C.IN_RIGHT) != 0, "a damaged captive is thrown off the stage even while another enemy is the target")
+
+
 func _six_deterministic() -> void:
 	var runner := Runner.new()
 	runner.content = content
@@ -311,7 +402,8 @@ func _six_deterministic() -> void:
 
 
 func _matrix(ids: PackedStringArray, arenas: PackedStringArray) -> void:
-	check(ids.size() == 10 and arenas.size() == 19, "full ten-fighter, 19-arena content installed")
+	# The release check owns the final arena count; this covers whatever is installed.
+	check(ids.size() == 10 and not arenas.is_empty(), "ten fighters on every installed arena (%d)" % arenas.size())
 	var bad: Array[String] = []
 	var scenarios := 0
 	for arena: String in arenas:

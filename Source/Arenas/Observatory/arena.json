@@ -1,0 +1,180 @@
+{
+  "schema": 1,
+  "id": "observatory",
+  "name": "Starlit Observatory",
+  "order": 20,
+  "description": "Four stone observation decks form a reachable ladder into the starlit sky.",
+  "thumbnail": "thumbnail.webp",
+  "solids": [
+    [
+      -710,
+      0,
+      1420,
+      210
+    ]
+  ],
+  "platforms": [
+    [
+      -580,
+      -180,
+      270
+    ],
+    [
+      310,
+      -180,
+      270
+    ],
+    [
+      -175,
+      -350,
+      350
+    ],
+    [
+      -115,
+      -520,
+      230
+    ]
+  ],
+  "ledges": [
+    [
+      -710,
+      0,
+      -1
+    ],
+    [
+      710,
+      0,
+      1
+    ]
+  ],
+  "blast": [
+    -1510,
+    -1310,
+    1510,
+    650
+  ],
+  "camera": [
+    -1300,
+    -1100,
+    1300,
+    450
+  ],
+  "spawns": [
+    [
+      -170,
+      0
+    ],
+    [
+      170,
+      0
+    ],
+    [
+      -390,
+      0
+    ],
+    [
+      390,
+      0
+    ],
+    [
+      -600,
+      0
+    ],
+    [
+      600,
+      0
+    ]
+  ],
+  "respawn": [
+    0,
+    -690
+  ],
+  "music": "temple",
+  "layers": [
+    {
+      "file": "sky.webp",
+      "parallax": 0.04,
+      "z": -100
+    },
+    {
+      "file": "mid.webp",
+      "parallax": 0.21,
+      "z": -80,
+      "glows": [
+        [
+          84,
+          905,
+          99
+        ],
+        [
+          1760,
+          837,
+          161
+        ],
+        [
+          1870,
+          822,
+          184
+        ]
+      ]
+    },
+    {
+      "file": "near.webp",
+      "parallax": 0.36,
+      "z": -60,
+      "sway": [
+        2.5,
+        9
+      ]
+    }
+  ],
+  "stage_art": [
+    {
+      "file": "stage.webp"
+    },
+    {
+      "file": "platform.webp"
+    }
+  ],
+  "ambient": [
+    {
+      "kind": "fireflies",
+      "rate": 25,
+      "color": "#b7daffc4",
+      "parallax": 0.7,
+      "z": -20,
+      "area": [
+        -1200,
+        -720,
+        2400,
+        1050
+      ]
+    },
+    {
+      "kind": "mist",
+      "rate": 4,
+      "color": "#acbdff35",
+      "parallax": 0.15,
+      "z": -85,
+      "area": [
+        -1400,
+        180,
+        2800,
+        420
+      ]
+    }
+  ],
+  "light": {
+    "tint": "#e7eaff",
+    "rim": "#c1dbff",
+    "rim_strength": 0.24,
+    "outline": 0.54,
+    "key": [
+      -0.65,
+      -0.75
+    ],
+    "shadow": 0.68,
+    "dust": "#afbddd",
+    "reflection": 0.06
+  }
+}

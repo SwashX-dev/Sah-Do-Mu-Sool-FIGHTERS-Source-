@@ -51,7 +51,7 @@ func run() -> void:
 	var content := root.get_node("Content")
 	var ids: PackedStringArray = content.call("character_ids")
 	t.check(ids.size() == 10, "all ten fighter definitions are installed")
-	t.check((content.call("arena_ids") as PackedStringArray).size() == 19, "all nineteen arenas are installed")
+	t.check((content.call("arena_ids") as PackedStringArray).size() == 22, "all 22 arenas installed")
 	t.check(Rarity.ids().size() == 12 and Rarity.tier("transcendent") == 11, "twelve rarity ranks include both top tiers")
 	for id in Rarity.ids():
 		t.check(Rarity.info(id).get("multiplier", 0.0) > 0 and Rarity.color(id).a == 1.0, "rarity metadata and colour: " + id)
@@ -61,6 +61,7 @@ func run() -> void:
 	profile["equipped"] = {"char": "jonathan", "rarity": "celestial"}
 	profile["favorites"] = {"jonathan:transcendent": true, "mason:standard": true}
 	profile["gear"] = {"jonathan": {"outfit": "tank", "weapon": "batons", "skin": "emerald"}}
+	profile["owned_items"] = {"outfit:tank": true, "weapon:batons": true, "skin:emerald": true}
 	t.check(save.call("commit"), "fixture profile saves in isolated directory")
 	t.check(Kit.roster_ids()[0] in ["jonathan", "mason"] and Kit.preferred_rarity("jonathan") == "celestial", "favorites sort first and owned equipped variant is preserved")
 	var picker := Picker.new()
@@ -118,7 +119,8 @@ func selection_checks(ids: PackedStringArray) -> void:
 				seen[setup.get("_arenas")[i]] = true
 				t.check(rect.size.x > 100 and Rect2(Vector2.ZERO, setup.size).encloses(rect), "arena card has positive readable bounds")
 		setup.call("command", "page_next")
-	t.check(seen.size() == 20 and seen.has("random"), "all 19 maps and Random are reachable by paging")
+	var installed: PackedStringArray = root.get_node("Content").call("arena_ids")
+	t.check(seen.size() == installed.size() + 1 and seen.has("random") and Array(installed).all(func(id: String) -> bool: return seen.has(id)), "all installed maps and Random are reachable by paging")
 	setup.call("apply", {"arena": "random"})
 	t.check((root.get_node("Content").call("arena_ids") as PackedStringArray).has(s.call("build_config")["arena"]), "Random resolves before starting a match")
 	await close(s)

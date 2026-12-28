@@ -126,7 +126,7 @@ func apply(slot: int, command: Dictionary) -> Dictionary:
 	match action:
 		"ready":
 			player.ready = true
-			player.choice = command.get("choice", "")
+			player.choice = Rules.canonical_choice(command.get("choice")) if game == "roulette" else ""
 		"cancel":
 			player.balance = int(player.balance) + int(player.stake)
 			player.spent = int(player.spent) - int(player.stake)
@@ -262,9 +262,18 @@ func _advance() -> void:
 			if hand.status == "playing":
 				turn = {"slot": slot, "hand": index}
 				return
-	while int(Rules.blackjack_value(_dealer).value) < 17:
+	# Busts and naturals are already decided, so the dealer only draws against a standing hand.
+	while _hand_standing() and int(Rules.blackjack_value(_dealer).value) < 17:
 		_dealer.append(_draw())
 	_finish()
+
+
+func _hand_standing() -> bool:
+	for slot: int in _participants():
+		for hand: Dictionary in players[slot].hands:
+			if hand.status == "stand":
+				return true
+	return false
 
 
 func _finish(number: int = -1) -> void:
@@ -349,6 +358,10 @@ func snapshot(viewer: int) -> Dictionary:
 				hand.cards.fill(-1)
 				hand["value"] = -1
 				hand["soft"] = false
+				# These two would name the hidden cards.
+				hand["split_aces"] = false
+				if hand.status == "blackjack":
+					hand["status"] = "stand"
 			else:
 				hand.merge(Rules.blackjack_value(hand.cards), true)
 		seats.append(row)

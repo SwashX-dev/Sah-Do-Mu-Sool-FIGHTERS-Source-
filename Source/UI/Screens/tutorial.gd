@@ -208,6 +208,8 @@ func _select_chapter(index: int) -> void:
 	chapter = index
 	lesson = Lesson.new()
 	lesson.chapter = index
+	lesson.toggle_charge = bool(Settings.get_value("toggle_charge", false))
+	lesson.toggle_block = bool(Settings.get_value("toggle_block", false))
 	lesson.changed.connect(_refresh)
 	lesson.lesson_completed.connect(func(i: int) -> void: _complete_lesson.call_deferred(i))
 	lesson.demonstration_finished.connect(_refresh)
@@ -233,7 +235,9 @@ func _select_chapter(index: int) -> void:
 
 
 func _sample_input(_tick: int, _sim: RefCounted) -> PackedInt32Array:
-	return PackedInt32Array([Controls.sample(0) if _active and not App.is_blocked() else 0, 0])
+	# A separate discard button only works when Controls knows whether the player holds a weapon.
+	var armed: bool = lesson != null and lesson.value(0, C.F.WEAPON) != 0
+	return PackedInt32Array([Controls.sample(0, armed) if _active and not App.is_blocked() else 0, 0])
 
 
 func _set_active(on: bool) -> void:
@@ -283,8 +287,8 @@ func _pause_pressed(slot: int) -> void:
 
 func _device_lost(slot: int) -> void:
 	if slot == 0 and _active:
+		lesson.feedback = "Controller disconnected. Reconnect or use the keyboard, then Resume."
 		_set_active(false)
-		_feedback.text = "Controller disconnected. Reconnect or use the keyboard, then Resume."
 
 
 func _input_kind_changed(_pad: bool) -> void:

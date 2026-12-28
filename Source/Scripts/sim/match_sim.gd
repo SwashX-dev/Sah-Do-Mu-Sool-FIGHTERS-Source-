@@ -42,6 +42,7 @@ const SLUR_RADIUS := 440 * SUB
 const ROSARY_RADIUS := 440 * SUB
 const TOUCHDOWN_THROW := 66
 const TOUCHDOWN_IMPACT := 112
+const TOUCHDOWN_FALL := 26 * SUB ## per tick, when the charge runs off a platform
 const JUDGMENT_LOCK := 56
 const JUDGMENT_LAND := 72
 const JUDGMENT_RADIUS := 240 * SUB
@@ -1158,7 +1159,8 @@ func _heavenfall(i: int, b: int, age: int) -> void:
 
 ## Find a supported point nearest the requested horizontal position. Prefer a
 ## surface beneath the requested feet, then nearest height. No offstage landing.
-func _landing_point(x: int, y: int) -> PackedInt64Array:
+## Without `climb`, surfaces above the feet are ignored.
+func _landing_point(x: int, y: int, climb: bool = true) -> PackedInt64Array:
 	var best := PackedInt64Array([_respawn_x, 0])
 	var score := 1 << 62
 	for type in 2:
@@ -1168,6 +1170,8 @@ func _landing_point(x: int, y: int) -> PackedInt64Array:
 			var margin := mini(40 * SUB, (surfaces[k + 2] - surfaces[k]) / 4)
 			var px := clampi(x, surfaces[k] + margin, surfaces[k + 2] - margin)
 			var py := surfaces[k + 1]
+			if not climb and py < y:
+				continue
 			var cost := absi(px - x) * 4096 + absi(py - y) + (10000000 if py < y - SUB else 0)
 			if cost < score:
 				score = cost
@@ -1202,19 +1206,34 @@ func _touchdown(i: int, b: int, age: int) -> void:
 	elif age <= TOUCHDOWN_THROW:
 		S[b + C.F.ULT_STAGE] = 3 if victim >= 0 else (2 if age <= 47 else 3)
 		if age <= 47 or victim >= 0:
-			var speed := mini(32, 8 + (age - 18) * 2) * SUB
-			var point := _landing_point(S[b + F_X] + S[b + F_FACING] * speed, S[b + C.F.ULT_AUX])
+			var point := _landing_point(S[b + F_X] + S[b + F_FACING] * touchdown_speed(age), S[b + F_Y], false)
 			S[b + F_VX] = 0
 			S[b + F_X] = point[0]
-			S[b + F_Y] = point[1]
-			S[b + F_GROUNDED] = 1
-			S[b + F_PLATFORM] = _platform_at(point[0], point[1])
+			_touchdown_settle(b, point[1])
+		elif S[b + F_GROUNDED] == 0:
+			_touchdown_settle(b, _landing_point(S[b + F_X], S[b + F_Y], false)[1])
 		if victim >= 0 and S[b + F_GRAB_OTHER] == victim:
 			_carry(b, HS + victim * FS)
 			if age == TOUCHDOWN_THROW:
 				_touchdown_throw(i, b, victim)
 	else:
 		S[b + C.F.ULT_STAGE] = 4 if age < TOUCHDOWN_IMPACT else 5
+		if S[b + F_GROUNDED] == 0:
+			_touchdown_settle(b, _landing_point(S[b + F_X], S[b + F_Y], false)[1])
+
+
+## Forward sub-units covered by the charge on one tick (ages 18..66).
+static func touchdown_speed(age: int) -> int:
+	return mini(32, 8 + (age - 18) * 2) * SUB
+
+
+## Drop to the floor below over a few ticks instead of snapping down to it.
+func _touchdown_settle(b: int, floor_y: int) -> void:
+	S[b + F_Y] = mini(floor_y, S[b + F_Y] + TOUCHDOWN_FALL)
+	var landed := S[b + F_Y] == floor_y
+	S[b + F_VY] = 0
+	S[b + F_GROUNDED] = 1 if landed else 0
+	S[b + F_PLATFORM] = _platform_at(S[b + F_X], floor_y) if landed else -1
 
 
 func _touchdown_throw(i: int, b: int, victim: int) -> void:
@@ -1314,10 +1333,10 @@ func movement_pct(i: int) -> int:
 
 
 func attack_pct(i: int) -> int:
+	if _gavin_active(i):
+		return 120 # immune to every enemy slow, Nolan's included
 	if S[HS + i * FS + C.F.SLOW_T] > 0:
 		return 75
-	if _gavin_active(i):
-		return 120
 	return 75 if _opposing_field(i, "gavin") else 100
 
 
@@ -3013,8 +3032,10 @@ func _damage(a: int, v: int, h: PackedInt64Array, charge: int, mode: int) -> boo
 			S[vb + C.F.ULT_STAGE] = 0
 		else:
 			_clear_ultimate(vb)
-	_charge_meter(ab, dmg * 2 / 5)
-	_charge_meter(vb, dmg * 3 / 10)
+	# Teammates cannot fill each other's ultimates with friendly fire.
+	if are_opponents(a, v):
+		_charge_meter(ab, dmg * 2 / 5)
+		_charge_meter(vb, dmg * 3 / 10)
 	S[vb + F_DAMAGE] = mini(9990, S[vb + F_DAMAGE] + dmg)
 	S[vb + C.F.DMG_TAKEN] += dmg
 	S[vb + C.F.DMG_AVOIDED] += maxi(0, pressure - dmg)

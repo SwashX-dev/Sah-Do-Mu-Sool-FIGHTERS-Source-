@@ -8,6 +8,7 @@ const T := preload("res://UI/theme/ui_theme.gd")
 const L := preload("res://UI/Screens/lounge_style.gd")
 const Card := preload("res://UI/Screens/lounge_card.gd")
 const Wheel := preload("res://UI/Screens/lounge_wheel.gd")
+const Rules := preload("res://Scripts/lounge/table_rules.gd")
 const SEATS := [Vector2(0.105, 0.45), Vector2(0.245, 0.70), Vector2(0.415, 0.80), Vector2(0.585, 0.80), Vector2(0.755, 0.70), Vector2(0.895, 0.45)]
 
 var state: Dictionary = {}
@@ -31,7 +32,9 @@ func _ready() -> void:
 	_art = T.art("res://Assets/Lounge/velvet_table.webp")
 	_wheel = Wheel.new()
 	_wheel.visible = false
-	_wheel.finished.connect(func() -> void: motion_finished.emit())
+	_wheel.finished.connect(func() -> void:
+		_mark_numbers()
+		motion_finished.emit())
 	add_child(_wheel)
 	_grid = GridContainer.new()
 	_grid.columns = 13
@@ -55,6 +58,8 @@ func _ready() -> void:
 		b.add_theme_font_size_override(&"font_size", mini(T.scaled(19), 21)) # thirteen columns have to fit the felt
 		var color := Color("27533f") if n == 0 else (Color("762536") if n in Wheel.RED else Color("201b22"))
 		b.add_theme_stylebox_override(&"normal", L.box(color, Color("816144"), 4, 4))
+		b.add_theme_stylebox_override(&"disabled", L.box(color.darkened(0.25), Color("5d4a38"), 4, 4))
+		b.add_theme_color_override(&"font_disabled_color", L.MUTED)
 		b.tooltip_text = "%d · 1 in 37 · pays 35:1" % n
 		_numbers[n] = b
 		_grid.add_child(b)
@@ -82,6 +87,7 @@ func set_view(view: Dictionary) -> void:
 			_last_result = key
 			_wheel.show_result(number, not _intro)
 	_intro = false
+	_mark_numbers()
 	queue_redraw()
 
 
@@ -91,9 +97,19 @@ func motion_active() -> bool:
 
 func set_choice(choice: Variant) -> void:
 	selected_choice = choice
-	for n in _numbers.size():
-		_numbers[n].modulate = Color.WHITE if not choice is Dictionary or int(choice.get("number", -1)) == n else Color(0.8, 0.8, 0.8)
+	_mark_numbers()
 	queue_redraw()
+
+
+## Lights up the numbers of the chosen bet, then the winning pocket once the ball has landed.
+func _mark_numbers() -> void:
+	if str(state.get("game", "")) != "roulette":
+		return
+	var lit: Array = Rules.roulette_bet(selected_choice).get("numbers", [])
+	if str(state.get("phase", "")) == "settled" and not motion_active():
+		lit = [int((state.get("result", {}) as Dictionary).get("number", -1))]
+	for n in _numbers.size():
+		_numbers[n].modulate = Color(1.25, 1.2, 1.1) if n in lit else Color(0.62, 0.62, 0.62)
 
 
 func _clear_cards() -> void:
@@ -164,6 +180,7 @@ func _layout() -> void:
 		var motion: Tween = _deal_tweens.get(key)
 		if motion != null and motion.is_valid():
 			motion.kill()
+		_cards[key].modulate.a = 1.0 # A stopped deal would leave the card see-through.
 		_place_card(key, _cards[key])
 	queue_redraw()
 
@@ -247,6 +264,8 @@ func _draw() -> void:
 					var value := int(hand.get("value", 0))
 					var hidden := (hand.get("cards", []) as Array).has(-1)
 					var value_text := "?" if hidden else (str(value) + (" soft" if bool(hand.get("soft", false)) else ""))
+					if not hidden and str(hand.get("status", "")) == "blackjack":
+						value_text = "Blackjack"
 					var label_at: Vector2 = at - Vector2(0, size.y * 0.13)
 					var label_width := 152.0 * scale_factor
 					var active_hand := active and int(turn.get("hand", 0)) == h
@@ -258,7 +277,8 @@ func _draw() -> void:
 						label_at.y -= 60 * scale_factor
 					_text(value_text, label_at - Vector2(label_width / 2, 0), 17 * scale_factor, L.GOLD if active_hand else L.PAPER, label_width)
 	if not roulette:
-		var shared_deck := str(state.get("game", "")) == "high_card" and players.size() > 1
+		# One ready player still draws against the dealer, however many friends are watching.
+		var shared_deck := str(state.get("game", "")) == "high_card" and players.size() > 1 and (state.get("dealer", []) as Array).is_empty()
 		_text("SHARED DECK" if shared_deck else "DEALER", size * Vector2(0.36, 0.105), 19 * scale_factor, L.GOLD, size.x * 0.28)
 		var dealer_cards: Array = state.get("dealer", [])
 		if not dealer_cards.is_empty() and not dealer_cards.has(-1) and str(state.get("game", "")) == "blackjack":
@@ -313,6 +333,8 @@ func _outcome(player: Dictionary) -> String:
 	for result_player: Dictionary in (state.get("result", {}) as Dictionary).get("players", []):
 		if int(result_player.get("slot", -1)) == int(player.get("slot", -2)):
 			var outcomes: Array = result_player.get("outcomes", [])
+			if outcomes.size() > 1:
+				return "%d hands · %+d" % [outcomes.size(), int(result_player.get("net", 0))]
 			if not outcomes.is_empty():
 				return str(outcomes[0]).replace("_", " ").capitalize()
 	var hands: Array = player.get("hands", [])

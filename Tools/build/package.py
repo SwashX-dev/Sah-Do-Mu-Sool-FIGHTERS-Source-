@@ -182,13 +182,21 @@ def cmd_manifest(args) -> None:
     if not notes:
         sys.exit(f"CHANGELOG.md has no release notes for {version}")
     # Old clients display the first notes line; they ignore extra manifest keys.
+    if not title.strip() or len(title) > 64 or title.splitlines() != [title]:
+        sys.exit("the update prompt needs a single-line title of at most 64 characters")
     if notes.splitlines()[0].strip() != title:
         notes = title + "\n\n" + notes
-    files = {key: {"name": name, "size": (folder / name).stat().st_size, "sha256": sha256(folder / name)} for key, name in ASSETS.items()}
+    if len(notes) > 4000:
+        sys.exit("the update notes exceed the existing clients' 4000-character limit")
+    # Hash each large archive once. The workflow independently verifies the
+    # resulting checksum file against the assets immediately before publishing.
+    digests = {name: sha256(folder / name) for name in PUBLISHED}
+    files = {key: {"name": name, "size": (folder / name).stat().st_size, "sha256": digests[name]} for key, name in ASSETS.items()}
     manifest = {"schema": 1, "version": version, "minimum_version": minimum, "title": title, "notes": notes, "files": files}
     (folder / "update.json").write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8", newline="\n")
+    digests["update.json"] = sha256(folder / "update.json")
     (folder / "SHA256SUMS.txt").write_text(
-        "".join(f"{sha256(folder / n)}  {n}\n" for n in PUBLISHED + ["update.json"]), encoding="utf-8", newline="\n")
+        "".join(f"{digest}  {name}\n" for name, digest in digests.items()), encoding="utf-8", newline="\n")
     print((folder / "update.json").read_text(encoding="utf-8"))
 
 

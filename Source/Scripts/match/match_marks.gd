@@ -11,10 +11,16 @@ const PAPER := Color("fffae6")
 const LEATHER := Color("642322")
 
 
-static func weapon(ci: Node2D, at: Vector2, left: int, t: float, density: float, kind: String = "staff") -> void:
+static func weapon(ci: Node2D, at: Vector2, left: int, t: float, density: float, kind: String = "staff",
+		owner_id: String = "", gear: Dictionary = {}) -> void:
 	var pulse := 0.5 + 0.5 * sin(t * 0.105)
 	var swords := kind == "dual_swords"
 	var width: float = {"dual_swords": 86.0, "batons": 96.0, "sword": 112.0}.get(kind, 204.0)
+	# Shared spawns are neutral. A discarded item keeps the owner's finish and length.
+	var staff_length := Weapon.BAMBOO_LENGTH
+	if kind == "staff":
+		staff_length = float(Weapon.WEAPON_LENGTHS.get(gear.get("weapon", ""), Weapon.LENGTH.get(owner_id, Weapon.BAMBOO_LENGTH)))
+		width = staff_length + 19.0
 	var tint := Color("a4eaff") if swords else GOLD
 	if left > 0:
 		# A narrowing patch of light anticipates the landing. Nothing
@@ -32,7 +38,7 @@ static func weapon(ci: Node2D, at: Vector2, left: int, t: float, density: float,
 		for side: float in [-1.0, 1.0]:
 			var grip := at + Vector2(19 * side, -48)
 			ci.draw_set_transform(grip, PI * 0.5 + side * 0.17)
-			Weapon.draw_piece(ci, "kaden", -1.0, true)
+			Weapon.draw_piece(ci, "kaden", -1.0, true, gear)
 			ci.draw_set_transform(Vector2.ZERO)
 			var base := at + Vector2(side * 11, 0)
 			# Cover the buried tips with a narrow lip of the contact shadow.
@@ -43,20 +49,20 @@ static func weapon(ci: Node2D, at: Vector2, left: int, t: float, density: float,
 		# Two short sticks, laid crosswise so the pair reads at a glance.
 		for piece: Array in [[Vector2(-8, -5), -0.08], [Vector2(8, -10), 0.08]]:
 			ci.draw_set_transform(at + piece[0], piece[1])
-			Weapon.draw_piece(ci, "gavin", -1.0, false, {"weapon": "batons"})
+			Weapon.draw_piece(ci, "gavin", -1.0, false, {"weapon": "batons", "skin": gear.get("skin", "")})
 		ci.draw_set_transform(Vector2.ZERO)
 		Atlas.draw(ci, "glint", at + Vector2(38, -9), Vector2.ONE * (13 + 16 * pulse), PAPER)
 	elif kind == "sword":
 		ci.draw_set_transform(at + Vector2(-27, -5))
-		Weapon.draw_piece(ci, "gavin", -1.0, false, {"weapon": "practice_sword"})
+		Weapon.draw_piece(ci, "gavin", -1.0, false, {"weapon": "practice_sword", "skin": gear.get("skin", "")})
 		ci.draw_set_transform(Vector2.ZERO)
 		Atlas.draw(ci, "glint", at + Vector2(40, -8), Vector2.ONE * (13 + 16 * pulse), PAPER)
 	else:
 		ci.draw_set_transform(at - Vector2(0, 4))
-		Weapon.draw_piece(ci, "gavin")
+		Weapon.draw_piece(ci, "gavin" if owner_id.is_empty() else owner_id, -1.0, false, gear)
 		ci.draw_set_transform(Vector2.ZERO)
-		Atlas.draw(ci, "glint", at + Vector2(84, -6), Vector2.ONE * (15 + 18 * pulse), PAPER)
-		Atlas.draw(ci, "glint", at + Vector2(-84, -6), Vector2.ONE * (29 - 16 * pulse), PAPER)
+		Atlas.draw(ci, "glint", at + Vector2(staff_length * 0.5 - 8.5, -6), Vector2.ONE * (15 + 18 * pulse), PAPER)
+		Atlas.draw(ci, "glint", at + Vector2(8.5 - staff_length * 0.5, -6), Vector2.ONE * (29 - 16 * pulse), PAPER)
 	for j in int(4 * density):
 		var p := fposmod(j * 0.41 + t * 0.012, 1.0)
 		var pos := at + Vector2(sin(j * 5.1) * width * 0.46, -6 - p * (68 if swords else 35))

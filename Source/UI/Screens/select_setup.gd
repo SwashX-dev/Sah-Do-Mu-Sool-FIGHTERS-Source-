@@ -3,6 +3,7 @@ extends Control
 
 const T = preload("res://UI/theme/ui_theme.gd")
 const Kit = preload("res://UI/Screens/select_kit.gd")
+const Bank = preload("res://Scripts/match/sprite_bank.gd")
 
 signal changed()
 signal start_pressed()
@@ -21,6 +22,7 @@ var _v := {"arena": "dojo", "stocks": 3, "time": 420, "balanced": false, "diffic
 var _rows: Array[String] = []
 var _hover := -1
 var _page := 0
+var _arena_images: Dictionary = {}
 
 
 func setup(m: String, args: Dictionary) -> void:
@@ -223,7 +225,7 @@ func _draw() -> void:
 		draw_rect(r, T.INK_4)
 		Kit.text_c(self, T.font(&"display"), r.get_center(), "Next >" if next else "< Prev", 25, T.PAPER)
 	var center := Vector2((_page_rect(false).end.x + _page_rect(true).position.x) * 0.5, size.y - 52.0)
-	var pages := "Arenas %d–%d / %d · Page %d/%d" % [_page * PAGE_SIZE + 1, mini(_arenas.size(), (_page + 1) * PAGE_SIZE), _arenas.size(), _page + 1, page_count()]
+	var pages := page_label()
 	Kit.text_c(self, T.font(&"num"), center, pages, Kit.fit_px(T.font(&"num"), pages, 24, _page_rect(true).position.x - _page_rect(false).end.x - 16.0), T.PAPER_DIM)
 	var labels := {"arena": "Arena", "difficulty": "Difficulty", "stocks": "Stocks", "time": "Time", "balanced": "Base rarity stats", "bonuses": "Gear bonuses", "ultimates": "Ultimates", "weapons": "Weapons (all)", "weapon_interval": "Spawn interval"}
 	for i in _rows.size():
@@ -256,11 +258,46 @@ func _draw() -> void:
 			draw_polyline(PackedVector2Array([c + Vector2(-4.0 * d, -9), c + Vector2(5.0 * d, 0), c + Vector2(-4.0 * d, 9)]), T.PAPER if on else T.PAPER_MUTE, 3.0, true)
 
 
+func page_label() -> String:
+	# Random is a choice, not another installed arena.
+	var total := _arenas.size() - int(_arenas.has("random"))
+	return "%d arenas   ·   Page %d / %d" % [total, _page + 1, page_count()]
+
+
+func _arena_art(path: String) -> Texture2D:
+	# Use the same imported or loose artwork as the arena view, once per screen.
+	if not _arena_images.has(path):
+		_arena_images[path] = Bank.load_texture(path)
+	return _arena_images[path]
+
+
 func _draw_art(tex: Texture2D, r: Rect2, on: bool) -> void:
 	var ts := tex.get_size()
 	var k := maxf(r.size.x / ts.x, r.size.y / ts.y)
 	var src := r.size / k
-	draw_texture_rect_region(tex, r, Rect2((ts - src) * 0.5, src), Color.WHITE if on else Color(0.45, 0.42, 0.42))
+	draw_texture_rect_region(tex, r, Rect2((ts - src) * 0.5, src), Color.WHITE if on else Color(0.64, 0.61, 0.61))
+
+
+## A portrait crop can hide whole platforms. Keep the full playable layout
+## under each picture, with solid ground and pass-through beams distinguished.
+func _draw_layout(a: Dictionary, box: Rect2, on: bool) -> void:
+	var bounds := Rect2()
+	for group: String in ["solids", "platforms"]:
+		for piece: Array in a.get(group, []):
+			var span := Rect2(piece[0], piece[1], piece[2], piece[3] if group == "solids" else 1)
+			bounds = span if not bounds.has_area() else bounds.merge(span)
+	if not bounds.has_area():
+		return
+	var k := minf((box.size.x - 32) / bounds.size.x, (box.size.y - 22) / bounds.size.y)
+	var origin := box.get_center() - bounds.get_center() * k
+	var line := T.PAPER if on else T.PAPER_MUTE
+	for solid: Array in a.get("solids", []):
+		var block := Rect2(origin + Vector2(solid[0], solid[1]) * k, Vector2(solid[2], solid[3]) * k)
+		draw_rect(block, Color(line, 0.45))
+		draw_line(block.position, Vector2(block.end.x, block.position.y), line, 3.0)
+	for beam: Array in a.get("platforms", []):
+		var start := origin + Vector2(beam[0], beam[1]) * k
+		draw_line(start, start + Vector2(beam[2] * k, 0), T.GOLD if on else line, 3.0)
 
 
 func _draw_arena(i: int) -> void:
@@ -272,35 +309,19 @@ func _draw_arena(i: int) -> void:
 	if id == "random":
 		Kit.text_c(self, T.font(&"poster"), r.get_center() - Vector2(0, 24), "?", 100, T.PAPER)
 	var dir := str(Kit.content().call("arena_dir", id))
-	var thumbnail := T.art(dir.path_join(str(a["thumbnail"]))) if a.has("thumbnail") else null
-	var drew := thumbnail != null
-	if drew:
-		_draw_art(thumbnail, r, on)
+	var thumbnail := _arena_art(dir.path_join(str(a["thumbnail"]))) if a.has("thumbnail") else null
+	var picture := Rect2(r.position, Vector2(r.size.x, r.size.y - 152.0))
+	if thumbnail != null:
+		_draw_art(thumbnail, picture, on)
 	else:
 		for l: Dictionary in a.get("layers", []):
 			if str(l.get("blend", "mix")) != "mix":
 				continue
-			var tex := T.art(dir.path_join(str(l.get("file", ""))))
+			var tex := _arena_art(dir.path_join(str(l.get("file", ""))))
 			if tex != null:
-				_draw_art(tex, r, on)
-				drew = true
-	# The platform layout, to scale. Painted thumbnails already show the real one.
-	if thumbnail == null and id != "random":
-		var blast: Array = a.get("camera", [-1100, -800, 1100, 400])
-		var span := float(blast[2]) - float(blast[0])
-		var k := minf(r.size.x * 0.96 / span, r.size.y * 0.7 / 800.0)
-		var o := Vector2(r.get_center().x, r.position.y + r.size.y * 0.66)
-		var col := Color(T.PAPER, 0.9 if on else 0.35)
-		for s: Array in a.get("solids", []):
-			var b := Rect2(o + Vector2(float(s[0]), float(s[1])) * k, Vector2(float(s[2]), float(s[3])) * k).intersection(r)
-			if not drew:
-				draw_rect(b, Color(T.RED, 0.9 if on else 0.4))
-			draw_line(b.position + Vector2(0, 2), Vector2(b.end.x, b.position.y + 2), Color(T.INK, 0.6), 6.0)
-			draw_line(b.position, Vector2(b.end.x, b.position.y), col, 3.0)
-		for p: Array in a.get("platforms", []):
-			var at := o + Vector2(float(p[0]), float(p[1])) * k
-			draw_line(at + Vector2(0, 2), at + Vector2(float(p[2]) * k, 2), Color(T.INK, 0.6), 6.0)
-			draw_line(at, at + Vector2(float(p[2]) * k, 0), col, 3.0)
+				_draw_art(tex, picture, on)
+	if id != "random":
+		_draw_layout(a, Rect2(r.position.x, picture.end.y, r.size.x, 94.0), on)
 	draw_rect(Rect2(r.position.x, r.end.y - 58.0, r.size.x, 58.0), Color(T.INK, 0.86))
 	var f := T.font(&"display")
 	var name_text := "Random arena" if id == "random" else str(a.get("name", id.capitalize()))

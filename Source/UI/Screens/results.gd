@@ -7,6 +7,7 @@ const Coin = preload("res://UI/widgets/coin_counter.gd")
 const Tabs = preload("res://UI/widgets/tabs.gd")
 const Data = preload("res://UI/Screens/results_data.gd")
 const Table = preload("res://UI/Screens/results_table.gd")
+const Fighter = preload("res://Scripts/match/fighter_view.gd")
 
 const REASONS := {"time": "Time limit", "disconnect": "Player disconnected", "forfeit": "Match forfeited", "no_contest": "Match could not be verified"}
 const UNPAID := {
@@ -24,6 +25,7 @@ var online := false
 
 var _data: Data
 var _portrait: Portrait
+var _finisher: Fighter
 var _title: Label
 var _sub: Label
 var _mvp: Label
@@ -64,6 +66,7 @@ func enter(args: Dictionary) -> void:
 	_portrait = Portrait.new()
 	_portrait.contain = true
 	add_child(_portrait)
+	_show_star()
 	_title = T.label(_data.headline(), &"hero")
 	add_child(_title)
 	var bits := PackedStringArray()
@@ -121,11 +124,31 @@ func enter(args: Dictionary) -> void:
 		_rematch.disabled = Data.array_value(cfg.get("players", [])).size() < 2
 	resized.connect(_layout)
 	_layout()
-	var star_slot := _data.star_slot()
-	if star_slot >= 0:
-		_portrait.show_character(str(_data.players[star_slot].char))
 	if _data.is_winner(_data.local_slot) and _data.mode not in ["local", "training"]:
 		Kit.ui_sound(&"ready")
+
+
+func _show_star() -> void:
+	var slot := _data.star_slot()
+	if slot < 0:
+		return
+	var player := _data.players[slot]
+	var id := str(player.char)
+	var gear: Dictionary = player.gear
+	# A last-stock win can be decided in the air, before a fighter can land
+	# and bow. Reprise the winner's own match outfit and pose on the score sheet.
+	if not _data.is_winner(slot) or (not gear.has("victory") and not gear.has("outfit")) or Kit.character(id).is_empty():
+		_portrait.show_character(id)
+		return
+	_finisher = Fighter.new()
+	_finisher.preview_effects = false
+	_portrait.add_child(_finisher)
+	_finisher.setup(id, str(player.get("rarity", "standard")))
+	_finisher.set_gear(gear)
+	_finisher.play("victory", false)
+	if Kit.reduced_motion():
+		_finisher.set_process(false)
+		_finisher._process(1.0)
 
 
 func leave() -> void:
@@ -191,6 +214,11 @@ func _layout() -> void:
 	_portrait.visible = portrait_w > 0.0
 	_portrait.position = Vector2(margin * 0.25, 80 if compact else 140)
 	_portrait.size = Vector2(portrait_w + margin * 0.5, size.y - _portrait.position.y - 85)
+	if _finisher:
+		var box := _portrait.size
+		_finisher.position = box * Vector2(0.48, 0.83)
+		_finisher.floor_y = _finisher.position.y
+		_finisher.scale = Vector2.ONE * minf(box.x * 0.8, box.y * 0.68) / _finisher.height
 	_place_label(_title, Vector2(x, 18 if compact else 38), Vector2(cw, 72 if compact else 126), &"hero")
 	_place_label(_sub, Vector2(x, 94 if compact else 172), Vector2(cw, 28 if compact else 34), &"label")
 	_sub.tooltip_text = _sub.text

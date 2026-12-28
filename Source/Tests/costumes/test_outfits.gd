@@ -50,6 +50,33 @@ func run() -> void:
 	view.play("idle")
 	check(not view.weapon.visible, "Leaving weapon preview hides equipment")
 	view.free()
+	check_roster()
 	Bank.clear()
 	print("Costume functional checks: ", "PASS" if errors == 0 else str(errors) + " failures")
 	quit(0 if errors == 0 else 1)
+
+
+## Every fighter owns a baked sheet for every pose of every outfit in the shop.
+func check_roster() -> void:
+	var fighters := ["kyle", "kaden", "gavin", "isaiah", "logan", "noel", "nolan", "mason", "owen", "jonathan"]
+	for id: String in fighters:
+		var poses := 0
+		var sheets := {}
+		for anim: Array in Bank.get_bank(id).anims.values():
+			for frame: Dictionary in anim:
+				sheets[str(frame.source_path).get_file()] = frame
+				poses += 1
+		check(poses > 100, id + " has a full set of poses")
+		check(sheets.has("weapon.webp"), id + " has armed poses")
+		for outfit: String in Outfit.IDS:
+			if outfit == "classic" and id != "kyle":
+				continue
+			var baked: Dictionary = (Outfit.manifest(id).get("outfits", {}) as Dictionary).get(outfit, {})
+			for sheet: String in sheets:
+				var path := "res://Assets/Outfits/%s/%s" % [id, baked.get(sheet, "missing")]
+				check(baked.has(sheet) and (ResourceLoader.exists(path) or FileAccess.file_exists(path)), "%s %s %s is baked" % [id, outfit, sheet])
+		var stand: Dictionary = Bank.get_bank(id).anims.idle[0]
+		for outfit: String in ["white", "tank"]:
+			var worn := Outfit.apply(id, {"outfit": outfit}, stand)
+			check(worn.tex != stand.tex and worn.get("outfit_id") == outfit, "%s wears %s" % [id, outfit])
+		check(Outfit.normalized_id(id, {"outfit": "quarter_zip"}) == ("quarter_zip" if id == "kyle" else "classic"), id + " quarter zip rule")

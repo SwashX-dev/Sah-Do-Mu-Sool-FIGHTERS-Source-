@@ -5,7 +5,10 @@ extends Node
 const TITLES := {
 	"1.1.0": "Character Expansion Pack & Ultimate Update",
 	"1.1.1": "Sah Do Mu Sool: FIGHTERS — The Expansion & Customization Update",
+	"1.1.2": "Sah Do Mu Sool: FIGHTERS — Completion & Stability Update",
 }
+const SAVE_SCHEMAS := {"1.0.0": 2, "1.1.0": 2, "1.1.1": 3, "1.1.2": 3}
+const MIGRATION_BACKUP := "profile.sav.pre-1.1.1"
 
 var _events := OS.get_environment("SDMS_EVENTS")
 var _install := OS.get_environment("SDMS_INSTALL")
@@ -63,10 +66,13 @@ func _ready() -> void:
 	save.profile.coins = 12345
 	save.grant("kyle", "rare")
 	save.grant("kaden", "legendary")
-	if _previous == "1.1.0":
+	if _previous in ["1.1.0", "1.1.1"]:
 		save.grant("gavin", "uncommon")
 		save.grant("isaiah", "epic")
 		save.grant("logan", "mythical")
+	if _previous == "1.1.1" and not _seed_expansion(save, controls):
+		_fail("Could not seed the shipped shop, collection and controller profile")
+		return
 	save.record_match({"mode": "solo", "winner": 0, "players": [{"char": "kaden", "kos": 3}]})
 	save.equip("kaden", "legendary")
 	save.profile.first_crate_opened = true
@@ -94,6 +100,33 @@ func _ready() -> void:
 	)
 	updater.progress.connect(func(done: int, _total: int) -> void: _progress = maxi(_progress, done))
 	_follow_prompt.call_deferred(updater)
+
+
+## Use the shipped 1.1.1 service, including its real purchase receipts. Older PCKs
+## have no shop, so this script must be loaded only on clients that include it.
+func _seed_expansion(save: Node, controls: Node) -> bool:
+	var shop: RefCounted = (load("res://Scripts/meta/shop_service.gd") as GDScript).new()
+	for pair: Array in [["nolan", "shattered"], ["mason", "worn"], ["owen", "celestial"], ["jonathan", "transcendent"]]:
+		if not save.grant(pair[0], pair[1]):
+			return false
+	if not save.toggle_favorite("jonathan", "transcendent"):
+		return false
+	for pair: Array in [["outfit", "classic"], ["outfit", "tank"], ["weapon", "batons"], ["token", "char_bronze"]]:
+		if not shop.purchase(pair[0], pair[1], shop.new_transaction_id()).get("ok", false):
+			return false
+	var pad: String = controls.create_pad_profile("Upgrade Test")
+	return not pad.is_empty() and controls.set_pad_option(pad, "rumble_strength", 0.5) \
+			and shop.equip("kyle", "outfit", "classic").ok and shop.equip("jonathan", "outfit", "tank").ok \
+			and shop.equip("jonathan", "weapon", "batons").ok and shop.save_loadout("jonathan", 2).ok
+
+
+func _verify_expansion(save: Node, controls: Node) -> bool:
+	var shop: RefCounted = (load("res://Scripts/meta/shop_service.gd") as GDScript).new()
+	var gear := {"outfit": "tank", "weapon": "batons"}
+	return save.is_favorite("jonathan", "transcendent") and shop.token_count("char_bronze") == 1 \
+			and shop.gear_for("kyle").get("outfit") == "classic" and shop.gear_for("jonathan") == gear \
+			and shop.loadouts_for("jonathan")[2] == gear and controls.profile_name("pad_1") == "Upgrade Test" \
+			and controls.pad_options("pad_1").get("rumble_strength") == 0.5
 
 
 func _follow_prompt(updater: Node) -> void:
@@ -176,6 +209,11 @@ func _relaunched(token: String, version: String, save: Node, settings: Node, con
 
 
 func _seed_snapshot(save: Node, settings: Node, controls: Node) -> bool:
+	if save.profile.schema != SAVE_SCHEMAS[_previous] or FileAccess.file_exists(save.dir + MIGRATION_BACKUP):
+		return false
+	var original := FileAccess.get_sha256(save.dir + "profile.sav")
+	if original.length() != 64:
+		return false
 	var values := {}
 	for key: String in settings.keys():
 		values[key] = settings.get_value(key)
@@ -191,7 +229,7 @@ func _seed_snapshot(save: Node, settings: Node, controls: Node) -> bool:
 	if file == null:
 		return false
 	var ok := file.store_string(JSON.stringify({"profile": saved, "settings": values, "controls": bindings,
-		"original_sha256": FileAccess.get_sha256("user://profile.sav")}))
+		"original_sha256": original}))
 	file.flush()
 	ok = ok and file.get_error() == OK
 	file.close()
@@ -240,19 +278,32 @@ func _verify_profile(save: Node, settings: Node, controls: Node) -> bool:
 			if not _preserved(controls.binding(profile, action), snapshot.controls[profile][action]):
 				_fail("Changed binding %s/%s" % [profile, action])
 				return false
-	if _expected == "1.1.1" and FileAccess.get_sha256("user://profile.sav.pre-1.1.1") != snapshot.original_sha256:
-		_fail("The original profile was not backed up before migration")
+	if save.profile.schema != SAVE_SCHEMAS[_expected]:
+		_fail("Unexpected upgraded save schema")
 		return false
+	if SAVE_SCHEMAS[_previous] < SAVE_SCHEMAS[_expected]:
+		if FileAccess.get_sha256(save.dir + MIGRATION_BACKUP) != snapshot.original_sha256:
+			_fail("The original profile was not backed up before migration")
+			return false
+	elif _previous == "1.1.1":
+		if FileAccess.file_exists(save.dir + MIGRATION_BACKUP) or FileAccess.get_sha256(save.dir + "profile.sav") != snapshot.original_sha256:
+			_fail("The schema 3 profile was unnecessarily migrated or rewritten")
+			return false
+		if not _verify_expansion(save, controls):
+			_fail("Purchased gear, preset, token, favorite or controller options were lost")
+			return false
+		_write("Schema 3 unchanged, purchases, preset, token, favorite and controller profile verified")
 	return true
 
 
 func _verify_content() -> bool:
 	var content := get_node("/root/Content")
 	var fighters := ["noel", "kyle", "kaden", "gavin", "isaiah", "logan"]
-	if _expected == "1.1.1":
+	if _expected in ["1.1.1", "1.1.2"]:
 		fighters.append_array(["nolan", "mason", "owen", "jonathan"])
-		if content.character_ids().size() != 10 or content.arena_ids().size() != 19 or content.rarity_ids().size() != 12:
-			_fail("The expansion must contain 10 fighters, 19 maps and 12 rarities")
+		var arenas := 22 if _expected == "1.1.2" else 19
+		if content.character_ids().size() != 10 or content.arena_ids().size() != arenas or content.rarity_ids().size() != 12:
+			_fail("Expected 10 fighters, %d maps and 12 rarities" % arenas)
 			return false
 		for id: String in ["shop", "battle", "lounge", "tutorial"]:
 			if not ResourceLoader.exists("res://UI/Screens/%s.tscn" % id):

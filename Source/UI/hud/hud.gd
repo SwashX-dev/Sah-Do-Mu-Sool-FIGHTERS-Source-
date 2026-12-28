@@ -77,11 +77,14 @@ func bind(new_sim: RefCounted, new_cfg: Dictionary, new_session: RefCounted = nu
 	_winner_text = ""
 	_build_rules()
 	var list: Array = cfg.get("players", [])
+	var loadouts: Variant = sim.get("loadouts") if sim != null else null
 	var mode := str(cfg.get("mode", "local"))
 	for i in mini(list.size(), C.MAX_FIGHTERS):
 		var pl := Plate.new()
 		add_child(pl)
-		pl.setup(list[i], T.player_color(i), int(cfg.get("stocks", 3)), i, cfg)
+		# A match can replace a shop weapon with the fighter's signature kit.
+		var kit: Dictionary = loadouts[i] if loadouts is Array and i < loadouts.size() else {}
+		pl.setup(list[i], T.player_color(i), int(cfg.get("stocks", 3)), i, cfg, kit)
 		pl.set_compact(list.size() > 4)
 		# MatchView samples a device slot, which can differ from the fighter index online.
 		var human := str(list[i].get("kind", "human")) == "human"

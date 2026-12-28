@@ -33,7 +33,8 @@ func setup(fighters: Array[Fighter]) -> void:
 ## Fixed rows cannot reorder when a second/fifth player casts. Leave a clear
 ## center lane and stable labels even with six simultaneous portrait cut-ins.
 static func layout(screen: Vector2, slot: int, count: int) -> Dictionary:
-	var compact := 0.76 if count > 4 else (0.84 if count > 2 else 1.0)
+	# Keep the third row in the upper third of the arena, clear of the outside fighters.
+	var compact := 0.575 if count > 4 else (0.84 if count > 2 else 1.0)
 	var scale_by := minf(screen.x / 1920.0, screen.y / 1080.0) * compact
 	var side := 1.0 if slot % 2 == 0 else -1.0
 	var edge := Vector2(0 if side > 0 else screen.x, (162.0 + 187.0 * (slot >> 1)) * scale_by)

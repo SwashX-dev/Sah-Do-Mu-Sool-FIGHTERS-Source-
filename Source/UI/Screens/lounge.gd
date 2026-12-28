@@ -7,6 +7,8 @@ const Kit := preload("res://UI/Screens/select_kit.gd")
 const Code := preload("res://UI/widgets/code_entry.gd")
 const UpdatePrompt := preload("res://UI/widgets/update_prompt.gd")
 const SERVICE := "res://Scripts/lounge/lounge_service.gd"
+const Wallet := preload("res://Scripts/lounge/table_wallet.gd")
+const NOTICE_MS := 7000
 const GAMES := ["blackjack", "roulette", "high_card"]
 const TITLES := {"blackjack": "Blackjack", "roulette": "Roulette", "high_card": "High Card"}
 const INTRO := {
@@ -15,7 +17,7 @@ const INTRO := {
 	"high_card": "A quick draw around the table.\nAce is high. The highest card wins; matching high cards push.",
 }
 const RULES := {
-	"blackjack": "SIX DECKS · DEALER STANDS ON SOFT 17\n\nGet closer to 21 than the dealer without going over. Aces count as 1 or 11; face cards count as 10. A natural blackjack pays 3:2. Ordinary wins pay 1:1; a push returns the stake.\n\nHit takes a card. Stand ends the hand. Double commits one additional hand stake and takes exactly one card. Split identical ranks into separate hands, up to four. Split aces receive one card each and stand. Split 21 pays 1:1. Double after a non-ace split is allowed. No insurance or surrender.\n\nUse even stakes for exact 3:2 payouts. Hidden hands stay face down until the round ends. Each round requires a new, explicit Ready. There is no automatic wagering.",
+	"blackjack": "SIX DECKS · DEALER STANDS ON SOFT 17\n\nGet closer to 21 than the dealer without going over. Aces count as 1 or 11; face cards count as 10. A natural blackjack pays 3:2. Ordinary wins pay 1:1; a push returns the stake.\n\nHit takes a card. Stand ends the hand. Double commits one additional hand stake and takes exactly one card. Split identical ranks into separate hands, up to four. Split aces receive one card each and stand. Split 21 pays 1:1. Double after a non-ace split is allowed. No insurance or surrender.\n\nEach hand has 45 seconds. When the time runs out, it stands.\n\nUse even stakes for exact 3:2 payouts. Hidden hands stay face down until the round ends. Each round requires a new, explicit Ready. There is no automatic wagering.",
 	"roulette": "EUROPEAN WHEEL · SINGLE ZERO\n\nAll 37 pockets (0–36) are equally likely. Red/black, odd/even and 1–18/19–36 win on 18 of 37 outcomes (48.65%) and pay 1:1. Zero loses on every outside even-money bet.\n\nDozens and columns win on 12 of 37 outcomes (32.43%) and pay 2:1. A straight number wins on 1 of 37 outcomes (2.70%) and pays 35:1. Payout ratios describe profit; your original stake is also returned on a win.\n\nChoose one betting area, confirm your stake, then Ready. The host spins for ready players. Every new spin needs a fresh commitment. The wheel animation displays the shared result.",
 	"high_card": "SHARED 52-CARD DECK · ACE HIGH\n\nEach ready player draws one card. Ranks rise from 2 to 10, Jack, Queen, King, Ace. Suits have no priority. The highest eligible card wins 1:1 from the house. Players tied for highest push; lower cards lose.\n\nWhen playing alone, your card is compared with the dealer's card. In multiplayer there is no pooled pot and no transfer between players. Cards stay hidden until the reveal.\n\nChoose a stake and Ready. The host draws when the table is ready. Every round needs a fresh commitment.",
 }
@@ -61,6 +63,11 @@ var _overlay_scroll: ScrollContainer
 var _overlay_restore: Control
 var _practice: Button
 var _history: Button
+var _notice_until := 0
+var _closing_note := ""
+var _focus_parked := false
+var _seen_session := ""
+var _turn_shown := -1
 
 
 func _ready() -> void:
@@ -213,8 +220,9 @@ func _build_table() -> Control:
 	_table.choice_selected.connect(_choose)
 	_table.motion_finished.connect(func() -> void:
 		_refresh_actions()
+		_refresh_balance()
 		if str(_view.get("phase", "")) == "settled":
-			_rail_status.text = _result_text())
+			_rail_status.text = _settled_text())
 	left.add_child(_table)
 	var rail := T.vbox(14)
 	rail.custom_minimum_size.x = 344
@@ -309,6 +317,7 @@ func _build_overlay() -> void:
 
 func enter(args: Dictionary) -> void:
 	App.clear_history()
+	_return_unstarted_stake()
 	if args.has("game") and str(args.game) in GAMES:
 		_select_setup_game(str(args.game))
 	if Net.state in [Net.S.WAITING, Net.S.LOBBY] and bool(Net.lobby.get("lounge", false)):
@@ -347,10 +356,27 @@ func _select_setup_game(game: String) -> void:
 		_game_buttons[key].add_theme_stylebox_override(&"normal", L.box(L.VELVET, L.GOLD, 14, 8) if key == game else L.box(L.PANEL, Color("59424a"), 14, 8))
 
 
-func _toggle_setup_mode() -> void:
-	var free := not bool(_options.get("free_play", true))
+## A game that closed between Ready and the deal still holds that stake. A locked stake waits for
+## the table, because a friend's room may still have the result.
+func _return_unstarted_stake() -> void:
+	var wallet := Wallet.new()
+	wallet.bind(Save)
+	var held := wallet.active()
+	if held.is_empty() or held.get("locked", false):
+		return
+	var golden := not wallet.free_play()
+	if bool(wallet.recover().ok) and golden:
+		_set_notice("Your last round never started. Your stake of %d golden coins was returned." % int(held.get("stake", 0)))
+
+
+func _set_setup_mode(free: bool) -> void:
 	_options.free_play = free
 	_free_button.text = "✓  Coin-free practice" if free else "Golden coins · earned in gameplay"
+
+
+func _toggle_setup_mode() -> void:
+	var free := not bool(_options.get("free_play", true))
+	_set_setup_mode(free)
 	_set_notice("Practice chips are separate from your earned balance." if free else "Each coin commitment requires confirmation. Your spending limit applies to all stakes, doubles and splits.")
 
 
@@ -424,7 +450,7 @@ func _on_network_state(value: int) -> void:
 			return
 		_set_connecting(false)
 		_open_table(true)
-	elif value == Net.S.OFFLINE and _networked and not _connecting:
+	elif value == Net.S.OFFLINE and _networked and not _connecting and str(_view.get("phase", "")) != "closed":
 		_set_notice("The lounge connection closed. Finish reviewing the round, then return to setup.", true)
 	_refresh_room()
 
@@ -433,6 +459,10 @@ func _on_network_error(_kind: String, message: String) -> void:
 	if not _networked and not _connecting:
 		return
 	_set_connecting(false)
+	if not _play.visible:
+		_networked = false
+	elif not _closing_note.is_empty():
+		message += " " + _closing_note
 	_set_notice(message, true)
 
 
@@ -447,7 +477,11 @@ func _open_table(online: bool) -> void:
 	add_child(_service)
 	_service.configure(Save, Net if online else null)
 	_service.changed.connect(_on_view)
-	_service.notice.connect(func(message: String) -> void: _set_notice(message))
+	_closing_note = ""
+	_seen_session = ""
+	_service.notice.connect(func(message: String) -> void:
+		_closing_note = message
+		_set_notice(message))
 	_service.failed.connect(_service_failed)
 	_options.merge({"game": _setup_game, "session_limit": int(_limit.value), "max_bet": mini(1000, int(_limit.value))}, true)
 	if not _options.has("free_play"):
@@ -457,6 +491,13 @@ func _open_table(online: bool) -> void:
 		_service_failed(str(result.get("error", "Could not open the table.")))
 		_service.queue_free()
 		_service = null
+		if online:
+			# Without a table, the room behind it must not stay open.
+			_closing = true
+			Net.leave_room()
+			_closing = false
+			_networked = false
+			_refresh_room()
 		return
 	_setup.visible = false
 	_play.visible = true
@@ -475,7 +516,7 @@ func _on_view(view: Dictionary) -> void:
 	_setup_game = game
 	_status.text = "%s  /  %s  /  ROUND %s" % [str(TITLES.get(game, game)).to_upper(), "COIN-FREE PRACTICE" if bool(_view.get("free_play", true)) else "GOLDEN COINS", str(_view.get("round_id", 1))]
 	var me := _local_player()
-	var spent := int(me.get("spent", 0))
+	var spent := int(_view.get("spent", me.get("spent", 0)))
 	var limit := int(_view.get("session_limit", 5000))
 	var maximum := mini(int(_view.get("max_bet", 1000)), mini(int(_view.get("balance", 0)), maxi(0, limit - spent)))
 	_stake.max_value = maxi(10, maximum - maximum % 2)
@@ -491,17 +532,57 @@ func _on_view(view: Dictionary) -> void:
 			if _is_host() and bool(me.get("ready", false)):
 				_rail_status.text = "Ready to deal. Invite friends or begin."
 		"playing":
-			_rail_status.text = "Your turn · hand %d" % (int(turn.get("hand", 0)) + 1) if int(turn.get("slot", -1)) == int(_view.get("local_slot", 0)) else "Waiting for %s…" % turn_name
+			_rail_status.text = _turn_text(turn_name)
 		"settled":
-			_rail_status.text = _result_text()
+			_rail_status.text = _settled_text()
 		"closed":
 			_rail_status.text = "Table closed. Return to setup to play again."
 	if bool(_view.get("pending", false)):
 		_rail_status.text = "Confirming with the table…"
-	_notice.text = "Session committed: %d / %d %s. %s" % [spent, limit, "practice chips" if bool(_view.get("free_play", true)) else "coins", "Earned coins are untouched." if bool(_view.get("free_play", true)) else "New stakes always require confirmation."]
-	_notice.add_theme_color_override(&"font_color", L.MUTED)
+	var session := str(_view.get("session_id", ""))
+	if not session.is_empty() and session != _seen_session:
+		_seen_session = session
+		if not _is_host() and not bool(_view.get("free_play", true)) and bool(_options.get("free_play", true)):
+			_set_notice("The host set this table to golden coins. Each stake asks for your confirmation, or you can switch to practice.")
+	_show_session()
 	if str(_view.get("session_id", "")).is_empty() and _networked:
 		_rail_status.text = "Joining the table…\nWaiting for the host's rules."
+
+
+## The running total. A message somebody still has to read stays in its place for a while.
+func _show_session() -> void:
+	if str(_view.get("phase", "")) == "closed" or Time.get_ticks_msec() < _notice_until:
+		return
+	_notice_until = 0
+	var free := bool(_view.get("free_play", true))
+	_notice.text = "Session committed: %d / %d %s. %s" % [int(_view.get("spent", _local_player().get("spent", 0))), int(_view.get("session_limit", 5000)), "practice chips" if free else "coins", "Earned coins are untouched." if free else "New stakes always require confirmation."]
+	_notice.add_theme_color_override(&"font_color", L.MUTED)
+
+
+func _process(_delta: float) -> void:
+	if _play == null or not _play.visible or _view.is_empty():
+		return
+	if _notice_until > 0 and Time.get_ticks_msec() >= _notice_until:
+		_show_session()
+	if str(_view.get("phase", "")) != "playing" or bool(_view.get("pending", false)) or not is_instance_valid(_service):
+		return
+	var left := int(_service.turn_left())
+	if left != _turn_shown:
+		_turn_shown = left
+		_rail_status.text = _turn_text()
+
+
+func _turn_text(turn_name: String = "") -> String:
+	var turn: Dictionary = _view.get("turn", {})
+	var local := int(turn.get("slot", -1)) == int(_view.get("local_slot", 0))
+	if turn_name.is_empty():
+		turn_name = "another player"
+		for p: Dictionary in _view.get("players", []):
+			if int(p.get("slot", -1)) == int(turn.get("slot", -2)):
+				turn_name = str(p.get("name", "Player"))
+	var text := "Your turn · hand %d" % (int(turn.get("hand", 0)) + 1) if local else "Waiting for %s…" % turn_name
+	var left: int = _service.turn_left() if is_instance_valid(_service) else -1
+	return text if left < 0 else text + "\n%d seconds left" % left
 
 
 func _refresh_actions() -> void:
@@ -513,7 +594,7 @@ func _refresh_actions() -> void:
 	var focus := get_viewport().gui_get_focus_owner()
 	for id: String in _actions:
 		var b: Button = _actions[id]
-		b.visible = (id in ["ready", "cancel", "deal"] and phase == "betting") or (id in ["hit", "stand", "double", "split"] and phase == "playing") or (id == "next" and phase == "settled")
+		b.visible = (id in ["ready", "cancel", "deal"] and phase == "betting") or (id in ["hit", "stand", "double", "split"] and phase == "playing") or (id == "next" and phase == "settled" and _is_host())
 		if id in ["cancel", "deal"] and not legal.has(id):
 			b.visible = false
 		b.disabled = locked or not legal.has(id)
@@ -523,18 +604,24 @@ func _refresh_actions() -> void:
 		_play_tabs[game].disabled = locked or not _is_host() or not legal.has("settings") or game == str(_view.get("game", ""))
 	_practice.visible = not bool(_view.get("free_play", true))
 	_practice.disabled = locked or phase not in ["betting", "settled", "closed"]
+	_history.disabled = _table.motion_active()
 	if is_instance_valid(focus) and _actions.values().has(focus) and (not focus.visible or focus.disabled):
+		_focus_action.call_deferred()
+	elif _focus_parked and (focus == null or focus == _history) and _actions.values().any(func(b: Button) -> bool: return b.visible and not b.disabled):
 		_focus_action.call_deferred()
 
 
 func _focus_action() -> void:
-	if _overlay.visible or _confirmation:
+	if _overlay.visible or _confirmation or not _play.visible:
 		return
+	_focus_parked = false
 	for id: String in ["hit", "stand", "ready", "deal", "next", "cancel"]:
 		var b: Button = _actions[id]
 		if b.visible and not b.disabled:
 			b.grab_focus()
 			return
+	# Nothing to press yet. The focus comes back as soon as there is.
+	_focus_parked = true
 	_history.grab_focus()
 
 
@@ -562,7 +649,7 @@ func _extra_commit(action: String) -> void:
 func _confirm_commit(title: String, message: String, amount: int) -> bool:
 	if _confirmation or amount <= 0 or bool(_view.get("pending", false)):
 		return false
-	var revision := int(_view.get("revision", -1))
+	var before := _commit_key()
 	_confirmation = true
 	_refresh_actions()
 	var accepted := await App.confirm(title, message, "Commit %d" % amount, "Keep choosing")
@@ -570,10 +657,17 @@ func _confirm_commit(title: String, message: String, amount: int) -> bool:
 	_refresh_actions()
 	if not is_instance_valid(_service) or _closing:
 		return false
-	if accepted and revision != int(_view.get("revision", -1)):
+	if accepted and before != _commit_key():
 		_set_notice("The table changed while you were confirming. Review your stake and confirm again.", true)
 		return false
 	return accepted
+
+
+## What a confirmation depends on. Other seats getting ready must not cancel it.
+func _commit_key() -> String:
+	var phase := str(_view.get("phase", ""))
+	var me := _local_player()
+	return str([_view.get("session_id", ""), _view.get("round_key", _view.get("round_id", 0)), phase, _view.get("game", ""), _view.get("free_play", true), _view.get("max_bet", 0), me.get("ready", false), [_view.get("turn", {}), me.get("hands", [])] if phase == "playing" else []])
 
 
 func _send(command: Dictionary) -> void:
@@ -599,7 +693,7 @@ func _switch_practice() -> void:
 	else:
 		if await App.confirm("Open a practice table?", "You will leave this private room and open a solo table with practice chips. Any unstarted stake is returned.", "Open practice", "Stay"):
 			if _return_to_setup():
-				_options.free_play = true
+				_set_setup_mode(true)
 				_start_solo()
 
 
@@ -627,7 +721,7 @@ func _local_player() -> Dictionary:
 
 
 func _is_host() -> bool:
-	return not _networked or Net.is_host()
+	return int(_view.get("local_slot", 1 if _networked and not Net.is_host() else 0)) == 0
 
 
 func _currency() -> String:
@@ -635,6 +729,8 @@ func _currency() -> String:
 
 
 func _refresh_balance() -> void:
+	if _play.visible and _table.motion_active():
+		return # The new balance would tell the result before the ball does.
 	if not _view.is_empty() and _play.visible:
 		_balance.text = "%s  %s" % [Kit.comma(int(_view.get("balance", 0))), "PRACTICE CHIPS" if bool(_view.get("free_play", true)) else "GOLDEN COINS"]
 	else:
@@ -653,6 +749,17 @@ func _copy_code() -> void:
 	if not code_value.is_empty():
 		DisplayServer.clipboard_set(code_value)
 		_set_notice("Room code copied. Friends can join from The Velvet Lounge → Join friends.")
+
+
+func _settled_text() -> String:
+	var text := _result_text()
+	if _table.motion_active():
+		return text
+	if not _is_host():
+		return text + "\nWaiting for the host to start the next round."
+	if int(_view.get("round_id", 1)) >= int((_view.get("rules", {}) as Dictionary).get("max_rounds", 100)):
+		return text + "\nThis table has reached its round limit. Leave and open a new one to keep playing."
+	return text
 
 
 func _result_text() -> String:
@@ -727,6 +834,7 @@ func _close_overlay() -> void:
 
 func _set_notice(message: String, error: bool = false) -> void:
 	_notice.text = message
+	_notice_until = Time.get_ticks_msec() + NOTICE_MS
 	_notice.add_theme_color_override(&"font_color", Color("f2b4ac") if error else L.MUTED)
 
 
@@ -750,6 +858,9 @@ func _service_failed(code_value: String) -> void:
 		"confirmation": "Please confirm your stake first.",
 		"authorization": "Only the host can do that.",
 		"locked": "Stakes are locked for this round.",
+		"phase": "The table has moved on. Wait for the next round.",
+		"round": "The table has moved on. Wait for the next round.",
+		"timeout": "A player did not answer in time. Stakes that were not in play were returned.",
 	}
 	_set_notice(str(friendly.get(code_value, "That action is not available right now.")), true)
 
@@ -764,8 +875,8 @@ func _back() -> void:
 		_cancel_join()
 		return
 	if _play.visible:
-		if str(_view.get("phase", "betting")) == "playing" or bool(_view.get("pending", false)):
-			_set_notice("Finish the current round before leaving. Your locked stake is still in play.", true)
+		if is_instance_valid(_service) and not _service.can_close():
+			_set_notice("Finish the current round before leaving. Stakes are locked until it ends.", true)
 			return
 		if _networked:
 			_confirmation = true

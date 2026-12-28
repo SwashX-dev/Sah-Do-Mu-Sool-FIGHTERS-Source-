@@ -4,6 +4,7 @@ extends RefCounted
 
 const DATA := "res://Assets/Gear/weapon_grips.json"
 static var _data: Dictionary = {}
+static var _measured: Dictionary = {}
 static var _loaded := false
 
 
@@ -18,6 +19,24 @@ static func _points(raw: Variant, pivot: Vector2, ppu: float) -> Array[Vector2]:
 	return out
 
 
+static func _load() -> void:
+	if _loaded:
+		return
+	_loaded = true
+	if FileAccess.file_exists(DATA):
+		var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string(DATA))
+		if parsed is Dictionary:
+			_data = parsed.get("characters", {})
+			_measured = parsed.get("measured", {})
+
+
+## True when the hands in every frame of this pose were located by eye. The
+## automatic fallback can mistake a foot or a face for a hand in other poses.
+static func verified(id: String, anim: String) -> bool:
+	_load()
+	return anim in (_measured.get(id, []) as Array)
+
+
 static func sample(id: String, anim: String, index: int, bank: Dictionary) -> Array[Vector2]:
 	var sequence: Array = bank.get("anims", {}).get(anim, [])
 	if not sequence.is_empty():
@@ -25,12 +44,7 @@ static func sample(id: String, anim: String, index: int, bank: Dictionary) -> Ar
 		var explicit := _points(frame.get("weapon_grips", []), frame.get("pivot", Vector2.ZERO), float(bank.get("ppu", 1.0)))
 		if not explicit.is_empty():
 			return explicit
-	if not _loaded:
-		_loaded = true
-		if FileAccess.file_exists(DATA):
-			var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string(DATA))
-			if parsed is Dictionary:
-				_data = parsed.get("characters", {})
+	_load()
 	var poses: Array = _data.get(id, {}).get(anim, [])
 	if poses.is_empty():
 		return []

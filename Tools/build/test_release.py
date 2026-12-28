@@ -24,7 +24,7 @@ def module(name, path):
 
 package = module("release_package", HERE / "package.py")
 previous = module("previous_client", HERE / "previous_client/run.py")
-TITLE = "Sah Do Mu Sool: FIGHTERS — The Expansion & Customization Update"
+TITLE = "Sah Do Mu Sool: FIGHTERS — Completion & Stability Update"
 
 
 class ManifestTests(unittest.TestCase):
@@ -34,8 +34,8 @@ class ManifestTests(unittest.TestCase):
         self.root = Path(self.temporary.name)
         self.source = self.root / "Source"
         self.source.mkdir()
-        (self.source / "project.godot").write_text('config/version="1.1.1"\n', encoding="utf-8")
-        (self.root / "CHANGELOG.md").write_text("## 1.1.1\n\nExpansion release notes.\n\n## 1.1.0\nOld notes.\n", encoding="utf-8")
+        (self.source / "project.godot").write_text('config/version="1.1.2"\n', encoding="utf-8")
+        (self.root / "CHANGELOG.md").write_text("## 1.1.2\n\nStability release notes.\n\n## 1.1.1\nOld notes.\n", encoding="utf-8")
         self.dist = self.root / "dist"
         self.dist.mkdir()
         for name in package.PUBLISHED:
@@ -52,9 +52,9 @@ class ManifestTests(unittest.TestCase):
 
     def test_title_minimum_and_independent_package_digests(self):
         data = self.manifest()
-        self.assertEqual((data["schema"], data["version"], data["minimum_version"]), (1, "1.1.1", "1.1.1"))
+        self.assertEqual((data["schema"], data["version"], data["minimum_version"]), (1, "1.1.2", "1.1.2"))
         self.assertEqual(data["title"], TITLE)
-        self.assertEqual(data["notes"], TITLE + "\n\nExpansion release notes.")
+        self.assertEqual(data["notes"], TITLE + "\n\nStability release notes.")
         self.assertLessEqual(len(data["notes"].splitlines()[0]), 64)
         self.assertEqual(set(data["files"]), {"windows", "macos"})
         for platform, suffix in (("windows", "Windows"), ("macos", "macOS")):
@@ -70,8 +70,17 @@ class ManifestTests(unittest.TestCase):
             self.assertEqual(digest, hashlib.sha256((self.dist / name).read_bytes()).hexdigest())
 
     def test_existing_notes_title_is_not_duplicated(self):
-        (self.root / "CHANGELOG.md").write_text(f"## 1.1.1\n\n{TITLE}\n\nDetails.\n", encoding="utf-8")
+        (self.root / "CHANGELOG.md").write_text(f"## 1.1.2\n\n{TITLE}\n\nDetails.\n", encoding="utf-8")
         self.assertEqual(self.manifest()["notes"].count(TITLE), 1)
+
+    def test_previous_prompt_limits_include_the_auto_added_heading(self):
+        with mock.patch.object(package, "release_title", return_value="X" * 65):
+            with self.assertRaisesRegex(SystemExit, "64 characters"):
+                self.manifest()
+        (self.root / "CHANGELOG.md").write_text("## 1.1.2\n\n" + "X" * 4000, encoding="utf-8")
+        with self.assertRaisesRegex(SystemExit, "4000-character"):
+            self.manifest()
+        self.assertFalse((self.dist / "update.json").exists())
 
     def test_missing_asset_writes_no_metadata(self):
         (self.dist / package.PUBLISHED[-1]).unlink()
@@ -108,11 +117,22 @@ class ManifestTests(unittest.TestCase):
 
 class PreviousClientTests(unittest.TestCase):
     def test_only_supported_forward_upgrade_paths(self):
+        self.assertEqual(previous.UPGRADES["1.1.2"], ("1.1.1", "1.1.0", "1.0.0"))
         self.assertEqual(set(previous.UPGRADES["1.1.1"]), {"1.0.0", "1.1.0"})
         self.assertEqual(previous.UPGRADES["1.1.0"], ("1.0.0",))
-        for versions in previous.UPGRADES.values():
+        for target, versions in previous.UPGRADES.items():
             for version in versions:
+                self.assertLess(tuple(map(int, version.split("."))), tuple(map(int, target.split("."))))
                 self.assertEqual(set(previous.PREVIOUS[version]), {"Windows", "macOS"})
+                for digest in previous.PREVIOUS[version].values():
+                    self.assertRegex(digest, r"^[a-f0-9]{64}$")
+
+    def test_release_and_observer_agree(self):
+        observer = (HERE / "previous_client/driver.gd").read_text(encoding="utf-8")
+        for target in previous.UPGRADES:
+            self.assertIn(f'"{target}": "{package.release_title(target)}"', observer)
+        smoke = (package.SOURCE / "Scripts/update/smoke_test.gd").read_text(encoding="utf-8")
+        self.assertIn(f'const RELEASE_VERSION := "{package.project_version()}"', smoke)
 
     def test_local_execution_is_refused_before_any_launch(self):
         with mock.patch.dict(os.environ, {}, clear=True), mock.patch.object(previous.subprocess, "run") as launch:
@@ -127,7 +147,7 @@ class PreviousClientTests(unittest.TestCase):
                     mock.patch.object(previous.zipfile, "ZipFile") as unzip, \
                     contextlib.redirect_stdout(io.StringIO()):
                 with self.assertRaisesRegex(SystemExit, "unexpected SHA-256"):
-                    previous.fetch_previous(Path(directory), "1.1.0")
+                    previous.fetch_previous(Path(directory), "1.1.1")
                 unzip.assert_not_called()
                 launch.assert_not_called()
 

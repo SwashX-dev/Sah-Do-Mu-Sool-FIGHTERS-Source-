@@ -4,6 +4,7 @@ extends Control
 
 const T = preload("res://UI/theme/ui_theme.gd")
 const Kit = preload("res://UI/Screens/select_kit.gd")
+const Cast = preload("res://UI/Screens/cast_preview.gd")
 const VIEW_PATH := "res://Scripts/match/fighter_view.gd"
 
 signal move_shown(text: String)
@@ -23,6 +24,9 @@ var _pose_t := 0.0
 var _clock := 0.0
 var _cycle := -1
 var _gear: Dictionary = {}
+var _cast: Cast
+var equipment_mode := ""
+var weapon_zoom_limit := 1.25
 
 
 func _ready() -> void:
@@ -45,8 +49,8 @@ func has_art() -> bool:
 
 
 static func art_ready(id: String) -> bool:
-	var dir := "res://Characters/%s/sprites/sprites.json" % id.capitalize().replace(" ", "")
-	return ResourceLoader.exists(VIEW_PATH) and FileAccess.file_exists(dir)
+	var dir := str(Kit.content().call("character_dir", id))
+	return not dir.is_empty() and ResourceLoader.exists(VIEW_PATH) and FileAccess.file_exists(dir.path_join("sprites/sprites.json"))
 
 
 func show_fighter(id: String, rarity: String, is_locked := false, color := T.PAPER, gear: Dictionary = {}) -> void:
@@ -57,18 +61,24 @@ func show_fighter(id: String, rarity: String, is_locked := false, color := T.PAP
 		return
 	locked = is_locked
 	_queue.clear()
+	_wait = 0.0
 	_cycle = -1
+	move_shown.emit("")
 	if id != _char or rarity != _rarity:
 		_char = id
 		_rarity = rarity
 		if _view != null:
+			_view.hide()
 			_view.queue_free()
 			_view = null
+			_cast = null
 		var script: GDScript = load(VIEW_PATH) as GDScript if id != "" and art_ready(id) else null
 		if script != null and script.can_instantiate():
 			_view = script.new() as Node2D
 			add_child(_view)
 			_view.call("setup", id, rarity)
+			_cast = Cast.new()
+			_view.add_child(_cast)
 			if _view.has_method("set_player_color"):
 				_view.call("set_player_color", color)
 	if _view != null:
@@ -94,30 +104,65 @@ func world_height() -> float:
 func _place() -> void:
 	if _view != null:
 		_view.position = Vector2(size.x * 0.5, size.y)
-		_view.scale = Vector2(zoom * float(facing), zoom)
+		var scale_factor := minf(zoom, weapon_zoom_limit) if equipment_mode == "weapon" else zoom
+		_view.scale = Vector2(scale_factor * float(facing), scale_factor)
+		_view.set("floor_y", size.y)
 	queue_redraw()
 
 
 func _idle() -> void:
 	_pose = "guard"
+	equipment_mode = ""
 	if _view != null:
+		_cast.stop()
 		_view.call("play", "idle", true)
+		_place()
 
 
-## Plays the three-hit combo, then each special in turn. Returns the label of what is shown.
+## Keep the combo first, then show the equipped pickup, specials, cast and finish.
 func next_demo() -> String:
 	if locked or _char == "":
 		return ""
 	var c := Kit.character(_char)
 	var list: Array = c.get("ability_preview", Array(Kit.SPECIALS))
-	_cycle = (_cycle + 1) % (list.size() + 1)
+	_cycle = (_cycle + 1) % (list.size() + 4)
 	if _cycle == 0:
 		return play_combo()
-	return play_move(str(list[_cycle - 1]))
+	if _cycle == 1:
+		return preview_equipment("weapon")
+	if _cycle >= list.size() + 2:
+		return preview_equipment("ultimate" if _cycle == list.size() + 2 else "victory")
+	return play_move(str(list[_cycle - 2]))
+
+
+func preview_equipment(mode: String, hold := false) -> String:
+	if _view == null or locked:
+		return ""
+	_queue.clear()
+	_idle()
+	_wait = 0.0 if hold else 3.2
+	equipment_mode = mode
+	_place()
+	var label := ""
+	match mode:
+		"stance":
+			label = Kit.gear_name("animation", _gear.animation, _char) if _gear.has("animation") else "Stance"
+		"weapon":
+			_view.call("preview_weapon")
+			label = Kit.gear_name("weapon", str(_gear.get("weapon", "")), _char)
+		"ultimate":
+			_cast.start()
+			label = str(Kit.character(_char).get("ultimate", "Ultimate"))
+		"victory":
+			_view.call("play", "victory", true)
+			label = Kit.gear_name("victory", _gear.victory, _char) if _gear.has("victory") else "Victory"
+	move_shown.emit(label)
+	return label
 
 
 func play_combo() -> String:
 	var c := Kit.character(_char)
+	_idle()
 	_queue.clear()
 	for m: Variant in c.get("combo", ["light1", "light2", "light3"]):
 		_queue.append(str(m))
@@ -127,6 +172,7 @@ func play_combo() -> String:
 
 
 func play_move(id: String) -> String:
+	_idle()
 	_queue = [id]
 	_wait = 0.0
 	var m: Dictionary = (Kit.character(_char).get("moves", {}) as Dictionary).get(id, {})
@@ -137,6 +183,7 @@ func play_move(id: String) -> String:
 
 func victory() -> void:
 	_queue.clear()
+	_idle()
 	if _view != null:
 		_view.call("play", "victory", false)
 	_wait = 9999.0

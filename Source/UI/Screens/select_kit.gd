@@ -3,6 +3,8 @@ extends RefCounted
 
 const T = preload("res://UI/theme/ui_theme.gd")
 const Rarity = preload("res://UI/widgets/rarity.gd")
+const Loadout = preload("res://Scripts/sim/loadout.gd")
+const Shop = preload("res://Scripts/meta/shop_service.gd")
 
 ## Stat order and labels, the same on every sheet.
 const STATS: Array = [
@@ -18,7 +20,7 @@ const MOVE_LABELS := {
 	"special_n": "Special", "special_s": "Side special", "special_u": "Up special", "special_d": "Down special",
 	"grab": "Grab", "throw_f": "Forward throw", "throw_b": "Back throw", "throw_u": "Up throw", "throw_d": "Down throw",
 }
-static var _shop_items: Dictionary = {}
+static var _shop: Shop
 
 
 static func node(n: String) -> Node:
@@ -37,9 +39,15 @@ static func char_name(id: String) -> String:
 	return str(character(id).get("name", id.capitalize()))
 
 
+static func _catalog() -> Shop:
+	if _shop == null or _shop.save != node("Save"):
+		_shop = Shop.new()
+	return _shop
+
+
 static func gear_for(id: String) -> Dictionary:
-	var save := node("Save")
-	return save.call("gear_for", id) if save != null and save.has_method("gear_for") else {}
+	# Match the fitting room's ownership and character eligibility checks.
+	return _catalog().gear_for(id)
 
 
 static func is_favorite(id: String, rarity: String) -> bool:
@@ -85,18 +93,18 @@ static func preferred_rarity(id: String) -> String:
 
 
 static func gear_item(category: String, id: String) -> Dictionary:
-	if _shop_items.is_empty() and FileAccess.file_exists("res://Data/shop.json"):
-		var data: Variant = JSON.parse_string(FileAccess.get_file_as_string("res://Data/shop.json"))
-		if data is Dictionary:
-			for item: Dictionary in data.get("items", []):
-				_shop_items[str(item.get("category", "")) + ":" + str(item.get("id", ""))] = item
-	return _shop_items.get(category + ":" + id, {}).duplicate(true)
+	return _catalog().item(category, id)
+
+
+static func weapon_info(fighter: String, gear: Dictionary) -> Dictionary:
+	return Loadout.weapon_for(fighter, gear, true, content().get("weapons"))
 
 
 static func gear_name(category: String, id: String, fighter := "") -> String:
 	if id.is_empty():
 		if category == "outfit":
-			return "Signature quarter-zip" if fighter == "kyle" else "Classic uniform"
+			id = "quarter_zip" if fighter == "kyle" else "classic"
+			return str(gear_item(category, id).get("name", "Signature outfit"))
 		if category == "weapon":
 			return str(character(fighter).get("weapon", "Signature weapon"))
 		return "Default"

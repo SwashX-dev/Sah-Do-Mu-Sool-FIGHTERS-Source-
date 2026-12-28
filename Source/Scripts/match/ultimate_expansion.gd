@@ -295,9 +295,11 @@ static func cosmetic(ci: Node2D, id: String, at: Vector2, height: float, age: fl
 	if id not in EFFECTS or density <= 0:
 		return
 	var alpha := smoothstep(0, 9, age + 1) * smoothstep(0, 28, left)
-	for j in int(8 * density):
-		var u := fposmod(j * 0.618 + seed * 0.13 + (age * 0.008 if motion else 0), 1.0)
-		var x := sin(j * 8.7 + seed) * (42 + j % 3 * 13)
+	# Low settings and simultaneous casts can leave just one mote, hidden
+	# behind the caster. Keep one on each side unless particles are disabled.
+	for j in maxi(2, int(8 * density)):
+		var u := fposmod(0.22 + j * 0.618 + seed * 0.13 + (age * 0.008 if motion else 0), 1.0)
+		var x := (-1.0 if j % 2 else 1.0) * (height * 0.29 + j % 3 * 9 + sin(j * 8.7 + seed) * 5)
 		var p := at + Vector2(x, -12 - u * (height + 32))
 		var fade := sin(u * PI) * alpha
 		match id:

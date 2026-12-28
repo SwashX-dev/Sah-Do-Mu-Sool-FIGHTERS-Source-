@@ -4,30 +4,27 @@ extends Control
 const T = preload("res://UI/theme/ui_theme.gd")
 const Kit = preload("res://UI/Screens/select_kit.gd")
 const Data = preload("res://UI/Screens/results_data.gd")
+const Banner = preload("res://UI/hud/player_banner.gd")
 
 var data: Data
 var page := 0
 var elapsed := 0.0
-var _banners: Dictionary = {}
+var _banners: Array[Dictionary] = []
 var _names: PackedStringArray = []
 
 
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_PASS
 	resized.connect(queue_redraw)
-	if FileAccess.file_exists("res://Data/shop.json"):
-		var catalog: Variant = JSON.parse_string(FileAccess.get_file_as_string("res://Data/shop.json"))
-		if catalog is Dictionary:
-			for item: Variant in catalog.get("items", []):
-				if item is Dictionary and item.get("category", "") == "banner":
-					_banners[str(item.get("id", ""))] = item
 
 
 func setup(model: Data) -> void:
 	data = model
 	_names.clear()
+	_banners.clear()
 	for p in data.players:
 		_names.append(Kit.char_name(str(p.char)))
+		_banners.append(Banner.item_for(p.gear))
 	queue_redraw()
 
 
@@ -104,15 +101,10 @@ func _header(slot: int, rect: Rect2) -> void:
 	draw_rect(Rect2(rect.position, Vector2(rect.size.x, 4)), tint)
 	var banner := Rect2(rect.position + Vector2(4, 9), Vector2(rect.size.x - 8, rect.size.y * 0.48))
 	var item := banner_item(slot)
-	var id := str(item.get("id", ""))
-	var accent := Color.from_string(str(item.get("color", "988d82")), T.PAPER_MUTE)
-	var ground := accent.darkened(0.72) if id in ["crimson", "midnight"] else T.INK_3
-	draw_rect(banner, ground)
-	if id != "":
-		T.draw_stitched_rect(self, banner, Color(accent, 0.6), 4.0)
-		draw_rect(Rect2(banner.position, Vector2(3, banner.size.y)), accent)
-		if id == "dragon":
-			draw_line(banner.position + Vector2(7, banner.size.y - 4), banner.end - Vector2(7, 4), Color(accent, 0.7), 2)
+	if item.is_empty():
+		draw_rect(banner, T.INK_3)
+	else:
+		Banner.draw(self, banner, item)
 	var text := Rect2(banner.position + Vector2(9, 1), Vector2(banner.size.x - 18, banner.size.y * 0.55))
 	_text(T.font(&"display"), str(p.name), text, T.scaled(32), T.PAPER)
 	text.position.y += banner.size.y * 0.52
@@ -136,10 +128,7 @@ func _header(slot: int, rect: Rect2) -> void:
 
 
 func banner_item(slot: int) -> Dictionary:
-	if data == null or slot < 0 or slot >= data.players.size():
-		return {}
-	var gear: Dictionary = data.players[slot].gear
-	return _banners.get(str(gear.get("banner", "")), {})
+	return _banners[slot] if slot >= 0 and slot < _banners.size() else {}
 
 
 func _get_tooltip(at: Vector2) -> String:

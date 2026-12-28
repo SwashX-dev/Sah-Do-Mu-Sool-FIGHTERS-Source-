@@ -53,6 +53,7 @@ func run() -> void:
 	mason()
 	owen()
 	jonathan()
+	effect_conflicts()
 	rollback_six()
 
 
@@ -340,6 +341,22 @@ func jonathan() -> void:
 				contacts += 1
 				downward = g(sim, 1, C.F.KBY) > 0
 	check(downward and contacts == 1, "Judgment spikes airborne opponents and cannot double-hit on landing")
+
+
+func effect_conflicts() -> void:
+	var sim := match_with(["gavin", "nolan"])
+	put(sim, 0, C.F.SLOW_T, 400)
+	check(sim.attack_pct(0) == 75, "Nolan's slow applies to an ordinary Gavin")
+	put(sim, 0, C.F.ULT_T, 100)
+	check(sim.attack_pct(0) == 120 and sim.movement_pct(0) == 130, "active Reality Manipulation is immune to Nolan's slow")
+	put(sim, 0, C.F.ULT_T, 0)
+	check(sim.attack_pct(0) == 75, "the remaining slow returns when Reality Manipulation ends")
+	for ff_team: Array in [[1, 1, 2], [1, 2, 2]]:
+		sim = match_with(["noel", "noel", "kyle"], {"friendly_fire": true, "teams": ff_team})
+		var hit := damage(sim, 0, 1)
+		var ally: bool = ff_team[1] == 1
+		check(hit and g(sim, 1, C.F.DAMAGE) > 0 and (g(sim, 0, C.F.ULT_METER) == 0) == ally and (g(sim, 1, C.F.ULT_METER) == 0) == ally,
+			"friendly fire hurts without charging ultimates, enemy hits charge both (ally=%s)" % ally)
 
 
 func rollback_six() -> void:

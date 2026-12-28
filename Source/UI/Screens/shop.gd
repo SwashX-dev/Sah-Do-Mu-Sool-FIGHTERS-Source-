@@ -6,7 +6,7 @@ const Preview := preload("res://UI/Screens/shop_preview.gd")
 const ItemRow := preload("res://UI/Screens/shop_item.gd")
 const Kit := preload("res://UI/Screens/select_kit.gd")
 const Modal := preload("res://UI/widgets/modal.gd")
-const MODES: PackedStringArray = ["idle", "run", "jump", "attack", "weapon", "victory", "ultimate"]
+const MODES := {"idle":"Stance", "run":"Running", "jump":"Jumping", "attack":"Attack", "weapon":"Weapon", "victory":"Victory", "ultimate":"Ultimate cast", "walk":"Walking", "fall":"Falling", "land":"Landing", "spotdodge":"Dodge", "block":"Block", "launch":"Knockback", "defeat":"Defeat"}
 const STAT_NAMES := {"stamina":"Stamina", "defense":"Defense", "attack_speed":"Attack speed", "power":"Power", "agility":"Agility", "move_speed":"Movement speed", "recovery":"Recovery", "knockback":"Knockback"}
 
 var shop: Shop
@@ -43,7 +43,6 @@ var _default: Button
 var _loadouts: Button
 var _category_buttons: Dictionary = {}
 var _item_buttons: Dictionary = {}
-var _weapons: Dictionary = {}
 
 
 func _init() -> void:
@@ -58,15 +57,14 @@ func enter(args: Dictionary) -> void:
 	category = str(args.get("category", "outfit"))
 	if shop.items(category).is_empty():
 		category = "outfit"
-	var weapon_data: Variant = JSON.parse_string(FileAccess.get_file_as_string("res://Data/weapons.json")) if FileAccess.file_exists("res://Data/weapons.json") else {}
-	_weapons = weapon_data if weapon_data is Dictionary else {}
 	if not _built:
 		_build()
 		_built = true
 		resized.connect(_layout)
 		Save.profile_changed.connect(_profile_changed)
 	_refresh_characters()
-	_refresh_variants()
+	_preview.process_mode = Node.PROCESS_MODE_INHERIT
+	_refresh_variants(str(args.get("rarity", "")))
 	_show_category(category)
 	_layout()
 
@@ -132,9 +130,10 @@ func _build() -> void:
 	preview_tools.add_child(_compare)
 	_animation = _option("Preview animation")
 	_animation.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	for title_text: String in ["Stance", "Running", "Jumping", "Attack", "Weapon", "Victory", "Ultimate"]:
-		_animation.add_item(title_text)
-	_animation.item_selected.connect(func(index: int) -> void: _preview.play_mode(MODES[index]))
+	for mode: String in MODES:
+		_animation.add_item(MODES[mode])
+		_animation.set_item_metadata(_animation.item_count - 1, mode)
+	_animation.item_selected.connect(func(index: int) -> void: _preview.play_mode(str(_animation.get_item_metadata(index))))
 	preview_tools.add_child(_animation)
 	_detail.add_child(preview_tools)
 	_split = BoxContainer.new()
@@ -173,7 +172,21 @@ func _build() -> void:
 	actions.add_child(_buy)
 	actions.add_child(_default)
 	right.add_child(actions)
-	footer([[&"nav", "Move"], [&"ui_accept", "Choose"], [&"ui_cancel", "Back", App.back]])
+	footer([[&"nav", "Move"], [&"ui_accept", "Choose"], [&"menu_tab_prev", "Scroll up", _scroll_details.bind(-1)], [&"menu_tab_next", "Scroll down", _scroll_details.bind(1)], [&"ui_cancel", "Back", App.back]])
+
+
+func _scroll_details(direction: int) -> void:
+	_detail_scroll.scroll_vertical += roundi(_detail_scroll.size.y * 0.75) * direction
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if not _built or not is_visible_in_tree() or App.is_blocked():
+		return
+	for action: StringName in [&"menu_tab_prev", &"menu_tab_next"]:
+		if event.is_action_pressed(action, true):
+			_scroll_details(-1 if action == &"menu_tab_prev" else 1)
+			get_viewport().set_input_as_handled()
+			return
 
 
 func _option(hint: String) -> OptionButton:
@@ -225,17 +238,17 @@ func _refresh_characters() -> void:
 			_character.select(index)
 
 
-func _refresh_variants() -> void:
+func _refresh_variants(preferred := "") -> void:
 	_variants.clear()
-	var variants: Array = Save.profile.get("inventory", {}).get(character_id, [])
+	var variants := Save.owned_rarities(character_id)
 	var available: Array[String] = []
 	for id: String in Content.rarity_ids():
 		if id in variants:
 			available.append(id)
 	if available.is_empty():
 		available.append("standard")
-	var equipped := Save.equipped()
-	var preferred := str(equipped.get("rarity", "standard")) if equipped.get("char") == character_id else _rarity
+	if preferred not in available:
+		preferred = Kit.preferred_rarity(character_id)
 	_rarity = preferred if preferred in available else available[0]
 	for id: String in available:
 		_variants.add_item(str(Content.rarity(id).get("name", id.capitalize())))
@@ -245,8 +258,13 @@ func _refresh_variants() -> void:
 
 
 func _change_character(index: int) -> void:
+	var follow_equipped := _preview.current
+	_character.select(index)
 	character_id = str(_character.get_item_metadata(index))
 	_refresh_variants()
+	if category != "token" and (follow_equipped or not shop.eligible(category, str(selected.get("id", "")), character_id)):
+		_show_category(category)
+		return
 	_refresh_rows()
 	_refresh_detail()
 
@@ -263,8 +281,17 @@ func _show_category(id: String) -> void:
 		child.queue_free()
 	_item_buttons.clear()
 	var rows := shop.items(category)
-	_count.text = "%02d ITEMS  /  %s" % [rows.size(), _category.get_item_text(_category.selected).to_upper()]
-	selected = rows[0] if not rows.is_empty() else {}
+	var caption := _category.get_item_text(_category.selected) if _category.selected >= 0 else id
+	_count.text = "%02d ITEMS  /  %s" % [rows.size(), caption.to_upper()]
+	var equipped_id := shop.effective_id(character_id, category, shop.gear_for(character_id))
+	selected = shop.item(category, equipped_id)
+	if not selected.is_empty():
+		# Put the equipped row in view before layout, including with large text.
+		# Keep every other item in catalog order and never move a focused row.
+		rows.erase(selected)
+		rows.push_front(selected)
+	elif not rows.is_empty():
+		selected = rows[0]
 	for row: Dictionary in rows:
 		var b := ItemRow.new()
 		b.configure(row, _status(row), row == selected)
@@ -277,6 +304,7 @@ func _show_category(id: String) -> void:
 	_compare.button_pressed = false
 	_set_default_animation()
 	_refresh_detail()
+	_detail_scroll.scroll_vertical = 0
 	_list_scroll.scroll_vertical = 0
 
 
@@ -299,7 +327,7 @@ func _set_default_animation() -> void:
 		mode = "victory"
 	elif category == "effect":
 		mode = "ultimate"
-	_animation.select(MODES.find(mode))
+	_animation.select(MODES.keys().find(mode))
 	_preview.mode = mode
 
 
@@ -312,7 +340,7 @@ func _status(row: Dictionary) -> String:
 	if shop.effective_id(character_id, category, shop.gear_for(character_id)) == id:
 		return "EQUIPPED" if Save.owns(character_id) else "CHARACTER DEFAULT"
 	if shop.owns(category, id, character_id):
-		return "OWNED  ·  FREE TO EQUIP"
+		return "OWNED" if not Save.owns(character_id) else "OWNED  ·  FREE TO EQUIP"
 	return "%s coins" % Kit.comma(int(row.price))
 
 
@@ -337,17 +365,21 @@ func _refresh_detail() -> void:
 	var equipped := current_id == id
 	_name.text = str(selected.name)
 	_description.text = str(selected.description)
-	_equipped.text = "In inventory: %d  /  Single use" % shop.token_count(id) if category == "token" else "Currently equipped: " + str(equipped_row.get("name", "Signature / default"))
+	_equipped.text = "In inventory: %d  /  Single use" % shop.token_count(id) if category == "token" else "Currently equipped: " + Kit.gear_name(category, current_id, character_id)
 	var stat := str(selected.get("stat", ""))
 	_effect.text = "+%d%% %s" % [int(selected.get("percent", 0)), str(STAT_NAMES.get(stat, stat)).to_lower()] if not stat.is_empty() else ("Pickup loadout" if category == "weapon" else ("Single-use crate item" if category == "token" else "Cosmetic · no stat changes"))
 	_comparison.text = _comparison_text(current_gear, next)
-	_compare.disabled = category == "token" or not eligible
+	_compare.disabled = category == "token" or not eligible or equipped
+	if _compare.disabled:
+		_compare.set_pressed_no_signal(false)
 	_compare.text = "Show preview" if _compare.button_pressed else "Show current"
+	_compare.visible = category != "token"
 	_animation.disabled = category == "token"
+	var showing_current := _compare.button_pressed or equipped or not eligible
 	var preview_row := selected
-	if _compare.button_pressed and not equipped_row.is_empty():
-		preview_row = equipped_row
-	_preview.show_item(character_id, _rarity, current_gear if _compare.button_pressed else next, preview_row, _compare.button_pressed)
+	if showing_current:
+		preview_row = equipped_row if not equipped_row.is_empty() else {"category": category}
+	_preview.show_item(character_id, _rarity, current_gear if showing_current else next, preview_row, showing_current)
 	_default.visible = category != "token"
 	_default.disabled = _busy or not current_gear.has(category) or not Save.owns(character_id)
 	_loadouts.disabled = _busy or not Save.owns(character_id)
@@ -356,29 +388,30 @@ func _refresh_detail() -> void:
 		_buy.text = "Buy one · %s coins" % Kit.comma(int(selected.price))
 		_buy.disabled = _buy.disabled or shop.coins() < int(selected.price)
 	elif owned:
-		_buy.text = "Equipped" if equipped else "Equip for free"
+		_buy.text = ("Equipped" if equipped else "Equip for free") if Save.owns(character_id) else "Fighter locked"
 		_buy.disabled = _buy.disabled or equipped or not Save.owns(character_id)
 	else:
 		_buy.text = "Buy · %s coins" % Kit.comma(int(selected.price))
 		_buy.disabled = _buy.disabled or shop.coins() < int(selected.price)
 	if not eligible:
+		_buy.text = "Kyle exclusive"
 		_availability.text = "Kyle's quarter-zip is exclusive to Kyle."
 	elif not owned and shop.coins() < int(selected.price):
 		_availability.text = "Need %s more coins. Earn coins in solo and online matches." % Kit.comma(int(selected.price) - shop.coins())
 	elif not Save.owns(character_id) and category != "token":
-		_availability.text = "Previewing a locked fighter. Universal purchases are available when this fighter is unlocked."
+		_availability.text = "Locked fighter. Purchases are shared with all eligible fighters. Unlock this fighter to equip."
 	elif category == "token":
 		_availability.text = "Choose tokens and review exact final probabilities in Character Crates."
 	else:
-		_availability.text = "Gameplay bonuses can be disabled in match rules. Rarity and cosmetics are preserved."
+		_availability.text = "With gear bonuses off, fighters use their signature weapons and retain their cosmetics."
 
 
 func _comparison_text(before: Dictionary, after: Dictionary) -> String:
 	if category == "token":
 		return "Use up to one character token and one rarity token per compatible opening. Tokens are consumed only after a saved crate transaction."
 	if category == "weapon":
-		var old := _weapon_info(str(before.get("weapon", "")))
-		var next := _weapon_info(str(after.get("weapon", "")))
+		var old := Kit.weapon_info(character_id, before)
+		var next := Kit.weapon_info(character_id, after)
 		if old.is_empty() or next.is_empty():
 			return "Collect a weapon pickup in the match to use this selection."
 		return "CURRENT → PREVIEW\nDurability  %ds → %ds\nKit damage  %d%% → %d%%   /   Knockback  %d%% → %d%%\nKit attack rate  %d%% → %d%%   /   Reach  %d%% → %d%%\nPercentages are relative to each weapon's authored kit." % [int(old.duration_seconds), int(next.duration_seconds), int(old.damage_pct), int(next.damage_pct), int(old.launch_pct), int(next.launch_pct), int(old.rate_pct), int(next.rate_pct), int(old.reach_pct), int(next.reach_pct)]
@@ -391,16 +424,6 @@ func _comparison_text(before: Dictionary, after: Dictionary) -> String:
 	if lines.is_empty():
 		return "Your fighter's rarity, signature abilities and existing equipment stay with this look."
 	return "TOTAL EQUIPMENT BONUSES\n" + "\n".join(lines) + "\nOne outfit, one style and one attribute active at a time."
-
-
-func _weapon_info(id: String) -> Dictionary:
-	if id.is_empty():
-		var defaults: Dictionary = _weapons.get("defaults", {})
-		id = str(defaults.get(character_id, defaults.get("default", "")))
-	for row: Dictionary in _weapons.get("weapons", []):
-		if row.get("id") == id:
-			return row
-	return {}
 
 
 func _toggle_compare() -> void:
@@ -442,6 +465,8 @@ func _restore_default() -> void:
 	var result := shop.equip(character_id, category, "")
 	if not result.get("ok", false):
 		_show_error(result)
+	else:
+		_compare.set_pressed_no_signal(true)
 	_refresh_rows()
 	_refresh_detail()
 
@@ -453,8 +478,10 @@ func _profile_changed() -> void:
 
 
 func _refresh_from_profile() -> void:
-	if not _built:
+	if not _built or not is_inside_tree():
 		return
+	_refresh_characters()
+	_refresh_variants(_rarity)
 	_refresh_rows()
 	_refresh_detail()
 
@@ -493,6 +520,7 @@ func _show_loadouts() -> void:
 			var result := shop.apply_loadout(char_id, slot)
 			if result.get("ok", false):
 				App.toast("Loadout %d equipped." % (slot + 1))
+				_compare.set_pressed_no_signal(true)
 				_refresh_rows()
 				_refresh_detail()
 			else:
@@ -524,5 +552,5 @@ func first_focus() -> Control:
 
 func leave() -> void:
 	if _preview != null:
-		_preview.set_process(false)
+		_preview.process_mode = Node.PROCESS_MODE_DISABLED
 		_preview.fighter.set_process(false)

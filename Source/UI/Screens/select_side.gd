@@ -34,6 +34,8 @@ var _effect: Label
 var _tag: Label
 var _empty: Label
 var _move: Label
+var _equipment := ""
+var _action := ""
 var _lock_text: Label
 var _char := ""
 var _ready_k := 0.0
@@ -81,7 +83,9 @@ func _ready() -> void:
 	_tag.add_theme_stylebox_override(&"normal", T.flat(color, 14, 0))
 	_empty = _label(self, &"h2", T.PAPER_DIM, HORIZONTAL_ALIGNMENT_CENTER, true)
 	_move = _label(self, &"small", T.PAPER, HORIZONTAL_ALIGNMENT_CENTER)
-	preview.move_shown.connect(func(t: String) -> void: _move.text = t)
+	preview.move_shown.connect(func(t: String) -> void:
+		_action = t
+		_update_caption())
 	resized.connect(layout)
 
 
@@ -111,6 +115,14 @@ func show_state(d: Dictionary) -> void:
 	var ghost := str(d.get("ghost", ""))
 	portrait.show_character(id if id != "" else ghost, is_locked or id == "")
 	var gear: Dictionary = d.get("gear", {})
+	_equipment = ""
+	if id != "" and not is_locked:
+		var captions := PackedStringArray()
+		if gear.has("outfit"):
+			captions.append(Kit.gear_name("outfit", gear.outfit, id))
+		if gear.has("skin"):
+			captions.append(Kit.gear_name("skin", gear.skin))
+		_equipment = " · ".join(captions)
 	preview.show_fighter(id, str(d.get("rarity", "standard")), is_locked, color, gear)
 	preview.visible = id != ""
 	var on := id != ""
@@ -147,6 +159,13 @@ func show_state(d: Dictionary) -> void:
 				_tween.tween_property(_name, "modulate:a", 1.0, 0.22)
 	_char = id
 	layout()
+
+
+func _update_caption() -> void:
+	var caption := _equipment if _action.is_empty() else _action
+	Kit.fit(_move, caption, &"small", 252, 14)
+	_move.size = Vector2(260, 34)
+	_move.add_theme_color_override(&"font_color", T.PAPER_DIM if _action.is_empty() else T.PAPER)
 
 
 func set_ready_mark(v: bool) -> void:
@@ -267,7 +286,7 @@ func layout() -> void:
 	preview.size = Vector2(300, h - 64.0)
 	preview.position = Vector2(_mx(cx - 150.0, 300.0), 0.0)
 	preview.zoom = preview_zoom()
-	_move.size = Vector2(260, 34)
+	_update_caption()
 	_move.position = Vector2(_mx(cx - 130.0, 260.0), h - 46.0)
 
 

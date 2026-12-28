@@ -467,7 +467,7 @@ func _on_event(e: Array) -> void:
 		var swing := type == C.Ev.SWING
 		if not swing or str(sim.loadouts[i].moves[int(e[4])].id).begins_with("weapon_"):
 			var kind := str(sim.loadouts[i].get("weapon", {}).get("kind", "staff"))
-			_sfx(&"swords" if kind == "dual_swords" else &"bamboo", at.x, 0.68 if swing else 0.9)
+			_sfx(&"swords" if kind in ["dual_swords", "sword"] else &"bamboo", at.x, 0.68 if swing else 0.9)
 	elif type == C.Ev.WEAPON_SPAWN:
 		_sfx(&"ledge", at.x, 0.55)
 	elif type == C.Ev.DISCARD:
@@ -612,9 +612,8 @@ func _ultimate_wind(f: FighterView, at: Vector2, victim: int) -> void:
 	if victim >= 0:
 		overlay.flash(tint.lightened(0.35), 0.1)
 		return
-	if f.char_id == "owen":
-		var b := C.H.SIZE + f.slot * C.F.SIZE
-		at = Vector2(_cur[b + C.F.ULT_X], _cur[b + C.F.ULT_Y]) / C.SUB
+	# Owen's confirmed impact event carries the landing point even when
+	# the current snapshot has already cleared the ultimate.
 	overlay.flash(tint.lightened(0.35), 0.14)
 	arena_view.stir(1.1)
 	for other in fighters:
@@ -772,7 +771,7 @@ func _make_result(reason: String, winner: int) -> Dictionary:
 		list.append({"name": pl.get("name", "P%d" % (i + 1)), "char": pl["char"], "rarity": pl.get("rarity", "standard"), "kos": int(_cur[b + C.F.KOS]),
 			"falls": int(_cur[b + C.F.FALLS]), "damage": roundi(_cur[b + C.F.DMG_DEALT] / 10.0), "hits": int(_cur[b + C.F.HITS]),
 			"max_combo": int(_cur[b + C.F.MAX_COMBO]), "stocks": int(_cur[b + C.F.STOCKS]),
-			"kind": pl.get("kind", "human"), "team": int(pl.get("team", 0)), "gear": gear[i] if i < gear.size() else {},
+			"kind": pl.get("kind", "human"), "team": int(pl.get("team", 0)), "gear": gear[i].duplicate(true) if i < gear.size() else {},
 			"damage_taken": roundi(_cur[b + C.F.DMG_TAKEN] / 10.0), "damage_avoided": roundi(_cur[b + C.F.DMG_AVOIDED] / 10.0),
 			"combos": int(_cur[b + C.F.COMBOS]), "ult_uses": int(_cur[b + C.F.ULT_USES]), "pickups": int(_cur[b + C.F.PICKUPS])})
 	var team := int(players[winner].get("team", 0)) if winner >= 0 and winner < players.size() else 0
@@ -786,7 +785,7 @@ func player_info(i: int) -> Dictionary:
 	var pl: Dictionary = cfg["players"][i]
 	return {"name": pl.get("name", "P%d" % (i + 1)), "char": pl["char"], "rarity": pl.get("rarity", "standard"), "kind": pl.get("kind", "human"),
 		"color": fighters[i].player_color, "damage": _cur[b + C.F.DAMAGE] / 10.0, "stocks": int(_cur[b + C.F.STOCKS]),
-		"stamina": _cur[b + C.F.STAMINA] / 1000.0, "charge": _cur[b + C.F.CHARGE] / 1000.0, "state": int(_cur[b + C.F.STATE]),
+		"stamina": fighters[i].stamina, "charge": _cur[b + C.F.CHARGE] / 1000.0, "state": int(_cur[b + C.F.STATE]),
 		"cooldowns": [int(_cur[b + C.F.CD_N]), int(_cur[b + C.F.CD_S]), int(_cur[b + C.F.CD_U]), int(_cur[b + C.F.CD_D])],
 		"combo": int(_cur[b + C.F.COMBO_HITS]), "kos": int(_cur[b + C.F.KOS]), "falls": int(_cur[b + C.F.FALLS])}
 
@@ -848,7 +847,7 @@ func reset_positions() -> void:
 				C.F.INVULN, C.F.GRAB_T, C.F.GRAB_IMM, C.F.HIT_MASK, C.F.LAST_HIT_T, C.F.DROP_T, C.F.FASTFALL,
 				C.F.ULT_X, C.F.ULT_Y, C.F.ULT_MASK, C.F.SLOW_T, C.F.GUARD_T, C.F.WEAPON_DROP_DUR, C.F.WEAPON_DROP_MAX]:
 			s[b + k] = 0
-		s[b + C.F.ULT_METER] = C.ULT_MAX if i == 0 and training["refill_ultimate"] else 0
+		s[b + C.F.ULT_METER] = C.ULT_MAX if i == 0 and _refill_enabled() else 0
 		s[b + C.F.LAST_HIT_BY] = -1
 		s[b + C.F.ULT_TARGET] = -1
 		var sp: Array = arena["spawns"][i]
@@ -861,7 +860,7 @@ func reset_positions() -> void:
 		s[b + C.F.LEDGE_ID] = -1
 		s[b + C.F.GROUNDED] = 1
 		s[b + C.F.PLATFORM] = -1
-		s[b + C.F.STAMINA] = 1000
+		s[b + C.F.STAMINA] = int(sim.loadouts[i].stamina_max)
 	sim.load_state(s)
 	_cur = sim.S.duplicate()
 	_prev = _cur
@@ -919,10 +918,14 @@ func _begin_advantage(a: int, v: int) -> void:
 		_frame_info["on_block"] = _cur[C.H.SIZE + v * C.F.SIZE + C.F.STATE] == C.St.BLOCKSTUN
 
 
+func _refill_enabled() -> bool:
+	return bool(cfg.get("ultimates", true)) and training["refill_ultimate"]
+
+
 func _watch_training() -> void:
 	if str(cfg.get("mode", "")) != "training":
 		return
-	if training["refill_ultimate"] and _cur[C.H.PHASE] == C.Ph.FIGHT and _cur[C.H.SIZE + C.F.ULT_T] == 0:
+	if _refill_enabled() and _cur[C.H.PHASE] == C.Ph.FIGHT and _cur[C.H.SIZE + C.F.ULT_T] == 0:
 		sim.S[C.H.SIZE + C.F.ULT_METER] = C.ULT_MAX
 		_cur[C.H.SIZE + C.F.ULT_METER] = C.ULT_MAX
 	if training["infinite_health"] and _cur[C.H.PHASE] == C.Ph.FIGHT:

@@ -117,6 +117,8 @@ func _build() -> void:
 	_front.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_front.draw.connect(_draw_front)
 	_stage.add_child(_front)
+	for side in _sides:
+		side.preview.move_shown.connect(_front.queue_redraw.unbind(1))
 	_roster = Roster.new()
 	_roster.hovered.connect(_on_hover)
 	_roster.clicked.connect(_on_click)
@@ -308,7 +310,8 @@ func _input(e: InputEvent) -> void:
 			_setup.command(action)
 		return
 	if mode == "local" and device == "any":
-		_go_back()
+		if action == "cancel":
+			_go_back()
 		return
 	var slot := _active_slot(device)
 	if slot < 0:
@@ -504,8 +507,9 @@ func _on_click(i: int) -> void:
 	if players[slot]["state"] == Pick.VARIANT and players[slot]["index"] == i:
 		_accept(slot)
 		return
+	if players[slot]["index"] != i:
+		_point(slot, i)
 	players[slot]["state"] = Pick.BROWSE
-	_point(slot, i)
 	_accept(slot)
 
 
@@ -705,7 +709,9 @@ func _draw_front() -> void:
 			tops[i] = fy - float(Kit.character(ids[i]).get("height_cm", 170)) * zoom
 	var both := ids[0] != "" and ids[1] != ""
 	var a := 1.0 - _k
-	if a > 0.02:
+	# Long weapons use a wider framing. Restore the ruler when both previews
+	# are on the same scale again.
+	if a > 0.02 and _sides[0].preview.equipment_mode != "weapon" and _sides[1].preview.equipment_mode != "weapon":
 		for i in 2:
 			if ids[i] == "":
 				continue

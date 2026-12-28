@@ -54,6 +54,7 @@ func run() -> void:
 		nolan()
 		mason()
 		owen()
+		owen_platform()
 		jonathan()
 	if args.is_empty() or args.has("teams"): friendly_interactions()
 	if args.is_empty() or args.has("stack"): six_stack()
@@ -315,6 +316,37 @@ func friendly_interactions() -> void:
 	check(session.poll_events() is Array and session.poll_events().is_empty(), "LocalSession drains events once")
 	session.finish()
 	check(session.advance(PackedInt32Array()) == 0, "finished local session stops advancing")
+
+
+## Charging off a raised platform falls to the floor instead of jumping there in one tick.
+func owen_platform() -> void:
+	var tested := 0
+	var worst := 0
+	var slide := 0
+	var stuck := 0
+	for arena: String in content.arena_ids():
+		var probe := battle(["owen", "noel"], {"arena": arena})
+		for k in range(0, probe._plats.size(), 3):
+			for facing in [-1, 1]:
+				var sim := battle(["owen", "noel"], {"arena": arena, "stocks": 5})
+				put(sim, 0, C.F.X, (sim._plats[k] + sim._plats[k + 2]) / 2)
+				put(sim, 0, C.F.Y, sim._plats[k + 1])
+				put(sim, 0, C.F.PLATFORM, k / 3)
+				put(sim, 0, C.F.FACING, facing)
+				put(sim, 0, C.F.ULT_METER, C.ULT_MAX)
+				put(sim, 1, C.F.INVULN, 9999)
+				step_slot(sim, 0, C.IN_ULTIMATE)
+				for age in range(1, 150):
+					var y := g(sim, 0, C.F.Y)
+					var x := g(sim, 0, C.F.X)
+					step_slot(sim, 0)
+					slide = maxi(slide, absi(g(sim, 0, C.F.X) - x))
+					worst = maxi(worst, absi(g(sim, 0, C.F.Y) - y))
+				tested += 1
+				if g(sim, 0, C.F.GROUNDED) != 1 or not sim._surface(g(sim, 0, C.F.X), g(sim, 0, C.F.Y)) or g(sim, 0, C.F.STOCKS) != 5:
+					stuck += 1
+	check(tested > 0 and stuck == 0 and worst <= MatchSim.TOUCHDOWN_FALL and slide <= 32 * C.SUB,
+		"Owen's charge off %d platform sides lands safely without snapping (stuck %d, worst %d px down, %d px across)" % [tested, stuck, worst / C.SUB, slide / C.SUB])
 
 
 func six_stack() -> void:

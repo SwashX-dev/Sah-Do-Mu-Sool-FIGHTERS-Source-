@@ -42,7 +42,7 @@ bash Tools/build/make_dmg.sh build/macos/SahDoMuSoolFighters.app SahDoMuSoolFigh
 
 ## Self-check of a build
 
-Every build can test itself. It loads all ten fighters in all twelve rarities and all 19 maps with their pictures. On every map it plays 600 ticks of a scripted match twice and compares the results, and it does the same with six fighters, in teams and unarmed. It also opens a WebRTC connection object, boots to the title, and plays a match with two and with six fighters.
+Every build can test itself. It loads all ten fighters in all twelve rarities and all 22 maps with their pictures. On every map it plays 600 ticks of a scripted match twice and compares the results, and it does the same with six fighters, in teams and unarmed. It also opens a WebRTC connection object, boots to the title, and plays a match with two and with six fighters.
 
 ```
 python Tools/build/package.py smoke --exe <path of the game binary>

@@ -13,11 +13,20 @@ const BAMBOO_LENGTH := 185.0
 const Skins = preload("res://Scripts/match/weapon_skin.gd")
 const Grips = preload("res://Scripts/match/weapon_grips.gd")
 const WEAPON_LENGTHS := {"wood_staff": 178.0, "reinforced": 192.0, "batons": 58.0, "practice_sword": 86.0}
+# The hands hold the ledge, salute or rest in these poses. The weapon is worn
+# at the hip. Every other measured pose keeps it in the same hands.
+const HANDS_BUSY := ["ledge", "ledge_climb", "victory", "defeat"]
+const REACTIONS := ["hurt", "launch", "roll", "djump", "spotdodge", "airdodge", "down", "getup"]
+# Matches MatchMarks.weapon: world offset and angle of each piece on the floor.
+const FLOOR_SWORD := [Vector3(-27.0, -5.0, 0.0)]
+const FLOOR_BATONS := [Vector3(8.0, -10.0, 0.08), Vector3(-8.0, -5.0, -0.08)]
+const SETTLE_RATE := 28.0
 const JUMP_SUPPORT := {
 	"kyle": Vector2(25,-147), "gavin": Vector2(6,-166),
 	"isaiah": Vector2(7,-157), "noel": Vector2(-4,-144),
 }
-const GUARDS := {"kyle": -0.94, "gavin": -1.19, "isaiah": -0.52, "logan": -0.79, "noel": -0.69}
+const GUARDS := {"kyle": -0.94, "gavin": -1.19, "isaiah": -0.52, "logan": -0.79, "noel": -0.69,
+	"nolan": -0.77, "mason": -0.38, "owen": -0.63, "jonathan": -0.78}
 const LENGTH := {"kyle": 238.0, "noel": 151.0}
 # The sprint drawings have both arms extended. Fit the shaft to the
 # moving line between the palms instead of sweeping past the back fist.
@@ -174,6 +183,19 @@ var _bank: Dictionary = {}
 var _weapon_id := ""
 var _skin := ""
 var _short := false
+var _pose_key := ""
+var _last_key := ""
+var _was_stowed := false
+var _settled := false
+var _seed_painted := false
+var _last_grip := [Vector2.ZERO, Vector2.ZERO]
+var _last_angle := [0.0, 0.0]
+var _last_tip := [0.0, 0.0]
+var _grip_slack := [Vector2.ZERO, Vector2.ZERO]
+var _angle_slack := [0.0, 0.0]
+var _tip_slack := [0.0, 0.0]
+var _flip := [1.0, 1.0]
+var _on_floor := false
 
 
 func configure(id: String, height: float) -> void:
@@ -216,7 +238,15 @@ static func apply_skin(character_id: String, gear: Dictionary, frame: Dictionary
 	return Skins.apply_skin(character_id, gear, frame)
 
 
+## The view calls this while a painted pose replaces the weapon, so the next
+## drawn frame must not ease from wherever the weapon was before that.
 func clear_trails() -> void:
+	_settled = false
+	_seed_painted = true
+	_clear_history()
+
+
+func _clear_history() -> void:
 	for i in 2:
 		_history[i].clear()
 		_ages[i].clear()
@@ -260,7 +290,7 @@ func _hands(anim: String, frame: int) -> void:
 		return
 	var keys: Array = poses.get(anim, [])
 	if keys.is_empty():
-		if measured.is_empty() or anim not in ["idle", "walk", "run", "crouch", "block", "jump", "fall", "land", "light1", "light2", "grab", "hold", "light_up", "light_down", "throw_f", "throw_u", "air_n", "air_f", "air_b", "air_u", "air_d"]:
+		if measured.is_empty() or not (explicit or Grips.verified(_id, anim)):
 			_stowed = true
 		else:
 			_grip[0] = measured[0]
@@ -288,14 +318,16 @@ func sample(move: Dictionary, t: float, anim: String, frame: int, stage: int, ti
 		or (anim == "air_n" and _id == "kyle" and frame == 0) \
 		or (anim == "air_b" and _id == "gavin" and frame == 2)
 	var free_hands := not move.is_empty() or anim in ["grab", "hold", "throw_f", "throw_u", "special_s"]
-	_stowed = not lifting and (stage > 0 or (_action == "" and free_hands))
+	_stowed = not lifting and (stage > 0 or anim in HANDS_BUSY or (_action == "" and free_hands))
+	_pose_key = "%s/%d/%s" % [anim, frame, move_id]
 	if move_id != _previous or t < _last_t:
-		clear_trails()
+		_clear_history()
 	_previous = move_id
 	_last_t = t
 	lean = 0.0
 	drive = 0.0
 	_active.fill(false)
+	_on_floor = false
 	_hands(anim, frame)
 	_two_handed = not _short and not _stowed and anim == "run" and RUN_SUPPORT.has(_id)
 	if _two_handed:
@@ -333,7 +365,9 @@ func sample(move: Dictionary, t: float, anim: String, frame: int, stage: int, ti
 	_angle[0] = guard
 	_tip[0] = _short_reach() if _short else _length * (0.40 if carrying else 0.45)
 	_tip[1] = _short_reach()
-	if _dual:
+	if anim in REACTIONS and not lifting:
+		_reaction_carry(anim, frame)
+	elif _dual:
 		_sword_guard(anim, frame)
 	elif _two_handed:
 		_fit_staff()
@@ -373,6 +407,8 @@ func sample(move: Dictionary, t: float, anim: String, frame: int, stage: int, ti
 	drive = (-4.5 * load_up + 10.0 * release) * (1.0 - recovery) * power
 	lean = drive * (0.006 if _action == "sweep" else 0.004)
 	var alternate := move_id == "weapon_light2" or move_id == "weapon_air_b" or (move_id == "weapon_light_side" and index > 0)
+	var contact := release * (1.0 - recovery)
+	var struck := Rect2()
 	for i in (2 if _dual else 1):
 		if _dual and _action in ["swing", "reverse"] and (i == 1) != alternate:
 			# The resting blade stays below the extended arm, clear of the face.
@@ -390,9 +426,14 @@ func sample(move: Dictionary, t: float, anim: String, frame: int, stage: int, ti
 		elif _action == "dive":
 			target = Vector2(float(box[0]) + float(box[2]) * (0.72 if i == 0 else 0.24), float(box[1]) + float(box[3]))
 		var aim := target - (_grip[i] as Vector2)
+		var region := Rect2(float(box[0]), float(box[1]), float(box[2]), float(box[3]))
+		if i == 0:
+			struck = region
 		var side := 1.0 if i == 0 else -1.0
 		var swing := 1.25 * side
 		var end := aim.angle()
+		if _weapon_id in ["batons", "practice_sword"] and _action in ["sweep", "dive"]:
+			end = _reach_into(region, _grip[i], end)
 		match _action:
 			"thrust": swing = 0.15
 			"sweep": swing = 0.62 * signf(aim.x)
@@ -413,12 +454,33 @@ func sample(move: Dictionary, t: float, anim: String, frame: int, stage: int, ti
 		if not _short:
 			# Feed the shaft through the palm for reach. The butt retreats by
 			# the same amount, so the bamboo never changes length.
-			_tip[i] = lerpf(float(_tip[i]), clampf(aim.length(), _length * 0.25, _length * 0.91), release * (1.0 - recovery))
+			var reach := aim.length()
+			if _low_strike(anim, frame):
+				# From raised fists, slide the grip toward the butt. The spare
+				# end stays by the hands instead of crossing the face.
+				reach += 24.0
+			_tip[i] = lerpf(float(_tip[i]), clampf(reach, _length * 0.25, _length * 0.91), contact)
 		_active[i] = t >= first - 3.0 and t <= last + 2.0
 	if _dual:
 		_sword_clearance(anim, frame)
 	elif not _short:
-		_staff_clearance(anim, frame)
+		_staff_clearance(anim, frame, struck, contact)
+
+
+# Some low attacks are drawn as a kick with both fists still at the chest.
+func _low_strike(anim: String, frame: int) -> bool:
+	return anim == "light_down" and frame in [1, 2] and _grip[0].y < -60.0
+
+
+# A short weapon held outside the target turns only as far as it needs to.
+func _reach_into(region: Rect2, palm: Vector2, end: float) -> float:
+	var near := (palm.clamp(region.position, region.end) - palm).angle()
+	for step in 9:
+		var angle := lerp_angle(end, near, step / 8.0)
+		for k in range(3, 9):
+			if region.has_point(palm + Vector2.from_angle(angle) * _short_reach() * k / 8.0):
+				return angle
+	return end
 
 
 func _short_reach() -> float:
@@ -463,24 +525,41 @@ func _sword_clearance(anim: String, frame: int) -> void:
 			_angle[i] = bearing + (gap if delta >= 0.0 else -gap)
 
 
-func _staff_clearance(anim: String, frame: int) -> void:
+func _staff_clearance(anim: String, frame: int, struck: Rect2, contact: float) -> void:
 	# Carry the butt across the chest below the chin. In the back-facing
 	# shoulder throw the gripping hand is behind the head, reversing the tilt.
 	var palm: Vector2 = _grip[0]
 	var angle := wrapf(_angle[0], -PI, PI)
 	var axis := wrapf(angle + PI * 0.5, 0.0, PI) - PI * 0.5
 	if _action == "rise" and frame == 1:
-		angle = clampf(angle, -1.92, -0.82)
+		var back := -1.92
+		if struck.has_area() and struck.end.x < palm.x:
+			# Follow the far side of an overhead wheel, still above the head.
+			back = minf(back, (Vector2(struck.end.x - 4.0, struck.position.y + 4.0) - palm).angle())
+		angle = clampf(angle, lerpf(-1.92, back, contact), -0.82)
 	elif _action == "dive" and frame == 1:
 		angle = clampf(angle, 1.89 if _id == "gavin" else 1.12, 2.04)
 	elif anim == "throw_f" and _id == "isaiah" and frame == 1:
-		angle += maxf(0.24 - axis, 0.0) * (1.0 - smoothstep(0.6, 1.35, absf(axis)))
+		var least := 0.24
+		if cos(angle) < 0.0 and struck.position.y + 4.0 > palm.y:
+			# The returning end reaches behind him and down to its own target.
+			least = lerpf(least, -asin(clampf((struck.position.y + 4.0 - palm.y) / maxf(_tip[0], 1.0), 0.0, 0.5)), contact)
+		angle += maxf(least - axis, 0.0) * (1.0 - smoothstep(0.6, 1.35, absf(axis)))
+	elif _low_strike(anim, frame):
+		# Slope down from the fists along the leg, with the tip off the floor.
+		var slope := asin(clampf((-palm.y - 5.0) / maxf(_tip[0], 1.0), 0.0, 1.0))
+		if cos(angle) > 0.0:
+			angle = minf(angle, slope)
 	elif anim == "light_down" and frame in [1, 2]:
 		var tilt := 0.21 if palm.x > 30.0 else 0.0
 		angle += clampf(axis, -0.08, tilt) - axis
 	elif palm.y < -90.0 and palm.x > 0.0:
 		# Preserve the swing on the way into and out of horizontal contact.
 		var limit := -0.19 + 0.16 * axis
+		# Tip the shaft down just enough to meet a target below the hands.
+		var drop := struck.position.y + 4.0 - palm.y
+		if drop > 0.0 and _action in ["thrust", "swing"]:
+			limit = lerpf(limit, maxf(limit, asin(minf(drop / maxf(_tip[0], 1.0), 0.5))), contact)
 		angle -= maxf(axis - limit, 0.0) * (1.0 - smoothstep(0.56, 1.28, absf(axis)))
 	_angle[0] = angle
 	# Keep both ends above the floor on low sweeps and their recoveries.
@@ -524,6 +603,108 @@ func _sword_guard(anim: String, frame: int) -> void:
 				_angle[1] = -2.98
 
 
+# Struck, tumbling and rolling bodies keep hold of the weapon. Kaden's angles
+# continue his painted guard: lead blade forward, trailing blade behind.
+func _reaction_carry(anim: String, frame: int) -> void:
+	if _dual:
+		var wide: bool = anim in ["launch", "airdodge", "djump"] or _grip[0].x - _grip[1].x > 60.0
+		_angle[0] = -0.41 if wide else -0.72
+		_angle[1] = 2.76 if wide else 2.5
+	else:
+		match anim:
+			"hurt": _angle[0] = -0.42 if frame == 0 else -0.16
+			"launch", "djump": _angle[0] = -0.24
+			"airdodge": _angle[0] = -0.54
+			"roll": _angle[0] = -0.08 if frame < 5 else -0.42
+			"down": _angle[0] = 0.0
+			"getup": _angle[0] = -0.06 if frame == 0 else -0.42
+		if not _short and anim != "spotdodge":
+			_tip[0] = _length * 0.5
+	_on_floor = anim not in ["launch", "djump", "airdodge"]
+	if _on_floor:
+		for i in (2 if _dual else 1):
+			_clear_floor(i)
+
+
+# Lay the weapon flatter when a low hand would push either end into the stage.
+func _clear_floor(i: int) -> void:
+	var dir := Vector2.from_angle(_angle[i])
+	var butt := 16.0 if _short else _length - float(_tip[i])
+	var reach: float = maxf(float(_tip[i]) if dir.y > 0.0 else butt, 1.0)
+	var room := maxf(-_grip[i].y - 3.0, 0.0)
+	if absf(dir.y) * reach > room:
+		var tilt := asin(clampf(room / reach, 0.0, 1.0)) * signf(dir.y)
+		_angle[i] = tilt if dir.x >= 0.0 else PI - tilt
+
+
+# The drawings change from one frame to the next. Carry the previous angle and
+# palm position over a few frames so the weapon turns instead of jumping. The
+# grip itself only travels between the hand and the hip, never off the hand.
+func _settle(delta: float) -> void:
+	var count := 2 if _dual else 1
+	if not _settled and _seed_painted:
+		_settled = _seed()
+	_seed_painted = false
+	var changed: bool = _settled and _pose_key != _last_key
+	for i in count:
+		if not _settled or _lifting:
+			_grip_slack[i] = Vector2.ZERO
+			_angle_slack[i] = 0.0
+			_tip_slack[i] = 0.0
+		elif _active[i]:
+			# Contact follows the compiled hit window exactly.
+			_grip_slack[i] = Vector2.ZERO
+			_angle_slack[i] = float(_angle_slack[i]) * exp(-70.0 * delta)
+			_tip_slack[i] = float(_tip_slack[i]) * exp(-70.0 * delta)
+		else:
+			if changed or _stowed != _was_stowed:
+				_angle_slack[i] = angle_difference(_angle[i], _last_angle[i])
+				var down := angle_difference(_angle[i], PI * 0.5)
+				if _short and _on_floor and signf(down) == signf(_angle_slack[i]) and absf(down) < absf(_angle_slack[i]):
+					# Turn over the top, not through the floor.
+					_angle_slack[i] = float(_angle_slack[i]) - TAU * signf(_angle_slack[i])
+				_tip_slack[i] = float(_last_tip[i]) - float(_tip[i])
+			if _stowed != _was_stowed:
+				_grip_slack[i] = _last_grip[i] - _grip[i]
+			var keep := exp(-SETTLE_RATE * delta)
+			_grip_slack[i] *= keep
+			_angle_slack[i] = float(_angle_slack[i]) * keep
+			_tip_slack[i] = float(_tip_slack[i]) * keep
+			if _grip_slack[i].length_squared() < 1.0:
+				_grip_slack[i] = Vector2.ZERO
+		_grip[i] += _grip_slack[i]
+		_angle[i] = float(_angle[i]) + float(_angle_slack[i])
+		_tip[i] = float(_tip[i]) + float(_tip_slack[i])
+		if _on_floor and not _stowed and (not _short or sin(_angle[i]) > 0.0):
+			# A short grip may pass upright beside a low hand mid-turn.
+			_clear_floor(i)
+		_last_grip[i] = _grip[i]
+		_last_angle[i] = _angle[i]
+		_last_tip[i] = _tip[i]
+	_was_stowed = _stowed
+	_settled = true
+	_last_key = _pose_key
+
+
+# A painted guard was on screen just before this frame. Start from its blades.
+func _seed() -> bool:
+	if not uses_painted_poses() or _lifting:
+		return false
+	var armed: Array = _bank.get("anims", {}).get("armed", [])
+	if armed.is_empty() or (armed[0].get("weapon_lines", []) as Array).size() < (2 if _dual else 1):
+		return false
+	var painted := Grips.sample(_id, "armed", 0, _bank)
+	for i in (2 if _dual else 1):
+		if i >= painted.size():
+			return false
+		var line: Array = armed[0].weapon_lines[i]
+		_last_grip[i] = painted[i]
+		_last_angle[i] = Vector2(line[1][0] - line[0][0], line[1][1] - line[0][1]).angle()
+		_last_tip[i] = _tip[i]
+	_was_stowed = false
+	return true
+
+
 func present(body: Transform2D, pose: Dictionary, ppu: float, origin: Vector2, facing: float, delta: float, reduced: bool) -> void:
 	_pickup_weight = 1.0
 	_pose = pose
@@ -531,7 +712,9 @@ func present(body: Transform2D, pose: Dictionary, ppu: float, origin: Vector2, f
 	transform = body * Transform2D(0.0, Vector2.ONE * ppu, 0.0, pose["pivot"])
 	z_index = 2 if _stowed or _far_side else 4
 	if facing != _face or origin.distance_to(_origin) > 120.0 or reduced:
-		clear_trails()
+		_clear_history()
+		_settled = false
+		_seed_painted = false
 	_face = facing
 	_origin = origin
 	if _stowed:
@@ -552,6 +735,8 @@ func present(body: Transform2D, pose: Dictionary, ppu: float, origin: Vector2, f
 			_grip[0] = knot
 			_angle[0] = -0.24
 			_tip[0] = _length * 0.34
+	_flip.fill(1.0)
+	_settle(delta)
 	for i in (2 if _dual else 1):
 		var point: Vector2 = _grip[i] + Vector2.from_angle(_angle[i]) * float(_tip[i])
 		var world := origin + transform * point
@@ -587,31 +772,43 @@ func pickup_from(ground_local: Vector2, progress: float) -> void:
 		return
 	z_index = 4
 	clear_trails()
+	_seed_painted = false
 	var weight := smoothstep(0.0, 1.0, progress)
 	_pickup_weight = weight
-	# The floor position is unmirrored. Only the choice of blade depends
-	# on facing. Ease in the fighter's lean and stretch after lift-off.
+	# Marks on the floor are never mirrored, but the fighter is. Ease in the
+	# lean and stretch after lift-off from an upright, mirrored-only space.
 	var ground := Transform2D(0.0, Vector2(_face, 1.0), 0.0, Vector2.ZERO)
 	transform = ground.interpolate_with(transform, weight)
 	var start := transform.affine_inverse() * ground_local
+	var floor_poses: Array = FLOOR_BATONS if _weapon_id == "batons" else (FLOOR_SWORD if _weapon_id == "practice_sword" else [])
 	for i in (2 if _dual else 1):
 		var at := start + Vector2(0.0, -4.0)
 		var angle := 0.0
-		if _dual:
+		var from := 0.0
+		if not floor_poses.is_empty():
+			# The front hand always takes the nearer piece.
+			var pose: Vector3 = floor_poses[i if _face >= 0.0 else floor_poses.size() - 1 - i]
+			at = start + Vector2(pose.x * _face, pose.y)
+			angle = pose.z
+			if _face < 0.0:
+				# Undo the mirror, then turn the point over the top to the front.
+				angle = -PI - pose.z
+				_flip[i] = -1.0 if weight < 0.5 else 1.0
+			from = lerpf(angle, wrapf(_angle[i], -PI, PI), weight) if _face < 0.0 else lerp_angle(angle, _angle[i], weight)
+		elif _dual:
 			var side := 1.0 if i == 0 else -1.0
 			at = start + Vector2(19.0 * side, -48.0)
 			angle = PI * 0.5 + side * 0.17
-		elif not _short:
-			_tip[i] = lerpf((_length if not _weapon_id.is_empty() else BAMBOO_LENGTH) * 0.5, _tip[i], weight)
-		if _weapon_id == "batons":
-			at = start + Vector2(8.0 * (1.0 if i == 0 else -1.0), -5.0 - i * 5.0)
-			angle = 0.08 * (1.0 if i == 0 else -1.0)
+			from = lerp_angle(angle, _angle[i], weight)
+		else:
+			_tip[i] = lerpf(BAMBOO_LENGTH * 0.5, _tip[i], weight)
+			from = lerp_angle(angle, _angle[i], weight)
 		# Clear the floor before turning the points into a low landing pose.
 		var lift := minf(20.0, absf(_grip[i].y) * 0.19)
 		if _dual:
 			lift = 27.0 * smoothstep(-100.0, -35.0, _grip[i].y)
 		_grip[i] = at.lerp(_grip[i], weight) + Vector2.UP * sin(PI * weight) * lift
-		_angle[i] = lerp_angle(angle, _angle[i], weight)
+		_angle[i] = from
 	queue_redraw()
 
 
@@ -621,17 +818,19 @@ func _draw() -> void:
 	for i in (2 if _dual else 1):
 		_draw_trail(i)
 	for i in range(1 if _dual else 0, -1, -1):
-		draw_set_transform(_grip[i], _angle[i])
-		if is_dual_swords() and _stowed and _pickup_weight >= 1.0:
+		draw_set_transform(_grip[i], _angle[i], Vector2(1.0, _flip[i]))
+		if is_dual_swords() and _stowed and _pickup_weight >= 1.0 and _grip_slack[i] == Vector2.ZERO:
 			_sword(self, true, false, _skin)
 		elif not _short and _pickup_weight < 1.0:
-			_bamboo(self, _id, lerpf(BAMBOO_LENGTH if _weapon_id.is_empty() else _length, _length, _pickup_weight), _tip[i], _pickup_weight, _skin, _weapon_id)
+			_bamboo(self, _id, lerpf(BAMBOO_LENGTH, _length, _pickup_weight), _tip[i], _pickup_weight, _skin, _weapon_id)
 		else:
 			draw_piece(self, _id, _tip[i], _pickup_weight == 0.0, _gear)
 	if not _stowed and not _far_side and _pickup_weight >= 1.0 and _pose.has("rect"):
 		draw_set_transform(Vector2.ZERO)
 		for i in (2 if _dual or _two_handed else 1):
-			_draw_hand(i)
+			# No knuckles over the handle until it has reached the palm.
+			if _grip_slack[i] == Vector2.ZERO:
+				_draw_hand(i)
 
 
 # Composite the painted knuckles over an uninterrupted handle. Transparent

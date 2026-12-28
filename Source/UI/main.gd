@@ -4,7 +4,20 @@ extends Control
 func _ready() -> void:
 	App.attach(self)
 	Save.save_conflict.connect(_warn_conflict, CONNECT_DEFERRED)
+	if Save.load_status in ["unsupported", "migration_failed", "recovery_failed"]:
+		App.screen_changed.connect(_warn_profile)
 	App.goto(&"boot")
+
+
+func _warn_profile(id: StringName) -> void:
+	if id != &"title" and id != &"menu":
+		return
+	App.screen_changed.disconnect(_warn_profile)
+	match Save.load_status:
+		"unsupported":
+			App.alert.call_deferred("Newer profile", "A newer version of the game saved this profile. Progress will not save in this version. Update the game before playing.")
+		"migration_failed", "recovery_failed":
+			App.alert.call_deferred("Profile backup failed", "The game could not safely back up your profile. Progress may not save. Check free disk space and folder permissions, then reopen the game.")
 
 
 func _warn_conflict() -> void:

@@ -18,7 +18,7 @@ const RATINGS := {
 	"owen": [4, 5, 3, 3, 5, 4, 3, 3, 5, 4, 3],
 	"jonathan": [4, 4, 5, 4, 3, 3, 4, 4, 4, 4, 6],
 }
-const NEW_ARENAS := ["blossoms", "caldera", "glacier", "reeds", "tide", "aurora", "mist", "canyon", "bridge", "citadel", "harbor", "palace"]
+const NEW_ARENAS := ["blossoms", "caldera", "glacier", "reeds", "tide", "aurora", "mist", "canyon", "bridge", "citadel", "harbor", "palace", "market", "observatory", "skyline"]
 
 var fails := 0
 var checks := 0
@@ -221,9 +221,9 @@ func _solo(ids: PackedStringArray) -> void:
 		if selected in NEW_ARENAS:
 			var data: Dictionary = n("Content").call("arena", selected)
 			var dir: String = n("Content").call("arena_dir", selected)
-			ok(data.has("thumbnail") and ResourceLoader.exists(dir.path_join(data["thumbnail"])), "solo: %s has a stage preview" % selected)
+			ok(data.has("thumbnail") and setup.call("_arena_art", dir.path_join(data["thumbnail"])) is Texture2D, "solo: %s has a stage preview" % selected)
 		await key(KEY_RIGHT)
-	ok(arenas.size() == 19 and Array(arenas).all(func(id: String) -> bool: return seen.has(id)) and NEW_ARENAS.all(func(id: String) -> bool: return seen.has(id)), "solo: all nineteen arenas are selectable")
+	ok(arenas.size() == 22 and Array(arenas).all(func(id: String) -> bool: return seen.has(id)) and NEW_ARENAS.all(func(id: String) -> bool: return seen.has(id)), "solo: all 22 arenas are selectable")
 	var cfg: Dictionary = s.call("build_config")
 	ok(cfg["mode"] == "solo" and cfg["difficulty"] == "hard" and cfg["players"].size() == 2 and cfg["players"][1]["kind"] == "cpu", "solo: match config is complete")
 	ok(JSON.parse_string(JSON.stringify(cfg)) is Dictionary, "solo: match config is JSON safe")
@@ -241,9 +241,9 @@ func _mouse() -> void:
 	await create_timer(0.9).timeout
 	ok(int(s.get("step")) == 1, "mouse: opponent click opens the arena step")
 	var setup: Control = s.get("_setup")
-	var furthest: String = n("Content").call("arena_ids")[18]
+	var furthest: String = n("Content").call("arena_ids")[-1]
 	var last: int = (setup.get("_arenas") as PackedStringArray).find(furthest)
-	for page in 8:
+	for page in setup.call("page_count"):
 		if (setup.call("_arena_rect", last) as Rect2).has_area():
 			break
 		await click(setup, (setup.call("_page_rect", true) as Rect2).get_center())

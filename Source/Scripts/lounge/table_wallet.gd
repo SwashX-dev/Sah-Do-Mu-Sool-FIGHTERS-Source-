@@ -58,6 +58,18 @@ func active() -> Dictionary:
 	return value.duplicate(true) if value is Dictionary else {}
 
 
+func limit() -> int:
+	return int(_ledger().get("limit", Rules.DEFAULT_LIMIT))
+
+
+func free_play() -> bool:
+	return _ledger().get("free_play", true) == true
+
+
+func has_receipt(round_key: String) -> bool:
+	return not _receipt(_ledger(), round_key).is_empty()
+
+
 func session_id() -> String:
 	return str(_ledger().get("session", ""))
 

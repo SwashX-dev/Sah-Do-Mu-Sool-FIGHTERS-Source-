@@ -5,7 +5,7 @@ extends RefCounted
 const C := preload("res://Scripts/sim/sim_const.gd")
 
 ## Raise when any message, packet or signaling format changes.
-const PROTOCOL := 3 # Six seats, host relay, teams, gear, lounge and expanded snapshots.
+const PROTOCOL := 4 # 3: six seats, host relay, teams, gear, lounge and expanded snapshots. 4: the welcome names the running match.
 const DEFAULT_SETTINGS := {"stocks": 3, "time": 420, "arena": "dojo", "balanced": false, "weapons": true, "weapon_interval": 20,
 	"ultimates": true, "bonuses": true, "friendly_fire": false, "difficulty": "normal"}
 const WEAPON_INTERVALS := [10, 20, 30]
@@ -210,6 +210,9 @@ static func validate(data: Variant, schema: Dictionary) -> Dictionary:
 		if not is_int(data.get("phase", 4), 0, 6):
 			return {}
 		out["phase"] = int(data.get("phase", 4))
+		if not is_int(data.get("mid", 0), 0, 65535):
+			return {}
+		out["mid"] = int(data.get("mid", 0))
 	if t == "votes":
 		var votes: Variant = data.get("votes")
 		if not (votes is Array) or votes.size() > MAX_PLAYERS:

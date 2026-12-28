@@ -35,6 +35,27 @@ func run() -> void:
 			directional_attacks(id, {"weapon": weapon})
 	short_target_contacts()
 	duration_and_buff()
+	skipping_thrust()
+
+
+# Against a distant target there is no hitstop to mask early landing.
+func skipping_thrust() -> void:
+	for rarity: String in content.rarity_ids():
+		var sim := make(["logan", "noel"], {"arena": "courtyard", "rarity": rarity})
+		sim.S[C.H.PHASE] = C.Ph.FIGHT
+		place(sim, 0, -150, 1)
+		place(sim, 1, 530, -1)
+		put(sim, 0, C.F.WEAPON, 1)
+		go(sim, INPUTS.light_side)
+		var move := sim.move_def(0)
+		var hit: Dictionary = move.hits[0]
+		var frames := 0
+		for tick in int(hit.to) + 1:
+			if not sim.debug_boxes(0).hit.is_empty():
+				frames += 1
+			go(sim, 0)
+		check(move.id == "weapon_light_side" and frames == int(hit.to) - int(hit.from) + 1,
+			"Logan %s keeps all active frames of Skipping Thrust before landing (%d)" % [rarity, frames])
 
 
 func duel(id: String, gap: int, rarity: String = "standard", gear: Dictionary = {}, opponent: String = "noel") -> MatchSim:

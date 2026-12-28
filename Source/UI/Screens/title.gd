@@ -20,8 +20,8 @@ func _ready() -> void:
 	v.add_child(_prompt)
 	add_child(v)
 	var ver := T.label("Version " + Content.game_version(), &"small", T.PAPER_DIM)
-	if Content.game_version() == "1.1.1":
-		ver.text = "The Expansion & Customization Update   /   " + ver.text
+	if Content.game_version() == "1.1.2":
+		ver.text = "Completion & Stability Update   /   " + ver.text
 	# On the left, clear of the painted fighters.
 	ver.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT)
 	ver.grow_vertical = Control.GROW_DIRECTION_BEGIN

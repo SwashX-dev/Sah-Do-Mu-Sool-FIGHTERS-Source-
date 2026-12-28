@@ -31,6 +31,8 @@ const MAX_PAD_PROFILES := 12
 const MAX_EVENTS := 3
 const DOUBLE_TAP_TICKS := 14
 const CHARGE_TOGGLE_TICKS := 70
+## The default gamepad profile and the Controls tab share these values. Other profiles keep their own.
+const SHARED_OPTIONS: Array[String] = ["stick_deadzone", "trigger_deadzone", "run_threshold", "rumble_strength"]
 const PROFILES: Array[String] = ["kb_solo", "kb1", "kb2", "pad"]
 const PROFILE_NAMES := {"kb_solo": "Keyboard", "kb1": "Keyboard left", "kb2": "Keyboard right", "pad": "Gamepad"}
 const ACTIONS: Array[String] = [
@@ -121,6 +123,12 @@ func _ready() -> void:
 	var settings := get_node_or_null("/root/Settings")
 	if settings != null:
 		settings.connect("changed", _on_setting_changed)
+		# Older saves kept a second copy of these values, which left the Controls tab without effect.
+		var stored: Dictionary = (_profile_options.get("pad", {}) as Dictionary).duplicate()
+		for key: String in SHARED_OPTIONS:
+			if stored.has(key):
+				settings.call("set_value", key, stored[key])
+				_drop_default_option(key)
 		_read_settings(settings)
 	# This signal comes before any screen can consume the event, so a key release is never missed.
 	get_tree().root.window_input.connect(handle_event)
@@ -158,8 +166,21 @@ func _clear_slot_state(slot: int) -> void:
 	_tap_age[slot] = 99
 
 
-func _on_setting_changed(_key: String, _value: Variant) -> void:
+func _on_setting_changed(key: String, _value: Variant) -> void:
+	if key in SHARED_OPTIONS:
+		_drop_default_option(key)
 	_read_settings(get_node("/root/Settings"))
+
+
+func _drop_default_option(key: String) -> void:
+	var options: Dictionary = _profile_options.get("pad", {})
+	if not options.has(key):
+		return
+	options = options.duplicate()
+	options.erase(key)
+	_profile_options["pad"] = options
+	if dir != "" and not save_bindings():
+		save_failed.emit()
 
 
 func _read_settings(settings: Node) -> void:
@@ -365,13 +386,31 @@ func handle_event(event: InputEvent) -> void:
 		var motion := event as InputEventJoypadMotion
 		if not _pads.has(motion.device) or not is_finite(motion.axis_value):
 			return
-		_observed_state(motion.device)["axes"][int(motion.axis)] = clampf(motion.axis_value, -1.0, 1.0)
+		var axes: Dictionary = _observed_state(motion.device)["axes"]
+		var before := float(axes.get(int(motion.axis), 0.0))
+		axes[int(motion.axis)] = clampf(motion.axis_value, -1.0, 1.0)
 		if absf(motion.axis_value) > 0.5:
 			_note_pad(motion.device)
+		if motion.axis in [JOY_AXIS_TRIGGER_LEFT, JOY_AXIS_TRIGGER_RIGHT] and motion.axis_value > before:
+			_latch_trigger(motion.device, int(motion.axis), before, motion.axis_value)
 	elif event is InputEventMouseButton:
 		_note_kind(false)
 	elif event is InputEventMouseMotion and (event as InputEventMouseMotion).relative.length_squared() > 9.0:
 		_note_kind(false)
+
+
+## Block and dodge sit on the triggers by default. A quick tap must count there too, as it does on a button.
+func _latch_trigger(id: int, axis: int, before: float, now: float) -> void:
+	var slot := slot_of_pad(id)
+	if slot < 0:
+		return
+	var profile := str(_pads[id].get("profile", "pad"))
+	var dead := float(pad_options(profile)["trigger_deadzone"])
+	if before > dead or now <= dead:
+		return
+	for entry: Array in _compiled[profile]["triggers"]:
+		if int(entry[0]) == axis:
+			_add_latch(slot, int(entry[1]))
 
 
 func _add_latch(slot: int, bits: int) -> void:
@@ -457,6 +496,11 @@ func use_single_player_devices() -> void:
 	for slot in range(MAX_SLOTS - 1, -1, -1):
 		if not _slots[slot].is_empty():
 			_set_slot(slot, {})
+	_equipped.fill(0)
+	if _active_keyboard != "kb_solo":
+		_active_keyboard = "kb_solo"
+		apply_menu_bindings()
+		prompts_changed.emit()
 
 
 ## Gives a device to a slot. An empty dictionary frees the slot. A device that another slot holds moves here.
@@ -602,6 +646,8 @@ func add_pad(id: int, pad_name: String, guid: String, vendor: int = 0, product: 
 
 
 func remove_pad(id: int) -> void:
+	# Player one normally has no assigned device. Losing the controller they are playing with still counts.
+	var in_use := _slots[0].is_empty() and _auto_pad == id and _last_pad == id and _gamepad_last
 	_pads.erase(id)
 	_pad_state.erase(id)
 	if _last_pad == id:
@@ -610,6 +656,9 @@ func remove_pad(id: int) -> void:
 		_auto_pad = _first_free_pad()
 		if _slots[0].is_empty():
 			device_changed.emit(0, assigned(0))
+	if in_use:
+		_clear_slot_state(0)
+		device_lost.emit(0)
 	for slot: int in MAX_SLOTS:
 		if not _slots[slot].is_empty() and _slots[slot]["type"] == "pad" and _slots[slot]["id"] == id:
 			_slots[slot]["connected"] = false
@@ -1064,6 +1113,39 @@ func create_pad_profile(title: String, source: String = "pad") -> String:
 	return id
 
 
+## Removes a saved profile. Controllers that used it return to the default gamepad layout.
+func delete_pad_profile(profile: String) -> bool:
+	if not _profile_names.has(profile) or not _bindings.has(profile):
+		return false
+	var before: Array[Dictionary] = [_bindings.duplicate(), _profile_names.duplicate(), _profile_options.duplicate(), _device_profiles.duplicate()]
+	_bindings.erase(profile)
+	_profile_names.erase(profile)
+	_profile_options.erase(profile)
+	for guid: String in _device_profiles.keys():
+		if _device_profiles[guid] == profile:
+			_device_profiles.erase(guid)
+	if dir != "" and not save_bindings():
+		_bindings = before[0]
+		_profile_names = before[1]
+		_profile_options = before[2]
+		_device_profiles = before[3]
+		save_failed.emit()
+		return false
+	for id: int in _pads:
+		if _pads[id]["profile"] == profile:
+			_pads[id]["profile"] = "pad"
+	var moved: Array[int] = []
+	for slot: int in MAX_SLOTS:
+		if _slots[slot].get("profile", "") == profile:
+			_slots[slot]["profile"] = "pad"
+			moved.append(slot)
+	_bindings_updated()
+	for slot: int in moved:
+		device_changed.emit(slot, assigned(slot))
+	pads_changed.emit()
+	return true
+
+
 func set_pad_profile(id: int, profile: String) -> bool:
 	if not _pads.has(id) or not _bindings.has(profile) or not is_pad_profile(profile):
 		return false
@@ -1117,6 +1199,12 @@ func set_pad_option(profile: String, key: String, value: Variant) -> bool:
 	var clean := _clean_options({key: value})
 	if clean.is_empty():
 		return false
+	var settings := get_node_or_null("/root/Settings") if is_inside_tree() else null
+	if profile == "pad" and key in SHARED_OPTIONS and settings != null:
+		settings.call("set_value", key, clean[key])
+		_drop_default_option(key)
+		_bindings_updated()
+		return true
 	var previous := _profile_options.duplicate(true)
 	var options: Dictionary = _profile_options.get(profile, {}).duplicate()
 	options.merge(clean, true)
@@ -1295,8 +1383,9 @@ static func _key_label(code: int, location: int) -> String:
 		return "Num %d" % (code - KEY_KP_0)
 	if code == KEY_KP_ENTER:
 		return "Num Enter"
-	if code == KEY_KP_ADD:
-		return "Num +"
+	var pad_keys := {KEY_KP_ADD: "Num +", KEY_KP_SUBTRACT: "Num -", KEY_KP_MULTIPLY: "Num *", KEY_KP_DIVIDE: "Num /", KEY_KP_PERIOD: "Num ."}
+	if pad_keys.has(code):
+		return pad_keys[code]
 	if code in LOCATED_KEYS:
 		var key_name := OS.get_keycode_string(code)
 		if code == KEY_META and OS.get_name() == "macOS":

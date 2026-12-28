@@ -10,7 +10,8 @@ func _initialize() -> void:
 	_versions()
 	_urls()
 	_manifest()
-	_expansion_manifest()
+	_release_manifest("1.1.1", "Sah Do Mu Sool: FIGHTERS — The Expansion & Customization Update", ["1.0.0", "1.1.0"])
+	_release_manifest("1.1.2", "Sah Do Mu Sool: FIGHTERS — Completion & Stability Update", ["1.0.0", "1.1.0", "1.1.1"])
 	quit(1 if _failed else 0)
 
 
@@ -21,7 +22,7 @@ func _check(ok: bool, what: String) -> void:
 
 func _versions() -> void:
 	var ordered: Array[String] = ["0.9.9", "1.0.0-alpha", "1.0.0-alpha.1", "1.0.0-alpha.beta", "1.0.0-beta.2",
-		"1.0.0-beta.11", "1.0.0", "1.0.1", "1.0.10", "1.1.0", "1.1.1", "1.2.0", "2.0.0", "10.0.0"]
+		"1.0.0-beta.11", "1.0.0", "1.0.1", "1.0.10", "1.1.0", "1.1.1", "1.1.2", "1.2.0", "2.0.0", "10.0.0"]
 	var ok := true
 	for i in ordered.size():
 		for j in ordered.size():
@@ -54,23 +55,22 @@ func _manifest() -> void:
 		_check(Feed.parse_manifest(JSON.stringify(copy).to_utf8_buffer(), "windows").has("error"), "refused: %s" % change)
 
 
-func _expansion_manifest() -> void:
-	var title := "Sah Do Mu Sool: FIGHTERS — The Expansion & Customization Update"
-	var base := {"schema": 1, "version": "1.1.1", "minimum_version": "1.1.1", "title": title,
-		"notes": title + "\n\nTen fighters and nineteen maps.", "files": {
+func _release_manifest(version: String, title: String, clients: Array) -> void:
+	var base := {"schema": 1, "version": version, "minimum_version": version, "title": title,
+		"notes": title + "\n\nRelease details.", "files": {
 			"windows": {"name": "SahDoMuSoolFighters-Windows.zip", "size": 320000000, "sha256": "b".repeat(64)},
 			"macos": {"name": "SahDoMuSoolFighters-macOS.zip", "size": 350000000, "sha256": "c".repeat(64)},
 		}}
-	_check(title.length() <= 64, "the release title fits the 1.1.0 update prompt")
+	_check(title.length() <= 64, "the release title fits the previous update prompts")
 	for platform: String in ["windows", "macos"]:
 		var parsed := Feed.parse_manifest(JSON.stringify(base).to_utf8_buffer(), platform)
-		_check(not parsed.has("error") and parsed.get("version") == "1.1.1", platform + " accepts the expansion manifest")
-		_check(parsed.get("minimum_version") == "1.1.1", platform + " requires matching online versions")
+		_check(not parsed.has("error") and parsed.get("version") == version, platform + " accepts the " + version + " manifest")
+		_check(parsed.get("minimum_version") == version, platform + " requires matching online versions")
 		_check(str(parsed.get("notes", "")).get_slice("\n", 0) == title, platform + " preserves the title for old clients")
 		_check(parsed.get("name") == base.files[platform].name, platform + " keeps its established package name")
-		for previous: String in ["1.0.0", "1.1.0"]:
+		for previous: String in clients:
 			_check(Feed.compare_versions(str(parsed.get("version", "")), previous) > 0 and
 				Feed.compare_versions(str(parsed.get("minimum_version", "")), previous) > 0,
-				"v%s discovers 1.1.1 and requires it for online play (%s)" % [previous, platform])
-		_check(Feed.compare_versions(str(parsed.get("version", "")), "1.1.1") == 0,
-			platform + " does not offer 1.1.1 to itself")
+				"v%s discovers %s and requires it for online play (%s)" % [previous, version, platform])
+		_check(Feed.compare_versions(str(parsed.get("version", "")), version) == 0,
+			platform + " does not offer " + version + " to itself")

@@ -8,10 +8,14 @@ Only the compressed fitted atlases under `Source/Assets/Outfits` ship in the gam
 frame/belt metadata. Every fitted pose has saved anatomical landmarks in `rigs`.
 The fit follows shoulders, elbows, wrists, hips, knees and ankles through inverted
 kicks, deep crouches and bows. It segments cloth, face/hair, hands, colored
-insignia, the belt and painted weapon pixels. Sleeveless cuts remove the original
-sleeve silhouette and fit the painted anatomy to that fighter's own arm bones.
-T-shirt cuts retain the upper sleeve. Torso-local UVs fit fabrics, lapels, hood
-folds, pockets, zipper, neck openings, armholes, raglan panels and stitched trim.
+insignia, the belt and painted weapon pixels. No pixel of the painted outline is
+ever added or removed: every outfit has the alpha channel of its source atlas, and
+`--check` fails if one differs. The tank, the sleeveless uniform and the T-shirt are
+therefore worn over a long undersleeve in a second colour, on every fighter and in
+every pose. Ink lines in the painting separate sleeve, body and leg. Kyle is painted
+in a stand collar, so his uniforms get an open neck and a crossed lapel band, and his
+tank and T-shirt a round neck. Torso-local UVs fit collars, hood cords, pockets,
+zipper and trim.
 The resulting full sprite is baked; the game never places a flat jacket over it.
 
 The ten common outfits share these source paintings. Kyle's original quarter-zip
