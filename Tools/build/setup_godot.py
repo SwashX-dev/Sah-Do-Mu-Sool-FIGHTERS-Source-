@@ -11,6 +11,8 @@ import os
 import stat
 import subprocess
 import sys
+import time
+import urllib.error
 import urllib.request
 import zipfile
 from pathlib import Path
@@ -30,7 +32,19 @@ def fetch(name: str, folder: Path) -> Path:
     target = folder / name
     if not target.exists():
         print("downloading", name, flush=True)
-        urllib.request.urlretrieve(BASE + name, target)
+        partial = target.with_suffix(target.suffix + ".part")
+        for attempt in range(4):
+            try:
+                urllib.request.urlretrieve(BASE + name, partial)
+                partial.replace(target)
+                break
+            except (urllib.error.URLError, TimeoutError, ConnectionError) as exc:
+                partial.unlink(missing_ok=True)
+                if attempt == 3 or (isinstance(exc, urllib.error.HTTPError)
+                                    and exc.code < 500 and exc.code not in (408, 429)):
+                    raise
+                print("Temporary download failure, retrying", name, flush=True)
+                time.sleep(2 ** (attempt + 1))
     digest = hashlib.sha512()
     with open(target, "rb") as f:
         for block in iter(lambda: f.read(1 << 20), b""):

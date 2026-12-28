@@ -54,6 +54,7 @@ var app: Node
 var key_pilot: Pilot
 var key_session: Session
 var key_held := 0
+var backed_out := 0
 
 
 func _initialize() -> void:
@@ -633,6 +634,11 @@ func _keyboard(rows: Array) -> void:
 	physics_frame.connect(_press_fight_keys)
 	var cleared := 0
 	var from_row: Array[String] = []
+	# The older file these chapters start from may already hold later answers.
+	for row: Dictionary in rows:
+		if row.get("choice", {}).get("when") == "after" and save.profile.story.get("flags") is Dictionary:
+			save.profile.story.flags.erase(row.choice.flag)
+	_check(save.commit(), "flags")
 	app.goto(&"story")
 	await _settle()
 	if not _check(app.current == &"story", "campaign did not open"):
@@ -699,7 +705,7 @@ func _keyboard(rows: Array) -> void:
 	physics_frame.disconnect(_press_fight_keys)
 	Engine.physics_ticks_per_second = 60
 	Engine.max_physics_steps_per_frame = 6
-	print("KEYBOARD wins=", cleared, "/", rows.size(), " next=", Story.next_id(), " flags=", save.profile.story.get("flags"), " extra_enter=", from_row)
+	print("KEYBOARD wins=", cleared, "/", rows.size(), " next=", Story.next_id(), " flags=", save.profile.story.get("flags"), " extra_enter=", from_row, " choices_reopened=", backed_out)
 	_check(cleared == rows.size(), "not every mission was cleared with the keyboard")
 
 
@@ -735,6 +741,8 @@ func _trial_with_keys() -> void:
 
 ## Enter through the lines. The last option of a question is reached with the down arrow.
 func _read_with_keys(screen: Node, row: Dictionary) -> void:
+	if screen._conversation.visible and screen._epilogue and not screen._question().is_empty():
+		await _back_out_of_choice(screen, row)
 	for n in 60:
 		if app.current != &"story" or app._busy or not is_instance_valid(screen) or not screen._conversation.visible:
 			return
@@ -751,6 +759,22 @@ func _read_with_keys(screen: Node, row: Dictionary) -> void:
 		else:
 			await _key(KEY_ENTER)
 	_check(false, "conversation never ended")
+
+
+## Escape before the question asks it instead of dropping it. A second one may leave, and Read Dialogue asks again.
+func _back_out_of_choice(screen: Node, row: Dictionary) -> void:
+	var key: String = row.choice.flag
+	_check(not Story.answered(key), "answered before the question")
+	await _key(KEY_ESCAPE)
+	if not _check(screen._conversation.visible and screen._choice_box.visible and not Story.answered(key), "Escape skipped the choice"):
+		return
+	await _key(KEY_ESCAPE)
+	_check(app.current == &"story" and not screen._conversation.visible and not Story.answered(key) and screen._mission.id == row.id and screen._play.has_focus(), "a second Escape did not lead back to the list")
+	await _key(KEY_LEFT)
+	_check(screen._read.has_focus(), "Read Dialogue cannot be reached with the arrow keys")
+	await _key(KEY_ENTER)
+	if _check(screen._conversation.visible and screen._epilogue and not screen._question().is_empty(), "Read Dialogue does not ask an unanswered choice again"):
+		backed_out += 1
 
 
 func _settle() -> void:
