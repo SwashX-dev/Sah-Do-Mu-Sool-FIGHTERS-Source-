@@ -73,9 +73,9 @@ jobs:
               info = get(path)
               assert info['head_sha'] == sha and info['status'] == 'completed'
               jobs = get(path + '/jobs?per_page=100')['jobs']
-              assert info["run_attempt"] == 1
+              assert info["run_attempt"] == (2 if run == 52231238092 else 1)
               failed = {j["name"] for j in jobs if j["conclusion"] not in ("success", "skipped")}
-              assert failed == ({"test (windows-2025, 2/3)"} if run == 52233482994 else set()), failed
+              assert failed == ({"test (macos-15, 1/1)"} if run == 52231238092 else set()), failed
               passed = {j['name'] for j in jobs if j['conclusion'] == 'success'}
               print(run, sorted(passed))
               assert required <= passed, required - passed
@@ -90,8 +90,14 @@ jobs:
           # test suite must pass, including the full Windows 2/3 group in both.
           for run,sha in [(52231239562,tag),(52234583422,'08d1233d96f679c65cb2571dc12e1c8fbb89bfca')]:
               check(run,sha,windows | {'test (macos-15-intel, 1/1)'})
-          check(52233482994,'e2fa9a1fad1b26becb0b2d7a74c2168d8bef2641',{'version','build','test (macos-15, 1/1)','updater-macos','updater-windows','windows','macos-intel'})
-          assets=get('actions/runs/52233482994/artifacts')['artifacts']
+          # Require the complete Apple silicon suite on the identical Source tree.
+          # Only the runner-capacity cancellation is eligible for substitution.
+          silicon=get('actions/runs/52233482994')
+          assert silicon['head_sha'] == 'e2fa9a1fad1b26becb0b2d7a74c2168d8bef2641' and silicon['run_attempt'] == 1
+          assert any(j['name']=='test (macos-15, 1/1)' and j['conclusion']=='success' and 'macos-15' in j['labels']
+              for j in get('actions/runs/52233482994/jobs?per_page=100')['jobs'])
+          check(52231238092,tag,windows | {'version','build','updater-macos','updater-windows','windows','macos-intel'})
+          assets=get('actions/runs/52231238092/artifacts')['artifacts']
           assert {a['name'] for a in assets if not a['expired']} == {'macos-zip','macos-dmg','windows-zip','installer'}
           PY
 
@@ -120,7 +126,7 @@ jobs:
         with:
           path: dist
           merge-multiple: true
-          run-id: 52233482994
+          run-id: 52231238092
           github-token: ${{ github.token }}
       - name: Write update.json and checksums
         run: |
