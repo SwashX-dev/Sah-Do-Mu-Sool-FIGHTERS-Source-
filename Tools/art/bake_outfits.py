@@ -15,6 +15,7 @@ import hashlib
 import json
 import math
 import os
+from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 import sys
 import numpy as np
@@ -230,6 +231,28 @@ def shadow_skin(rgba, L, belt, unit, nearhead, down, rig):
     return out | (scrap & grow(out, int(unit*.02)))
 
 
+def warm_scraps(garment, tint, yellow, r, bare, hair, nearhead, unit, weapon):
+    """Fingers, toes and curls in deep shadow are as dark as the cloth, but still red brown where cloth is grey."""
+    out = np.zeros(garment.shape, bool); own = tint[garment & (r < 130)]      # some uniforms are painted a little warm themselves
+    least = float(np.clip(np.percentile(own, 90)+5, 12, 18)) if own.size > 50 else 12.; ratio = tint/np.maximum(r, 1); warm = garment & (tint > least) & (ratio > .40)
+    dense = garment & (soft(warm, 1.4)/np.maximum(soft(garment, 1.4), .05) > .5) & (nearhead < unit*.24); n, lab, st, _ = cv2.connectedComponentsWithStats(dense.astype(np.uint8)); touch = np.unique(lab[dense & grow(hair, 4)])
+    out |= np.isin(lab, [i for i in touch if i and st[i, 4] >= 6])                      # hair hanging over the collar
+    vivid = garment & (tint > max(24, least*2)) & (ratio > .22) & (yellow > tint*.2)      # lit rims of toes, sword pommels; not the glow of a red patch
+    n, lab, st, _ = cv2.connectedComponentsWithStats(vivid.astype(np.uint8)); touch = np.unique(lab[vivid & grow(bare | hair, 3)]); out |= garment & grow(np.isin(lab, [i for i in touch if i and 5 <= st[i, 4] < unit*unit*.004]), 1) & (tint > least)
+    staff = np.zeros(garment.shape, bool)
+    if weapon is not None and weapon.sum() > 200:
+        out |= garment & grow(weapon, 3) & (tint > 18)
+        p = np.argwhere(weapon)[:, ::-1].astype(np.float32); vx, vy, x0, y0 = cv2.fitLine(p, cv2.DIST_HUBER, 0, .01, .01).ravel(); yy, xx = np.mgrid[:garment.shape[0], :garment.shape[1]]
+        staff = (np.abs((yy-y0)*vx-(xx-x0)*vy) < unit*.022) & ~grow(weapon, 1)          # the dark caps at both ends
+    n, lab, st, _ = cv2.connectedComponentsWithStats((garment & ~out).astype(np.uint8))
+    for i in range(1, n):
+        if st[i, 4] > unit*unit*.004: continue
+        x, y, w, h = st[i, :4]; m = lab[y:y+h, x:x+w] == i
+        t = float(np.median(tint[y:y+h, x:x+w][m])); q = float(np.median(ratio[y:y+h, x:x+w][m]))
+        if (t > least and q > .40) or (t > least*2 and q > .20) or (st[i, 4] < unit*unit*.0016 and staff[y:y+h, x:x+w][m].mean() > .6): out[y:y+h, x:x+w] |= m
+    return out
+
+
 def segmentation(rgba, f, rig, name, cm, ppu, drawn=None):
     """Cloth, skin, hair, belt and badges of one pose, measured in the picture; landmarks only say where things are."""
     h, w = rgba.shape[:2]; yy, xx = np.mgrid[:h, :w].astype(np.float32); grid = np.stack([xx, yy], -1); unit = cm*ppu
@@ -257,7 +280,8 @@ def segmentation(rgba, f, rig, name, cm, ppu, drawn=None):
     if f.get('back') and name.lower() in PRINTED:      # the gold crest on the back is as warm as hair, and lies close to the head
         hair &= (v < unit*.02) | (nearhead < unit*.07); hn, hl, hs, hc = cv2.connectedComponentsWithStats(hair.astype(np.uint8))
         if name.lower() in CURLS and hn > 1:      # near black curls at the nape
-            i = 1+int(hs[1:, 4].argmax()); hair |= solid & ~skin & (v < -unit*.012) & (np.linalg.norm(grid-hc[i], axis=-1) < math.sqrt(hs[i, 4]/math.pi)*1.38)
+            i = 1+int(hs[1:, 4].argmax()); nape = solid & ~skin & (v < -unit*.012) & (np.linalg.norm(grid-hc[i], axis=-1) < math.sqrt(hs[i, 4]/math.pi)*1.38) & (r-b > 7) & (r > b*1.25)      # the collar below them is grey
+            hair |= cv2.morphologyEx(cv2.morphologyEx((nape | hair).astype(np.uint8), cv2.MORPH_CLOSE, ell(2)), cv2.MORPH_OPEN, ell(1)) > 0; hair &= ~skin
     red = (r > 95) & (r > g*1.7) & (r > b*1.5) & solid; blue = (b > r*1.8) & (b > 75) & (chroma > 55) & solid; gold &= (nearhead > unit*.09) & ~skin
     dim = (r > 60) & (r > g*1.55) & (r > b*1.3) & (lum < 95) & (u > -sw*.6) & (u < sw*.6) & (v > unit*.03) & (v < length*.7) & ~grow(skin, 5) & ~grow(red | blue, 6) & solid; dim = cv2.morphologyEx(dim.astype(np.uint8), cv2.MORPH_OPEN, ell(2)) > 0      # a flag in shadow
     seeds = cv2.morphologyEx((red | blue).astype(np.uint8), cv2.MORPH_OPEN, ell(1)) > 0
@@ -298,7 +322,9 @@ def segmentation(rgba, f, rig, name, cm, ppu, drawn=None):
     for hp, kn, an in ((23, 25, 27), (24, 26, 28)): legs |= np.minimum(segd(grid, L[hp]+(L[kn]-L[hp])*.3, L[kn])[0], segd(grid, L[kn], L[an])[0]) < unit*.055
     for poly in rig.get('preserve', []): garment &= mask_poly((h, w), poly) < .5
     if '_weapon_mask' in rig: garment &= ~rig['_weapon_mask']
-    for poly in f.get('weapon_regions', []): garment &= mask_poly((h, w), poly) < .01
+    if not mono: garment &= ~warm_scraps(garment, r-b, g-b, r, skin | gold, hair, nearhead, unit, rig.get('_weapon_mask'))
+    exact = rig.get('_weapon_mask'); exact = grow(exact, 2) if exact is not None and exact.sum() > 200 else True      # the drawn regions are wider than the weapon
+    for poly in f.get('weapon_regions', []): garment &= (mask_poly((h, w), poly) < .01) | ~(exact & solid)
     # open neck: skin between the head and the chest, never a fist held in front of it
     fists = np.zeros((h, w), bool)
     for a_, b_ in ((15, 19), (16, 20), (15, 17), (16, 18), (13, 15), (14, 16)): fists |= segd(grid, L[a_], L[b_])[0] < unit*.030
@@ -466,7 +492,11 @@ def dress(name, crop, f, rig, cm, ppu, materials, wanted):
     return {o: paint(crop, seg, o, materials, joints) for o in wanted}
 
 
-def bake(name,args,fitter,materials):
+def dress_job(job):
+    cv2.setNumThreads(1); return dress(*job)
+
+
+def bake(name,args,fitter,materials,pool=None):
     name=name.capitalize(); directory=ROOT/'Source/Characters'/name/'sprites'
     character=directory.parent/'character.json'
     if not (directory/'sprites.json').exists():
@@ -479,6 +509,7 @@ def bake(name,args,fitter,materials):
     manifest={'schema':1,'version':VERSION,'character':name.lower(),'outfits':{},'sources':{},'poses':0,'fallbacks':[]}
     thumbnails={key:[] for key in OUTFITS}
     target=OUT/name.lower(); target.mkdir(parents=True,exist_ok=True)
+    before=target/'manifest.json'; before=json.loads(before.read_text()) if args.sheets and before.exists() else {}
     for path,frames,ppu in source_sets(directory):
         content=path.read_bytes(); stamp=digest(content)
         source=np.array(Image.open(path).convert('RGBA'))
@@ -510,19 +541,31 @@ def bake(name,args,fitter,materials):
             order.append((anim,index,f,crop,fitted))
             manifest['poses']+=1
         write_json(rigfile,rigs)
+        keep=bool(args.sheets) and path.stem not in args.sheets      # this sheet stays as it was baked
+        if keep:
+            files={o:target/o/path.name for o in selected}
+            if before.get('version')!=VERSION or before.get('sources',{}).get(path.name)!=stamp or not all(p.exists() for p in files.values()):
+                raise RuntimeError(f'{name} {path.name} is out of date too; bake it as well')
+            if args.preview: atlases={o:np.array(Image.open(p).convert('RGBA')) for o,p in files.items()}
+        else:
+            work={}
+            for anim,index,f,crop,fitted in order: work.setdefault((tuple(f['rect']),tuple(f['belt']),f.get('back',False)),(name,crop,f,fitted,cm,ppu,materials,selected))
+            rendered=dict(zip(work,(pool.map(dress_job,work.values()) if pool else map(dress_job,work.values()))))
         for anim,index,f,crop,fitted in order:
             identity=(tuple(f['rect']),tuple(f['belt']),f.get('back',False)); x,y,w,h=f['rect']
-            if identity not in rendered: rendered[identity]=dress(name,crop,f,fitted,cm,ppu,materials,selected)
-            looks=rendered[identity]
-            for o in selected: atlases[o][y:y+h,x:x+w]=looks[o]
+            if keep: looks={o:atlases[o][y:y+h,x:x+w].copy() for o in selected}
+            else:
+                looks=rendered[identity]
+                for o in selected: atlases[o][y:y+h,x:x+w]=looks[o]
             pick=0 if anim in ('idle','armed') else (2 if anim in ('run','heavy_down','victory') else 1)
             if anim in PREVIEW and index==pick:
                 for o in selected: thumbnails[o].append((anim,Image.fromarray(looks[o])))
         for outfit,atlas in atlases.items():
+            manifest['outfits'].setdefault(outfit,{})[path.name]=f'{outfit}/{path.name}'
+            if keep: continue
             dest=target/outfit/path.name; dest.parent.mkdir(parents=True,exist_ok=True)
             replace_file(dest,lambda p: Image.fromarray(atlas).save(p,'WEBP',quality=84,method=4,exact=True))
-            manifest['outfits'].setdefault(outfit,{})[path.name]=f'{outfit}/{path.name}'
-        print(f'{name} {path.name}: fitted {len(frames)} poses x {len(selected)} costumes',flush=True)
+        if not keep: print(f'{name} {path.name}: fitted {len(frames)} poses x {len(selected)} costumes',flush=True)
     write_json(target/'manifest.json',manifest)
     if args.preview:
         pv=ROOT/'build/outfit_preview'; pv.mkdir(parents=True,exist_ok=True)
@@ -571,6 +614,8 @@ def main():
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--characters',nargs='+')
     parser.add_argument('--all',action='store_true')
+    parser.add_argument('--sheets',nargs='+',help='bake only these sheets (atlas_2 weapon); the others must be current')
+    parser.add_argument('--jobs',type=int,default=1,help='poses dressed at the same time')
     parser.add_argument('--model',type=Path)
     parser.add_argument('--check',action='store_true')
     parser.add_argument('--preview',action='store_true')
@@ -579,7 +624,11 @@ def main():
     cv2.setNumThreads(1)
     if args.check: return 0 if check(names) else 1
     fitter=PoseFitter(args.model); materials=load_materials()
-    for name in names: bake(name,args,fitter,materials)
+    pool=ProcessPoolExecutor(args.jobs) if args.jobs>1 else None
+    try:
+        for name in names: bake(name,args,fitter,materials,pool)
+    finally:
+        if pool: pool.shutdown()
     return 0
 
 

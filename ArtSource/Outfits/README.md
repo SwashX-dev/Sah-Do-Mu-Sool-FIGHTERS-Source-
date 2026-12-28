@@ -27,9 +27,13 @@ one bake. Rarity is layered by the existing body/effect renderer after clothing.
 Reproduce checked-in fits (Python 3.10+, NumPy, Pillow, OpenCV):
 
 ```
-python Tools/art/bake_outfits.py --all --preview
+python Tools/art/bake_outfits.py --all --jobs 6 --preview
 python Tools/art/bake_outfits.py --all --check
 ```
+
+`--jobs` dresses several poses at the same time. After an override for a single
+sheet, `--characters Owen --sheets atlas_2` bakes that sheet only; it refuses if
+another sheet of the fighter is out of date.
 
 For newly painted character/weapon poses, also install `mediapipe` and pass a
 local `pose_landmarker_full.task` to `--model`. The official model is available at
@@ -42,7 +46,11 @@ the exact weapon mask is available. Painted `weapon_regions` are also honored.
 
 Artist corrections can be placed in `overrides/<character>.json`: each key is
 `atlas_0/idle/0` or `weapon/armed/0`, with `landmarks` (33 `[x,y,visibility]`
-entries) or `preserve` (frame-local polygon arrays). `needs_review: false` marks
+entries), `points` (single joints, `{"13": [x, y]}`) or `preserve` (frame-local
+polygon arrays that keep the original paint). `belt_line` places a black belt that
+the ink lines do not reveal (`{"half": 4.5, "points": [[x, y], ...]}`), and
+`belt: false` says it is hidden in that pose. A belt that is neither found nor
+placed is dyed with the cloth, so check the white uniform after new art. `needs_review: false` marks
 an inspected contour fallback. The manifest lists every fallback explicitly.
 Review contact sheets are written only to `build/outfit_preview`.
 
