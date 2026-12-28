@@ -46,6 +46,7 @@ func close() -> void:
 	net.lobby_changed.disconnect(_lobby)
 	if host:
 		net.set_minigame_locked(false)
+	net.minigame_playing = false
 	current = null
 	net = null
 
@@ -133,6 +134,7 @@ func start() -> bool:
 
 func _begin(seed_value: int) -> void:
 	current = Game.new(mode,seats,teams,seed_value)
+	net.minigame_playing = true
 	_inputs.fill(0)
 	_expires.fill(0)
 	_buttons = 0
@@ -141,6 +143,7 @@ func _begin(seed_value: int) -> void:
 
 func _cancel() -> void:
 	current = null
+	net.minigame_playing = false
 	if host:
 		net.set_minigame_locked(false)
 	cancelled.emit()
@@ -150,6 +153,7 @@ func _finish() -> void:
 	var ended := current
 	_ended = revision
 	current = null
+	net.minigame_playing = false
 	_agreed = 0
 	ready_mask = 0
 	if host:

@@ -153,6 +153,7 @@ var _slot := 0
 var _lounge := false
 var _minigames := false
 var _minigame_locked := false # host admission gate, reconnects still allowed
+var minigame_playing := false # set by the room adapter on every player's side while a round runs
 var _peers: Dictionary = {} # slot -> authenticated human link, reconnect identity and timers
 var _attempts: Dictionary = {} # host handshake nonce -> independent connection attempt
 var _pending: Dictionary = {} # opened link -> attempt, awaiting hello
@@ -1757,6 +1758,7 @@ func _reset() -> void:
 	_lounge = false
 	_minigames = false
 	_minigame_locked = false
+	minigame_playing = false
 	_multi = false
 	_slot = 0
 
@@ -1944,7 +1946,7 @@ func send_lounge(message: Dictionary, target: int = -1) -> void:
 func _receive_gift(id: String, message: Dictionary) -> void:
 	# Signed offers retry automatically. Keep wallet I/O off the combat clock
 	# and limit expensive incoming payments separately from handshakes.
-	if state == S.IN_MATCH:
+	if state == S.IN_MATCH or minigame_playing:
 		return
 	gift_message.emit(id, message)
 

@@ -17,6 +17,8 @@ const C := preload("res://Scripts/sim/sim_const.gd")
 const COINS := 1000
 const LIMIT_SECONDS := 210.0
 const HELD := [0, C.IN_RIGHT, C.IN_LEFT | C.IN_BLOCK]
+var owed := [] # balances once a gift sent during a round has settled
+var early := [] # balances that changed before the round was over
 
 
 ## Stands in for a broker: forwards sealed payloads by topic, a frame later.
@@ -375,12 +377,17 @@ func play(mode: String) -> bool:
 	check(results.all(func(r: Array) -> bool: return r.size() == 1 and r[0] == results[0][0] and r[0][2] == 1), "%s: identical final state" % mode)
 	check([1, 2].all(func(i: int) -> bool: return seen[i].wrong == 0 and seen[i].back == 0), "%s: every frame equals the host's own tick (%d and %d frames)" % [mode, seen[1].frames, seen[2].frames])
 	check(not nodes[0]._minigame_locked, "%s reopens the room" % mode)
+	if not owed.is_empty():
+		check(early.is_empty(), "the receiver's wallet stays untouched during the round")
+		check(await until(settled) and coins() == owed, "the gift settles once the round is over %s" % [coins()])
+		owed = []
 	return true
 
 
 func busy_round(lead: MiniRoom, seed_value: int) -> void:
 	var before := coins()
-	check(await pay(1, 0, 10) == "pending" and await until(settled) and coins() == [before[0] + 10, before[1] - 10, before[2]] and lead.current != null, "a gift settles in the middle of a round")
+	check(await pay(1, 0, 10) == "pending", "a gift can be sent in the middle of a round")
+	owed = [before[0] + 10, before[1] - 10, before[2]]
 	var late := make("Delta")
 	nodes.erase(late) # not one of the players
 	late.join_room(nodes[0].lobby.code)
@@ -399,6 +406,8 @@ func busy_round(lead: MiniRoom, seed_value: int) -> void:
 	check(await until(func() -> bool: return guest.diagnostics.get("reconnects", 0) == 2 and not lead.interrupted and seen[2].frames > had, 30.0), "the guest reconnects over WebRTC and gets frames again")
 	check(lead.current != null and lead.current.round_seed == seed_value and adapters[2].current != null and adapters[2].current.round_seed == seed_value \
 		and lead.current.tick >= frozen, "the same round goes on")
+	if services[1].pending_count() != 1 or coins()[0] != before[0]:
+		early.append(coins())
 
 
 ## A sender whose game hangs longer than INTERRUPT_MS. The others see it leave and return, it notices nothing.

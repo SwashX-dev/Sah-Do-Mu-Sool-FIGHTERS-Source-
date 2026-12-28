@@ -54,6 +54,10 @@ func partial_roster() -> void:
 	net._receive_gift("guest", {"kind": "give"})
 	check(received.is_empty(), "combat defers incoming wallet work until a later retry")
 	net._set_state(net.S.LOBBY)
+	net.minigame_playing = true
+	net._receive_gift("guest", {"kind": "give"})
+	check(received.is_empty(), "a minigame round defers incoming wallet work too")
+	net.minigame_playing = false
 	net._receive_gift("guest", {"kind": "give"})
 	check(received.size() == 1 and net.allow_new_payment("guest") and not net.allow_new_payment("guest")
 			and net.allow_new_payment("other"), "new payment budget applies independently for each sender")

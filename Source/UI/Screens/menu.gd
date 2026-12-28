@@ -43,7 +43,7 @@ func _ready() -> void:
 	_tabs.tab_changed.connect(_show_page)
 	_list = T.vbox(6)
 	_list.custom_minimum_size.x = 730
-	_entry(0, "Story Mode", "Create your fighter and enter the dojo championship.", func() -> void: App.goto(&"story"))
+	_entry(0, "Story Mode", "Build your fighter and take on 90 dojo missions.", func() -> void: App.goto(&"story"))
 	_entry(0, "Play Online", "Fight with up to six players in a private room.", func() -> void: App.goto(&"online"))
 	_entry(0, "Single Player", "Fight the computer on five difficulty levels.", func() -> void: App.goto(&"select", {"mode": "solo", "slots": 1}))
 	_entry(0, "Local Multiplayer", "Two players on this computer.", func() -> void: App.goto(&"select", {"mode": "local", "slots": 2}))

@@ -292,10 +292,10 @@ These items have no stat bonuses and cannot be bought with coins.
 | Broken Cane | Profile Icon | Win the solo Grandmaster Trial. |
 | Slayer’s Salute | Victory Pose | Win the solo Grandmaster Trial. |
 | Grandmaster Trial | Uniform Badge | Win the solo Grandmaster Trial. |
-| Brothers in Arms | Player Title | Win Two Against the Master. |
-| Twin Crimson | Outfit | Win Two Against the Master. |
-| Brothers in Arms | Victory Pose | Win Two Against the Master. |
-| Cooperative Trial | Uniform Badge | Win Two Against the Master. |
+| Brothers in Arms | Player Title | Win Two Against the Master in the Grandmaster Trial. |
+| Twin Crimson | Outfit | Win Two Against the Master in the Grandmaster Trial. |
+| Brothers in Arms | Victory Pose | Win Two Against the Master in the Grandmaster Trial. |
+| Cooperative Trial | Uniform Badge | Win Two Against the Master in the Grandmaster Trial. |
 | OG Uniform Badge | Uniform Badge | Claim the OG Founders Event. |
 | OG Founder | Outfit | Claim the OG Founders Event. |
 | OG | Player Title | Claim the OG Founders Event. |
