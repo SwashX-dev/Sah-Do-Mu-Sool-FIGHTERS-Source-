@@ -12,7 +12,7 @@
       Windows 10 or 11 · 64-bit · EXE
     </td>
     <td align="center" width="450">
-      <h3><a href="https://github.com/SwashX-dev/Sah-Do-Mu-Sool-FIGHTERS-Source-/releases/latest/download/SahDoMuSoolFighters-macOS.dmg">↓ Download for Mac</a></h3>
+      <h3><a href="https://github.com/SwashX-dev/Sah-Do-Mu-Sool-FIGHTERS-Source-/releases/download/v2.0.0/SahDoMuSoolFighters-macOS.dmg">↓ Download for Mac</a></h3>
       macOS 11+ · Apple silicon and Intel · DMG
     </td>
   </tr>
