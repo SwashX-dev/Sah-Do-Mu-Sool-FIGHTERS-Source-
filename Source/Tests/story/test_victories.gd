@@ -64,6 +64,9 @@ func play(mission: Dictionary, save: Node) -> void:
 	Custom.save_slot(0, draft)
 	while tries < ATTEMPTS and Story.stars(id) == 0:
 		tries += 1
+		# StoryMatch draws the opposing CPUs' seed on entry and retry. Seed both
+		# sides independently so a failed run can be reproduced on another host.
+		seed(id.hash() * ATTEMPTS + tries)
 		if tries == 1:
 			screen.enter({"mission": mission, "difficulty": "normal"})
 		else:
@@ -71,7 +74,7 @@ func play(mission: Dictionary, save: Node) -> void:
 		seconds = await fight(tries * 101 + id.hash() % 977)
 		clock += seconds
 		if screen._outcome.get("won") != true:
-			notes.append("%s in part %d step %d (%d/%d)" % [last_reason, screen._round + 1, last_step + 1, last_amount, last_goal])
+			notes.append("%s in part %d step %d (%d/%d), match seed %d" % [last_reason, screen._round + 1, last_step + 1, last_amount, last_goal, screen.view.cfg.seed])
 	var won: bool = screen._outcome.get("won") == true
 	var paid: int = int(save.profile["coins"]) - coins
 	var what := "%s %s: %s, attempt %d, %d s, %d stars" % [id, mission["title"], mission["kind"], tries, seconds, Story.stars(id)]
