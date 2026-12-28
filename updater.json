@@ -1,0 +1,19 @@
+{
+  "schema": 1,
+  "version": "2.0.0",
+  "minimum_version": "2.0.0",
+  "title": "Sah Do Mu Sool: FIGHTERS \u2014 The Legacy Update",
+  "notes": "Sah Do Mu Sool: FIGHTERS \u2014 The Legacy Update\n\n- Begin as a new student, choose a training partner and work toward the dojo championship. Three chapters contain 45 missions with replayable bonus objectives. Visit the dojo between matches to practice, or take on the Grandmaster Trial.\n- Save up to five custom fighters. Choose how they look, distribute 44 stars and combine a moveset, an ultimate and a weapon. Online hosts control whether custom fighters can enter.\n- Meet Natalie, Jovanni, Anne Marie, Young George and Master George. Master George has a separate Grandmaster rarity with seven-star power. Competitive rules exclude him. Private rooms can also exclude both versions of George.\n- Jonathan now fights with paired short staffs. Try a spear, fans, steel sword, training cane, curved cane or bow. Explore new gear and follow each fighter's mastery progress.\n- Seven additional rarity tiers join the existing collection. Transcendent keeps its multiplier. Claim 1,000 coins once per UTC day from Collection.\n- Use the Play, Dojo, Collection and More tabs to find your modes, fighters, gear and settings. More also contains optional text chat and private-room voice controls. Voice starts off.\n- Choose a soundtrack in Audio settings. Story chapters, instructor battles and the final stock have their own music.\n- This update uses a new online protocol. Everyone in a room needs the same release. Your previous profile is backed up before migration.",
+  "files": {
+    "windows": {
+      "name": "SahDoMuSoolFighters-Windows.zip",
+      "size": 1024291327,
+      "sha256": "c221b9338935af5299ae0d22c717f040f70ed4b0ee8ee6496a2d421a28dcf980"
+    },
+    "macos": {
+      "name": "SahDoMuSoolFighters-macOS.zip",
+      "size": 1046485767,
+      "sha256": "5d61e24c174fe773b9013764db6130633f4acc9e6b869672b1704439f5639e37"
+    }
+  }
+}
