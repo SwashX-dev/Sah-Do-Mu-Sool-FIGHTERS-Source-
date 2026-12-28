@@ -68,6 +68,7 @@ func check_records() -> void:
 func check_modes() -> void:
 	for mode: Dictionary in Boss.modes():
 		var id: String = mode["id"]
+		seed(id.hash())
 		var before: int = Boss.record(id)["attempts"]
 		var board: Control = load("res://UI/Screens/boss.tscn").instantiate()
 		root.add_child(board)
@@ -150,6 +151,9 @@ func check_losses() -> void:
 		var mission := base.duplicate(true)
 		mission.merge(cases[why], true)
 		for attempt in 3:
+			# Reproduce the CPU matchups. In Protect either fighter can run
+			# out of stocks first, and the two cases have different results.
+			seed(why.hash() * 3 + attempt)
 			game.enter({"mission": mission, "difficulty": "nightmare" if why != "time" else "easy"})
 			await drive(why == "ally")
 			if game.session.reason == why:
