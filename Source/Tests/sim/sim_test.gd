@@ -35,17 +35,18 @@ func check(ok: bool, what: String) -> void:
 func make(chars: Array, opt: Dictionary = {}) -> MatchSim:
 	var players: Array = []
 	for i in chars.size():
-		players.append({"name": "P%d" % (i + 1), "char": chars[i], "rarity": opt.get("rarity", "standard")})
+		var teams: Array = opt.get("teams", [])
+		players.append({"name": "P%d" % (i + 1), "char": chars[i], "rarity": opt.get("rarity", "standard"), "team": teams[i] if i < teams.size() else 0})
 	var cfg := {"seed": 7, "arena": opt.get("arena", "dojo"), "stocks": opt.get("stocks", 3), "time": opt.get("time", 0),
 		"balanced": opt.get("balanced", false), "mode": opt.get("mode", "local"), "players": players}
-	for key: String in ["weapons", "weapon_interval"]:
+	for key: String in ["weapons", "weapon_interval", "ultimates", "friendly_fire"]:
 		if opt.has(key):
 			cfg[key] = opt[key]
 	var sim := MatchSim.new()
 	sim.setup(cfg, content.loadouts_for(cfg), content.arena(cfg["arena"]))
 	if opt.get("skip", true):
 		while sim.S[C.H.PHASE] == C.Ph.COUNTDOWN:
-			sim.step(PackedInt32Array([0, 0, 0, 0]))
+			sim.step(PackedInt32Array([0, 0, 0, 0, 0, 0]))
 	return sim
 
 

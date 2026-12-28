@@ -16,7 +16,7 @@ enum Step { FIGHTERS, ARENA, LEAVING }
 
 const HEAD_H := 92.0
 const BAND_H := 204.0
-const SETUP_H := 372.0
+const SETUP_H := 480.0
 const FOOT_H := 66.0
 const TITLES := {"online": "Online match", "solo": "Single player", "local": "Local versus", "training": "Training"}
 const FALLBACK := "noel"
@@ -48,7 +48,7 @@ func enter(args: Dictionary) -> void:
 	Kit.node("AudioDirector").call("play_music", &"select")
 	mode = str(args.get("mode", "solo"))
 	_reader.split = mode == "local"
-	_ids = Kit.content().call("character_ids")
+	_ids = Kit.roster_ids()
 	if _ids.is_empty():
 		push_warning("Select: no characters installed")
 	var list := PackedStringArray(_ids)
@@ -207,14 +207,7 @@ func _point(slot: int, index: int) -> void:
 	var id := _roster.ids[index] if index < _roster.ids.size() else ""
 	p["char"] = id
 	if id != Roster.RANDOM and id != "":
-		var owned := _owned(id)
-		var eq: Dictionary = Kit.node("Save").call("equipped")
-		if p["kind"] == "cpu" or owned.is_empty():
-			p["rarity"] = "standard"
-		elif str(eq.get("char", "")) == id:
-			p["rarity"] = str(eq.get("rarity", "standard"))
-		else:
-			p["rarity"] = "standard" if owned.has("standard") else owned[owned.size() - 1]
+		p["rarity"] = "standard" if p["kind"] == "cpu" else Kit.preferred_rarity(id)
 
 
 ## The slot a device controls now, or -1.
@@ -256,6 +249,7 @@ func _refresh() -> void:
 		_sides[i].show_state({
 			"ghost": id if st == Pick.JOIN and mode == "local" else "", "char": "" if hide else id, "rarity": p["rarity"], "tag": who, "hint": hint,
 			"locked": not hide and not _can_use(i, id),
+			"gear": Kit.gear_for(id) if p["kind"] == "human" else p.get("gear", {}),
 			"owned": PackedStringArray([p["rarity"]]) if p["kind"] != "human" else _owned(id),
 		})
 		_sides[i].picker.focused = st == Pick.VARIANT
@@ -277,7 +271,7 @@ func _refresh_prompts() -> void:
 	var a := _active_slot("any") if mode != "local" else 0
 	var list: Array = []
 	if step == Step.ARENA or _online_setup:
-		list = [[&"nav", "Change"], [&"ui_accept", "Done" if _online_setup else "Start match", _start if not _online_setup else _toggle_online_setup], [&"ui_cancel", "Back", func() -> void: handle_back()]]
+		list = [[&"nav", "Change"], [&"ui_accept", "Done" if _online_setup else "Choose / Start", _start if not _online_setup else _toggle_online_setup], [&"menu_tab_next", "Arena page", func() -> void: _setup.command("page_next")], [&"ui_cancel", "Back", func() -> void: handle_back()]]
 	else:
 		var st: Pick = players[maxi(0, a)]["state"]
 		var picking := st == Pick.VARIANT
@@ -286,6 +280,8 @@ func _refresh_prompts() -> void:
 		list.append([&"menu_alt", "Preview moves", func() -> void: _command(_mouse_slot(), "preview")])
 		if mode == "online" and bool(Kit.node("Net").call("is_host")):
 			list.append([&"menu_extra", "Arena and rules", _toggle_online_setup])
+		elif mode != "online":
+			list.append([&"menu_extra", "Favorite", func() -> void: _toggle_favorite(_mouse_slot())])
 		list.append([&"ui_cancel", "Back", func() -> void: handle_back()])
 	_prompts.set_prompts(list)
 
@@ -365,6 +361,22 @@ func _command(slot: int, action: String) -> void:
 		"setup":
 			if mode == "online" and bool(Kit.node("Net").call("is_host")):
 				_toggle_online_setup()
+			elif mode != "online":
+				_toggle_favorite(slot)
+
+
+func _toggle_favorite(slot: int) -> void:
+	if slot < 0 or slot >= players.size():
+		return
+	var p := players[slot]
+	var save := Kit.node("Save")
+	if p.get("kind", "") != "human" or not save.has_method("toggle_favorite"):
+		return
+	if not bool(save.call("toggle_favorite", str(p.get("char", "")), str(p.get("rarity", "standard")))):
+		Kit.ui_sound(&"error")
+		return
+	Kit.ui_sound(&"confirm")
+	_refresh()
 
 
 func _set_variant(slot: int, rarity: String) -> void:
@@ -535,10 +547,16 @@ func build_config() -> Dictionary:
 			player_name = "Dummy" if mode == "training" else "CPU"
 		elif i == 0:
 			player_name = str(Kit.node("Save").call("username"))
-		list.append({"name": player_name, "char": p["char"], "rarity": p["rarity"], "kind": p["kind"], "local_slot": i if p["kind"] == "human" else -1})
+		list.append({"name": player_name, "char": p["char"], "rarity": p["rarity"], "kind": p["kind"], "local_slot": i if p["kind"] == "human" else -1,
+			"gear": Kit.gear_for(str(p["char"])) if p["kind"] == "human" else {}, "team": int(p.get("team", 0)), "difficulty": s.get("difficulty", "normal")})
+	var arena := str(s["arena"])
+	if arena == "random":
+		var arenas: PackedStringArray = Kit.content().call("arena_ids")
+		arena = arenas[randi_range(0, arenas.size() - 1)] if not arenas.is_empty() else "dojo"
 	return {
-		"seed": randi() & 0x7fffffff, "arena": s["arena"], "stocks": s["stocks"], "time": s["time"], "balanced": s["balanced"],
+		"seed": randi() & 0x7fffffff, "arena": arena, "stocks": s["stocks"], "time": s["time"], "balanced": s["balanced"],
 		"weapons": s["weapons"], "weapon_interval": s["weapon_interval"],
+		"ultimates": s.get("ultimates", true), "bonuses": s.get("bonuses", true), "friendly_fire": s.get("friendly_fire", false),
 		"mode": mode, "difficulty": s["difficulty"], "players": list,
 	}
 
@@ -602,6 +620,7 @@ func _on_lobby(lobby: Dictionary) -> void:
 			continue
 		p["char"] = str(row.get("char", ""))
 		p["rarity"] = str(row.get("rarity", "standard"))
+		p["gear"] = row.get("gear", {}).duplicate(true)
 		p["index"] = maxi(0, _ids.find(p["char"]))
 		p["state"] = Pick.READY if bool(row.get("ready", false)) else Pick.BROWSE
 	_setup.apply(lobby.get("settings", {}))

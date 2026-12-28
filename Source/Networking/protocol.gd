@@ -5,16 +5,22 @@ extends RefCounted
 const C := preload("res://Scripts/sim/sim_const.gd")
 
 ## Raise when any message, packet or signaling format changes.
-const PROTOCOL := 2 # Weapon rules, two new input bits and expanded rollback snapshots.
-const DEFAULT_SETTINGS := {"stocks": 3, "time": 420, "arena": "dojo", "balanced": false, "weapons": true, "weapon_interval": 20}
+const PROTOCOL := 3 # Six seats, host relay, teams, gear, lounge and expanded snapshots.
+const DEFAULT_SETTINGS := {"stocks": 3, "time": 420, "arena": "dojo", "balanced": false, "weapons": true, "weapon_interval": 20,
+	"ultimates": true, "bonuses": true, "friendly_fire": false, "difficulty": "normal"}
 const WEAPON_INTERVALS := [10, 20, 30]
 const MAX_POSITION := 1 << 24
 const ALPHABET := "ABCDEFGHJKMNPQRSTUVWXYZ23456789"
 const CODE_LENGTH := 6
 const NAME_MAX := 16
-const MAX_PLAYERS := 4
+const MAX_PLAYERS := 6
+const DIFFICULTIES := ["easy", "normal", "hard", "expert", "nightmare"]
+const GEAR_KEYS := ["outfit", "weapon", "skin", "animation", "style", "attribute", "effect", "victory", "banner"]
 
-const CTL_MAX := 8192
+const CTL_MAX := 32768
+const LOUNGE_MAX := 24576
+const RELAY_INPUT_MAX := 4096
+const PK_RELAY := 5
 const STATE_MAX := 65536
 const INPUT_MAX := 256
 const SDP_MAX := 6000
@@ -34,7 +40,7 @@ const MAX_INPUTS_PER_PACKET := 64
 ## ["ia", count max, min, max], ["d"] (checked by its own function).
 const SCHEMA := {
 	"hello": {"name": ["s", 64], "char": ["id", 32], "rarity": ["id", 24], "ver": ["s", 24], "proto": ["i", 0, 99999], "hash": ["s", 128]},
-	"welcome": {"slot": ["i", 1, 3], "token": ["h", 32], "lobby": ["d"]},
+	"welcome": {"slot": ["i", 1, 5], "token": ["h", 32], "lobby": ["d"]},
 	"deny": {"why": ["id", 16], "info": ["s", 64]},
 	"lobby": {"lobby": ["d"]},
 	"loadout": {"char": ["id", 32], "rarity": ["id", 24], "name": ["s", 64]},
@@ -44,10 +50,14 @@ const SCHEMA := {
 	"start_go": {"mid": ["i", 1, 65535], "n": ["h", 32], "check": ["h", 64]},
 	"start_fail": {"mid": ["i", 0, 65535], "why": ["id", 16]},
 	"resync": {"mid": ["i", 1, 65535], "req": ["i", 1, 65535]},
-	"result": {"mid": ["i", 1, 65535], "winner": ["i", -1, 3], "stocks": ["ia", 4, 0, 99], "kos": ["ia", 4, 0, 999], "ticks": ["i", 0, 10000000]},
+	"result": {"mid": ["i", 1, 65535], "winner": ["i", -1, 5], "stocks": ["ia", 6, 0, 99], "kos": ["ia", 6, 0, 999], "ticks": ["i", 0, 10000000]},
 	"rematch": {"mid": ["i", 1, 65535], "yes": ["b"]},
 	"to_lobby": {"mid": ["i", 0, 65535], "forfeit": ["b"]},
 	"bye": {"why": ["id", 16]},
+	"match_abort": {"mid": ["i", 1, 65535], "why": ["id", 16]},
+	"peer_state": {"slot": ["i", 1, 5], "state": ["i", 0, 5]},
+	"votes": {"mid": ["i", 1, 65535]},
+	"lounge": {"message": ["j"]},
 }
 
 const SIGNAL_SCHEMA := {
@@ -104,6 +114,8 @@ static func parse_ctl(bytes: PackedByteArray) -> Dictionary:
 		return {}
 	var j := JSON.new()
 	if j.parse(bytes.get_string_from_utf8()) != OK:
+		return {}
+	if bytes.size() > 8192 and (not (j.data is Dictionary) or j.data.get("t") != "lounge"):
 		return {}
 	return validate(j.data, SCHEMA)
 
@@ -175,8 +187,94 @@ static func validate(data: Variant, schema: Dictionary) -> Dictionary:
 				v = clean_lobby(v)
 				if (v as Dictionary).is_empty():
 					return {}
+			"j":
+				if not lounge_ok(v):
+					return {}
+				v = _whole_numbers(v)
 		out[k] = v
+	# Optional additions keep legacy callers and local tests valid; present values must be valid.
+	if t in ["hello", "loadout"]:
+		var gear: Variant = data.get("gear", {})
+		if not gear_shape_ok(gear):
+			return {}
+		out["gear"] = (gear as Dictionary).duplicate()
+	if t == "start_go":
+		var nonces: Variant = data.get("nonces", [])
+		if not (nonces is Array) or nonces.size() > MAX_PLAYERS:
+			return {}
+		for nonce: Variant in nonces:
+			if nonce != "" and not is_hex(nonce, 32):
+				return {}
+		out["nonces"] = nonces.duplicate()
+	if t == "welcome":
+		if not is_int(data.get("phase", 4), 0, 6):
+			return {}
+		out["phase"] = int(data.get("phase", 4))
+	if t == "votes":
+		var votes: Variant = data.get("votes")
+		if not (votes is Array) or votes.size() > MAX_PLAYERS:
+			return {}
+		for vote: Variant in votes:
+			if vote != null and not (vote is bool):
+				return {}
+		out["votes"] = votes.duplicate()
 	return out
+
+
+static func gear_shape_ok(raw: Variant) -> bool:
+	if not (raw is Dictionary) or raw.size() > GEAR_KEYS.size():
+		return false
+	for key: Variant in raw:
+		if key not in GEAR_KEYS or not (raw[key] is String) or (raw[key] != "" and not is_id(raw[key], 40)):
+			return false
+	return true
+
+
+static func lounge_ok(raw: Variant) -> bool:
+	return raw is Dictionary and _json_ok(raw, 0, [0]) and JSON.stringify(raw).to_utf8_buffer().size() <= LOUNGE_MAX
+
+
+## JSON turns every number into a float. Table commands are compared with the originals, so whole numbers become ints again.
+static func _whole_numbers(value: Variant) -> Variant:
+	if value is float and floorf(value) == value:
+		return int(value)
+	if value is Dictionary:
+		var out := {}
+		for key: Variant in value:
+			out[key] = _whole_numbers(value[key])
+		return out
+	if value is Array:
+		return (value as Array).map(_whole_numbers)
+	return value
+
+
+static func _json_ok(value: Variant, depth: int, count: Array) -> bool:
+	count[0] += 1
+	if depth > 10 or count[0] > 2048:
+		return false
+	if value == null or value is bool:
+		return true
+	if value is int:
+		return is_int(value, -1000000000, 1000000000)
+	if value is float:
+		return is_finite(value) and absf(value) <= 1000000000.0
+	if value is String:
+		return value.length() <= 2048
+	if value is Dictionary:
+		if value.size() > 128:
+			return false
+		for key: Variant in value:
+			if not (key is String) or key.length() > 64 or not _json_ok(value[key], depth + 1, count):
+				return false
+		return true
+	if value is Array:
+		if value.size() > 128:
+			return false
+		for entry: Variant in value:
+			if not _json_ok(entry, depth + 1, count):
+				return false
+		return true
+	return false
 
 
 static func is_int(v: Variant, lo: int, hi: int) -> bool:
@@ -223,6 +321,11 @@ static func clean_settings(raw: Variant, base: Dictionary, arenas: PackedStringA
 			out.weapons = d.weapons
 		if _valid_interval(d.get("weapon_interval")):
 			out.weapon_interval = int(d.weapon_interval)
+		for key: String in ["ultimates", "bonuses", "friendly_fire"]:
+			if d.get(key) is bool:
+				out[key] = d[key]
+		if d.get("difficulty") in DIFFICULTIES:
+			out.difficulty = d.difficulty
 	return out
 
 
@@ -243,15 +346,47 @@ static func clean_lobby(raw: Variant) -> Dictionary:
 		return {}
 	if not (st.get("weapons") is bool) or not _valid_interval(st.get("weapon_interval")):
 		return {}
+	for flag: String in ["ultimates", "bonuses", "friendly_fire"]:
+		if st.has(flag) and not (st[flag] is bool):
+			return {}
+	if st.has("difficulty") and st.difficulty not in DIFFICULTIES:
+		return {}
 	var players := []
 	for p: Variant in pl:
 		if not (p is Dictionary) or not is_int(p.get("slot"), 0, MAX_PLAYERS - 1) or not is_id(p.get("char"), 32) or not is_id(p.get("rarity"), 24):
 			return {}
 		if int(p.slot) != players.size():
 			return {}
+		var kind: Variant = p.get("kind", "human")
+		if kind not in ["human", "cpu"] or (players.is_empty() and kind != "human") or not is_int(p.get("team", 0), 0, 3):
+			return {}
+		if p.get("difficulty", "normal") not in DIFFICULTIES or not gear_shape_ok(p.get("gear", {})):
+			return {}
 		players.append({"slot": int(p.slot), "name": clean_name(p.get("name")), "char": p.char, "rarity": p.rarity,
-				"ready": p.get("ready") == true, "connected": p.get("connected") == true})
-	return {"code": "", "host_slot": 0, "settings": clean_settings(st, {}, PackedStringArray()), "players": players}
+				"ready": p.get("ready") == true, "connected": p.get("connected") == true, "kind": kind,
+				"id": p.get("id", "") if is_hex(p.get("id", ""), 16) else "",
+				"team": int(p.get("team", 0)), "difficulty": p.get("difficulty", "normal"), "gear": p.get("gear", {}).duplicate()})
+	var out := {"code": "", "host_slot": 0, "settings": clean_settings(st, {}, PackedStringArray()), "players": players, "lounge": d.get("lounge") == true}
+	if d.has("you"):
+		if not is_int(d.you, 0, players.size() - 1) or players[int(d.you)].kind != "human":
+			return {}
+		out["you"] = int(d.you)
+	return out
+
+
+## Source and target belong to Net, never to the opaque session payload.
+static func encode_relay(bytes: PackedByteArray, sender: int, target: int) -> PackedByteArray:
+	var out := PackedByteArray([PK_RELAY, sender, 255 if target == -1 else target])
+	out.append_array(bytes)
+	return out
+
+
+static func decode_relay(bytes: PackedByteArray, reliable: bool) -> Dictionary:
+	if bytes.size() < 4 or bytes.size() > (STATE_MAX + 3 if reliable else RELAY_INPUT_MAX + 3) or bytes[0] != PK_RELAY:
+		return {}
+	if bytes[1] >= MAX_PLAYERS or (bytes[2] != 255 and bytes[2] >= MAX_PLAYERS):
+		return {}
+	return {"sender": int(bytes[1]), "target": -1 if bytes[2] == 255 else int(bytes[2]), "bytes": bytes.slice(3)}
 
 
 # ---- Unreliable packets ----
@@ -345,19 +480,25 @@ static func state_ok(s: PackedInt64Array, reference: PackedInt64Array, loadouts:
 	var weapons: bool = rules.get("weapons", DEFAULT_SETTINGS.weapons)
 	var interval: int = rules.get("weapon_interval", DEFAULT_SETTINGS.weapon_interval)
 	var ended := s[C.H.PHASE] >= C.Ph.GAME_SET
-	var mixed := false
+	var sites := {} # weapon classes that are in this match
+	# A dropped weapon keeps its own life, so a fighter can hold one that lasts longer than their own.
+	var longest := 0
+	for i in count:
+		longest = maxi(longest, int(loadouts[i].get("duration", 90 * C.TICK_RATE)) if i < loadouts.size() else 90 * C.TICK_RATE)
 	for i in count:
 		var o: int = C.H.SIZE + i * C.F.SIZE
 		var slot := reference[o + C.F.PICKUP_SLOT]
-		if s[o + C.F.PICKUP_SLOT] != slot or slot not in [0, C.OTHER_SITE]:
+		if s[o + C.F.PICKUP_SLOT] != slot or slot not in C.PICKUP_SLOTS:
 			return false
-		mixed = mixed or slot == C.OTHER_SITE
+		sites[slot] = true
 		if not is_int(s[o + C.F.DRAW_T], 0, C.DRAW_TICKS) or (s[o + C.F.DRAW_T] > 0 and (ended or not s[o + C.F.WEAPON])):
 			return false
 		if not is_int(s[o + C.F.DRAW_X], -MAX_POSITION, MAX_POSITION) or not is_int(s[o + C.F.DRAW_Y], -MAX_POSITION, MAX_POSITION):
 			return false
-	for slot: int in [0, C.OTHER_SITE]:
-		if weapons and not ended and (slot == 0 or mixed):
+	if not is_int(s[C.H.WINNER_TEAM], -1, 3):
+		return false
+	for slot: int in C.PICKUP_SLOTS:
+		if weapons and not ended and sites.has(slot):
 			if not is_int(s[C.H.PICKUP_T + slot], 0, interval * C.TICK_RATE):
 				return false
 		elif s[C.H.PICKUP_T + slot] != -1:
@@ -373,7 +514,7 @@ static func state_ok(s: PackedInt64Array, reference: PackedInt64Array, loadouts:
 		var remaining := s[o + C.F.ULT_T]
 		var age := s[o + C.F.ULT_AGE]
 		var stage := s[o + C.F.ULT_STAGE]
-		if not is_int(remaining, 0, 30 * C.TICK_RATE) or not is_int(age, 0, 30 * C.TICK_RATE - remaining) or not is_int(stage, 0, 4):
+		if not is_int(remaining, 0, 30 * C.TICK_RATE) or not is_int(age, 0, 30 * C.TICK_RATE - remaining) or not is_int(stage, 0, 5):
 			return false
 		if (remaining == 0 and (age != 0 or stage != 0)) or (ended and remaining != 0):
 			return false
@@ -389,6 +530,25 @@ static func state_ok(s: PackedInt64Array, reference: PackedInt64Array, loadouts:
 			if s[o + stat] < 0 or s[o + stat] > ticks * count:
 				return false
 		if s[o + C.F.DMG_DEALT] < 0 or s[o + C.F.DMG_DEALT] > s[o + C.F.HITS] * 100000:
+			return false
+		for life: Array in [[C.F.DURABILITY, C.F.DURABILITY_MAX], [C.F.WEAPON_DROP_DUR, C.F.WEAPON_DROP_MAX]]:
+			if not is_int(s[o + life[1]], 0, longest) or not is_int(s[o + life[0]], 0, s[o + life[1]]):
+				return false
+		if not is_int(s[o + C.F.WEAPON_DROP_X], -MAX_POSITION, MAX_POSITION) or not is_int(s[o + C.F.WEAPON_DROP_Y], -MAX_POSITION, MAX_POSITION):
+			return false
+		if not is_int(s[o + C.F.COMBO_TARGET], -1, count - 1):
+			return false
+		for stat: int in [C.F.COMBOS, C.F.ULT_USES, C.F.PICKUPS]:
+			if not is_int(s[o + stat], 0, ticks * count):
+				return false
+		for stat: int in [C.F.DMG_TAKEN, C.F.DMG_AVOIDED]:
+			if not is_int(s[o + stat], 0, ticks * count * 100000):
+				return false
+		if not is_int(s[o + C.F.ULT_TARGET], -1, count - 1) or not is_int(s[o + C.F.ULT_MASK], 0, (1 << count) - 1):
+			return false
+		if not is_int(s[o + C.F.ULT_X], -MAX_POSITION, MAX_POSITION) or not is_int(s[o + C.F.ULT_Y], -MAX_POSITION, MAX_POSITION):
+			return false
+		if not is_int(s[o + C.F.SLOW_T], 0, 30 * C.TICK_RATE) or not is_int(s[o + C.F.GUARD_T], 0, 30 * C.TICK_RATE):
 			return false
 		if s[o + C.F.TEAM] != reference[o + C.F.TEAM] or s[o + C.F.LEDGE_N] < 0 or s[o + C.F.COMBO] < 0:
 			return false

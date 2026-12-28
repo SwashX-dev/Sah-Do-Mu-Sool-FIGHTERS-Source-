@@ -5,6 +5,7 @@ extends RefCounted
 const SPLIT := {
 	KEY_W: ["kb1", "up"], KEY_S: ["kb1", "down"], KEY_A: ["kb1", "left"], KEY_D: ["kb1", "right"],
 	KEY_SPACE: ["kb1", "accept"], KEY_Q: ["kb1", "cancel"], KEY_R: ["kb1", "preview"],
+	KEY_F: ["kb1", "setup"], KEY_KP_1: ["kb2", "setup"],
 	KEY_UP: ["kb2", "up"], KEY_DOWN: ["kb2", "down"], KEY_LEFT: ["kb2", "left"], KEY_RIGHT: ["kb2", "right"],
 	KEY_ENTER: ["kb2", "accept"], KEY_KP_ENTER: ["kb2", "accept"], KEY_BACKSPACE: ["kb2", "cancel"], KEY_KP_0: ["kb2", "preview"],
 	KEY_SHIFT: ["kb2", "preview"],
@@ -12,10 +13,12 @@ const SPLIT := {
 const PAD := {
 	JOY_BUTTON_A: "accept", JOY_BUTTON_B: "cancel", JOY_BUTTON_X: "preview", JOY_BUTTON_Y: "setup", JOY_BUTTON_START: "accept",
 	JOY_BUTTON_DPAD_UP: "up", JOY_BUTTON_DPAD_DOWN: "down", JOY_BUTTON_DPAD_LEFT: "left", JOY_BUTTON_DPAD_RIGHT: "right",
+	JOY_BUTTON_LEFT_SHOULDER: "page_prev", JOY_BUTTON_RIGHT_SHOULDER: "page_next",
 }
 const SHARED: Array = [
 	[&"ui_left", "left"], [&"ui_right", "right"], [&"ui_up", "up"], [&"ui_down", "down"],
 	[&"ui_accept", "accept"], [&"ui_cancel", "cancel"], [&"menu_alt", "preview"], [&"menu_extra", "setup"],
+	[&"menu_tab_prev", "page_prev"], [&"menu_tab_next", "page_next"],
 ]
 
 var split := false
@@ -28,6 +31,9 @@ func read(e: InputEvent) -> Array:
 		var k := e as InputEventKey
 		if not k.pressed:
 			return []
+		var code_page := k.physical_keycode if k.physical_keycode != KEY_NONE else k.keycode
+		if code_page in [KEY_PAGEUP, KEY_PAGEDOWN] and not k.echo:
+			return ["any", "page_prev" if code_page == KEY_PAGEUP else "page_next"]
 		if split:
 			var code := k.physical_keycode if k.physical_keycode != KEY_NONE else k.keycode
 			if code == KEY_ESCAPE:
@@ -35,7 +41,7 @@ func read(e: InputEvent) -> Array:
 			if not SPLIT.has(code):
 				return []
 			var hit: Array = SPLIT[code]
-			if k.echo and hit[1] in ["accept", "cancel", "preview"]:
+			if k.echo and hit[1] in ["accept", "cancel", "preview", "setup"]:
 				return []
 			return hit.duplicate()
 		for a: Array in SHARED:

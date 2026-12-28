@@ -1,0 +1,209 @@
+{
+  "schema": 1,
+  "id": "mist",
+  "name": "Cloudveil Karst",
+  "order": 12,
+  "description": "A forest shelf beneath a staggered ladder of cloudstone perches.",
+  "thumbnail": "thumbnail.webp",
+  "music": "forest",
+  "solids": [
+    [
+      -690,
+      0,
+      1380,
+      220
+    ]
+  ],
+  "platforms": [
+    [
+      -510,
+      -160,
+      250
+    ],
+    [
+      260,
+      -160,
+      250
+    ],
+    [
+      -145,
+      -305,
+      290
+    ],
+    [
+      -430,
+      -450,
+      235
+    ],
+    [
+      195,
+      -450,
+      235
+    ]
+  ],
+  "ledges": [
+    [
+      -690,
+      0,
+      -1
+    ],
+    [
+      690,
+      0,
+      1
+    ]
+  ],
+  "blast": [
+    -1390,
+    -1250,
+    1390,
+    650
+  ],
+  "camera": [
+    -1180,
+    -1010,
+    1180,
+    440
+  ],
+  "spawns": [
+    [
+      -310,
+      0
+    ],
+    [
+      310,
+      0
+    ],
+    [
+      -565,
+      0
+    ],
+    [
+      565,
+      0
+    ],
+    [
+      -110,
+      0
+    ],
+    [
+      110,
+      0
+    ]
+  ],
+  "respawn": [
+    0,
+    -640
+  ],
+  "layers": [
+    {
+      "file": "sky.webp",
+      "parallax": 0.025,
+      "z": -100
+    },
+    {
+      "file": "far.webp",
+      "parallax": 0.11,
+      "z": -90
+    },
+    {
+      "file": "mid.webp",
+      "parallax": 0.22,
+      "z": -80
+    },
+    {
+      "file": "near.webp",
+      "parallax": 0.35,
+      "z": -60,
+      "sway": [
+        3.5,
+        9
+      ]
+    }
+  ],
+  "stage_art": [
+    {
+      "file": "stage.webp"
+    },
+    {
+      "file": "platform.webp"
+    }
+  ],
+  "light": {
+    "tint": "#f1faf3",
+    "rim": "#e9f8bd",
+    "rim_strength": 0.17,
+    "outline": 0.48,
+    "key": [
+      -0.65,
+      -0.76
+    ],
+    "shadow": 0.67,
+    "dust": "#becbc0",
+    "reflection": 0
+  },
+  "ambient": [
+    {
+      "kind": "leaves",
+      "rate": 16,
+      "color": "#b5d69caf",
+      "parallax": 1
+    },
+    {
+      "kind": "mist",
+      "rate": 7,
+      "color": "#e4ffff56",
+      "parallax": 0.2,
+      "z": -85,
+      "area": [
+        -1350,
+        80,
+        2700,
+        320
+      ]
+    },
+    {
+      "kind": "mist",
+      "rate": 4,
+      "color": "#b8e6d832",
+      "parallax": 0.38,
+      "z": -55,
+      "area": [
+        -1400,
+        190,
+        2800,
+        260
+      ]
+    }
+  ],
+  "shafts": [
+    {
+      "pos": [
+        -460,
+        -740
+      ],
+      "angle": -26,
+      "size": [
+        300,
+        1200
+      ],
+      "color": "#eaffbc30",
+      "parallax": 0.2,
+      "speed": 0.28
+    },
+    {
+      "pos": [
+        -350,
+        -750
+      ],
+      "angle": -27,
+      "size": [
+        120,
+        1080
+      ],
+      "color": "#ffffdc22",
+      "parallax": 0.2,
+      "speed": 0.35
+    }
+  ]
+}

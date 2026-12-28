@@ -1,0 +1,42 @@
+{
+  "atlas": [
+    4096,
+    2151
+  ],
+  "unique_frames": 50,
+  "clips": {
+    "draw": 2,
+    "armed": 2,
+    "armed_run": 6,
+    "weapon_light1": 7,
+    "weapon_light2": 7,
+    "weapon_light3": 7,
+    "weapon_light_side": 7,
+    "weapon_light_up": 7,
+    "weapon_light_down": 7,
+    "weapon_heavy_side": 7,
+    "weapon_heavy_up": 7,
+    "weapon_heavy_down": 7,
+    "weapon_air_n": 7,
+    "weapon_air_f": 7,
+    "weapon_air_b": 7,
+    "weapon_air_u": 7,
+    "weapon_air_d": 7,
+    "armed_jump": 4,
+    "armed_djump": 4,
+    "armed_fall": 2,
+    "armed_land": 2,
+    "armed_crouch": 1,
+    "armed_block": 2,
+    "armed_spotdodge": 2,
+    "armed_airdodge": 2
+  },
+  "source_sheets": [
+    "attacks111.png",
+    "air111.png",
+    "motion111.png",
+    "corrections111.png"
+  ],
+  "blade_cm": 49,
+  "px_per_unit": 2.2
+}

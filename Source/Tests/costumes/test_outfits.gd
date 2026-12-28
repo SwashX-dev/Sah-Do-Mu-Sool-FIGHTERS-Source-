@@ -1,0 +1,55 @@
+extends SceneTree
+## Run only through qa111.py COSTUME res://Tests/costumes/test_outfits.gd.
+const Outfit = preload("res://Scripts/match/outfit.gd")
+const Motion = preload("res://Scripts/match/outfit_motion.gd")
+const Bank = preload("res://Scripts/match/sprite_bank.gd")
+const Fighter = preload("res://Scripts/match/fighter_view.gd")
+var errors := 0
+
+func check(ok: bool, message: String) -> void:
+	if not ok:
+		errors += 1
+		push_error(message)
+
+func _initialize() -> void:
+	call_deferred(&"run")
+
+func run() -> void:
+	check(Outfit.normalized_id("kyle", {}) == "quarter_zip", "Kyle default quarter zip")
+	check(Outfit.normalized_id("isaiah", {"outfit": "quarter_zip"}) == "classic", "Kyle quarter zip exclusive")
+	check(Outfit.normalized_id("kyle", {"outfit": "classic"}) == "classic", "Kyle can use classic")
+	var bank := Bank.get_bank("kyle")
+	var frame: Dictionary = bank.anims.idle[0]
+	var original: Texture2D = frame.tex
+	var gear := {"outfit": "tank", "animation": "defensive"}
+	var dressed := Outfit.apply("kyle", gear, frame)
+	check(dressed.tex != original, "Baked costume replaces atlas")
+	check(frame.tex == original and not frame.has("outfit_id"), "Shared bank remains immutable")
+	for key: String in ["rect", "pivot", "belt", "belt_rot", "back", "source_path", "source_rect", "pose_id", "pose_index"]:
+		check(frame[key] == dressed[key], "Preserved " + key)
+	check((dressed.tex as Texture2D).get_size() == original.get_size(), "Atlas dimensions preserve sockets")
+	check(Outfit.apply("kyle", {}, frame).tex == original, "Default art untouched")
+	var pose := Motion.select(bank, gear, "idle", 4, 1.3)
+	check(pose.anim == "block", "Defensive stance uses own guarded body")
+	check(Motion.select(bank, gear, "light1", 1, 1.3).index == 1, "Attacks keep authored timing")
+	check(Motion.select(bank, {"victory": "confident"}, "victory", 3, 1.5).index == 0, "Confident victory holds salute")
+	check(Motion.select(bank, {"victory": "bow"}, "victory", 0, 1.5).index > 0, "Bow reaches formal pose")
+	var view := Fighter.new()
+	view.preview_effects = false
+	root.add_child(view)
+	view.setup("kyle", "uncommon")
+	view.set_gear(gear)
+	gear.outfit = "white"
+	check(view.gear.outfit == "tank", "View owns copied gear")
+	check(view.rarity_id == "uncommon", "Costume keeps rarity")
+	view.preview_weapon()
+	check(view.anim == "armed" and not view.weapon.visible, "Signature preview is integrated painted pose")
+	view.set_gear({"outfit": "tank", "weapon": "batons"})
+	view.preview_weapon("run")
+	check(view.anim == "run" and view.weapon.visible, "Purchased weapon uses body and equipped renderer")
+	view.play("idle")
+	check(not view.weapon.visible, "Leaving weapon preview hides equipment")
+	view.free()
+	Bank.clear()
+	print("Costume functional checks: ", "PASS" if errors == 0 else str(errors) + " failures")
+	quit(0 if errors == 0 else 1)

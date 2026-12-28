@@ -3,7 +3,7 @@ extends SceneTree
 ## Tools/gd.sh test res://Tests/audio/test_audio.gd
 
 const SFX: Array[StringName] = [
-	&"bamboo", &"swords", &"burst",
+	&"bamboo", &"swords", &"burst", &"nolan_censor",
 	&"whoosh_light", &"whoosh_heavy", &"hit_light", &"hit_medium", &"hit_heavy", &"hit_crit", &"block", &"guard_break", &"grab", &"throw", &"jump", &"djump",
 	&"land", &"land_heavy", &"dodge", &"roll", &"dive", &"ground_impact", &"ko", &"respawn", &"ledge", &"count_tick", &"count_fight", &"game_set", &"step",
 ]
@@ -14,7 +14,8 @@ const UI: Array[StringName] = [
 const OFTEN: Array[StringName] = [&"whoosh_light", &"whoosh_heavy", &"hit_light", &"hit_medium", &"hit_heavy", &"hit_crit", &"block", &"jump", &"djump", &"land", &"dodge", &"step", &"move", &"reel_tick"]
 const STAGES: Array[StringName] = [&"dojo", &"rooftop", &"temple", &"forest"]
 const TRACKS: Array[StringName] = [&"menu", &"select", &"results", &"dojo", &"rooftop", &"temple", &"forest"]
-const MAX_MB := 25.0
+const NEW_TRACKS: Array[StringName] = [&"ember_court", &"neon_current", &"cloud_temple", &"jade_wind"]
+const MAX_MB := 30.0 ## Four additional compressed cues; source WAVs are not shipped.
 
 var _fails := 0
 var _audio: Node
@@ -70,6 +71,9 @@ func _run() -> void:
 	await _test_sounds()
 	await _test_rules()
 	await _test_music()
+	await _test_expansion_music()
+	_test_arena_rotation()
+	await _test_censor()
 	_test_size()
 	_audio.call("stop_music", 0.01)
 	_audio.queue_free()
@@ -99,6 +103,9 @@ func _test_sounds() -> void:
 					bad.append("%s is %.2f s" % [sound, stream.get_length()])
 				if stream is AudioStreamOggVorbis and (stream as AudioStreamOggVorbis).loop:
 					bad.append("%s loops" % sound)
+			# There are more sounds than voices, and a full set rightly refuses the least important one.
+			for v: Object in voices:
+				(v.get("player") as AudioStreamPlayer).stop()
 			if list == SFX:
 				_audio.call("play_sfx", sound, {"pan": 0.5, "gain": -3.0})
 			else:
@@ -185,6 +192,83 @@ func _test_music() -> void:
 	var ducked := player.volume_db
 	await _wait(2.8)
 	_check(ducked < -8.0 and player.volume_db > -0.5, "ko ducks the music and it recovers (%.1f, %.1f dB)" % [ducked, player.volume_db])
+
+
+func _test_expansion_music() -> void:
+	for track: StringName in NEW_TRACKS:
+		_audio.call("play_music", track, 0.05)
+		var ok: bool = await _await_track(track)
+		var stream := load("res://Audio/Music/%s.ogg" % track) as AudioStreamOggVorbis
+		_check(ok and stream != null and stream.loop, "%s is an imported loop" % track)
+		if not ok or stream == null:
+			continue
+		_check(stream.get_length() >= 60.0 and stream.get_length() <= 100.0, "%s is a full length arena cue" % track)
+		var player: AudioStreamPlayer = _current().get("player")
+		_check(player.bus == &"Music" and _current().get("layered") == null, "%s follows music settings as a single mix" % track)
+		player.seek(stream.get_length() - 0.2)
+		await _wait(0.5)
+		_check(player.playing, "%s continues through the loop" % track)
+		# UI/music requests for the current cue must not restart its playback.
+		_audio.call("play_music", track, 0.05)
+		_check((_audio.get("_loading") as PackedStringArray).is_empty(), "%s repeat request does not reload" % track)
+	_audio.call("set_intensity", 1.0)
+	await _wait(1.9)
+	var player: AudioStreamPlayer = _current().get("player")
+	_check(absf(player.volume_db - 1.5) < 0.05, "new music has the mastered 1.5 dB last-stock lift")
+	_audio.call("set_intensity", 0.0)
+	await _wait(1.9)
+	_check(absf(player.volume_db) < 0.05, "new music intensity returns to base level")
+
+
+func _test_arena_rotation() -> void:
+	_audio.call("stop_music", 0.01)
+	(_audio.get("_arena_music_cursor") as Dictionary).clear()
+	var seen: Dictionary = {}
+	var previous: Dictionary = {}
+	var rotation_ok := true
+	# More arenas than music families: tracks must alternate even when an arena ID changes.
+	for i: int in 19:
+		var family := STAGES[i % STAGES.size()]
+		var track: StringName = _audio.call("_next_arena_track", StringName("expansion_arena_%02d" % i), family)
+		var playlist: Array = _audio.call("_arena_playlist", family)
+		rotation_ok = rotation_ok and playlist.size() == 2 and track in playlist and previous.get(family, &"") != track
+		previous[family] = track
+		seen[track] = true
+	_check(rotation_ok and seen.size() == 8, "19 arena selections rotate all four originals and four additions without family repeats")
+	var content := root.get_node("/root/Content")
+	var real_ok := true
+	var ids: PackedStringArray = content.call("arena_ids")
+	for id: String in ids:
+		var arena: Dictionary = content.call("arena", id)
+		var family := StringName(str(arena.get("music", "dojo")))
+		var track: StringName = _audio.call("_next_arena_track", StringName(id), family)
+		real_ok = real_ok and ResourceLoader.exists("res://Audio/Music/%s.ogg" % track)
+	_check(real_ok and not ids.is_empty(), "all %d installed arenas resolve playable music from their metadata" % ids.size())
+	var fallback: Array = _audio.call("_arena_playlist", &"absent_custom_track")
+	_check(fallback == [&"dojo", &"ember_court"], "missing custom arena music falls back to the dojo family")
+	var custom: Array = _audio.call("_arena_playlist", &"menu")
+	_check(custom == [&"menu"], "a valid custom track remains available")
+	_audio.call("play_arena_music", &"dojo", &"dojo", 0.01)
+	_check(_audio.get("_wanted") in [&"dojo", &"ember_court"], "public arena API requests the chosen family track")
+
+
+func _test_censor() -> void:
+	var voices: Array = _audio.get("_sfx_voices")
+	for voice: Object in voices:
+		(voice.get("player") as AudioStreamPlayer).stop()
+	(_audio.get("_last_time") as Dictionary).erase(&"nolan_censor")
+	var bank: Array = _audio.call("_bank", &"nolan_censor")
+	_check(bank.size() == 1 and bank[0].get_length() <= 1.2, "Nolan uses one short beep-only asset")
+	for i: int in 6:
+		_audio.call("play_sfx", &"nolan_censor", {"x": -1100.0})
+	_check(_playing(voices, &"nolan_censor") == 1, "six simultaneous censorship requests remain one voice")
+	_check(_count_bus(voices, &"nolan_censor", &"SFX pan -4", 0.0), "Nolan beep follows positional SFX routing")
+	for voice: Object in voices:
+		if voice.get("sound") == &"nolan_censor":
+			_check(is_equal_approx((voice.get("player") as AudioStreamPlayer).pitch_scale, 1.0), "censor tone has no randomized pitch")
+	_check(is_equal_approx(float(_audio.get("_duck_target")), -5.0), "Nolan's beep gently ducks music")
+	await _wait(1.8)
+	_check(absf(float(_audio.get("_duck_db"))) < 0.1, "censor music duck recovers")
 
 
 func _test_size() -> void:

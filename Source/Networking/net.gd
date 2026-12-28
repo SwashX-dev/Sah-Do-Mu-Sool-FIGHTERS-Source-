@@ -20,6 +20,8 @@ signal ping_changed(ms: int, quality: int) ## quality: 0 interrupted, 1 poor, 2 
 signal match_starting(cfg: Dictionary, local_slot: int)
 signal rematch_changed(votes: Array) ## one entry per slot: true, false or null while undecided
 signal returned_to_lobby()
+signal lounge_message(sender: int, message: Dictionary)
+signal match_aborted(reason: String)
 signal result_checked(agreed: bool, detail: Dictionary) ## both results compared after a match
 
 const Proto := preload("res://Networking/protocol.gd")
@@ -116,6 +118,15 @@ var _my_result := {}
 var _peer_result := {}
 var _votes: Array = [null, null]
 var _peer_in_lobby := false
+var _slot := 0
+var _lounge := false
+var _peers: Dictionary = {} # slot -> authenticated human link, reconnect identity and timers
+var _attempts: Dictionary = {} # host handshake nonce -> independent connection attempt
+var _pending: Dictionary = {} # opened link -> attempt, awaiting hello
+var _results: Dictionary = {}
+var _multi := false
+var _polling := false
+var _gear_catalog: Dictionary = {}
 
 
 func _ready() -> void:
@@ -156,6 +167,7 @@ func _notification(what: int) -> void:
 func create_room(opts: Dictionary = {}) -> void:
 	leave_room()
 	_host = true
+	_lounge = opts.get("lounge") == true
 	_load_identity(opts)
 	_settings = Proto.clean_settings(opts.get("settings"), DEFAULT_SETTINGS, _content_ids("arena_ids"))
 	_code_tries = 0
@@ -173,6 +185,7 @@ func join_room(code: String) -> void:
 		_fail("invalid_code")
 		return
 	_host = false
+	_slot = 1
 	_load_identity({})
 	_cid = Box.random_hex(16)
 	_tries = 0
@@ -193,11 +206,9 @@ func join_room(code: String) -> void:
 
 
 func leave_room() -> void:
-	if state == S.OFFLINE and _link == null and _sig == null:
+	if state == S.OFFLINE and _link == null and _sig == null and _peers.is_empty():
 		return
-	if _link != null:
-		_send({"t": "bye", "why": "forfeit" if state == S.IN_MATCH else "left"})
-		_retire(_link)
+	_send({"t": "bye", "why": "forfeit" if state == S.IN_MATCH else "left"})
 	_reset()
 	_set_state(S.OFFLINE)
 
@@ -207,19 +218,24 @@ func set_loadout(char_id: String, rarity_id: String) -> void:
 		return
 	_me.char = char_id
 	_me.rarity = rarity_id
+	_me["gear"] = _local_gear(char_id)
+	_check_ids(_me)
 	if lobby.is_empty():
 		return
-	_apply_loadout(local_slot(), _me.name, char_id, rarity_id)
+	_apply_loadout(local_slot(), _me.name, _me.char, _me.rarity, _me.gear)
 	if _host:
+		_invalidate_start()
 		_sync_lobby()
 	else:
-		_send({"t": "loadout", "char": char_id, "rarity": rarity_id, "name": _me.name})
+		_send(_loadout_message())
 		lobby_changed.emit(lobby)
 
 
 func set_ready(ready: bool) -> void:
-	if state != S.LOBBY and state != S.WAITING:
+	if state not in [S.LOBBY, S.WAITING] or lobby.is_empty() or _lounge or local_slot() >= lobby.players.size():
 		return
+	if not ready:
+		_invalidate_start()
 	lobby.players[local_slot()].ready = ready
 	if _host:
 		_sync_lobby()
@@ -229,22 +245,15 @@ func set_ready(ready: bool) -> void:
 		lobby_changed.emit(lobby)
 
 
-## Host only. Takes any subset of DEFAULT_SETTINGS and clears both ready flags on change.
 func set_match_settings(settings: Dictionary) -> void:
-	if not _host or lobby.is_empty() or (state != S.LOBBY and state != S.WAITING):
+	if not _can_edit():
 		return
 	var next := Proto.clean_settings(settings, _settings, _content_ids("arena_ids"))
 	if next == _settings:
 		return
-	# A late start acknowledgement must never launch the previous rules.
-	if not _start.is_empty():
-		_send({"t": "start_fail", "mid": _start.mid, "why": "rules"})
-		_start = {}
 	_settings = next
 	lobby.settings = next.duplicate()
-	for p: Dictionary in lobby.players:
-		p.ready = false
-	_sync_lobby()
+	_roster_changed()
 
 
 func is_host() -> bool:
@@ -252,7 +261,7 @@ func is_host() -> bool:
 
 
 func local_slot() -> int:
-	return 0 if _host or state == S.OFFLINE else 1
+	return 0 if _host or state == S.OFFLINE else _slot
 
 
 func ping_ms() -> int:
@@ -265,49 +274,49 @@ func create_session() -> RefCounted:
 
 
 func report_result(result: Dictionary) -> void:
-	if state != S.IN_MATCH:
+	if state != S.IN_MATCH or _session == null:
 		return
 	var stocks := []
 	var kos := []
 	for p: Dictionary in result.get("players", []):
+		if stocks.size() >= Proto.MAX_PLAYERS:
+			break
 		stocks.append(clampi(int(p.get("stocks", 0)), 0, 99))
 		kos.append(clampi(int(p.get("kos", 0)), 0, 999))
-	_my_result = {"t": "result", "mid": _session.match_id, "winner": clampi(int(result.get("winner", -1)), -1, 3),
-			"stocks": stocks, "kos": kos, "ticks": maxi(0, int(result.get("duration_ticks", 0)))}
+	_my_result = {"t": "result", "mid": _session.match_id, "winner": clampi(int(result.get("winner", -1)), -1, Proto.MAX_PLAYERS - 1),
+		"stocks": stocks, "kos": kos, "ticks": clampi(int(result.get("duration_ticks", 0)), 0, 10000000)}
 	_end_session()
 	_set_state(S.RESULTS)
 	_send(_my_result)
 	_compare_results()
-	if _peer_in_lobby or _link == null:
-		_votes[1 - local_slot()] = false
-		rematch_changed.emit(_votes.duplicate())
+	rematch_changed.emit(_votes.duplicate())
 
 
 func vote_rematch(yes: bool) -> void:
-	if state != S.RESULTS:
+	if state != S.RESULTS or _session == null:
 		return
 	_votes[local_slot()] = yes
-	_send({"t": "rematch", "mid": _session.match_id, "yes": yes})
+	if _host:
+		_broadcast_votes()
+	else:
+		_send({"t": "rematch", "mid": _session.match_id, "yes": yes})
 	rematch_changed.emit(_votes.duplicate())
 	_check_rematch()
 
 
-## From the results screen, or during a match to give up. With nobody left in the room a guest goes offline.
 func return_to_lobby() -> void:
-	if state != S.IN_MATCH and state != S.RESULTS:
+	if state not in [S.IN_MATCH, S.RESULTS]:
 		return
-	if not has_peer():
-		if _host:
-			_go_lobby()
-		else:
-			leave_room()
-			returned_to_lobby.emit()
+	if not _host and not has_peer():
+		leave_room()
+		returned_to_lobby.emit()
 		return
 	_send({"t": "to_lobby", "mid": _session.match_id if _session != null else 0, "forfeit": state == S.IN_MATCH})
-	_go_lobby()
+	if _multi and state == S.IN_MATCH:
+		_abort_match("forfeit")
+	else:
+		_go_lobby()
 
-
-# ---- Setup ----
 
 func _load_identity(opts: Dictionary) -> void:
 	var save := get_node_or_null("/root/Save")
@@ -318,11 +327,13 @@ func _load_identity(opts: Dictionary) -> void:
 			who = str(save.username())
 		eq = save.equipped()
 	_me = {"name": Proto.clean_name(opts.get("name", who)), "char": str(opts.get("char", eq.get("char", "noel"))),
-			"rarity": str(opts.get("rarity", eq.get("rarity", "standard")))}
+		"rarity": str(opts.get("rarity", eq.get("rarity", "standard")))}
 	if not Proto.is_id(_me.char, 32):
 		_me.char = "noel"
 	if not Proto.is_id(_me.rarity, 24):
 		_me.rarity = "standard"
+	_me["gear"] = _local_gear(_me.char)
+	_check_ids(_me)
 
 
 func _keys_done() -> void:
@@ -376,8 +387,8 @@ func _on_route_ready(count: int) -> void:
 func _open_room() -> void:
 	_enter_phase("open")
 	_token = ""
-	lobby = {"code": _room.code, "host_slot": 0, "settings": _settings.duplicate(),
-			"players": [{"slot": 0, "name": _me.name, "char": _me.char, "rarity": _me.rarity, "ready": false, "connected": true}]}
+	lobby = {"code": _room.code, "host_slot": 0, "settings": _settings.duplicate(), "lounge": _lounge,
+		"players": [_new_player(0, _me)]}
 	_mark("room_ms")
 	_set_state(S.WAITING)
 	room_created.emit(_room.code)
@@ -429,17 +440,18 @@ func _on_signal(m: Dictionary) -> void:
 			if not _host and m.nj == _attempt.get("nj"):
 				_on_offer(m)
 		"answer":
-			if _host and m.nj == _attempt.get("nj"):
-				var d: Dictionary = _attempt.box.open_json(Marshalls.base64_to_raw(m.box), "sh")
-				if _sdp_ok(d) and not _attempt.link.remote_set:
-					_attempt.link.set_remote("answer", d.sdp)
-					_add_candidates(d)
+			if _host and _attempts.has(m.nj):
+				var a: Dictionary = _attempts[m.nj]
+				var d: Dictionary = a.box.open_json(Marshalls.base64_to_raw(m.box), "sh")
+				if _sdp_ok(d) and a.has("link") and not a.link.remote_set:
+					a.link.set_remote("answer", d.sdp)
+					_add_candidates(d, a)
 		"cand":
-			if m.nj == _attempt.get("nj") and _attempt.has("box"):
-				_add_candidates(_attempt.box.open_json(Marshalls.base64_to_raw(m.box), "sh" if _host else "sj"))
+			var a: Dictionary = _attempts.get(m.nj, {}) if _host else _attempt
+			if m.nj == a.get("nj") and a.has("box"):
+				_add_candidates(a.box.open_json(Marshalls.base64_to_raw(m.box), "sh" if _host else "sj"), a)
 
 
-## The discovery, reconnect and direct-link handshakes must agree on compatibility.
 func _mismatch(m: Dictionary) -> String:
 	if m.proto != Proto.PROTOCOL:
 		return "protocol"
@@ -454,18 +466,29 @@ func _on_find(m: Dictionary) -> void:
 		_find_window = now
 		_finds = 0
 	_finds += 1
-	if _finds > 8:
+	if _finds > 24:
 		return
 	var why := _mismatch(m)
-	var resume: bool = _token != "" and m.token == _token
+	var slot := -1
+	for candidate: int in _peers.keys():
+		var peer: Dictionary = _peers[candidate]
+		# The resume token is bound to the original public key and connection ID.
+		if m.token != "" and m.token == peer.token and m.cid == peer.cid and m.pub == peer.pub:
+			slot = candidate
+			break
 	if why == "":
-		if not resume and (lobby.players.size() > 1 or state != S.WAITING):
-			why = "full"
-		elif _attempt.get("nj") == m.nj:
-			_send_offer(true)
+		if _attempts.has(m.nj):
+			_send_offer(true, _attempts[m.nj])
 			return
-		elif not _attempt.is_empty() and _attempt.cid != m.cid and now - int(_attempt.at) < LINK_TIMEOUT_MS:
+		if slot < 0 and (m.token != "" or state not in [S.WAITING, S.LOBBY] or not _start.is_empty()):
 			why = "full"
+		elif slot < 0:
+			# Replace this caller's expired/retried attempt, never another guest's.
+			for nonce: String in _attempts.keys():
+				if _attempts[nonce].cid == m.cid:
+					_drop_host_attempt(nonce)
+			if lobby.players.size() + _reserved_joins() >= Proto.MAX_PLAYERS:
+				why = "full"
 	if why != "":
 		_sig.send("j", {"t": "no", "nj": m.nj, "why": why, "info": _version() if why == "version" else ""})
 		return
@@ -478,9 +501,14 @@ func _on_find(m: Dictionary) -> void:
 	var wrapped := Crypto.new().encrypt(pub, secret)
 	if wrapped.is_empty():
 		return
-	_drop_attempt()
-	_attempt = {"nj": m.nj, "cid": m.cid, "at": now, "resume": resume, "key": Marshalls.raw_to_base64(wrapped), "box": _session_box(secret, m.nj), "cands": []}
-	_make_link(true)
+	if slot >= 0:
+		for nonce: String in _attempts.keys():
+			if _attempts[nonce].get("slot", -1) == slot:
+				_drop_host_attempt(nonce)
+	var a := {"nj": m.nj, "cid": m.cid, "pub": m.pub, "slot": slot, "at": now, "resume": slot >= 0,
+		"key": Marshalls.raw_to_base64(wrapped), "box": _session_box(secret, m.nj), "cands": []}
+	_attempts[m.nj] = a
+	_make_link(true, a)
 
 
 func _on_offer(m: Dictionary) -> void:
@@ -511,23 +539,24 @@ func _session_box(secret: PackedByteArray, nonce: String) -> RefCounted:
 	return Box.from_secret(all, "session")
 
 
-func _make_link(as_host: bool) -> bool:
+func _make_link(as_host: bool, attempt: Dictionary = {}) -> bool:
+	var a: Dictionary = attempt if as_host else _attempt
 	var link := PeerLink.new()
 	link.candidate_filter = candidate_filter
-	_attempt["link"] = link
+	a["link"] = link
 	link.local_description.connect(func(_type: String, sdp: String) -> void:
-		if _attempt.get("link") == link:
-			_attempt["sdp"] = sdp
+		if _attempt_live(a, as_host):
+			a["sdp"] = sdp
 			if as_host:
-				_send_offer(false)
+				_send_offer(false, a)
 			else:
 				_send_answer())
 	link.local_candidates.connect(func(list: Array) -> void:
-		if _attempt.get("link") == link:
-			_attempt.cands.append_array(list)
+		if _attempt_live(a, as_host):
+			a.cands.append_array(list)
 			if _sig != null:
 				var to := "j" if as_host else "h"
-				_sig.send(to, {"t": "cand", "nj": _attempt.nj, "box": Marshalls.raw_to_base64(_attempt.box.seal_json({"c": list}, "s" + to))}))
+				_sig.send(to, {"t": "cand", "nj": a.nj, "box": Marshalls.raw_to_base64(a.box.seal_json({"c": list}, "s" + to))}))
 	link.opened.connect(func() -> void: _on_link_open(link))
 	link.closed.connect(func(_reason: String) -> void: _on_link_closed(link))
 	link.input_packet.connect(func(b: PackedByteArray) -> void: _on_input_channel(link, b))
@@ -535,18 +564,20 @@ func _make_link(as_host: bool) -> bool:
 	if not link.open(NetConfig.ice_servers(config, _sig.turn if _sig != null else []), config.force_relay, as_host):
 		push_warning("Net: WebRTC is not available on this system.")
 		link.close()
-		_attempt = {}
-		if not _host:
+		if as_host:
+			_attempts.erase(a.nj)
+		else:
+			_attempt = {}
 			_fail("connect_failed")
 		return false
 	return true
 
 
-func _send_offer(with_candidates: bool) -> void:
-	if _sig == null or not _attempt.has("sdp"):
+func _send_offer(with_candidates: bool, a: Dictionary = {}) -> void:
+	if _sig == null or not a.has("sdp"):
 		return
-	var body := {"sdp": _attempt.sdp, "c": _attempt.cands if with_candidates else []}
-	_sig.send("j", {"t": "offer", "nj": _attempt.nj, "key": _attempt.key, "box": Marshalls.raw_to_base64(_attempt.box.seal_json(body, "sj"))})
+	var body := {"sdp": a.sdp, "c": a.cands if with_candidates else []}
+	_sig.send("j", {"t": "offer", "nj": a.nj, "key": a.key, "box": Marshalls.raw_to_base64(a.box.seal_json(body, "sj"))})
 
 
 func _send_answer() -> void:
@@ -560,10 +591,11 @@ static func _sdp_ok(d: Dictionary) -> bool:
 	return d.get("sdp") is String and (d.sdp as String).length() <= Proto.SDP_MAX and (d.sdp as String).begins_with("v=0")
 
 
-func _add_candidates(d: Dictionary) -> void:
-	if _attempt.has("link"):
+func _add_candidates(d: Dictionary, attempt: Dictionary = {}) -> void:
+	var a: Dictionary = _attempt if attempt.is_empty() else attempt
+	if a.has("link"):
 		for c: Array in PeerLink.clean_candidates(d.get("c")):
-			_attempt.link.add_remote_candidate(c[0], c[1], c[2])
+			a.link.add_remote_candidate(c[0], c[1], c[2])
 
 
 func _drop_attempt() -> void:
@@ -575,9 +607,28 @@ func _drop_attempt() -> void:
 # ---- Link lifecycle ----
 
 func _on_link_open(link: RefCounted) -> void:
+	if _host:
+		for nonce: String in _attempts.keys():
+			var a: Dictionary = _attempts[nonce]
+			if a.get("link") != link:
+				continue
+			_attempts.erase(nonce)
+			if a.resume and _peers.has(int(a.slot)):
+				var peer: Dictionary = _peers[int(a.slot)]
+				if peer.link != null:
+					peer.link.close()
+				peer.link = link
+				peer.at = Time.get_ticks_msec()
+				peer.bad = 0
+				_send_welcome(int(a.slot))
+				_restored(int(a.slot))
+			else:
+				a.at = Time.get_ticks_msec()
+				_pending[link] = a
+			return
+		return
 	if _attempt.get("link") != link:
 		return
-	var resume: bool = _attempt.get("resume", false) or (not _host and _token != "")
 	diagnostics["link_ms"] = link.opened_after_ms
 	_mark("connected_ms")
 	_attempt = {}
@@ -587,31 +638,32 @@ func _on_link_open(link: RefCounted) -> void:
 	_bad = 0
 	_ping = -1.0
 	_ping_at = 0
-	if resume:
-		diagnostics["reconnects"] = int(diagnostics.get("reconnects", 0)) + 1
-		diagnostics["reconnect_ms"] = Time.get_ticks_msec() - _lost_since
-		_restored()
-		if not _host:
-			_enter_phase("open")
-			_close_signaling()
-	else:
-		_welcomed = false
-		if not _host:
-			_enter_phase("hello")
-			_send({"t": "hello", "name": _me.name, "char": _me.char, "rarity": _me.rarity, "ver": _version(), "proto": Proto.PROTOCOL, "hash": _content_hash()})
+	_welcomed = false
+	_enter_phase("hello")
+	if _token == "":
+		var hello := _loadout_message()
+		hello.merge({"t": "hello", "ver": _version(), "proto": Proto.PROTOCOL, "hash": _content_hash()}, true)
+		_send(hello)
 
 
 func _on_link_closed(link: RefCounted) -> void:
-	if _attempt.get("link") == link:
-		if _host:
-			_attempt = {}
-		else:
-			_retry_or_fail()
+	if _host:
+		if _pending.has(link):
+			_pending.erase(link)
+			return
+		for nonce: String in _attempts.keys():
+			if _attempts[nonce].get("link") == link:
+				_attempts.erase(nonce)
+				return
+		var slot := _slot_for(link)
+		if slot > 0:
+			_interrupt(slot)
+	elif _attempt.get("link") == link:
+		_retry_or_fail()
 	elif link == _link:
-		if not _welcomed:
+		if not _welcomed and _token == "":
 			_link = null
-			if not _host:
-				_retry_or_fail()
+			_retry_or_fail()
 		else:
 			_interrupt()
 
@@ -628,31 +680,50 @@ func _retry_or_fail() -> void:
 		_begin_find()
 
 
-func _interrupt() -> void:
-	if _interrupted or not _welcomed:
+func _interrupt(slot: int = -1) -> void:
+	if _host:
+		if not _peers.has(slot) or _peers[slot].interrupted:
+			return
+		var p: Dictionary = _peers[slot]
+		p.interrupted = true
+		p.lost = p.link.last_rx_ms if p.link != null else Time.get_ticks_msec()
+		_set_connected(false, slot)
+		_session_peer(slot, Rollback.Peer.INTERRUPTED)
+		_send({"t": "peer_state", "slot": slot, "state": Rollback.Peer.INTERRUPTED})
+		_sync_lobby()
+		return
+	if _interrupted or (_token == "" and not _welcomed):
 		return
 	_interrupted = true
 	_lost_since = _link.last_rx_ms if _link != null else Time.get_ticks_msec()
 	_quality = 0
-	if _session != null:
-		_session.set_peer_state(Rollback.Peer.INTERRUPTED)
+	_session_peer(0, Rollback.Peer.INTERRUPTED)
 	_set_connected(false)
 	ping_changed.emit(ping_ms(), 0)
 
 
-## Traffic is back, on the old connection or on a new one.
-func _restored() -> void:
-	_interrupted = false
-	if _session != null:
-		_session.set_peer_state(Rollback.Peer.OK)
-	_set_connected(true)
+func _restored(slot: int = -1) -> void:
 	if _host:
+		if not _peers.has(slot):
+			return
+		_peers[slot].interrupted = false
+		_session_peer(slot, Rollback.Peer.OK)
+		_set_connected(true, slot)
+		_send({"t": "peer_state", "slot": slot, "state": Rollback.Peer.OK})
 		_sync_lobby()
+		if state == S.RESULTS:
+			if not _my_result.is_empty():
+				_send_to(slot, _my_result)
+			_broadcast_votes()
 		_check_rematch()
-	elif state == S.LOBBY and not lobby.is_empty():
-		# Anything the host may have missed while the line was down.
-		_send({"t": "loadout", "char": _me.char, "rarity": _me.rarity, "name": _me.name})
-		_send({"t": "ready", "on": lobby.players[1].ready})
+		return
+	_interrupted = false
+	_session_peer(0, Rollback.Peer.OK)
+	_set_connected(true)
+	if state in [S.LOBBY, S.WAITING] and not lobby.is_empty():
+		_send(_loadout_message())
+		if not _lounge:
+			_send({"t": "ready", "on": lobby.players[local_slot()].ready})
 	if state == S.RESULTS:
 		if not _my_result.is_empty():
 			_send(_my_result)
@@ -660,14 +731,46 @@ func _restored() -> void:
 			_send({"t": "rematch", "mid": _session.match_id, "yes": _votes[local_slot()]})
 
 
-func _set_connected(on: bool) -> void:
-	var other := 1 - local_slot()
-	if not lobby.is_empty() and other < lobby.players.size() and lobby.players[other].connected != on:
+func _set_connected(on: bool, slot: int = -1) -> void:
+	var other := slot if _host else 0
+	if not lobby.is_empty() and other >= 0 and other < lobby.players.size() and lobby.players[other].connected != on:
 		lobby.players[other].connected = on
 		lobby_changed.emit(lobby)
 
 
-func _peer_gone(reason: String) -> void:
+func _peer_gone(reason: String, slot: int = -1) -> void:
+	var abort_multi := _multi and state == S.IN_MATCH
+	var gone: int = {"left": Rollback.Peer.LEFT, "forfeit": Rollback.Peer.FORFEIT}.get(reason, Rollback.Peer.LOST)
+	if _host:
+		if not _peers.has(slot):
+			return
+		var p: Dictionary = _peers[slot]
+		if p.link != null:
+			_retire(p.link)
+		_peers.erase(slot)
+		for nonce: String in _attempts.keys():
+			if _attempts[nonce].get("slot", -1) == slot:
+				_drop_host_attempt(nonce)
+		_invalidate_start()
+		_session_peer(slot, gone)
+		_send({"t": "peer_state", "slot": slot, "state": gone})
+		_set_connected(false, slot)
+		if state in [S.IN_MATCH, S.RESULTS] or _lounge:
+			if slot < _votes.size():
+				_votes[slot] = false
+		else:
+			_remove_slot(slot)
+			for player: Dictionary in lobby.players:
+				player.ready = player.get("kind") == "cpu"
+			_set_state(S.LOBBY if has_peer() else S.WAITING)
+		_sync_lobby()
+		if state == S.RESULTS:
+			_broadcast_votes()
+		if abort_multi:
+			_abort_match(reason)
+		else:
+			peer_left.emit(reason)
+		return
 	if _link != null:
 		_retire(_link)
 	_link = null
@@ -678,33 +781,27 @@ func _peer_gone(reason: String) -> void:
 	_start = {}
 	_ping = -1.0
 	_quality = 0
-	if _session != null:
-		_session.set_peer_state({"left": Rollback.Peer.LEFT, "forfeit": Rollback.Peer.FORFEIT}.get(reason, Rollback.Peer.LOST))
-	var busy := state == S.IN_MATCH or state == S.RESULTS
-	if busy:
-		_set_connected(false)
-	elif _host:
-		lobby.players.resize(1)
-		lobby.players[0].ready = false
-		_set_state(S.WAITING)
-		lobby_changed.emit(lobby)
-	if state == S.RESULTS:
-		_votes[1 - local_slot()] = false
+	_session_peer(0, gone)
+	_set_connected(false)
+	if state == S.RESULTS and not _votes.is_empty():
+		_votes[0] = false
 		rematch_changed.emit(_votes.duplicate())
+	if abort_multi:
+		_abort_match(reason)
+		leave_room()
+		return
 	peer_left.emit(reason)
-	if not busy and not _host:
+	if state not in [S.IN_MATCH, S.RESULTS]:
 		_fail("closed")
-	elif not _host:
-		# The guest may stay on the results screen indefinitely. Stop the reconnect timer.
+	else:
 		_enter_phase("")
 		_close_signaling()
 
 
 func has_peer() -> bool:
-	return _welcomed and _link != null
+	return not _peers.is_empty() if _host else _welcomed and _link != null
 
 
-## Keeps a link alive for a moment so the last reliable message gets out.
 func _retire(link: RefCounted) -> void:
 	_closing.append([link, Time.get_ticks_msec() + 400])
 
@@ -712,6 +809,9 @@ func _retire(link: RefCounted) -> void:
 # ---- Frame loop ----
 
 func _poll() -> void:
+	if _polling:
+		return
+	_polling = true
 	var now := Time.get_ticks_msec()
 	_reap_jobs()
 	for i in range(_closing.size() - 1, -1, -1):
@@ -719,24 +819,40 @@ func _poll() -> void:
 		if now >= _closing[i][1]:
 			_closing[i][0].close()
 			_closing.remove_at(i)
-	if state == S.OFFLINE:
-		return
-	if _sig != null:
-		_sig.poll()
-	if _attempt.has("link"):
-		_attempt.link.poll()
-	if _link != null:
-		_link.poll()
-	_check_timers(now)
-	if _link != null and _link.is_open:
+	if state != S.OFFLINE:
+		if _sig != null:
+			_sig.poll()
+		if _host:
+			for a: Dictionary in _attempts.values():
+				if a.has("link"):
+					a.link.poll()
+			for pending_link: RefCounted in _pending.keys():
+				pending_link.poll()
+			for p: Dictionary in _peers.values():
+				if p.link != null:
+					p.link.poll()
+		else:
+			if _attempt.has("link"):
+				_attempt.link.poll()
+			if _link != null:
+				_link.poll()
+		_check_timers(now)
 		_check_line(now)
-	if state == S.IN_MATCH and _session != null and _session.failed and has_peer():
-		_send({"t": "bye", "why": "desync"})
-		_peer_gone("desync")
-	if _session != null and _session.finished and now < _linger_until and now - _linger_at >= 40:
-		_linger_at = now
-		if not _session.linger():
-			_linger_until = 0
+		if state == S.IN_MATCH and _session != null and _session.failed:
+			if _multi:
+				_abort_match("desync")
+			elif has_peer():
+				_send({"t": "bye", "why": "desync"})
+				if _host:
+					for slot: int in _peers.keys():
+						_peer_gone("desync", slot)
+				else:
+					_peer_gone("desync")
+		if _session != null and _session.finished and now < _linger_until and now - _linger_at >= 40:
+			_linger_at = now
+			if not _session.linger():
+				_linger_until = 0
+	_polling = false
 
 
 func _check_timers(now: int) -> void:
@@ -770,37 +886,72 @@ func _check_timers(now: int) -> void:
 			if age > WELCOME_TIMEOUT_MS:
 				_fail("connect_failed")
 				return
-	if _host and not _attempt.is_empty() and now - int(_attempt.at) > LINK_TIMEOUT_MS + 4000:
-		_drop_attempt()
+	if _host:
+		for nonce: String in _attempts.keys():
+			if now - int(_attempts[nonce].at) > LINK_TIMEOUT_MS + 4000:
+				_drop_host_attempt(nonce)
+		for pending_link: RefCounted in _pending.keys():
+			if now - int(_pending[pending_link].at) > WELCOME_TIMEOUT_MS:
+				pending_link.close()
+				_pending.erase(pending_link)
+		for slot: int in _peers.keys():
+			var p: Dictionary = _peers[slot]
+			if p.interrupted and now - int(p.lost) > GRACE_MS:
+				_peer_gone("timeout", slot)
 	if _interrupted:
 		if now - _lost_since > GRACE_MS:
 			_peer_gone("timeout")
 		elif not _host and _attempt.is_empty() and (_link == null or _link.is_dead() or now - _lost_since > RESUME_AFTER_MS):
 			_begin_find()
 	if not _start.is_empty() and now - int(_start.at) > START_TIMEOUT_MS:
-		_cancel_start()
+		_invalidate_start()
 
 
 func _check_line(now: int) -> void:
-	if now - _ping_at >= PING_EVERY_MS:
-		_ping_at = now
-		_link.send_input(Proto.encode_ping(Proto.PK_PING, now))
-	if not _welcomed:
-		return
-	var quiet: int = now - _link.last_rx_ms
-	var loading: bool = state == S.IN_MATCH and _session != null and not _session.has_begun()
-	if quiet > (LOADING_MS if loading else INTERRUPT_MS):
-		_interrupt()
-	elif _interrupted:
-		if not _host:
+	if _host:
+		var worst := 0.0
+		var jitter := 0.0
+		for slot: int in _peers.keys():
+			var p: Dictionary = _peers[slot]
+			if p.link == null:
+				continue
+			if now - int(p.ping_at) >= PING_EVERY_MS:
+				p.ping_at = now
+				p.link.send_input(Proto.encode_ping(Proto.PK_PING, now))
+			var loading: bool = state == S.IN_MATCH and _session != null and not _session.has_begun()
+			var quiet: int = now - p.link.last_rx_ms
+			if quiet > (LOADING_MS if loading else INTERRUPT_MS) or p.link.is_dead():
+				_interrupt(slot)
+			elif p.interrupted:
+				_restored(slot)
+			worst = maxf(worst, float(p.ping))
+			jitter = maxf(jitter, float(p.jitter))
+		_ping = worst
+		_jitter = jitter
+	else:
+		if _link == null or not _link.is_open:
+			return
+		if now - _ping_at >= PING_EVERY_MS:
+			_ping_at = now
+			_link.send_input(Proto.encode_ping(Proto.PK_PING, now))
+		if not _welcomed:
+			return
+		var quiet: int = now - _link.last_rx_ms
+		var loading: bool = state == S.IN_MATCH and _session != null and not _session.has_begun()
+		if quiet > (LOADING_MS if loading else INTERRUPT_MS):
+			_interrupt()
+		elif _interrupted:
 			_drop_attempt()
 			_enter_phase("open")
 			_close_signaling()
-		_restored()
-	if not _interrupted and _ping >= 0.0 and now - _ping_shown_at >= 1000:
-		_ping_shown_at = now
+			_restored()
+	if _any_interrupted():
+		_quality = 0
+	elif _ping >= 0.0:
 		var q := 4 if _ping <= 60.0 else 3 if _ping <= 110.0 else 2 if _ping <= 180.0 else 1
 		_quality = clampi(q - (1 if _jitter > 25.0 else 0), 1, 4)
+	if now - _ping_shown_at >= 1000:
+		_ping_shown_at = now
 		ping_changed.emit(ping_ms(), _quality)
 	if _session != null:
 		_session.ping_ms = ping_ms()
@@ -809,243 +960,331 @@ func _check_line(now: int) -> void:
 
 
 func _on_input_channel(link: RefCounted, b: PackedByteArray) -> void:
-	if link != _link or b.is_empty():
+	var sender := _slot_for(link) if _host else 0
+	if b.is_empty() or (_host and sender < 1) or (not _host and link != _link):
 		return
 	match b[0]:
 		Proto.PK_PING:
 			if b.size() == 5:
-				_link.send_input(Proto.encode_ping(Proto.PK_PONG, b.decode_u32(1)))
+				link.send_input(Proto.encode_ping(Proto.PK_PONG, b.decode_u32(1)))
 		Proto.PK_PONG:
 			if b.size() == 5:
 				var rtt := (Time.get_ticks_msec() & 0xFFFFFFFF) - b.decode_u32(1)
 				if rtt >= 0 and rtt < 10000:
-					if _ping < 0.0:
-						_ping = rtt
-						_jitter = 0.0
+					if _host:
+						var p: Dictionary = _peers[sender]
+						p.jitter = 0.0 if p.ping < 0.0 else lerpf(p.jitter, absf(rtt - p.ping), 0.2)
+						p.ping = float(rtt) if p.ping < 0.0 else lerpf(p.ping, rtt, 0.25)
 					else:
-						_jitter = lerpf(_jitter, absf(rtt - _ping), 0.2)
-						_ping = lerpf(_ping, rtt, 0.25)
+						_jitter = 0.0 if _ping < 0.0 else lerpf(_jitter, absf(rtt - _ping), 0.2)
+						_ping = float(rtt) if _ping < 0.0 else lerpf(_ping, rtt, 0.25)
 		Proto.PK_INPUT:
-			if _session != null and _welcomed:
-				_session.on_input_packet(1 - local_slot(), b)
+			if _session != null and not _multi and (_host or _welcomed):
+				_session.on_input_packet(sender, b)
+		Proto.PK_RELAY:
+			_receive_session_packet(b, sender, false)
 
-
-# ---- Reliable messages ----
 
 func _send(msg: Dictionary) -> void:
-	if _link != null:
+	if _host:
+		for slot: int in _peers.keys():
+			_send_to(slot, msg)
+	elif _link != null:
 		_link.send_ctl(Proto.encode_ctl(msg))
 
 
 func _on_ctl_channel(link: RefCounted, b: PackedByteArray) -> void:
-	if link != _link or b.is_empty():
+	if b.is_empty():
+		return
+	var sender := _slot_for(link) if _host else 0
+	if _host and sender < 1:
+		if _pending.has(link):
+			var m := Proto.parse_ctl(b)
+			if m.get("t") == "hello":
+				_on_hello(m, link)
+			else:
+				link.close()
+				_pending.erase(link)
+		return
+	if not _host and link != _link:
 		return
 	var now := Time.get_ticks_msec()
-	if now - _ctl_window > 1000:
-		_ctl_window = now
-		_ctl_count = 0
-	_ctl_count += 1
-	if b[0] == Proto.PK_STATE and _session != null and not _host:
+	if _host:
+		var peer: Dictionary = _peers[sender]
+		if now - int(peer.ctl_window) > 1000:
+			peer.ctl_window = now
+			peer.ctl_count = 0
+		peer.ctl_count += 1
+		if peer.ctl_count > MAX_CTL_PER_SECOND:
+			_peer_gone("protocol", sender)
+			return
+	else:
+		if now - _ctl_window > 1000:
+			_ctl_window = now
+			_ctl_count = 0
+		_ctl_count += 1
+		if _ctl_count > MAX_CTL_PER_SECOND * Proto.MAX_PLAYERS:
+			_peer_gone("protocol")
+			return
+	if b[0] == Proto.PK_RELAY:
+		_receive_session_packet(b, sender, true)
+		return
+	if b[0] == Proto.PK_STATE and _session != null and not _host and not _multi and _welcomed:
 		_session.on_state_packet(b)
 		return
 	var m := Proto.parse_ctl(b)
 	if m.is_empty():
-		_bad += 1
-	if _bad > MAX_BAD_MESSAGES or _ctl_count > MAX_CTL_PER_SECOND:
-		if _welcomed:
-			_peer_gone("protocol")
+		if _host:
+			_peers[sender].bad += 1
+			if _peers[sender].bad > MAX_BAD_MESSAGES:
+				_peer_gone("protocol", sender)
 		else:
-			_link.close()
-			_link = null
+			_bad += 1
+			if _bad > MAX_BAD_MESSAGES:
+				_peer_gone("protocol")
 		return
-	if m.is_empty():
-		return
-	if not _welcomed:
-		if _host and m.t == "hello":
-			_on_hello(m)
-		elif not _host and m.t == "welcome":
+	if not _host and not _welcomed:
+		if m.t == "welcome":
 			_on_welcome(m)
-		elif not _host and m.t == "deny":
+		elif m.t == "deny":
 			_fail(m.why if TEXT.has(m.why) else "connect_failed", m.info)
 		return
-	_on_message(m)
+	_on_message(m, sender)
 
 
-func _on_hello(m: Dictionary) -> void:
-	var why := _mismatch(m)
-	if why != "":
-		_send({"t": "deny", "why": why, "info": _version()})
-		_retire(_link)
-		_link = null
+func _on_hello(m: Dictionary, link: RefCounted = null) -> void:
+	if link == null or not _pending.has(link):
 		return
-	_welcomed = true
-	_token = Box.random_hex(16)
-	lobby.players.resize(1)
-	lobby.players.append({"slot": 1, "name": Proto.clean_name(m.name), "char": "", "rarity": "", "ready": false, "connected": true})
-	_apply_loadout(1, m.name, m.char, m.rarity)
-	lobby.players[0].ready = false
-	_send({"t": "welcome", "slot": 1, "token": _token, "lobby": lobby})
+	var a: Dictionary = _pending[link]
+	_pending.erase(link)
+	var why := _mismatch(m)
+	if why == "" and (lobby.players.size() >= Proto.MAX_PLAYERS or state not in [S.WAITING, S.LOBBY] or not _start.is_empty()):
+		why = "full"
+	if why != "":
+		link.send_ctl(Proto.encode_ctl({"t": "deny", "why": why, "info": _version()}))
+		_retire(link)
+		return
+	var slot: int = lobby.players.size()
+	var player := _new_player(slot, m)
+	_check_ids(player)
+	lobby.players.append(player)
+	_peers[slot] = {"slot": slot, "link": link, "token": Box.random_hex(16), "cid": a.cid, "pub": a.pub,
+		"at": Time.get_ticks_msec(), "interrupted": false, "lost": 0, "ping": -1.0, "jitter": 0.0,
+		"ping_at": 0, "bad": 0, "ctl_window": 0, "ctl_count": 0}
+	for p: Dictionary in lobby.players:
+		p.ready = p.get("kind") == "cpu"
 	_set_state(S.LOBBY)
-	peer_joined.emit((lobby.players[1] as Dictionary).duplicate())
-	lobby_changed.emit(lobby)
+	_send_welcome(slot)
+	_sync_lobby()
+	peer_joined.emit(player.duplicate(true))
 
 
 func _on_welcome(m: Dictionary) -> void:
-	if m.lobby.players.size() != 2 or m.slot != 1:
+	if m.lobby.players.size() < 2 or m.slot >= m.lobby.players.size() or m.lobby.players[m.slot].get("kind") != "human":
 		_fail("connect_failed")
 		return
+	var resumed := _token != ""
 	_welcomed = true
 	_token = m.token
+	_slot = m.slot
 	_take_lobby(m.lobby)
 	_mark("lobby_ms")
 	_enter_phase("open")
 	_close_signaling()
-	_set_state(S.LOBBY)
-	peer_joined.emit((lobby.players[0] as Dictionary).duplicate())
+	if resumed:
+		diagnostics["reconnects"] = int(diagnostics.get("reconnects", 0)) + 1
+		diagnostics["reconnect_ms"] = Time.get_ticks_msec() - _lost_since
+		if state in [S.IN_MATCH, S.RESULTS] and m.phase in [S.LOBBY, S.WAITING]:
+			_abort_match("connection")
+		_restored()
+	else:
+		_set_state(S.LOBBY)
+		peer_joined.emit((lobby.players[0] as Dictionary).duplicate(true))
 	lobby_changed.emit(lobby)
 
 
-func _on_message(m: Dictionary) -> void:
+func _on_message(m: Dictionary, sender: int = 0) -> void:
 	match m.t:
 		"bye":
-			_peer_gone(m.why if m.why in ["forfeit", "desync"] else "left")
+			_peer_gone(m.why if m.why in ["forfeit", "desync"] else "left", sender)
 		"lobby":
-			if not _host and m.lobby.players.size() == 2:
-				var ready: bool = lobby.players[1].ready
+			if not _host and m.lobby.players.size() >= 2 and int(m.lobby.get("you", _slot)) < m.lobby.players.size():
 				_take_lobby(m.lobby)
-				if state == S.LOBBY and ready and not lobby.players[1].ready:
-					pass # the host changed a setting, so ready up again
 				lobby_changed.emit(lobby)
 		"loadout":
-			if _host and state == S.LOBBY:
-				_apply_loadout(1, m.name, m.char, m.rarity)
+			if _host and _can_edit() and _peers.has(sender):
+				_invalidate_start()
+				_apply_loadout(sender, m.name, m.char, m.rarity, m.gear)
 				_sync_lobby()
 		"ready":
-			if _host and state == S.LOBBY:
-				lobby.players[1].ready = m.on
+			if _host and _can_edit() and not _lounge and _peers.has(sender):
+				if not m.on:
+					_invalidate_start()
+				lobby.players[sender].ready = m.on
 				_sync_lobby()
 				_check_all_ready()
 		"start":
-			if not _host:
+			if not _host and not _lounge:
 				_on_start(m)
 		"start_ack":
-			if _host and _start.get("mid") == m.mid:
-				_on_start_ack(m)
+			if _host and _start.get("mid") == m.mid and _peers.has(sender):
+				_on_start_ack(m, sender)
 		"start_go":
 			if not _host and _start.get("mid") == m.mid:
 				_on_start_go(m)
 		"start_fail":
 			if _start.get("mid") == m.mid:
+				if _host:
+					_send(m)
 				_cancel_start()
-			elif state == S.IN_MATCH and _session.match_id == m.mid:
-				_go_lobby()
+			elif state == S.IN_MATCH and _session != null and _session.match_id == m.mid:
+				if _multi:
+					_abort_match("start_failed")
+				else:
+					_go_lobby()
 		"resync":
-			if _session != null and _session.match_id == m.mid:
+			if _host and not _multi and _session != null and _session.match_id == m.mid:
 				_session.on_resync_request(m.req)
 		"result":
 			if _session != null and _session.match_id == m.mid:
-				_peer_result = m
+				_results[sender] = m
 				_compare_results()
 		"rematch":
-			if _session != null and _session.match_id == m.mid and (state == S.RESULTS or state == S.IN_MATCH):
-				_votes[1 - local_slot()] = m.yes
-				if state == S.RESULTS:
-					rematch_changed.emit(_votes.duplicate())
-					_check_rematch()
+			if _host and _session != null and _session.match_id == m.mid and state in [S.RESULTS, S.IN_MATCH] and sender < _votes.size():
+				_votes[sender] = m.yes
+				_broadcast_votes()
+				_check_rematch()
+		"votes":
+			if not _host and _session != null and _session.match_id == m.mid and m.votes.size() == lobby.players.size():
+				_votes = m.votes.duplicate()
+				rematch_changed.emit(_votes.duplicate())
 		"to_lobby":
-			_peer_in_lobby = true
-			if state == S.IN_MATCH and m.forfeit:
+			if _session == null or _session.match_id != m.mid:
+				return
+			if _host:
+				_peers[sender]["in_lobby"] = true
+			if _multi and state == S.IN_MATCH:
+				_abort_match("forfeit")
+			elif state == S.IN_MATCH and m.forfeit:
+				_peer_in_lobby = true
 				_session.set_peer_state(Rollback.Peer.FORFEIT)
 				peer_left.emit("forfeit")
 			elif state == S.RESULTS:
+				if _host:
+					_send(m)
 				_go_lobby()
+		"peer_state":
+			if not _host and m.slot < lobby.players.size() and m.slot != local_slot() and lobby.players[m.slot].get("kind") != "cpu":
+				lobby.players[m.slot].connected = m.state == Rollback.Peer.OK
+				_session_peer(m.slot, m.state)
+				lobby_changed.emit(lobby)
+		"match_abort":
+			if _session != null and _session.match_id == m.mid and state in [S.IN_MATCH, S.RESULTS]:
+				if not _host or (_multi and m.why == "desync"):
+					_abort_match(m.why)
+		"lounge":
+			if _lounge:
+				lounge_message.emit(sender if _host else 0, m.message.duplicate(true))
 
-
-# ---- Lobby ----
 
 func _take_lobby(l: Dictionary) -> void:
 	for p: Dictionary in l.players:
 		_check_ids(p)
-	l["code"] = _room.code
+	l["code"] = _room.get("code", "")
 	l.settings = Proto.clean_settings(l.settings, DEFAULT_SETTINGS, _content_ids("arena_ids"))
+	_slot = int(l.get("you", _slot))
+	l.erase("you")
 	l.players[0].connected = not _interrupted
-	l.players[1].connected = true
+	l.players[_slot].connected = true
 	lobby = l
 	_settings = l.settings
+	_lounge = l.get("lounge", false)
 
 
-func _apply_loadout(slot: int, who: Variant, char_id: String, rarity_id: String) -> void:
-	if slot >= lobby.players.size():
+func _apply_loadout(slot: int, who: Variant, char_id: String, rarity_id: String, gear: Dictionary = {}) -> void:
+	if slot < 0 or slot >= lobby.players.size():
 		return
 	var p: Dictionary = lobby.players[slot]
-	var before := [p.char, p.rarity]
+	var before := [p.char, p.rarity, p.get("gear", {}).duplicate()]
 	p.name = Proto.clean_name(who)
 	p.char = char_id
 	p.rarity = rarity_id
+	p.gear = gear.duplicate()
 	_check_ids(p)
-	if before != [p.char, p.rarity]:
+	if before != [p.char, p.rarity, p.gear]:
 		p.ready = false
 
 
-## A character or rarity this copy of the game does not have falls back to a known one.
 func _check_ids(p: Dictionary) -> void:
 	var chars := _content_ids("character_ids")
 	var rarities := _content_ids("rarity_ids")
-	if not chars.is_empty() and not chars.has(p.char):
+	if not chars.is_empty() and not chars.has(p.char) and not (p.char == "random" and p.get("kind") == "cpu"):
 		p.char = chars[0]
 	if not rarities.is_empty() and not rarities.has(p.rarity):
 		p.rarity = "standard" if rarities.has("standard") else rarities[0]
+	p["gear"] = _clean_gear(p.get("gear", {}), p.char)
 
 
 func _sync_lobby() -> void:
-	if _welcomed:
-		_send({"t": "lobby", "lobby": lobby})
+	for slot: int in _peers.keys():
+		var snapshot := lobby.duplicate(true)
+		snapshot["you"] = slot
+		_send_to(slot, {"t": "lobby", "lobby": snapshot})
 	lobby_changed.emit(lobby)
 
 
 func _check_all_ready() -> void:
-	if not _host or state != S.LOBBY or not _start.is_empty() or _interrupted or not has_peer():
+	if not _host or state not in [S.LOBBY, S.WAITING] or _lounge or not _start.is_empty() or _any_interrupted() or lobby.players.size() < 2:
 		return
 	for p: Dictionary in lobby.players:
 		if not p.ready or not p.connected:
 			return
+	if not _opponents_exist():
+		return
 	_begin_match()
 
 
-# ---- Match start: neither side can choose the seed alone (commit, then reveal) ----
-
 func _begin_match() -> void:
-	_match_counter = (_match_counter + 1) % 65000
+	_match_counter = (_match_counter % 65000) + 1
 	if _match_counter == 1:
 		_match_counter = 1 + randi() % 30000
 	var nonce := Box.random_hex(16)
-	_start = {"mid": _match_counter, "n": nonce, "lobby": lobby.duplicate(true), "at": Time.get_ticks_msec()}
+	_start = {"mid": _match_counter, "n": nonce, "lobby": lobby.duplicate(true), "at": Time.get_ticks_msec(), "acks": {}}
 	_send({"t": "start", "mid": _match_counter, "commit": nonce.sha256_text(), "lobby": _start.lobby})
+	_finish_start()
 
 
 func _on_start(m: Dictionary) -> void:
-	var willing: bool = (state == S.LOBBY and lobby.players[1].ready) or (state == S.RESULTS and _votes[1] == true)
-	if not willing or m.lobby.players.size() != 2:
+	var mine_slot := local_slot()
+	var willing: bool = (state == S.LOBBY and lobby.players[mine_slot].ready) or (state == S.RESULTS and _votes[mine_slot] == true)
+	if not willing or m.lobby.players.size() != lobby.players.size() or m.lobby.get("lounge", false):
 		_send({"t": "start_fail", "mid": m.mid, "why": "not_ready"})
 		return
 	var l: Dictionary = m.lobby
 	if l.settings != lobby.settings:
 		_send({"t": "start_fail", "mid": m.mid, "why": "rules"})
 		return
-	var mine := {"char": _me.char, "rarity": _me.rarity}
+	for i in l.players.size():
+		var current: Dictionary = lobby.players[i]
+		var proposed: Dictionary = l.players[i]
+		for key: String in ["char", "rarity", "gear", "kind", "team", "difficulty"]:
+			if proposed.get(key) != current.get(key):
+				_send({"t": "start_fail", "mid": m.mid, "why": "loadout"})
+				return
+	var mine := {"char": _me.char, "rarity": _me.rarity, "gear": _me.get("gear", {})}
 	_check_ids(mine)
-	if l.players[1].char != mine.char or l.players[1].rarity != mine.rarity:
+	if l.players[mine_slot].char != mine.char or l.players[mine_slot].rarity != mine.rarity or l.players[mine_slot].gear != mine.gear:
 		_send({"t": "start_fail", "mid": m.mid, "why": "loadout"})
 		return
-	_take_lobby(l)
-	_start = {"mid": m.mid, "n": Box.random_hex(16), "commit": m.commit, "lobby": lobby.duplicate(true), "at": Time.get_ticks_msec()}
+	_start = {"mid": m.mid, "n": Box.random_hex(16), "commit": m.commit, "lobby": l.duplicate(true), "at": Time.get_ticks_msec()}
 	_send({"t": "start_ack", "mid": m.mid, "n": _start.n})
 
 
-func _on_start_ack(m: Dictionary) -> void:
-	var cfg := _build_cfg(_start.lobby, _seed_from(_start.n, m.n))
-	_send({"t": "start_go", "mid": m.mid, "n": _start.n, "check": _cfg_check(cfg)})
-	_enter_match(cfg, m.mid)
+func _on_start_ack(m: Dictionary, sender: int = 1) -> void:
+	if _start.acks.has(sender):
+		return
+	_start.acks[sender] = m.n
+	_finish_start()
 
 
 func _on_start_go(m: Dictionary) -> void:
@@ -1053,7 +1292,16 @@ func _on_start_go(m: Dictionary) -> void:
 		_send({"t": "start_fail", "mid": m.mid, "why": "commit"})
 		_cancel_start()
 		return
-	var cfg := _build_cfg(_start.lobby, _seed_from(m.n, _start.n))
+	var nonces: Array = m.get("nonces", [])
+	if nonces.size() != _start.lobby.players.size() or nonces[local_slot()] != _start.n or nonces[0] != m.n:
+		_send({"t": "start_fail", "mid": m.mid, "why": "commit"})
+		_cancel_start()
+		return
+	for i in nonces.size():
+		if (_start.lobby.players[i].get("kind") == "cpu") != (nonces[i] == ""):
+			_cancel_start()
+			return
+	var cfg := _build_cfg(_start.lobby, _seed_nonces(nonces))
 	if _cfg_check(cfg) != m.check:
 		_send({"t": "start_fail", "mid": m.mid, "why": "mismatch"})
 		_cancel_start()
@@ -1064,15 +1312,15 @@ func _on_start_go(m: Dictionary) -> void:
 
 func _cancel_start() -> void:
 	_start = {}
-	if state == S.LOBBY:
+	if state in [S.LOBBY, S.WAITING] and not lobby.is_empty():
 		for p: Dictionary in lobby.players:
-			p.ready = false
+			p.ready = p.get("kind") == "cpu"
 		if _host:
 			_sync_lobby()
 		else:
 			lobby_changed.emit(lobby)
 	elif state == S.RESULTS:
-		_votes = [null, null]
+		_reset_votes()
 		rematch_changed.emit(_votes.duplicate())
 
 
@@ -1087,21 +1335,29 @@ func _build_cfg(l: Dictionary, rng_seed: int) -> Dictionary:
 		ids.sort()
 		arena = "dojo" if ids.is_empty() else str(ids[rng_seed % ids.size()])
 	var players := []
+	var chars := Array(_content_ids("character_ids"))
+	chars.sort()
 	for p: Dictionary in l.players:
-		players.append({"name": p.name, "char": p.char, "rarity": p.rarity, "kind": "human" if p.slot == local_slot() else "remote", "local_slot": 0})
-	return {"seed": rng_seed, "arena": arena, "stocks": l.settings.stocks, "time": l.settings.time, "balanced": l.settings.balanced,
-			"weapons": l.settings.get("weapons", DEFAULT_SETTINGS.weapons), "weapon_interval": l.settings.get("weapon_interval", DEFAULT_SETTINGS.weapon_interval),
-			"mode": "online", "difficulty": "normal", "players": players}
+		var cpu: bool = p.get("kind") == "cpu"
+		var char_id: String = p.char
+		if char_id == "random":
+			char_id = "noel" if chars.is_empty() else str(chars[(rng_seed + int(p.slot) * 7919) % chars.size()])
+		players.append({"name": p.name, "char": char_id, "rarity": p.rarity,
+			"kind": "cpu" if cpu else "human" if p.slot == local_slot() else "remote", "local_slot": 0,
+			"team": int(p.get("team", 0)), "difficulty": p.get("difficulty", "normal"), "gear": p.get("gear", {}).duplicate()})
+	var cfg := Proto.clean_settings(l.settings, DEFAULT_SETTINGS, _content_ids("arena_ids"))
+	cfg.merge({"seed": rng_seed, "arena": arena, "mode": "online", "players": players}, true)
+	return cfg
 
 
-## Covers the config and both compiled loadouts, so different numbers are caught before the first tick.
 func _cfg_check(cfg: Dictionary) -> String:
 	var content := get_node_or_null("/root/Content")
-	var parts := [cfg.seed, cfg.arena, cfg.stocks, cfg.time, cfg.balanced, cfg.weapons, cfg.weapon_interval]
+	var parts := [cfg.seed, cfg.arena, cfg.stocks, cfg.time, cfg.balanced, cfg.weapons, cfg.weapon_interval,
+		cfg.get("ultimates", true), cfg.get("bonuses", true), cfg.get("friendly_fire", false), cfg.get("difficulty", "normal")]
 	for p: Dictionary in cfg.players:
-		parts.append([p.name, p.char, p.rarity])
-		if content != null:
-			parts.append(content.loadout(p.char, p.rarity, cfg.balanced))
+		parts.append([p.name, p.char, p.rarity, p.get("kind") == "cpu", p.get("team", 0), p.get("difficulty", "normal"), p.get("gear", {})])
+	if content != null:
+		parts.append(content.loadouts_for(cfg))
 	return JSON.stringify(parts, "", true).sha256_text()
 
 
@@ -1109,24 +1365,41 @@ func _enter_match(cfg: Dictionary, mid: int) -> void:
 	_start = {}
 	_my_result = {}
 	_peer_result = {}
-	_votes = [null, null]
+	_results = {}
+	_reset_votes()
 	_peer_in_lobby = false
+	_multi = cfg.players.size() != 2
 	for p: Dictionary in lobby.players:
-		p.ready = false
-	_session = Rollback.new()
+		p.ready = p.get("kind") == "cpu"
+		_multi = _multi or p.get("kind") == "cpu"
+	for peer: Dictionary in _peers.values():
+		peer["in_lobby"] = false
+	if _multi:
+		_session = load("res://Networking/multi_session.gd").new()
+		_session.outgoing.connect(_send_session_packet)
+	else:
+		_session = Rollback.new()
+		_session.send_unreliable = func(b: PackedByteArray) -> void:
+			if _host:
+				for peer: Dictionary in _peers.values():
+					if peer.link != null:
+						peer.link.send_input(b)
+			elif _link != null:
+				_link.send_input(b)
+		_session.send_reliable = func(what: Variant) -> void:
+			if what is PackedByteArray:
+				if _host:
+					for peer: Dictionary in _peers.values():
+						if peer.link != null:
+							peer.link.send_ctl(what)
+				elif _link != null:
+					_link.send_ctl(what)
+			else:
+				_send(what)
 	_session.configure(mid, local_slot(), cfg.players.size(), _host)
 	_session.ping_ms = ping_ms()
 	_session.jitter_ms = roundi(_jitter)
 	_session.quality = _quality
-	_session.send_unreliable = func(b: PackedByteArray) -> void:
-		if _link != null:
-			_link.send_input(b)
-	_session.send_reliable = func(what: Variant) -> void:
-		if what is PackedByteArray:
-			if _link != null:
-				_link.send_ctl(what)
-		else:
-			_send(what)
 	_session.pump_network = _poll
 	_set_state(S.IN_MATCH)
 	match_starting.emit(cfg.duplicate(true), local_slot())
@@ -1141,39 +1414,42 @@ func _end_session() -> void:
 # ---- Results ----
 
 func _compare_results() -> void:
-	if _my_result.is_empty() or _peer_result.is_empty():
+	if _my_result.is_empty():
 		return
-	var agreed: bool = _my_result.winner == _peer_result.winner and _my_result.stocks == _peer_result.stocks and _my_result.kos == _peer_result.kos
-	result_checked.emit(agreed, {"mine": _my_result.duplicate(), "peer": _peer_result.duplicate()})
-	_peer_result = {}
+	for slot: int in _results.keys():
+		var other: Dictionary = _results[slot]
+		var agreed: bool = _my_result.winner == other.winner and _my_result.stocks == other.stocks and _my_result.kos == other.kos
+		result_checked.emit(agreed, {"mine": _my_result.duplicate(), "peer": other.duplicate(), "slot": slot})
+		_results.erase(slot)
 
 
 func _check_rematch() -> void:
-	if _host and state == S.RESULTS and _start.is_empty() and not _interrupted and has_peer() and _votes[0] == true and _votes[1] == true:
-		_begin_match()
+	if not _host or state != S.RESULTS or not _start.is_empty() or _any_interrupted():
+		return
+	for p: Dictionary in lobby.players:
+		if not p.connected or _votes[p.slot] != true:
+			return
+	_begin_match()
 
 
 func _go_lobby() -> void:
 	_end_session()
 	_start = {}
-	_votes = [null, null]
 	_peer_in_lobby = false
+	if _host and not _lounge:
+		for i in range(lobby.players.size() - 1, 0, -1):
+			if lobby.players[i].get("kind") != "cpu" and not _peers.has(i):
+				_remove_slot(i)
+	_reset_votes()
 	for p: Dictionary in lobby.players:
-		p.ready = false
-	if has_peer():
-		_set_state(S.LOBBY)
-		if _host:
-			_sync_lobby()
-		else:
-			lobby_changed.emit(lobby)
+		p.ready = p.get("kind") == "cpu"
+	_set_state(S.LOBBY if has_peer() or not _host else S.WAITING)
+	if _host:
+		_sync_lobby()
 	else:
-		lobby.players.resize(1)
-		_set_state(S.WAITING)
 		lobby_changed.emit(lobby)
 	returned_to_lobby.emit()
 
-
-# ---- Helpers ----
 
 func _set_state(s: int) -> void:
 	if state != s:
@@ -1194,9 +1470,6 @@ func _fail(kind: String, info: String = "") -> void:
 	var text: String = TEXT[kind]
 	if kind == "version":
 		text = text % [_version(), Proto.clean_name(info)]
-	if _link != null:
-		_retire(_link)
-	_close_signaling()
 	_reset()
 	_set_state(S.OFFLINE)
 	room_error.emit(kind, text)
@@ -1206,6 +1479,17 @@ func _reset() -> void:
 	_generation += 1
 	_close_signaling()
 	_drop_attempt()
+	for nonce: String in _attempts.keys():
+		_drop_host_attempt(nonce)
+	for link: RefCounted in _pending.keys():
+		link.close()
+	_pending.clear()
+	for p: Dictionary in _peers.values():
+		if p.link != null:
+			_retire(p.link)
+	_peers.clear()
+	if _link != null:
+		_retire(_link)
 	if _session != null and not _session.finished:
 		_session.set_peer_state(Rollback.Peer.LEFT)
 	_link = null
@@ -1221,6 +1505,7 @@ func _reset() -> void:
 	_start = {}
 	_my_result = {}
 	_peer_result = {}
+	_results = {}
 	_votes = [null, null]
 	_peer_in_lobby = false
 	_ping = -1.0
@@ -1228,6 +1513,9 @@ func _reset() -> void:
 	_quality = 0
 	lobby = {}
 	_host = false
+	_lounge = false
+	_multi = false
+	_slot = 0
 
 
 func _run_job(work: Callable, done: Callable) -> void:
@@ -1259,3 +1547,292 @@ func _version() -> String:
 func _content_hash() -> String:
 	var content := get_node_or_null("/root/Content")
 	return str(content.content_hash()).left(128) if content != null else ""
+
+func _can_edit() -> bool:
+	return _host and not lobby.is_empty() and state in [S.LOBBY, S.WAITING]
+
+
+func add_cpu(char_id: String, difficulty: String, team: int = 0) -> void:
+	if not _can_edit() or _lounge or lobby.players.size() + _reserved_joins() >= Proto.MAX_PLAYERS:
+		return
+	if not Proto.is_id(char_id, 32) or difficulty not in Proto.DIFFICULTIES or team < 0 or team > 3:
+		return
+	var p := _new_player(lobby.players.size(), {"name": "CPU", "char": char_id, "rarity": "standard"})
+	p.kind = "cpu"
+	p.difficulty = difficulty
+	p.team = team
+	_check_ids(p)
+	lobby.players.append(p)
+	_roster_changed()
+
+
+func remove_cpu(slot: int) -> void:
+	if not _can_edit() or slot <= 0 or slot >= lobby.players.size() or lobby.players[slot].get("kind") != "cpu":
+		return
+	_remove_slot(slot)
+	_roster_changed()
+
+
+func set_cpu(slot: int, char_id: String, difficulty: String, team: int) -> void:
+	if not _can_edit() or slot <= 0 or slot >= lobby.players.size() or lobby.players[slot].get("kind") != "cpu":
+		return
+	if not Proto.is_id(char_id, 32) or difficulty not in Proto.DIFFICULTIES or team < 0 or team > 3:
+		return
+	var p: Dictionary = lobby.players[slot]
+	p.char = char_id
+	p.difficulty = difficulty
+	p.team = team
+	_check_ids(p)
+	_roster_changed()
+
+
+func set_team(slot: int, team: int) -> void:
+	if not _can_edit() or slot < 0 or slot >= lobby.players.size() or team < 0 or team > 3:
+		return
+	if lobby.players[slot].get("team", 0) == team:
+		return
+	lobby.players[slot].team = team
+	_roster_changed()
+
+
+func _new_player(slot: int, identity: Dictionary) -> Dictionary:
+	return {"slot": slot, "id": Box.random_hex(8), "name": Proto.clean_name(identity.get("name", "Player")), "char": identity.get("char", "noel"),
+		"rarity": identity.get("rarity", "standard"), "gear": identity.get("gear", {}).duplicate(), "kind": "human",
+		"team": 0, "difficulty": "normal", "ready": false, "connected": true}
+
+
+func _roster_changed() -> void:
+	_invalidate_start()
+	for p: Dictionary in lobby.players:
+		p.ready = p.get("kind") == "cpu"
+	_sync_lobby()
+
+
+func _invalidate_start() -> void:
+	if not _start.is_empty():
+		_send({"t": "start_fail", "mid": _start.mid, "why": "rules"})
+		_cancel_start()
+
+
+func _remove_slot(slot: int) -> void:
+	lobby.players.remove_at(slot)
+	var shifted := {}
+	for old: int in _peers.keys():
+		if old != slot:
+			var next := old - 1 if old > slot else old
+			var peer: Dictionary = _peers[old]
+			peer.slot = next
+			shifted[next] = peer
+	_peers = shifted
+	for a: Dictionary in _attempts.values() + _pending.values():
+		if int(a.get("slot", -1)) > slot:
+			a.slot -= 1
+	for i in lobby.players.size():
+		lobby.players[i].slot = i
+
+
+func _local_gear(char_id: String) -> Dictionary:
+	var save := get_node_or_null("/root/Save")
+	return _clean_gear(save.gear_for(char_id), char_id) if save != null and save.has_method("gear_for") else {}
+
+
+func _clean_gear(raw: Variant, char_id: String) -> Dictionary:
+	if not Proto.gear_shape_ok(raw):
+		return {}
+	if _gear_catalog.is_empty():
+		# Only IDs from shipped definitions can select modifiers. Peers never supply stats.
+		if FileAccess.file_exists("res://Data/shop.json"):
+			var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string("res://Data/shop.json"))
+			if parsed is Dictionary and parsed.get("items") is Array:
+				for item: Variant in parsed.items:
+					if item is Dictionary and item.get("category") in Proto.GEAR_KEYS and Proto.is_id(item.get("id"), 40):
+						_gear_catalog[str(item.category) + ":" + str(item.id)] = true
+		_gear_catalog["outfit:classic"] = true
+		_gear_catalog["outfit:quarter_zip"] = true
+	var out := {}
+	for key: String in raw:
+		var id: String = raw[key]
+		if id == "" or not _gear_catalog.has(key + ":" + id):
+			continue
+		if key == "outfit" and id == "quarter_zip" and char_id != "kyle":
+			continue
+		out[key] = id
+	return out
+
+
+func _loadout_message() -> Dictionary:
+	return {"t": "loadout", "char": _me.char, "rarity": _me.rarity, "name": _me.name, "gear": _me.get("gear", {})}
+
+
+func send_lounge(message: Dictionary, target: int = -1) -> void:
+	if not _lounge or lobby.is_empty() or not Proto.lounge_ok(message):
+		return
+	var packet := {"t": "lounge", "message": message.duplicate(true)}
+	if _host:
+		if target < -1 or target >= lobby.players.size():
+			return
+		if target == -1:
+			_send(packet)
+		elif target > 0:
+			_send_to(target, packet)
+		if target in [-1, 0]:
+			lounge_message.emit(0, message.duplicate(true))
+	elif target in [-1, 0] and _welcomed:
+		_send(packet)
+
+func _attempt_live(a: Dictionary, as_host: bool) -> bool:
+	return _attempts.get(a.nj, {}).get("link") == a.get("link") if as_host else _attempt.get("link") == a.get("link")
+
+
+func _drop_host_attempt(nonce: String) -> void:
+	var a: Dictionary = _attempts.get(nonce, {})
+	_attempts.erase(nonce)
+	if a.has("link"):
+		a.link.close()
+
+
+func _reserved_joins() -> int:
+	var count := 0
+	for a: Dictionary in _attempts.values() + _pending.values():
+		if not a.get("resume", false):
+			count += 1
+	return count
+
+
+func _slot_for(link: RefCounted) -> int:
+	for slot: int in _peers.keys():
+		if _peers[slot].link == link:
+			return slot
+	return -1
+
+
+func _any_interrupted() -> bool:
+	if not _host:
+		return _interrupted
+	for p: Dictionary in _peers.values():
+		if p.interrupted:
+			return true
+	return false
+
+
+func _session_peer(slot: int, peer_state: int) -> void:
+	if _session == null:
+		return
+	if _multi:
+		_session.set_slot_state(slot, peer_state)
+	else:
+		_session.set_peer_state(peer_state)
+
+
+func _send_to(slot: int, msg: Dictionary) -> void:
+	if _peers.has(slot) and _peers[slot].link != null:
+		_peers[slot].link.send_ctl(Proto.encode_ctl(msg))
+
+
+func _send_welcome(slot: int) -> void:
+	_send_to(slot, {"t": "welcome", "slot": slot, "token": _peers[slot].token, "lobby": lobby, "phase": state})
+
+
+func _send_session_packet(bytes: PackedByteArray, reliable: bool, target: int = -1) -> void:
+	if bytes.is_empty() or bytes.size() > (Proto.STATE_MAX if reliable else Proto.RELAY_INPUT_MAX):
+		return
+	if _host:
+		var packet := Proto.encode_relay(bytes, 0, target)
+		for slot: int in _peers.keys():
+			if target in [-1, slot]:
+				var link: RefCounted = _peers[slot].link
+				if link != null:
+					if reliable:
+						link.send_ctl(packet)
+					else:
+						link.send_input(packet)
+	elif _link != null and target in [-1, 0]:
+		var packet := Proto.encode_relay(bytes, local_slot(), target)
+		if reliable:
+			_link.send_ctl(packet)
+		else:
+			_link.send_input(packet)
+
+
+func _receive_session_packet(bytes: PackedByteArray, authenticated_sender: int, reliable: bool) -> void:
+	if not _multi or _session == null or (not _host and not _welcomed):
+		return
+	var packet := Proto.decode_relay(bytes, reliable)
+	if packet.is_empty():
+		return
+	if _host:
+		# The only valid source is the link owner. Never trust a client-supplied seat.
+		if packet.sender != authenticated_sender or packet.target not in [-1, 0]:
+			return
+		_session.receive(packet.bytes, authenticated_sender)
+		if packet.target == -1:
+			for slot: int in _peers.keys():
+				if slot != authenticated_sender:
+					var link: RefCounted = _peers[slot].link
+					if link != null:
+						if reliable:
+							link.send_ctl(bytes)
+						else:
+							link.send_input(bytes)
+	elif packet.target in [-1, local_slot()] and packet.sender < lobby.players.size() and packet.sender != local_slot() and lobby.players[packet.sender].get("kind") != "cpu":
+		_session.receive(packet.bytes, packet.sender)
+
+func _finish_start() -> void:
+	if _start.is_empty():
+		return
+	var nonces := []
+	for p: Dictionary in _start.lobby.players:
+		if p.slot == 0:
+			nonces.append(_start.n)
+		elif p.get("kind") == "cpu":
+			nonces.append("")
+		else:
+			if not _start.acks.has(p.slot):
+				return
+			nonces.append(_start.acks[p.slot])
+	var cfg := _build_cfg(_start.lobby, _seed_nonces(nonces))
+	var mid: int = _start.mid
+	_send({"t": "start_go", "mid": mid, "n": _start.n, "nonces": nonces, "check": _cfg_check(cfg)})
+	_enter_match(cfg, mid)
+
+
+static func _seed_nonces(nonces: Array) -> int:
+	return ("".join(nonces)).sha256_text().left(8).hex_to_int() & 0x7FFFFFFF
+
+
+func _reset_votes() -> void:
+	_votes = []
+	for p: Dictionary in lobby.get("players", []):
+		_votes.append(true if p.get("kind") == "cpu" else null)
+
+
+func rematch_votes() -> Array:
+	return _votes.duplicate(true)
+
+
+func _broadcast_votes() -> void:
+	if _host and _session != null:
+		_send({"t": "votes", "mid": _session.match_id, "votes": _votes})
+	rematch_changed.emit(_votes.duplicate())
+
+
+func _abort_match(reason: String) -> void:
+	if state not in [S.IN_MATCH, S.RESULTS]:
+		return
+	if _session != null and (_host or reason == "desync"):
+		_send({"t": "match_abort", "mid": _session.match_id, "why": reason})
+	_end_session()
+	_linger_until = 0
+	_my_result = {}
+	_results.clear()
+	_go_lobby()
+	match_aborted.emit(reason)
+
+func _opponents_exist() -> bool:
+	if lobby.players.size() < 2:
+		return false
+	var first: int = lobby.players[0].get("team", 0)
+	for p: Dictionary in lobby.players.slice(1):
+		if first == 0 or int(p.get("team", 0)) != first:
+			return true
+	return false

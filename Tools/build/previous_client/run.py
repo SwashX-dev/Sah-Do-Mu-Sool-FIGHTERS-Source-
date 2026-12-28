@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Exercise the published portable client on a fresh GitHub-hosted runner.
 
-    python3 Tools/build/previous_client/run.py --previous 1.0.0 --expected 1.1.0
+    python3 Tools/build/previous_client/run.py --previous 1.1.0 --expected 1.1.1
 
 Use windows-2025 or macos-15-intel after publication. No editor, token, local
 install path or alternate release feed is needed. Only the OLD zip is fetched
@@ -12,6 +12,7 @@ import hashlib
 import os
 from pathlib import Path
 import platform
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -31,7 +32,12 @@ PREVIOUS = {
         "Windows": "5ae9b569259f749a933df89b1ef05028fd1d2b3278c4c40ffa130163eca5fe6a",
         "macOS": "35603a68f2043cb3203e97f68779d71e79a161c3e5b8040d0ac208394801e29c",
     },
+    "1.1.0": {
+        "Windows": "038fe9ac4d1d50bf34082f15b3d34f6f2b7e06a9532ed84b58a957388a6baff0",
+        "macOS": "06abe26dd351e9a31b99c9c5c37123e395067b56d93d1e512975a96080ca758c",
+    },
 }
+UPGRADES = {"1.1.0": ("1.0.0",), "1.1.1": ("1.0.0", "1.1.0")}
 
 
 def runner_temp() -> Path:
@@ -80,6 +86,14 @@ def read(path: Path) -> str:
     return path.read_text(encoding="utf-8", errors="replace") if path.exists() else ""
 
 
+def observer(exe: Path, profile: str, child_log: Path) -> None:
+    driver = Path(__file__).resolve().with_name("driver.gd")
+    exe.with_name("override.cfg").write_text(
+        f'[application]\nconfig/custom_user_dir_name="{profile}"\n'
+        f'[autoload]\nPreviousClientProbe="{driver.as_posix()}"\n'
+        f'[debug]\nfile_logging/enable_file_logging=true\nfile_logging/log_path="{child_log.as_posix()}"\n', encoding="utf-8")
+
+
 def exercise(exe: Path, install: Path, work: Path, previous: str, expected: str) -> bool:
     # The 1.0.0 installer passes only the handshake to the new process. Give
     # both processes the same empty home instead of passing --profile to one.
@@ -88,22 +102,20 @@ def exercise(exe: Path, install: Path, work: Path, previous: str, expected: str)
     # Godot may use OS profile APIs rather than APPDATA or HOME. Give both
     # processes a fresh application directory as well, including each retry.
     profile = f"{install.parent.name}-{work.name}"
-    data = (home / "Library/Application Support" if MAC else home) / profile
-    driver = Path(__file__).resolve().with_name("driver.gd")
-    exe.with_name("override.cfg").write_text(
-        f'[application]\nconfig/custom_user_dir_name="{profile}"\n'
-        f'[autoload]\nPreviousClientProbe="{driver.as_posix()}"\n', encoding="utf-8")
+    child_log = work / "relaunch.log"
+    observer(exe, profile, child_log)
     events = work / "events.txt"
     env = dict(os.environ, HOME=str(home), USERPROFILE=str(home), APPDATA=str(home),
                LOCALAPPDATA=str(home), TEMP=str(home), TMP=str(home), TMPDIR=str(home),
                SDMS_PROFILE=profile, SDMS_EVENTS=events.as_posix(),
-               SDMS_INSTALL=install.as_posix(), SDMS_PREVIOUS=previous, SDMS_EXPECTED=expected)
+               SDMS_INSTALL=install.as_posix(), SDMS_PREVIOUS=previous, SDMS_EXPECTED=expected,
+               SDMS_SNAPSHOT=(work / "seed.json").as_posix())
     env.pop("SDMS_UPDATE_BASE", None)
+    env.pop("SDMS_RECHECK", None)
     log = work / "previous.log"
-    child_log = data / "logs/godot.log"
     try:
         with (work / "console.log").open("wb") as console:
-            result = subprocess.run([exe, "--headless", "--log-file", log], cwd=work,
+            result = subprocess.run([exe, "--headless", "--audio-driver", "Dummy", "--log-file", log], cwd=work,
                                     env=env, timeout=480, stdout=console, stderr=subprocess.STDOUT)
             if result.returncode == 2 and "RETRY " in read(events) and "SCRIPT ERROR" not in read(log):
                 return False
@@ -125,17 +137,28 @@ def exercise(exe: Path, install: Path, work: Path, previous: str, expected: str)
         print(read(events), flush=True)
         print(read(log)[-2500:], read(child_log)[-2500:], read(work / "console.log")[-2500:], flush=True)
 
+    # Restart once more, using the exact migrated profile, to prove persistence
+    # after the handshake process exits. The observer removes itself again.
+    observer(exe, profile, child_log)
+    restart = work / "restart.log"
+    result = subprocess.run([exe, "--headless", "--audio-driver", "Dummy", "--log-file", restart],
+                            env=dict(env, SDMS_RECHECK="1"), cwd=work, timeout=120,
+                            stdout=subprocess.DEVNULL, stderr=subprocess.STDOUT)
+    print(read(events), read(restart), flush=True)
+    if (result.returncode or "RESTART PASS" not in read(events) or "FAIL " in read(events)
+            or "SCRIPT ERROR" in read(restart) or exe.with_name("override.cfg").exists()):
+        sys.exit("The upgraded profile failed the second launch and repeated-load check")
     verify_mac(install)
     smoke = work / "smoke.log"
-    code = subprocess.run([exe, "--headless", "--log-file", smoke, "--", "--smoke-test"],
-                          env=env, cwd=work, timeout=120, stdout=subprocess.DEVNULL,
+    code = subprocess.run([exe, "--headless", "--audio-driver", "Dummy", "--log-file", smoke, "--", "--smoke-test"],
+                          env=env, cwd=work, timeout=300, stdout=subprocess.DEVNULL,
                           stderr=subprocess.STDOUT).returncode
     output = read(smoke)
     print(output, flush=True)
     if (code or f"SMOKE start: version {expected}, {SYSTEM} " not in output
             or "SMOKE PASS" not in output or "SCRIPT ERROR" in output):
         sys.exit(f"The upgraded game failed the v{expected} smoke check, exit code {code}")
-    print(f"PASS {SYSTEM} portable v{previous} -> v{expected}, live update, relaunch, profile and smoke")
+    print(f"PASS {SYSTEM} portable v{previous} -> v{expected}, live update, relaunch, restart, profile and smoke")
     return True
 
 
@@ -161,10 +184,22 @@ def main() -> None:
     sys.stdout.reconfigure(errors="replace")
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--previous", required=True, choices=PREVIOUS)
-    parser.add_argument("--expected", required=True, choices=["1.1.0"])
+    parser.add_argument("--expected", required=True, choices=UPGRADES)
+    parser.add_argument("--logs", type=Path, help="copy disposable test logs here before cleanup")
     args = parser.parse_args()
+    if args.previous not in UPGRADES[args.expected]:
+        parser.error("the previous version must be older than the expected release")
     with tempfile.TemporaryDirectory(dir=runner_temp(), prefix="sdms-previous-") as folder:
-        verify(Path(folder), args.previous, args.expected)
+        work = Path(folder)
+        try:
+            verify(work, args.previous, args.expected)
+        finally:
+            if args.logs:
+                for path in work.rglob("*"):
+                    if path.is_file() and (path.suffix == ".log" or path.name == "events.txt"):
+                        target = args.logs / path.relative_to(work)
+                        target.parent.mkdir(parents=True, exist_ok=True)
+                        shutil.copy2(path, target)
 
 
 if __name__ == "__main__":

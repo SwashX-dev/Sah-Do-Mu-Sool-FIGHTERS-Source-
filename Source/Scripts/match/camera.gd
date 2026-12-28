@@ -22,6 +22,8 @@ var _action_point := Vector2.ZERO
 var _action_weight := 0.0
 var _action_zoom := 1.0
 var _headroom := 0.0
+var _hud_top := 72.0
+var _hud_bottom := 174.0
 
 
 func setup(limits: Array) -> void:
@@ -33,7 +35,13 @@ func setup(limits: Array) -> void:
 
 
 func zoom_min(view: Vector2) -> float:
-	return maxf(view.x / bounds.size.x, view.y / bounds.size.y)
+	return maxf(view.x / maxf(bounds.size.x, 1.0), view.y / maxf(bounds.size.y + _headroom, 1.0))
+
+
+## HUD supplies logical viewport pixels after laying out two to six plates.
+func set_hud_insets(top: float, bottom: float) -> void:
+	_hud_top = maxf(0.0, top)
+	_hud_bottom = maxf(0.0, bottom)
 
 
 ## Impact shake. `dir` pushes the picture along the blow first, then noise settles it.
@@ -58,13 +66,17 @@ func release() -> void:
 ## Set each frame from the simulation envelope. Never take control away from the final KO.
 func frame_action(point: Vector2, weight: float, magnification: float, headroom: float) -> void:
 	_action_point = point
-	_action_weight = 0.0 if reduce_motion else weight
-	_action_zoom = magnification
-	_headroom = headroom
+	_action_weight = 0.0 if reduce_motion else clampf(weight, 0.0, 1.0)
+	_action_zoom = maxf(0.1, magnification)
+	_headroom = maxf(0.0, headroom)
 
 
 func update(delta: float, points: Array[Vector2], vels: Array[Vector2], heights: Array[float]) -> void:
 	var view := get_viewport_rect().size
+	var top := minf(_hud_top, view.y * 0.16)
+	var bottom := minf(_hud_bottom, view.y * 0.27)
+	var usable := Vector2(maxf(1.0, view.x - 48.0), maxf(1.0, view.y - top - bottom))
+	var hud_offset := Vector2(0, (bottom - top) * 0.5)
 	var zmin := zoom_min(view)
 	var goal := home
 	var gz := 1.0
@@ -72,10 +84,13 @@ func update(delta: float, points: Array[Vector2], vels: Array[Vector2], heights:
 		var lo := Vector2(INF, INF)
 		var hi := Vector2(-INF, -INF)
 		for i in points.size():
-			var lead := vels[i] * Vector2(0.20, 0.10)
+			var lead := vels[i] * Vector2(0.20, 0.10) if i < vels.size() else Vector2.ZERO
 			var p := points[i] + lead.limit_length(170.0)
-			lo = lo.min(p + Vector2(-130, -heights[i] - 80.0))
-			hi = hi.max(p + Vector2(130, 90))
+			var height := heights[i] if i < heights.size() else 195.0
+			# Include both the live body and its lead; a fast launch must not crop
+			# the fighter behind the look-ahead position.
+			lo = lo.min(p.min(points[i]) + Vector2(-100, -height - 64.0))
+			hi = hi.max(p.max(points[i]) + Vector2(100, 56))
 		lo = lo.max(bounds.position - Vector2(0, _headroom))
 		hi = hi.min(bounds.end)
 		if hi.x < lo.x:
@@ -86,15 +101,14 @@ func update(delta: float, points: Array[Vector2], vels: Array[Vector2], heights:
 			hi.y = lo.y + 300.0
 		var span := hi - lo
 		goal = (lo + hi) * 0.5
-		# keep the floor in the lower third so jumps have room
-		goal.y -= 24.0
-		gz = clampf(minf(view.x / (span.x + 190.0), view.y / (span.y + 130.0)), zmin, zoom_max)
+		gz = clampf(minf(usable.x / (span.x + 150.0), usable.y / (span.y + 72.0)), zmin, maxf(zmin, zoom_max))
 		if _action_weight > 0.0 and _focus_goal == 0.0:
 			# Keep the entire playable group in the shot, even with simultaneous supers.
-			var safe_zoom := minf(view.x / maxf(span.x, 1.0), view.y / maxf(span.y, 1.0))
+			var safe_zoom := minf(usable.x / maxf(span.x, 1.0), usable.y / maxf(span.y, 1.0))
 			gz = lerpf(gz, clampf(gz * _action_zoom, zmin, maxf(zmin, minf(1.95, safe_zoom))), _action_weight)
-			var slack := (view / gz - span).max(Vector2.ZERO) * 0.5
+			var slack := (usable / gz - span).max(Vector2.ZERO) * 0.5
 			goal = goal.lerp(_action_point, _action_weight).clamp((lo + hi) * 0.5 - slack, (lo + hi) * 0.5 + slack)
+		goal += hud_offset / gz
 	if _focus_w > 0.001 or _focus_goal > 0.0:
 		_focus_w = move_toward(_focus_w, _focus_goal, delta * (1.1 if _focus_goal > 0.0 else 1.8))
 		var w := smoothstep(0.0, 1.0, _focus_w)

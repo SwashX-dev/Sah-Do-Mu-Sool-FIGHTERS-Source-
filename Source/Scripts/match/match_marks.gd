@@ -11,9 +11,10 @@ const PAPER := Color("fffae6")
 const LEATHER := Color("642322")
 
 
-static func weapon(ci: Node2D, at: Vector2, left: int, t: float, density: float, swords: bool = false) -> void:
+static func weapon(ci: Node2D, at: Vector2, left: int, t: float, density: float, kind: String = "staff") -> void:
 	var pulse := 0.5 + 0.5 * sin(t * 0.105)
-	var width := 86.0 if swords else 204.0
+	var swords := kind == "dual_swords"
+	var width: float = {"dual_swords": 86.0, "batons": 96.0, "sword": 112.0}.get(kind, 204.0)
 	var tint := Color("a4eaff") if swords else GOLD
 	if left > 0:
 		# A narrowing patch of light anticipates the landing. Nothing
@@ -38,6 +39,18 @@ static func weapon(ci: Node2D, at: Vector2, left: int, t: float, density: float,
 			Atlas.draw(ci, "shadow", base + Vector2(0, 4), Vector2(31, 15), Color(T.INK, 0.98))
 			ci.draw_line(base + Vector2(-8, 0), base + Vector2(8, 0), T.INK, 2.5, true)
 			Atlas.draw(ci, "glint", grip + Vector2(-2, 14), Vector2.ONE * (13 + 19 * pulse), PAPER)
+	elif kind == "batons":
+		# Two short sticks, laid crosswise so the pair reads at a glance.
+		for piece: Array in [[Vector2(-8, -5), -0.08], [Vector2(8, -10), 0.08]]:
+			ci.draw_set_transform(at + piece[0], piece[1])
+			Weapon.draw_piece(ci, "gavin", -1.0, false, {"weapon": "batons"})
+		ci.draw_set_transform(Vector2.ZERO)
+		Atlas.draw(ci, "glint", at + Vector2(38, -9), Vector2.ONE * (13 + 16 * pulse), PAPER)
+	elif kind == "sword":
+		ci.draw_set_transform(at + Vector2(-27, -5))
+		Weapon.draw_piece(ci, "gavin", -1.0, false, {"weapon": "practice_sword"})
+		ci.draw_set_transform(Vector2.ZERO)
+		Atlas.draw(ci, "glint", at + Vector2(40, -8), Vector2.ONE * (13 + 16 * pulse), PAPER)
 	else:
 		ci.draw_set_transform(at - Vector2(0, 4))
 		Weapon.draw_piece(ci, "gavin")

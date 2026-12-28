@@ -1,0 +1,191 @@
+{
+  "schema": 1,
+  "id": "caldera",
+  "name": "Emberlake Caldera",
+  "order": 11,
+  "description": "Two basalt rims face a central bridge and a high overlook.",
+  "thumbnail": "thumbnail.webp",
+  "music": "rooftop",
+  "solids": [
+    [
+      -720,
+      0,
+      590,
+      230
+    ],
+    [
+      130,
+      0,
+      590,
+      230
+    ]
+  ],
+  "platforms": [
+    [
+      -205,
+      -140,
+      410
+    ],
+    [
+      -160,
+      -335,
+      320
+    ]
+  ],
+  "ledges": [
+    [
+      -720,
+      0,
+      -1
+    ],
+    [
+      -130,
+      0,
+      1
+    ],
+    [
+      130,
+      0,
+      -1
+    ],
+    [
+      720,
+      0,
+      1
+    ]
+  ],
+  "blast": [
+    -1390,
+    -1170,
+    1390,
+    650
+  ],
+  "camera": [
+    -1180,
+    -920,
+    1180,
+    440
+  ],
+  "spawns": [
+    [
+      -415,
+      0
+    ],
+    [
+      415,
+      0
+    ],
+    [
+      -610,
+      0
+    ],
+    [
+      610,
+      0
+    ],
+    [
+      -225,
+      0
+    ],
+    [
+      225,
+      0
+    ]
+  ],
+  "respawn": [
+    0,
+    -540
+  ],
+  "layers": [
+    {
+      "file": "sky.webp",
+      "parallax": 0.025,
+      "z": -100
+    },
+    {
+      "file": "far.webp",
+      "parallax": 0.11,
+      "z": -90
+    },
+    {
+      "file": "mid.webp",
+      "parallax": 0.22,
+      "z": -80
+    },
+    {
+      "file": "near.webp",
+      "parallax": 0.35,
+      "z": -60
+    }
+  ],
+  "stage_art": [
+    {
+      "file": "stage.webp"
+    },
+    {
+      "file": "platform.webp"
+    }
+  ],
+  "light": {
+    "tint": "#fff0e8",
+    "rim": "#ffa774",
+    "rim_strength": 0.21,
+    "outline": 0.56,
+    "key": [
+      -0.7,
+      -0.71
+    ],
+    "shadow": 0.62,
+    "dust": "#b49292",
+    "reflection": 0,
+    "points": [
+      {
+        "pos": [
+          -420,
+          170
+        ],
+        "color": "#ff823c",
+        "radius": 400,
+        "energy": 0.16,
+        "flicker": 0.12
+      },
+      {
+        "pos": [
+          420,
+          170
+        ],
+        "color": "#ff823c",
+        "radius": 400,
+        "energy": 0.16,
+        "flicker": 0.12
+      }
+    ]
+  },
+  "ambient": [
+    {
+      "kind": "embers",
+      "rate": 30,
+      "color": "#ffa85bc0",
+      "parallax": 1,
+      "area": [
+        -1250,
+        -460,
+        2500,
+        900
+      ]
+    },
+    {
+      "kind": "mist",
+      "rate": 6,
+      "color": "#a7a0bc36",
+      "parallax": 0.25,
+      "z": -70,
+      "area": [
+        -1400,
+        200,
+        2800,
+        240
+      ]
+    }
+  ]
+}

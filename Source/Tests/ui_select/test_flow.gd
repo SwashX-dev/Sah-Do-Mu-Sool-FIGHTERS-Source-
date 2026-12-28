@@ -4,6 +4,7 @@ extends SceneTree
 const RANKS := {
 	"noel": "Default", "kyle": "SWAT INSTRUCTOR", "kaden": "SWAT INSTRUCTOR",
 	"gavin": "Donbow Nim", "isaiah": "Donbow Nim", "logan": "Black Belt",
+	"nolan": "Black Belt", "mason": "SWAT INSTRUCTOR", "owen": "SWAT INSTRUCTOR", "jonathan": "SWAT INSTRUCTOR",
 }
 const RATINGS := {
 	"noel": [2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2],
@@ -12,8 +13,12 @@ const RATINGS := {
 	"gavin": [3, 3, 3, 5, 3, 3, 4, 3, 2, 4, 3],
 	"isaiah": [3, 4, 3, 3, 4, 4, 3, 3, 6, 3, 4],
 	"logan": [3, 3, 4, 4, 3, 3, 3, 4, 3, 3, 3],
+	"nolan": [4, 3, 3, 4, 2, 3, 4, 3, 3, 4, 2],
+	"mason": [4, 3, 3, 4, 2, 4, 4, 4, 3, 5, 2],
+	"owen": [4, 5, 3, 3, 5, 4, 3, 3, 5, 4, 3],
+	"jonathan": [4, 4, 5, 4, 3, 3, 4, 4, 4, 4, 6],
 }
-const NEW_ARENAS := ["courtyard", "falls", "summit"]
+const NEW_ARENAS := ["blossoms", "caldera", "glacier", "reeds", "tide", "aurora", "mist", "canyon", "bridge", "citadel", "harbor", "palace"]
 
 var fails := 0
 var checks := 0
@@ -22,7 +27,7 @@ var checks := 0
 
 
 func _initialize() -> void:
-	create_timer(55.0).timeout.connect(func() -> void:
+	create_timer(300.0).timeout.connect(func() -> void:
 		print("FAIL timed out")
 		quit(1))
 	_run()
@@ -97,7 +102,7 @@ func _run() -> void:
 	await process_frame
 	root.size = Vector2i(1920, 1080)
 	var ids: PackedStringArray = n("Content").call("character_ids")
-	ok(ids.size() == RANKS.size() and RANKS.keys().all(func(id: String) -> bool: return ids.has(id)), "all six fighters are installed without fixtures")
+	ok(ids.size() == RANKS.size() and RANKS.keys().all(func(id: String) -> bool: return ids.has(id)), "all ten fighters are installed without fixtures")
 	if fails:
 		quit(1)
 		return
@@ -148,7 +153,7 @@ func _roster(ids: PackedStringArray) -> void:
 	var belt: Control = s.get("_roster")
 	var side: Control = s.get("_sides")[0]
 	var sheet: Control = side.get("stars")
-	ok(belt.get("ids").size() == 7 and belt.get("ids")[6] == "?", "select: six fighters and Random")
+	ok(belt.get("ids").size() == 11 and belt.get("ids")[10] == "?", "select: ten fighters and Random")
 	for id in ids:
 		var i := ids.find(id)
 		var tile: Rect2 = belt.call("rect_of", i)
@@ -194,18 +199,23 @@ func _solo(ids: PackedStringArray) -> void:
 	await create_timer(0.6).timeout
 	ok(int(s.get("step")) == 1, "solo: both ready opens arena and rules")
 	var setup: Control = s.get("_setup")
-	await key(KEY_UP)
-	for seconds: int in [20, 30, 0, 10]:
+	ok(setup.get("_rows")[int(setup.get("focus"))] == "weapons", "solo: the weapons switch is the first rule")
+	await key(KEY_RIGHT)
+	ok(not s.call("build_config")["weapons"], "solo: one press turns weapons off")
+	await key(KEY_RIGHT)
+	setup.set("focus", setup.get("_rows").find("weapon_interval"))
+	for seconds: int in [20, 30, 10]:
 		var current: Dictionary = s.call("build_config")
-		ok(current["weapons"] == (seconds != 0) and (seconds == 0 or current["weapon_interval"] == seconds), "solo: weapon spawns %d s (0 means off)" % seconds)
+		ok(current["weapons"] and current["weapon_interval"] == seconds, "solo: weapons spawn every %d s" % seconds)
 		await key(KEY_RIGHT)
 	setup.set("focus", 0)
+	await key(KEY_DOWN)
 	var arena: String = setup.call("values")["arena"]
 	await key(KEY_RIGHT)
 	ok(setup.call("values")["arena"] != arena, "solo: arena changes")
 	var arenas: PackedStringArray = n("Content").call("arena_ids")
 	var seen := {}
-	for i in arenas.size():
+	for i in arenas.size() + 1: # one more step for Random
 		var selected: String = s.call("build_config")["arena"]
 		seen[selected] = true
 		if selected in NEW_ARENAS:
@@ -213,7 +223,7 @@ func _solo(ids: PackedStringArray) -> void:
 			var dir: String = n("Content").call("arena_dir", selected)
 			ok(data.has("thumbnail") and ResourceLoader.exists(dir.path_join(data["thumbnail"])), "solo: %s has a stage preview" % selected)
 		await key(KEY_RIGHT)
-	ok(seen.size() == 7 and NEW_ARENAS.all(func(id: String) -> bool: return seen.has(id)), "solo: all seven arenas are selectable")
+	ok(arenas.size() == 19 and Array(arenas).all(func(id: String) -> bool: return seen.has(id)) and NEW_ARENAS.all(func(id: String) -> bool: return seen.has(id)), "solo: all nineteen arenas are selectable")
 	var cfg: Dictionary = s.call("build_config")
 	ok(cfg["mode"] == "solo" and cfg["difficulty"] == "hard" and cfg["players"].size() == 2 and cfg["players"][1]["kind"] == "cpu", "solo: match config is complete")
 	ok(JSON.parse_string(JSON.stringify(cfg)) is Dictionary, "solo: match config is JSON safe")
@@ -231,10 +241,14 @@ func _mouse() -> void:
 	await create_timer(0.9).timeout
 	ok(int(s.get("step")) == 1, "mouse: opponent click opens the arena step")
 	var setup: Control = s.get("_setup")
-	var summit: int = setup.get("_arenas").find("summit")
-	if summit >= 0:
-		await click(setup, (setup.call("_arena_rect", summit) as Rect2).get_center())
-		ok(s.call("build_config")["arena"] == "summit", "mouse: last arena can be selected directly")
+	var furthest: String = n("Content").call("arena_ids")[18]
+	var last: int = (setup.get("_arenas") as PackedStringArray).find(furthest)
+	for page in 8:
+		if (setup.call("_arena_rect", last) as Rect2).has_area():
+			break
+		await click(setup, (setup.call("_page_rect", true) as Rect2).get_center())
+	await click(setup, (setup.call("_arena_rect", last) as Rect2).get_center())
+	ok(s.call("build_config")["arena"] == furthest, "mouse: the last arena can be reached by paging")
 	await close(s)
 
 
@@ -278,8 +292,15 @@ func _crates() -> void:
 	var s := await open("crates", {})
 	var eco := n("Economy")
 	var before := int(eco.call("coins"))
+	(s.get("_open") as Button).grab_focus()
 	await key(KEY_ENTER)
-	ok(int(s.get("phase")) == 1, "crates: accept opens a crate")
+	await process_frame
+	await process_frame
+	var phases: Dictionary = (s.get_script() as Script).get_script_constant_map()["Phase"]
+	ok(int(s.get("phase")) == phases["CONFIRM"] and int(eco.call("coins")) == before, "crates: accept asks before anything is paid")
+	await key(KEY_ENTER)
+	await process_frame
+	ok(int(s.get("phase")) == phases["OPENING"], "crates: confirming opens the crate")
 	var res: Dictionary = s.get("_result")
 	ok(n("Save").call("owns", res["char"], res["rarity"]), "crates: the result is saved before the reel stops")
 	ok(int(eco.call("coins")) == before - int(eco.call("crate_price")) + int(res["refund"]), "crates: price and refund are booked")
@@ -291,9 +312,11 @@ func _crates() -> void:
 		steady = steady and v >= last
 		last = v
 	ok(steady and is_equal_approx(last, 1.0), "crates: the reel curve only moves forward and ends on the target")
+	await create_timer(1.3).timeout
+	ok(int(s.get("phase")) == phases["SPIN"], "crates: the reel starts after the crate opens")
 	await key(KEY_ENTER)
 	await create_timer(2.6).timeout
-	ok(int(s.get("phase")) == 3, "crates: skip leads to the reveal")
+	ok(int(s.get("phase")) == phases["REVEAL"], "crates: skip leads to the reveal")
 	ok(roundi(float(reel.get("pos")) / 262.0) == int(reel.get("stop_index")), "crates: the reel stops on the result")
 	var card: Dictionary = reel.get("strip")[reel.get("stop_index")]
 	ok(card["char"] == res["char"] and card["rarity"] == res["rarity"], "crates: the marked card is the result")

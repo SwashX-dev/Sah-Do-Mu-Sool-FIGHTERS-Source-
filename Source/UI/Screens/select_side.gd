@@ -110,7 +110,8 @@ func show_state(d: Dictionary) -> void:
 	# Before a player joins, a silhouette holds the place.
 	var ghost := str(d.get("ghost", ""))
 	portrait.show_character(id if id != "" else ghost, is_locked or id == "")
-	preview.show_fighter(id, str(d.get("rarity", "standard")), is_locked, color)
+	var gear: Dictionary = d.get("gear", {})
+	preview.show_fighter(id, str(d.get("rarity", "standard")), is_locked, color, gear)
 	preview.visible = id != ""
 	var on := id != ""
 	_sheet.visible = on
@@ -124,6 +125,8 @@ func show_state(d: Dictionary) -> void:
 		_lock_text.visible = is_locked
 		picker.mirrored = mirrored
 		picker.show_variants(d.get("owned", PackedStringArray()), str(d.get("rarity", "standard")))
+		picker.favorites = Kit.favorite_variants(id)
+		_weapon.text = Kit.gear_name("weapon", str(gear.get("weapon", "")), id)
 		if is_locked:
 			_lock_text.text = "Locked. Open character crates to get %s." % str(c.get("name", id))
 		if changed:
@@ -131,7 +134,6 @@ func show_state(d: Dictionary) -> void:
 			_style.text = str(c.get("style", ""))
 			_desc.text = str(c.get("description", ""))
 			var sig: Dictionary = c.get("signature", {})
-			_weapon.text = str(c.get("weapon", ""))
 			_weapon_label.visible = _weapon.text != ""
 			_ultimate_label.text = "ULTIMATE" if c.has("ultimate") else "SIGNATURE"
 			_ultimate.text = str(c.get("ultimate", sig.get("name", "")))

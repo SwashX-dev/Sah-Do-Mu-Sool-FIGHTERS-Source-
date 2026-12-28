@@ -3,6 +3,8 @@ extends "res://Tests/sim/sim_test.gd"
 ## and ownership are separate from this suite, so equip directly on setup.
 
 const FIGHTERS := ["noel", "kyle", "kaden", "gavin", "isaiah", "logan"]
+const NEW_FIGHTERS := ["nolan", "mason", "owen", "jonathan"]
+const SHOP_WEAPONS := ["wood_staff", "batons", "reinforced", "practice_sword"]
 const INPUTS := {
 	"light_side": C.IN_LIGHT | C.IN_RIGHT, "light_up": C.IN_LIGHT | C.IN_UP, "light_down": C.IN_LIGHT | C.IN_DOWN,
 	"heavy_side": C.IN_HEAVY, "heavy_up": C.IN_HEAVY | C.IN_UP, "heavy_down": C.IN_HEAVY | C.IN_DOWN,
@@ -22,10 +24,24 @@ func run() -> void:
 	reach_and_power()
 	close_crosscut()
 	styles()
+	for id: String in NEW_FIGHTERS:
+		compiled(id)
+		check(combos(id) > length.kyle, "Kyle's signature combo remains faster than %s's" % id)
+		directional_attacks(id)
+	for id: String in FIGHTERS + NEW_FIGHTERS:
+		for weapon: String in SHOP_WEAPONS:
+			compiled(id, {"weapon": weapon})
+			combos(id, {"weapon": weapon})
+			directional_attacks(id, {"weapon": weapon})
+	short_target_contacts()
+	duration_and_buff()
 
 
-func duel(id: String, gap: int, rarity: String = "standard") -> MatchSim:
-	var sim := make([id, "noel"], {"arena": "rooftop", "skip": false, "rarity": rarity})
+func duel(id: String, gap: int, rarity: String = "standard", gear: Dictionary = {}, opponent: String = "noel") -> MatchSim:
+	var cfg := {"arena": "rooftop", "seed": 7, "stocks": 3, "time": 0, "players": [
+		{"char": id, "rarity": rarity, "gear": gear}, {"char": opponent, "rarity": rarity}]}
+	var sim := MatchSim.new()
+	sim.setup(cfg, content.loadouts_for(cfg), content.arena("rooftop"))
 	sim.S[C.H.PHASE] = C.Ph.FIGHT
 	place(sim, 0, -350, 1)
 	place(sim, 1, -350 + gap, -1)
@@ -33,11 +49,11 @@ func duel(id: String, gap: int, rarity: String = "standard") -> MatchSim:
 	return sim
 
 
-func compiled(id: String) -> void:
+func compiled(id: String, gear: Dictionary = {}) -> void:
 	var bad := PackedStringArray()
 	var catalog: Dictionary = content.read_json("res://Animations/catalog.json")
 	for rarity: String in content.rarity_ids():
-		var l: Dictionary = content.loadout(id, rarity, false)
+		var l: Dictionary = content.loadout(id, rarity, false, gear)
 		var idx: Dictionary = l.move_index
 		for n in Loadout.MOVE_IDS.size():
 			var base := Loadout.MOVE_IDS[n]
@@ -50,7 +66,7 @@ func compiled(id: String) -> void:
 			var m: Dictionary = l.moves[idx[key]]
 			if m.id != key or m.hits.is_empty() or m.hits == l.moves[n].hits or m.extra.get("weapon_action", "") == "":
 				bad.append("%s %s missing attack" % [rarity, base])
-			if m.trail != ("sword" if id == "kaden" else "staff"):
+			if m.trail != ("sword" if l.weapon.kind in ["sword", "dual_swords"] else "staff"):
 				bad.append("%s trail" % key)
 			for k: Array in m.keys:
 				if k[0] >= m.total or k[1] < 0 or k[1] >= catalog[m.anim].frames:
@@ -75,15 +91,15 @@ func compiled(id: String) -> void:
 				for target: String in m.cancel.into + m.cancel.hit_into:
 					if target != "jump" and (not idx.has(target) or idx.has("weapon_" + target)):
 						bad.append("%s -> %s" % [key, target])
-	check(bad.is_empty(), "%s: weapon indices, poses, hits, charges and cancels at all rarities %s" % [id, bad])
+	check(bad.is_empty(), "%s %s: weapon indices, poses, hits, charges and cancels at all rarities %s" % [id, gear.get("weapon", "signature"), bad])
 
 
-func combos(id: String) -> int:
+func combos(id: String, gear: Dictionary = {}) -> int:
 	var length := 0
 	var bad := PackedStringArray()
-	for rarity: String in ["cursed", "standard", "mythical"]:
+	for rarity: String in ["shattered", "cursed", "standard", "mythical", "transcendent"]:
 		for edge: bool in [false, true]:
-			var sim := duel(id, 75, rarity)
+			var sim := duel(id, 75, rarity, gear)
 			var l: Dictionary = sim.loadouts[0]
 			if edge:
 				# Mirror the match and let only the tip touch Noel's torso.
@@ -101,15 +117,15 @@ func combos(id: String) -> int:
 						break
 			if connected != l.weapon_combo or g(sim, 0, C.F.MAX_COMBO) != 3:
 				bad.append("%s edge=%s %s" % [rarity, edge, connected])
-	check(bad.is_empty(), "%s: three true combo hits, standard finisher tick %d %s" % [id, length, bad])
+	check(bad.is_empty(), "%s %s: three true combo hits, standard finisher tick %d %s" % [id, gear.get("weapon", "signature"), length, bad])
 	return length
 
 
-func directional_attacks(id: String) -> void:
+func directional_attacks(id: String, gear: Dictionary = {}) -> void:
 	var bad := PackedStringArray()
 	for key: String in INPUTS:
 		var gap := -65 if key == "air_b" else 60
-		var sim := duel(id, gap)
+		var sim := duel(id, gap, "standard", gear)
 		if key.begins_with("air_"):
 			air(sim, 0, -350, -245)
 			if key == "air_d":
@@ -122,7 +138,57 @@ func directional_attacks(id: String) -> void:
 		go(sim, 0, 0, 50)
 		if g(sim, 1, C.F.DAMAGE) <= 0:
 			bad.append("%s miss" % key)
-	check(bad.is_empty(), "%s: all directional and aerial inputs route and hit %s" % [id, bad])
+	check(bad.is_empty(), "%s %s: all directional and aerial inputs route and hit %s" % [id, gear.get("weapon", "signature"), bad])
+
+
+func short_target_contacts() -> void:
+	for id: String in NEW_FIGHTERS:
+		var bad := []
+		for weapon: String in [""] + SHOP_WEAPONS:
+			for attack: String in ["light1", "light_side", "heavy_side"]:
+				var sim := duel(id, 65, "standard", {"weapon": weapon}, "mason")
+				sim._start_move(0, C.H.SIZE, sim.loadouts[0].move_index["weapon_" + attack])
+				go(sim, 0, 0, 40)
+				if g(sim, 1, C.F.DAMAGE) <= 0:
+					bad.append("%s %s" % [weapon, attack])
+		check(bad.is_empty(), "%s signature and shop strikes connect with the shortest fighter %s" % [id, bad])
+
+
+func duration_and_buff() -> void:
+	var expected := {"kyle": 2700, "kaden": 3600}
+	for id: String in FIGHTERS + NEW_FIGHTERS:
+		for rarity: String in content.rarity_ids():
+			var l: Dictionary = content.loadout(id, rarity, false)
+			check(l.duration == expected.get(id, 3300), "%s %s signature duration is fixed" % [id, rarity])
+	for weapon: String in SHOP_WEAPONS:
+		var l: Dictionary = content.loadout("noel", "standard", false, {"weapon": weapon})
+		check(l.duration > 2700 and l.duration < 3600, "%s duration stays between signature extremes" % weapon)
+		var sim := duel("noel", 500, "standard", {"weapon": weapon})
+		go(sim, 0)
+		check(g(sim, 0, C.F.DURABILITY_MAX) == l.duration and g(sim, 0, C.F.DURABILITY) == l.duration - 1,
+			"%s equips its compiled duration and spends active ticks" % weapon)
+	var baseline: Dictionary = content.weapons.duplicate(true)
+	for weapon: Dictionary in baseline.weapons:
+		if weapon.id == "extended_bamboo":
+			weapon.damage_pct = 100
+			weapon.launch_pct = 100
+	var old := Loadout.compile(content.character("kyle"), content.rarity("standard"), content.damping, content.curves, false, {}, true, baseline)
+	var buff: Dictionary = content.loadout("kyle", "standard", false)
+	var bad := []
+	for index in buff.moves.size():
+		var move: Dictionary = buff.moves[index]
+		var before: Dictionary = old.moves[index]
+		if not str(move.id).begins_with("weapon_"):
+			if move != before: bad.append(move.id)
+			continue
+		if move.keys != before.keys or move.motion != before.motion or move.total != before.total:
+			bad.append(move.id)
+		for h in move.hits.size():
+			var a: Dictionary = move.hits[h]
+			var b: Dictionary = before.hits[h]
+			if a.box != b.box or a.dmg != (b.dmg * 108 + 50) / 100 or a.base_kb != (b.base_kb * 110 + 50) / 100 or a.growth != (b.growth * 110 + 50) / 100:
+				bad.append(move.id)
+	check(bad.is_empty(), "Kyle gets precisely rounded +8%% damage/+10%% launch with unchanged timing, reach and unarmed kit %s" % [bad])
 
 
 func reach_and_power() -> void:

@@ -1,10 +1,14 @@
 #!/usr/bin/env python3
 """Runs every Source/Tests/**/test_*.gd headless and fails if one fails, prints a script error or hangs.
 
-    python Tools/build/run_tests.py --godot <editor binary> [--jobs 3] [--filter text] [--import]
+    python Tools/build/run_tests.py --godot <editor binary> [--jobs 3] [--filter text] [--part 1/3] [--import]
 
 Tools/build/tests.json lists the tests that are not run here, with the reason, and the ones that need arguments or several
 runs in a row. --all includes public networking tests and opens windows for the rendering tests.
+--part 1/3 runs the first of three groups of about the same length, for build machines that work side by side.
+
+The tests never see a player's profile: they get an empty home folder and, through a temporary Source/override.cfg,
+their own user folder name. Some tests refuse to run without that name.
 """
 import argparse
 import concurrent.futures as futures
@@ -20,6 +24,8 @@ from pathlib import Path
 PLAN = json.loads(Path(__file__).with_name("tests.json").read_text(encoding="utf-8"))
 SOURCE = Path(__file__).resolve().parents[2] / "Source"
 ERRORS = ("SCRIPT ERROR", "Parse Error", "Failed to load script")
+OVERRIDE = SOURCE / "override.cfg"
+USER_FOLDER = '[application]\nconfig/custom_user_dir_name="SDMS_QA_111_tests"\n'
 
 
 def run(godot: str, test: Path, limit: int) -> tuple:
@@ -51,12 +57,32 @@ def run(godot: str, test: Path, limit: int) -> tuple:
     return name, ok, reason, output, time.time() - began
 
 
+def time_limit(test: Path, least: int) -> int:
+    """Build machines are slower than the one that measured the times in tests.json."""
+    return max(least, 4 * PLAN["seconds"].get(test.relative_to(SOURCE).as_posix(), 0))
+
+
+def part_of(tests: list, part: str) -> list:
+    """The longest tests first, each into the group with the least work so far. The same split on every machine."""
+    number, count = (int(x) for x in part.split("/"))
+    if not 1 <= number <= count:
+        sys.exit("--part needs a value such as 1/3")
+    seconds = PLAN["seconds"]
+    groups = [[0, []] for _ in range(count)]
+    for test in sorted(tests, key=lambda t: (-seconds.get(t.relative_to(SOURCE).as_posix(), 10), t.as_posix())):
+        group = min(groups, key=lambda g: g[0])
+        group[0] += seconds.get(test.relative_to(SOURCE).as_posix(), 10)
+        group[1].append(test)
+    return groups[number - 1][1]
+
+
 def main() -> None:
     sys.stdout.reconfigure(errors="replace")  # Windows consoles cannot show every character
     parser = argparse.ArgumentParser()
     parser.add_argument("--godot", required=True)
     parser.add_argument("--jobs", type=int, default=3)
     parser.add_argument("--filter", default="")
+    parser.add_argument("--part", default="", help="for example 2/3")
     parser.add_argument("--timeout", type=int, default=300)
     parser.add_argument("--all", action="store_true")
     parser.add_argument("--import", dest="do_import", action="store_true")
@@ -69,11 +95,28 @@ def main() -> None:
     tests = [t for t in sorted((SOURCE / "Tests").rglob("test_*.gd")) if args.filter in t.as_posix()]
     skipped = [] if args.all else [t for t in tests if t.relative_to(SOURCE).as_posix() in PLAN["skip"]]
     tests = [t for t in tests if t not in skipped]
+    if args.part:
+        tests = part_of(tests, args.part)
     if not tests:
         sys.exit("no tests found")
+    if OVERRIDE.exists():
+        sys.exit(f"{OVERRIDE} exists. Remove it first, the tests need their own settings.")
+    OVERRIDE.write_text(USER_FOLDER, encoding="utf-8")
+    try:
+        failed = run_all(args, tests)
+    finally:
+        OVERRIDE.unlink()
+    for t in skipped:
+        name = t.relative_to(SOURCE).as_posix()
+        print(f"SKIP {name}: {PLAN['skip'][name]}")
+    print(f"{len(tests) - failed} of {len(tests)} test files passed, {len(skipped)} skipped")
+    sys.exit(1 if failed else 0)
+
+
+def run_all(args, tests: list) -> int:
     failed = 0
     with futures.ThreadPoolExecutor(args.jobs) as pool:
-        for job in futures.as_completed([pool.submit(run, args.godot, t, args.timeout) for t in tests]):
+        for job in futures.as_completed([pool.submit(run, args.godot, t, time_limit(t, args.timeout)) for t in tests]):
             name, ok, reason, output, seconds = job.result()
             print(f"{'PASS' if ok else 'FAIL'} {name} ({seconds:.1f} s){'' if ok else ' - ' + reason}", flush=True)
             if not ok:
@@ -83,11 +126,7 @@ def main() -> None:
                     lines = [x for x in output.splitlines() if x.startswith("FAIL") or any(e in x for e in ERRORS)]
                     text = "\n".join([reason] + lines[:12] + (output.splitlines()[-6:] if not lines else []))
                     print(f"::error title={name}::" + text.replace("%", "%25").replace("\r", "").replace("\n", "%0A"), flush=True)
-    for t in skipped:
-        name = t.relative_to(SOURCE).as_posix()
-        print(f"SKIP {name}: {PLAN['skip'][name]}")
-    print(f"{len(tests) - failed} of {len(tests)} test files passed, {len(skipped)} skipped")
-    sys.exit(1 if failed else 0)
+    return failed
 
 
 if __name__ == "__main__":

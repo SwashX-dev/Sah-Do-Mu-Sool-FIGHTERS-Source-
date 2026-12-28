@@ -1,0 +1,19 @@
+{
+  "cols": 4,
+  "rows": 3,
+  "cells": [
+    "calib",
+    "heavy_down/1",
+    "heavy_down/2",
+    "heavy_down/3",
+    "heavy_down/4",
+    "air_n/0",
+    "air_n/1",
+    "air_n/2",
+    "air_n/3",
+    "air_f/0",
+    "air_f/1",
+    "air_f/2"
+  ],
+  "scale": 1.1476608187134503
+}

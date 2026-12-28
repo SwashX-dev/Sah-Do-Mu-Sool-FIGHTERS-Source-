@@ -1,0 +1,160 @@
+{
+  "schema": 1,
+  "id": "aurora",
+  "name": "Aurora Wilds",
+  "order": 13,
+  "description": "A wide frozen lake ledge with two spacious elevated balconies.",
+  "thumbnail": "thumbnail.webp",
+  "music": "temple",
+  "solids": [
+    [
+      -750,
+      0,
+      1500,
+      235
+    ]
+  ],
+  "platforms": [
+    [
+      -555,
+      -240,
+      420
+    ],
+    [
+      135,
+      -240,
+      420
+    ]
+  ],
+  "ledges": [
+    [
+      -750,
+      0,
+      -1
+    ],
+    [
+      750,
+      0,
+      1
+    ]
+  ],
+  "blast": [
+    -1390,
+    -1170,
+    1390,
+    650
+  ],
+  "camera": [
+    -1180,
+    -920,
+    1180,
+    440
+  ],
+  "spawns": [
+    [
+      -335,
+      0
+    ],
+    [
+      335,
+      0
+    ],
+    [
+      -620,
+      0
+    ],
+    [
+      620,
+      0
+    ],
+    [
+      -110,
+      0
+    ],
+    [
+      110,
+      0
+    ]
+  ],
+  "respawn": [
+    0,
+    -475
+  ],
+  "layers": [
+    {
+      "file": "sky.webp",
+      "parallax": 0.025,
+      "z": -100
+    },
+    {
+      "file": "far.webp",
+      "parallax": 0.11,
+      "z": -90
+    },
+    {
+      "file": "mid.webp",
+      "parallax": 0.22,
+      "z": -80
+    },
+    {
+      "file": "near.webp",
+      "parallax": 0.35,
+      "z": -60
+    }
+  ],
+  "stage_art": [
+    {
+      "file": "stage.webp"
+    },
+    {
+      "file": "platform.webp"
+    }
+  ],
+  "light": {
+    "tint": "#eaf2ff",
+    "rim": "#a8ffe1",
+    "rim_strength": 0.23,
+    "outline": 0.55,
+    "key": [
+      -0.7,
+      -0.71
+    ],
+    "shadow": 0.63,
+    "dust": "#c5dceb",
+    "reflection": 0
+  },
+  "ambient": [
+    {
+      "kind": "snow",
+      "rate": 33,
+      "color": "#dcecffb0",
+      "parallax": 1
+    },
+    {
+      "kind": "fireflies",
+      "rate": 10,
+      "color": "#b3f8df70",
+      "parallax": 0.2,
+      "z": -85,
+      "area": [
+        -1100,
+        -750,
+        2200,
+        320
+      ]
+    },
+    {
+      "kind": "mist",
+      "rate": 5,
+      "color": "#9edfc93a",
+      "parallax": 0.25,
+      "z": -70,
+      "area": [
+        -1350,
+        190,
+        2700,
+        260
+      ]
+    }
+  ]
+}

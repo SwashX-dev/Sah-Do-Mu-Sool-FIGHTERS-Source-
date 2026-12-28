@@ -10,6 +10,10 @@ const Bank = preload("res://Scripts/match/sprite_bank.gd")
 const Atlas = preload("res://Scripts/match/fx_atlas.gd")
 const Belt = preload("res://Scripts/match/belt.gd")
 const Weapon = preload("res://Scripts/match/equipped_weapon.gd")
+const Outfit = preload("res://Scripts/match/outfit.gd")
+const OutfitMotion = preload("res://Scripts/match/outfit_motion.gd")
+const WeaponSkin = preload("res://Scripts/match/weapon_skin.gd")
+const UltimateTimeline = preload("res://Scripts/match/ultimate_timeline.gd")
 const Fx = preload("res://Scripts/match/fx.gd")
 const BODY_SHADER = preload("res://Scripts/match/fighter.gdshader")
 const BELT_SHADER = preload("res://Scripts/match/belt.gdshader")
@@ -50,6 +54,8 @@ var char_id := ""
 var rarity_id := "standard"
 var def: Dictionary = {}
 var bank: Dictionary = {}
+var gear: Dictionary = {}
+var _kaden_pose: Script
 var height := 170.0
 var slot := -1
 var player_color := Color(0.75, 0.8, 0.9)
@@ -150,6 +156,7 @@ var _trail_on := false
 var _trail_box := Rect2()
 # standalone playback
 var _solo := false
+var _solo_weapon := false
 var _solo_anim := "idle"
 var _solo_loop := true
 var _solo_move: Dictionary = {}
@@ -196,6 +203,10 @@ func _canvas(part: StringName, z: int) -> Canvas:
 func setup(p_char: String, p_rarity: String = "standard") -> void:
 	char_id = p_char
 	rarity_id = p_rarity
+	gear = {}
+	_kaden_pose = null
+	if p_char == "kaden" and ResourceLoader.exists("res://Scripts/match/kaden_weapon_pose.gd"):
+		_kaden_pose = load("res://Scripts/match/kaden_weapon_pose.gd")
 	var content := get_node_or_null(^"/root/Content") if is_inside_tree() else (Engine.get_main_loop() as SceneTree).root.get_node_or_null(^"/root/Content")
 	var rar: Dictionary = {}
 	if content:
@@ -205,6 +216,10 @@ func setup(p_char: String, p_rarity: String = "standard") -> void:
 	height = float(def.get("height_cm", 170))
 	_gait = GAIT.get(char_id, GAIT.noel)
 	weapon.configure(char_id, height)
+	if weapon.has_method(&"configure_frames"):
+		weapon.call(&"configure_frames", bank)
+	if weapon.has_method(&"configure_gear"):
+		weapon.call(&"configure_gear", gear)
 	var presentation: Dictionary = def.get("presentation", {})
 	var grip: Array = presentation.get("ledge_grip_px", [])
 	_ledge_grip = Vector2(grip[0], grip[1]) if grip.size() == 2 else Vector2.INF
@@ -223,7 +238,8 @@ func setup(p_char: String, p_rarity: String = "standard") -> void:
 	belt.configure(bd, float(hash(p_char) % 100) * 0.07 + slot)
 	_rar_a = Color(str(rar.get("color", "#f2f2f2")))
 	_rar_b = Color(str(rar.get("color2", "#b9bcc2"))).lightened(0.25)
-	_rar_level = {"uncommon": 1, "rare": 1, "epic": 2, "legendary": 3, "mythical": 4, "cursed": -1}.get(p_rarity, 0)
+	_rar_level = {"uncommon": 1, "rare": 1, "epic": 2, "legendary": 3, "mythical": 4,
+		"celestial": 4, "transcendent": 4, "cursed": -1, "shattered": -1, "weakened": -1, "worn": -1}.get(p_rarity, 0)
 	var settings := (Engine.get_main_loop() as SceneTree).root.get_node_or_null(^"/root/Settings")
 	if settings:
 		_reduce_flash = bool(settings.call(&"get_value", "reduce_flashing", false))
@@ -233,6 +249,67 @@ func setup(p_char: String, p_rarity: String = "standard") -> void:
 	_update_line()
 	_solo = true
 	play("idle", true)
+
+
+## Shared shop, loadout and network presentation. Never retain a caller's mutable
+## dictionary and never write to the loaded bank, rarity or simulation loadout.
+func set_gear(value: Dictionary) -> void:
+	gear = value.duplicate(true)
+	if weapon.has_method(&"configure_gear"):
+		weapon.call(&"configure_gear", gear)
+	if not bank.is_empty():
+		_present(0.0, position, Vector2.ZERO)
+
+
+func _uses_painted_weapon() -> bool:
+	return bool(weapon.call(&"uses_painted_poses")) if weapon.has_method(&"uses_painted_poses") else true
+
+
+func _is_dual_swords() -> bool:
+	return bool(weapon.call(&"is_dual_swords")) if weapon.has_method(&"is_dual_swords") else char_id == "kaden"
+
+
+## Standalone preview only. Ordinary matches still require a weapon pickup.
+## `idle`, `run`, `jump` and other body clips accept purchased weapon silhouettes.
+func preview_weapon(p_anim: String = "idle") -> void:
+	play(p_anim, true)
+	_solo_weapon = true
+	state = C.St.IDLE
+	anim = p_anim
+	frame_index = 0
+	_sample_preview_weapon()
+	if not bank.is_empty():
+		_present(0.0, position, Vector2.ZERO)
+
+
+func _sample_preview_weapon() -> void:
+	weapon.visible = true
+	if _uses_painted_weapon():
+		var painted := {"idle": "armed", "walk": "armed_run", "run": "armed_run"}
+		var clip := str(painted.get(_solo_anim, ""))
+		if clip != "" and (bank.get("anims", {}) as Dictionary).has(clip):
+			anim = clip
+			var count: int = (bank.anims[clip] as Array).size()
+			frame_index = int(_solo_t * (7.0 if clip == "armed_run" else 4.0)) % maxi(count, 1)
+			weapon.visible = false
+		elif _kaden_pose:
+			_select_kaden_weapon({}, _solo_t * 60.0)
+	if weapon.visible:
+		var pose := OutfitMotion.select(bank, gear, anim, frame_index, _time, _reduce_motion)
+		weapon.sample({}, _solo_t * 60.0, str(pose.anim), int(pose.index), 0, _time, false)
+	else:
+		weapon.clear_trails()
+
+
+func _select_kaden_weapon(move: Dictionary, tick_: float) -> void:
+	if _kaden_pose == null or not _uses_painted_weapon() or not _is_dual_swords() or _ult_stage != 0:
+		return
+	var selection: Dictionary = _kaden_pose.call(&"select", bank, anim, frame_index, move, tick_)
+	anim = str(selection.get("anim", anim))
+	frame_index = int(selection.get("index", frame_index))
+	if bool(selection.get("baked", false)):
+		weapon.visible = false
+		weapon.clear_trails()
 
 
 ## Hands the view to match_view: shared effects, and shadow, glow and afterimages behind every fighter.
@@ -273,12 +350,15 @@ func set_light(tint: Color, rim: Color, dir: Vector2, outline: float = 0.55) -> 
 # ---------------------------------------------------------------- standalone playback
 func play(p_anim: String, loop: bool = true) -> void:
 	_solo = true
+	_solo_weapon = false
 	weapon.visible = false
 	_draw_left = 0
 	_floor_catch = false
 	_ult_stage = 0
 	_run_weight = 0.0
 	_solo_anim = p_anim
+	anim = p_anim
+	frame_index = 0
 	_solo_loop = loop
 	_solo_move = {}
 	_solo_t = 0.0
@@ -291,6 +371,7 @@ func play_move(move_id: String) -> void:
 		push_warning("%s has no move '%s'" % [char_id, move_id])
 		return
 	_solo = true
+	_solo_weapon = false
 	_solo_move = moves[move_id]
 	_solo_anim = str(_solo_move.get("anim", move_id))
 	_move_id = move_id
@@ -320,7 +401,7 @@ func _process(delta: float) -> void:
 		ended = t >= int(_solo_move.get("total", 30))
 	else:
 		var info: Dictionary = Bank.catalog().get(anim, {})
-		var n := int(info.get("frames", 1))
+		var n := maxi(1, Bank.resolve(bank, anim).size())
 		var fps := float(info.get("fps", 11))
 		var f := int(_solo_t * fps)
 		frame_index = f % n if _solo_loop else mini(f, n - 1)
@@ -336,6 +417,8 @@ func _process(delta: float) -> void:
 		animation_finished.emit(done)
 	if floor_y == INF:
 		floor_y = position.y
+	if _solo_weapon:
+		_sample_preview_weapon()
 	_present(delta, position, Vector2.ZERO)
 
 
@@ -461,8 +544,10 @@ func tick(S: PackedInt64Array, b: int, mv: Dictionary, loadout: Dictionary) -> v
 			anim = "victory" if state == C.St.VICTORY else "defeat"
 			frame_index = mini(int(_state_t / 11.0), 3 if state == C.St.VICTORY else 2)
 	_floor_catch = false
-	if weapon.visible:
+	if weapon.visible and _uses_painted_weapon():
 		_weapon_pose(S[b + C.F.GROUNDED] != 0)
+		if weapon.visible and char_id == "kaden":
+			_select_kaden_weapon(mv if state == C.St.ATTACK else {}, float(_move_t))
 	_prev_state = state
 
 
@@ -608,6 +693,14 @@ func _key_frame(keys: Array, t: int) -> int:
 # directly so a corrected prediction can jump to any pose in the sequence.
 func _ultimate_pose() -> void:
 	var t := _ult_age
+	var hero := UltimateTimeline.hero_pose(char_id, t, _ult_stage)
+	if not hero.is_empty():
+		var preferred := str(hero.get("preferred", ""))
+		var has_preferred := preferred != "" and (bank.anims as Dictionary).has(preferred)
+		anim = preferred if has_preferred else str(hero.get("anim", "idle"))
+		frame_index = int(hero.get("preferred_frame", 0)) if has_preferred else int(hero.get("frame", 0))
+		frame_index = clampi(frame_index, 0, Bank.resolve(bank, anim).size() - 1)
+		return
 	match char_id:
 		"kyle":
 			anim = "light3"
@@ -643,6 +736,11 @@ func _ultimate_pose() -> void:
 # supporting foot. Keep the extension intact for the whole impact freeze.
 func _cast_motion() -> void:
 	var t := float(_ult_age)
+	var hero := UltimateTimeline.hero_pose(char_id, t, _ult_stage)
+	if not hero.is_empty():
+		_pose_angle = float(hero.get("lean", 0.0))
+		_pose_shift = hero.get("shift", Vector2.ZERO)
+		return
 	match char_id:
 		"kaden":
 			_pose_shift.y = 4.0 * smoothstep(0.0, 11.0, t) * (1.0 - smoothstep(11.0, 13.0, t))
@@ -683,7 +781,7 @@ func frame(delta: float, pos: Vector2, mv: Dictionary, move_t: float) -> void:
 		var count: int = bank.anims.armed_run.size()
 		frame_index = roundi(stride * count / 6.0) % count
 	if weapon.visible:
-		if char_id == "kaden" and frame_index == 1 and state == C.St.ATTACK:
+		if char_id == "kaden" and _is_dual_swords() and frame_index == 1 and state == C.St.ATTACK:
 			# Present both hands ahead for the crossed finish. The turning
 			# off-hand cut instead reaches across with the other wrist.
 			match _move_id:
@@ -693,7 +791,8 @@ func frame(delta: float, pos: Vector2, mv: Dictionary, move_t: float) -> void:
 				"weapon_light2":
 					anim = "hold"
 					frame_index = 0
-		weapon.sample(mv if state == C.St.ATTACK else {}, move_t, anim, frame_index, _ult_stage, _time, _draw_left > 0)
+		var pose := OutfitMotion.select(bank, gear if _ult_stage == 0 else {}, anim, frame_index, _time, _reduce_motion)
+		weapon.sample(mv if state == C.St.ATTACK else {}, move_t, str(pose.anim), int(pose.index), _ult_stage, _time, _draw_left > 0)
 		_pose_angle += weapon.lean
 		_pose_shift.x += weapon.drive
 	else:
@@ -703,8 +802,11 @@ func frame(delta: float, pos: Vector2, mv: Dictionary, move_t: float) -> void:
 
 
 func _present(delta: float, pos: Vector2, jitter: Vector2) -> void:
-	var seq := Bank.resolve(bank, anim)
-	_cur = seq[posmod(frame_index, seq.size())]
+	var pose_time := _solo_t if _solo else (float(_state_t) / 60.0 if anim == "victory" else _time)
+	var cosmetic := OutfitMotion.select(bank, gear if _ult_stage == 0 else {}, anim, frame_index, pose_time, _reduce_motion)
+	var seq := Bank.resolve(bank, str(cosmetic.anim))
+	_cur = Outfit.apply(char_id, gear, seq[posmod(int(cosmetic.index), seq.size())])
+	_cur = WeaponSkin.apply_skin(char_id, gear, _cur)
 	# squash spring
 	_squash_v += (-_squash * 420.0 - _squash_v * 24.0) * minf(delta, 0.033)
 	_squash = clampf(_squash + _squash_v * minf(delta, 0.033), -0.25, 0.25)
@@ -726,8 +828,8 @@ func _present(delta: float, pos: Vector2, jitter: Vector2) -> void:
 		elif state == C.St.TUMBLE or state == C.St.THROWN:
 			want = clampf(velocity.x * signf(velocity.y + 1.0) / 3600.0, -0.35, 0.35)
 	_lean = lerpf(_lean, want, 1.0 - exp(-14.0 * delta))
-	var angle := _lean + _pose_angle * facing
-	jitter += _pose_shift * Vector2(facing, 1.0)
+	var angle := _lean + (_pose_angle + float(cosmetic.angle)) * facing
+	jitter += (_pose_shift + (cosmetic.shift as Vector2)) * Vector2(facing, 1.0)
 	var sx := 1.0 + _squash * 0.85
 	var sy := 1.0 - _squash
 	if state == C.St.ATTACK and _charge > 0.01 and _hitlag == 0:

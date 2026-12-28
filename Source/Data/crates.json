@@ -1,0 +1,287 @@
+{
+  "schema": 1,
+  "_doc": "Integer tickets are the source of truth; rarity weights are hundredths of a percent. Tokens multiply relative weights, never absolute probabilities. Instructor status is independent of rarity.",
+  "characters": [
+    {
+      "id": "gavin",
+      "weight": 2,
+      "swat": false
+    },
+    {
+      "id": "isaiah",
+      "weight": 2,
+      "swat": false
+    },
+    {
+      "id": "logan",
+      "weight": 2,
+      "swat": false
+    },
+    {
+      "id": "nolan",
+      "weight": 2,
+      "swat": false
+    },
+    {
+      "id": "kyle",
+      "weight": 1,
+      "swat": true
+    },
+    {
+      "id": "kaden",
+      "weight": 1,
+      "swat": true
+    },
+    {
+      "id": "mason",
+      "weight": 1,
+      "swat": true
+    },
+    {
+      "id": "owen",
+      "weight": 1,
+      "swat": true
+    },
+    {
+      "id": "jonathan",
+      "weight": 1,
+      "swat": true
+    }
+  ],
+  "pity": {
+    "rare": 10,
+    "epic": 25
+  },
+  "duplicate_percent": {
+    "shattered": 10,
+    "cursed": 15,
+    "weakened": 20,
+    "worn": 25,
+    "standard": 30,
+    "uncommon": 40,
+    "rare": 50,
+    "epic": 60,
+    "legendary": 70,
+    "mythical": 75,
+    "celestial": 80,
+    "transcendent": 85
+  },
+  "tokens": {
+    "char_bronze": {
+      "axis": "character",
+      "effect": "target",
+      "multiplier": 2,
+      "name": "Bronze Character Token"
+    },
+    "char_silver": {
+      "axis": "character",
+      "effect": "target",
+      "multiplier": 4,
+      "name": "Silver Character Token"
+    },
+    "char_gold": {
+      "axis": "character",
+      "effect": "target",
+      "multiplier": 8,
+      "name": "Gold Character Token"
+    },
+    "rarity_bronze": {
+      "axis": "rarity",
+      "effect": "target",
+      "multiplier": 2,
+      "name": "Bronze Rarity Token"
+    },
+    "rarity_silver": {
+      "axis": "rarity",
+      "effect": "target",
+      "multiplier": 4,
+      "name": "Silver Rarity Token"
+    },
+    "rarity_gold": {
+      "axis": "rarity",
+      "effect": "target",
+      "multiplier": 8,
+      "name": "Gold Rarity Token"
+    },
+    "swat": {
+      "axis": "character",
+      "effect": "swat",
+      "multiplier": 4,
+      "name": "SWAT Token"
+    },
+    "discovery": {
+      "axis": "character",
+      "effect": "discovery",
+      "multiplier": 4,
+      "name": "Discovery Token"
+    },
+    "protection": {
+      "axis": "rarity",
+      "effect": "protection",
+      "multiplier": 1,
+      "name": "Protection Token"
+    }
+  },
+  "crates": [
+    {
+      "id": "training",
+      "name": "Training Crate",
+      "price": 100,
+      "minimum": "shattered",
+      "character_pool": "all",
+      "rarity_weights": {
+        "shattered": 100,
+        "cursed": 300,
+        "weakened": 600,
+        "worn": 1000,
+        "standard": 5200,
+        "uncommon": 1800,
+        "rare": 700,
+        "epic": 200,
+        "legendary": 80,
+        "mythical": 15,
+        "celestial": 4,
+        "transcendent": 1
+      },
+      "color": "#bf9469",
+      "description": "Affordable practice rewards. Mostly Standard fighters.",
+      "art": "res://Assets/UI/Crates111/training.png",
+      "animation": "wood",
+      "duration_scale": 0.65
+    },
+    {
+      "id": "standard",
+      "name": "Standard Crate",
+      "price": 200,
+      "minimum": "shattered",
+      "character_pool": "all",
+      "rarity_weights": {
+        "shattered": 50,
+        "cursed": 150,
+        "weakened": 300,
+        "worn": 500,
+        "standard": 3000,
+        "uncommon": 2500,
+        "rare": 1800,
+        "epic": 1000,
+        "legendary": 500,
+        "mythical": 150,
+        "celestial": 40,
+        "transcendent": 10
+      },
+      "color": "#bd2630",
+      "description": "The signature crate, with improved useful-variant odds.",
+      "art": "res://Assets/UI/crate_closed.webp",
+      "animation": "signature",
+      "duration_scale": 1
+    },
+    {
+      "id": "emerald",
+      "name": "Emerald Crate",
+      "price": 400,
+      "minimum": "standard",
+      "character_pool": "all",
+      "rarity_weights": {
+        "standard": 1800,
+        "uncommon": 4000,
+        "rare": 2800,
+        "epic": 1000,
+        "legendary": 300,
+        "mythical": 80,
+        "celestial": 16,
+        "transcendent": 4
+      },
+      "color": "#4dcd87",
+      "description": "Green crystal detailing. More Uncommon and Rare variants.",
+      "art": "res://Assets/UI/Crates111/emerald.png",
+      "animation": "crystal",
+      "duration_scale": 0.85
+    },
+    {
+      "id": "sapphire",
+      "name": "Sapphire Crate",
+      "price": 750,
+      "minimum": "uncommon",
+      "character_pool": "all",
+      "rarity_weights": {
+        "uncommon": 2000,
+        "rare": 4400,
+        "epic": 2700,
+        "legendary": 700,
+        "mythical": 150,
+        "celestial": 40,
+        "transcendent": 10
+      },
+      "color": "#529bff",
+      "description": "Blue steel and flowing light. More Rare and Epic variants.",
+      "art": "res://Assets/UI/Crates111/sapphire.png",
+      "animation": "light",
+      "duration_scale": 1.05
+    },
+    {
+      "id": "amethyst",
+      "name": "Amethyst Crate",
+      "price": 1500,
+      "minimum": "rare",
+      "character_pool": "all",
+      "rarity_weights": {
+        "rare": 2800,
+        "epic": 4600,
+        "legendary": 2100,
+        "mythical": 400,
+        "celestial": 80,
+        "transcendent": 20
+      },
+      "color": "#ba7dff",
+      "description": "Sculpted violet crystal. More Epic and Legendary variants.",
+      "art": "res://Assets/UI/Crates111/amethyst.png",
+      "animation": "violet",
+      "duration_scale": 1.15
+    },
+    {
+      "id": "swat",
+      "name": "SWAT Instructor Crate",
+      "price": 2500,
+      "minimum": "shattered",
+      "character_pool": "swat",
+      "rarity_weights": {
+        "shattered": 50,
+        "cursed": 150,
+        "weakened": 300,
+        "worn": 500,
+        "standard": 3000,
+        "uncommon": 2500,
+        "rare": 1800,
+        "epic": 1000,
+        "legendary": 500,
+        "mythical": 150,
+        "celestial": 40,
+        "transcendent": 10
+      },
+      "color": "#e4bd67",
+      "description": "Only Kyle, Kaden, Mason, Owen or Jonathan. Rarity is independent.",
+      "art": "res://Assets/UI/Crates111/swat.png",
+      "animation": "metal",
+      "duration_scale": 1.2
+    },
+    {
+      "id": "celestial",
+      "name": "Celestial Crate",
+      "price": 5000,
+      "minimum": "epic",
+      "character_pool": "all",
+      "rarity_weights": {
+        "epic": 4800,
+        "legendary": 3500,
+        "mythical": 1300,
+        "celestial": 340,
+        "transcendent": 60
+      },
+      "color": "#8de8ee",
+      "description": "Pearl, gold and cyan. Epic or better with stronger upper-tier odds.",
+      "art": "res://Assets/UI/Crates111/celestial.png",
+      "animation": "celestial",
+      "duration_scale": 1.35
+    }
+  ]
+}

@@ -1,0 +1,15 @@
+{
+  "schema": 1,
+  "_doc": "Durability is active equipped seconds at 60 Hz. Modifiers are percentages of authored weapon attacks, applied once after choosing the complete kit. Shop gear is disabled by cfg.bonuses=false; signature weapon balance always applies.",
+  "defaults": {"default": "bamboo_staff", "kyle": "extended_bamboo", "noel": "training_staff", "kaden": "dual_swords"},
+  "weapons": [
+    {"id": "bamboo_staff", "name": "Bamboo Staff", "kind": "staff", "kit": "signature", "duration_seconds": 55, "damage_pct": 100, "launch_pct": 100, "rate_pct": 100, "reach_pct": 100},
+    {"id": "extended_bamboo", "name": "Extended Bamboo Staff", "kind": "staff", "kit": "signature", "duration_seconds": 45, "damage_pct": 108, "launch_pct": 110, "rate_pct": 100, "reach_pct": 100},
+    {"id": "training_staff", "name": "Training Staff", "kind": "staff", "kit": "signature", "duration_seconds": 55, "damage_pct": 100, "launch_pct": 100, "rate_pct": 100, "reach_pct": 100},
+    {"id": "dual_swords", "name": "Dual Short Swords", "kind": "dual_swords", "kit": "signature", "duration_seconds": 60, "damage_pct": 100, "launch_pct": 100, "rate_pct": 100, "reach_pct": 100},
+    {"id": "wood_staff", "name": "Wooden Training Staff", "kind": "staff", "kit": "wood_staff", "shop": true, "duration_seconds": 54, "damage_pct": 104, "launch_pct": 102, "rate_pct": 97, "reach_pct": 100},
+    {"id": "batons", "name": "Short Practice Batons", "kind": "batons", "kit": "batons", "shop": true, "duration_seconds": 50, "damage_pct": 94, "launch_pct": 92, "rate_pct": 108, "reach_pct": 100},
+    {"id": "reinforced", "name": "Reinforced Bamboo Staff", "kind": "staff", "kit": "reinforced", "shop": true, "duration_seconds": 58, "damage_pct": 107, "launch_pct": 106, "rate_pct": 94, "reach_pct": 100},
+    {"id": "practice_sword", "name": "Wooden Practice Sword", "kind": "sword", "kit": "practice_sword", "shop": true, "duration_seconds": 52, "damage_pct": 103, "launch_pct": 104, "rate_pct": 101, "reach_pct": 100}
+  ]
+}

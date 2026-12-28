@@ -2,6 +2,48 @@
 
 The newest version is at the top. The section of a version is also shown as its release notes.
 
+## 1.1.1
+
+Sah Do Mu Sool: FIGHTERS — The Expansion & Customization Update
+
+Four new fighters, twelve new maps, matches for six, a shop, seven crates, a tutorial and a lounge.
+
+**New fighters**
+
+- **Nolan**, Black Belt. Quick hands and an evasive sidestep. His ultimate, Slur, staggers nearby opponents and slows their attacks for 8 seconds.
+- **Mason**, SWAT Instructor. Counters and careful spacing. The Holy Rosary removes up to 25 damage points and protects him for 15 seconds.
+- **Owen**, SWAT Instructor. Shoulder checks and heavy pressure. Touchdown tackles one opponent out of the arena, then a football falls on the stage.
+- **Jonathan**, SWAT Instructor. The longest reach in the game. Judgment Axe leaps, follows an opponent and comes down with an axe kick.
+
+**Matches**
+
+- Fight with up to six fighters, everyone for themselves or in up to three teams. Fill empty places with computer opponents, each on its own difficulty.
+- Play with six in a private online room. The host can add computer opponents too.
+- Set up a Custom Match with your own rules: weapons, ultimates, rarity bonuses, purchased bonuses, friendly fire, stocks, time and arena. Four presets are ready to use: Classic, Unarmed, Competitive and Chaos.
+- Weapons now wear out. A staff lasts 55 seconds in your hands, Kaden's swords 60 and Kyle's extended staff 45. Kyle's staff hits harder in return. A dropped weapon stays on the ground for the next fighter who uses that kind.
+- Twelve new maps bring the total to 19: Glacier Crown, Amber Reedwater, Moonpool Coast, Petalwind Grove, Emberlake Caldera, Cloudveil Karst, Aurora Wilds, Saffron Gorge, Jade Tide Harbor, Blossom Moon Palace, Winter Citadel and Cloud River Crossing.
+- Four new songs alternate with the old ones during matches.
+
+**Shop and crates**
+
+- Spend golden coins on outfits, weapons, weapon skins, stances, fighting styles, attributes, ultimate effects, victory poses and banners. Save three sets for each fighter. There are no real-money purchases.
+- Choose from seven crates, from 100 to 5000 coins. The exact odds are on screen before you pay. Tokens can shift them.
+- Four new rarities: Shattered, Worn, Celestial and Transcendent.
+- Ten crates in a row below Rare guarantee a Rare or better. Twenty-five below Epic guarantee an Epic or better.
+- Mark favorites in your collection.
+
+**Also new**
+
+- Learn the game in 16 playable tutorial lessons, with a one-time reward of 100 coins.
+- Play blackjack, roulette or high card in The Velvet Lounge, alone or with friends. It starts with practice chips that never touch your coins.
+- Kaden has new painted attacks with his swords in hand.
+- Test your controller, save separate button profiles for each one, set the rumble strength, and choose your own buttons for menus and for dropping a weapon.
+
+**Good to know**
+
+- Everyone in an online room needs version 1.1.1.
+- Your fighters, rarities, coins, records and settings carry over. The game keeps a copy of your old profile before it changes anything.
+
 ## 1.1.0
 
 Character Expansion Pack & Ultimate Update

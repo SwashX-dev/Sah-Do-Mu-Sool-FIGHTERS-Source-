@@ -1,0 +1,102 @@
+[
+  {
+    "id": "ember_court",
+    "seconds": 90,
+    "caption": {
+      "description": "An original instrumental looping combat cue for a polished Korean martial arts arena fighter, titled Ember Court. 132 BPM, rolling 12/8 pulse, energetic and disciplined rather than aggressive noise. Organic janggu and buk drums carry agile alternating strikes; warm gayageum plucked ostinato, a sparse breathy daegeum melody, rounded low bass, occasional soft jing gong and restrained cinematic pad. D minor pentatonic color, use an original melody and gently evolving modal harmony. Warm wooden courtyard atmosphere; clear rhythmic momentum leaves space for punch and weapon sound effects. Balanced detailed stereo mix, controlled low end, no huge sub drops, no abrasive cymbals. Full instrumental throughout: no vocals, chants, breathing, speech or crowd. A 90 second continuous game loop: begin immediately in a complete groove, develop two related musical ideas, briefly thin the texture mid-way then return to the initial groove. End with the groove and same harmonic center continuing naturally into the opening, no fade-out or final sting. Entirely new composition, no quotation of existing songs.",
+      "genres": [
+        "game soundtrack",
+        "Korean fusion"
+      ],
+      "instruments": [
+        "janggu",
+        "buk",
+        "gayageum",
+        "daegeum",
+        "bass"
+      ],
+      "keywords": [
+        "instrumental",
+        "loopable",
+        "warm",
+        "athletic",
+        "percussive"
+      ]
+    }
+  },
+  {
+    "id": "neon_current",
+    "seconds": 90,
+    "caption": {
+      "description": "An original instrumental looping combat cue for a polished Korean martial arts arena fighter, titled Neon Current. 138 BPM in 4/4, agile nighttime rooftop energy. Syncopated clean electronic kick and snare underneath nimble janggu percussion, dark bright-plucked gayageum figures, restrained synth bass, short breathy bamboo flute answers and spacious low pads. Minor pentatonic/modal harmony with a rising optimistic B section; write an entirely new melodic identity. Sophisticated percussive game music with clear transients and roomy mids for combat sounds, small dynamic variations, no overdriven guitars, no noisy EDM drop. Full instrumental, no voices, singing, chants or crowd. A 90 second continuous game loop that starts in its active groove, varies the arrangement across two contrasting sections then returns to the same rhythmic and harmonic center at its end. Ending should continue through the seam back to the first beat with no final cadence, no fade and no silence. New original composition, no borrowed motifs.",
+      "genres": [
+        "game soundtrack",
+        "Korean electronic fusion"
+      ],
+      "instruments": [
+        "janggu",
+        "gayageum",
+        "synth bass",
+        "electronic drums",
+        "bamboo flute"
+      ],
+      "keywords": [
+        "instrumental",
+        "loopable",
+        "nimble",
+        "nighttime",
+        "focused"
+      ]
+    }
+  },
+  {
+    "id": "cloud_temple",
+    "seconds": 90,
+    "caption": {
+      "description": "An original instrumental looping combat cue for a polished Korean martial arts arena fighter, titled Cloud Temple. 120 BPM in 4/4 with dignified spacious drive. Deep controlled buk drums, syncopated janggu, resonant low temple bell accents, flowing gayageum plucks and a lyrical breathy daegeum, warm bowed-string pad very low in the mix. Suspended minor pentatonic/modal harmony, noble mountain temple mood, flowing momentum rather than slow meditation. Write original restrained melodic phrases with space between them; clear and detailed mix allows all combat sounds to cut through. Avoid swelling trailer blasts, excessive sub-bass or shrill bells. Instrumental only, no human vocalization, chant, whisper, speech or choir. A 90 second continuous loop: begin on a settled beat in a complete arrangement, introduce a contrasting middle passage and return to the opening harmony and pattern; music continues into the beginning, no intro silence, ending hit or fade-out. Entirely new music without references to known themes.",
+      "genres": [
+        "game soundtrack",
+        "Korean acoustic fusion"
+      ],
+      "instruments": [
+        "buk",
+        "janggu",
+        "gayageum",
+        "daegeum",
+        "bowed strings"
+      ],
+      "keywords": [
+        "instrumental",
+        "loopable",
+        "dignified",
+        "spacious",
+        "mountain"
+      ]
+    }
+  },
+  {
+    "id": "jade_wind",
+    "seconds": 90,
+    "caption": {
+      "description": "An original instrumental looping combat cue for a polished Korean martial arts arena fighter, titled Jade Wind. 126 BPM in lively 6/8, bright forest agility and flowing water. Intricate but light janggu patterns, soft buk accents, woody percussion, bouncing gayageum ostinato, nimble breathy daegeum replies and a subtle warm bass bed. Open pentatonic harmony with minor color in the middle and a buoyant return. Original melody, playful athletic precision without sounding childish. Natural detailed stereo acoustic texture supported by very restrained modern low end, leave clear midrange for impacts and weapon cues, no harsh treble. Full instrumental only; no singing, shouting, chants, spoken words, wildlife or environmental recordings. A continuous 90 second game loop: start with the active rhythm and vary it gently over two sections, end in the same rhythmic pattern and harmonic center with energy ongoing directly into the opening; no fade-out, final chord or silence. Entirely new composition with no quotations.",
+      "genres": [
+        "game soundtrack",
+        "Korean folk fusion"
+      ],
+      "instruments": [
+        "janggu",
+        "buk",
+        "gayageum",
+        "daegeum",
+        "wood percussion"
+      ],
+      "keywords": [
+        "instrumental",
+        "loopable",
+        "buoyant",
+        "organic",
+        "flowing"
+      ]
+    }
+  }
+]

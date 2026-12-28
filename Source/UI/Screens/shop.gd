@@ -1,0 +1,528 @@
+extends "res://UI/widgets/screen.gd"
+## Golden coin shop: preview freely, confirm once, persist before granting, equip separately.
+
+const Shop := preload("res://Scripts/meta/shop_service.gd")
+const Preview := preload("res://UI/Screens/shop_preview.gd")
+const ItemRow := preload("res://UI/Screens/shop_item.gd")
+const Kit := preload("res://UI/Screens/select_kit.gd")
+const Modal := preload("res://UI/widgets/modal.gd")
+const MODES: PackedStringArray = ["idle", "run", "jump", "attack", "weapon", "victory", "ultimate"]
+const STAT_NAMES := {"stamina":"Stamina", "defense":"Defense", "attack_speed":"Attack speed", "power":"Power", "agility":"Agility", "move_speed":"Movement speed", "recovery":"Recovery", "knockback":"Knockback"}
+
+var shop: Shop
+var character_id := "noel"
+var category := "outfit"
+var selected: Dictionary = {}
+var _rarity := "standard"
+var _busy := false
+var _built := false
+var _shell: VBoxContainer
+var _split: BoxContainer
+var _rail: VBoxContainer
+var _rail_scroll: ScrollContainer
+var _catalog: VBoxContainer
+var _list: VBoxContainer
+var _list_scroll: ScrollContainer
+var _detail: VBoxContainer
+var _detail_scroll: ScrollContainer
+var _preview: Preview
+var _character: OptionButton
+var _variants: OptionButton
+var _category: OptionButton
+var _animation: OptionButton
+var _compare: Button
+var _name: Label
+var _description: Label
+var _effect: Label
+var _comparison: Label
+var _equipped: Label
+var _availability: Label
+var _count: Label
+var _buy: Button
+var _default: Button
+var _loadouts: Button
+var _category_buttons: Dictionary = {}
+var _item_buttons: Dictionary = {}
+var _weapons: Dictionary = {}
+
+
+func _init() -> void:
+	bg = &"dim"
+
+
+func enter(args: Dictionary) -> void:
+	shop = Shop.new()
+	character_id = str(args.get("char", Save.equipped().get("char", "noel")))
+	if Content.character(character_id).is_empty():
+		character_id = "noel"
+	category = str(args.get("category", "outfit"))
+	if shop.items(category).is_empty():
+		category = "outfit"
+	var weapon_data: Variant = JSON.parse_string(FileAccess.get_file_as_string("res://Data/weapons.json")) if FileAccess.file_exists("res://Data/weapons.json") else {}
+	_weapons = weapon_data if weapon_data is Dictionary else {}
+	if not _built:
+		_build()
+		_built = true
+		resized.connect(_layout)
+		Save.profile_changed.connect(_profile_changed)
+	_refresh_characters()
+	_refresh_variants()
+	_show_category(category)
+	_layout()
+
+
+func _build() -> void:
+	theme = T.theme()
+	header("Shop", true)
+	_shell = T.vbox(18)
+	body(0.0, 176.0).add_child(_shell)
+	var toolbar := T.hbox(12)
+	_character = _option("Choose preview fighter")
+	_character.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_character.item_selected.connect(_change_character)
+	toolbar.add_child(_character)
+	_variants = _option("Preview rarity; your owned variants are preserved")
+	_variants.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_variants.item_selected.connect(func(index: int) -> void:
+		_rarity = str(_variants.get_item_metadata(index))
+		_refresh_detail())
+	toolbar.add_child(_variants)
+	_category = _option("Shop category")
+	_category.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	for row: Dictionary in shop.categories():
+		_category.add_item(str(row.name))
+		_category.set_item_metadata(_category.item_count - 1, row.id)
+	_category.item_selected.connect(func(index: int) -> void: _show_category(str(_category.get_item_metadata(index))))
+	toolbar.add_child(_category)
+	_loadouts = _button("Saved loadouts", _show_loadouts)
+	toolbar.add_child(_loadouts)
+	_shell.add_child(toolbar)
+	var columns := T.hbox(22)
+	columns.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_shell.add_child(columns)
+	_rail = T.vbox(4)
+	_rail.add_child(T.label("THE COLLECTION", &"small", T.PAPER_MUTE))
+	_rail.add_child(T.spacer(0, 8))
+	for row: Dictionary in shop.categories():
+		var id := str(row.id)
+		var b := _button(str(row.name), _show_category.bind(id), &"ghost")
+		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		_rail.add_child(b)
+		_category_buttons[id] = b
+	_rail.add_child(T.grow())
+	var note := _paragraph("Purchased once. Available to every eligible fighter.", &"small", T.PAPER_MUTE)
+	_rail.add_child(note)
+	_rail_scroll = T.scroll(_rail)
+	_rail_scroll.size_flags_horizontal = Control.SIZE_FILL
+	columns.add_child(_rail_scroll)
+	_catalog = T.vbox(12)
+	_count = T.label("", &"small", T.PAPER_MUTE)
+	_catalog.add_child(_count)
+	_list = T.vbox(8)
+	_list_scroll = T.scroll(_list)
+	_catalog.add_child(_list_scroll)
+	columns.add_child(_catalog)
+	var right := T.vbox(12)
+	right.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	columns.add_child(right)
+	_detail = T.vbox(12)
+	var preview_tools := T.hbox(12)
+	_compare = _button("Show current", _toggle_compare, &"ghost")
+	_compare.toggle_mode = true
+	preview_tools.add_child(_compare)
+	_animation = _option("Preview animation")
+	_animation.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	for title_text: String in ["Stance", "Running", "Jumping", "Attack", "Weapon", "Victory", "Ultimate"]:
+		_animation.add_item(title_text)
+	_animation.item_selected.connect(func(index: int) -> void: _preview.play_mode(MODES[index]))
+	preview_tools.add_child(_animation)
+	_detail.add_child(preview_tools)
+	_split = BoxContainer.new()
+	_split.add_theme_constant_override(&"separation", 24)
+	_detail.add_child(_split)
+	_preview = Preview.new()
+	_preview.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_preview.size_flags_vertical = Control.SIZE_SHRINK_BEGIN # long text must not push the fighter out of view
+	_preview.size_flags_stretch_ratio = 1.25
+	_split.add_child(_preview)
+	var facts := T.vbox(12)
+	var card := PanelContainer.new()
+	card.add_theme_stylebox_override(&"panel", T.flat(Color(T.INK, 0.6), 16, 14))
+	card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	card.add_child(facts)
+	_split.add_child(card)
+	_name = _paragraph("", &"h2", T.PAPER)
+	facts.add_child(_name)
+	_equipped = _paragraph("", &"small", T.PAPER_MUTE)
+	facts.add_child(_equipped)
+	_description = _paragraph("", &"body", T.PAPER_DIM)
+	facts.add_child(_description)
+	_effect = _paragraph("", &"label", T.PAPER)
+	facts.add_child(_effect)
+	_comparison = _paragraph("", &"small", T.PAPER_DIM)
+	facts.add_child(_comparison)
+	_detail_scroll = T.scroll(_detail)
+	_detail_scroll.resized.connect(_layout)
+	right.add_child(_detail_scroll)
+	_availability = _paragraph("", &"small", T.PAPER_MUTE)
+	right.add_child(_availability)
+	var actions := T.hbox(12)
+	_buy = _button("Buy", _activate, &"primary")
+	_buy.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_default = _button("Restore default", _restore_default)
+	actions.add_child(_buy)
+	actions.add_child(_default)
+	right.add_child(actions)
+	footer([[&"nav", "Move"], [&"ui_accept", "Choose"], [&"ui_cancel", "Back", App.back]])
+
+
+func _option(hint: String) -> OptionButton:
+	var option := OptionButton.new()
+	option.tooltip_text = hint
+	option.fit_to_longest_item = false
+	option.clip_text = true
+	option.add_theme_constant_override(&"arrow_margin", 18)
+	option.custom_minimum_size = Vector2(140, 56)
+	option.add_theme_font_size_override(&"font_size", mini(T.scaled(24), 29))
+	option.add_theme_stylebox_override(&"focus", T.outlined(Color.TRANSPARENT, T.PAPER, 2))
+	return option
+
+
+func _button(text: String, action: Callable, kind: StringName = &"secondary") -> Button:
+	var b := Btn.make(text, kind, action)
+	b.add_theme_font_size_override(&"font_size", mini(T.scaled(28), 33))
+	b.custom_minimum_size.y = 56
+	return b
+
+
+func _paragraph(text: String, style: StringName, color: Color) -> Label:
+	var label := T.label(text, style, color)
+	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	return label
+
+
+func _layout() -> void:
+	if not _built:
+		return
+	_rail_scroll.visible = size.x >= 1600
+	_rail_scroll.custom_minimum_size.x = 240
+	_category.visible = not _rail_scroll.visible
+	_catalog.custom_minimum_size.x = 360 if size.x >= 1600 else 290
+	# Preview beside the text on a wide screen, above it on a narrow one.
+	_split.vertical = size.x < 1600
+	_preview.custom_minimum_size.y = 260.0 if _split.vertical else clampf(_detail_scroll.size.y - 76.0, 260.0, 520.0)
+
+
+func _refresh_characters() -> void:
+	_character.clear()
+	for id: String in Content.character_ids():
+		var label := Kit.char_name(id) + ("" if Save.owns(id) else " · Preview")
+		_character.add_item(label)
+		var index := _character.item_count - 1
+		_character.set_item_metadata(index, id)
+		if id == character_id:
+			_character.select(index)
+
+
+func _refresh_variants() -> void:
+	_variants.clear()
+	var variants: Array = Save.profile.get("inventory", {}).get(character_id, [])
+	var available: Array[String] = []
+	for id: String in Content.rarity_ids():
+		if id in variants:
+			available.append(id)
+	if available.is_empty():
+		available.append("standard")
+	var equipped := Save.equipped()
+	var preferred := str(equipped.get("rarity", "standard")) if equipped.get("char") == character_id else _rarity
+	_rarity = preferred if preferred in available else available[0]
+	for id: String in available:
+		_variants.add_item(str(Content.rarity(id).get("name", id.capitalize())))
+		_variants.set_item_metadata(_variants.item_count - 1, id)
+		if id == _rarity:
+			_variants.select(_variants.item_count - 1)
+
+
+func _change_character(index: int) -> void:
+	character_id = str(_character.get_item_metadata(index))
+	_refresh_variants()
+	_refresh_rows()
+	_refresh_detail()
+
+
+func _show_category(id: String) -> void:
+	category = id
+	for i in _category.item_count:
+		if _category.get_item_metadata(i) == id:
+			_category.select(i)
+	for key: String in _category_buttons:
+		_category_buttons[key].call("set_kind", &"primary" if key == id else &"ghost")
+	for child: Node in _list.get_children():
+		_list.remove_child(child)
+		child.queue_free()
+	_item_buttons.clear()
+	var rows := shop.items(category)
+	_count.text = "%02d ITEMS  /  %s" % [rows.size(), _category.get_item_text(_category.selected).to_upper()]
+	selected = rows[0] if not rows.is_empty() else {}
+	for row: Dictionary in rows:
+		var b := ItemRow.new()
+		b.configure(row, _status(row), row == selected)
+		b.pressed.connect(_select_item.bind(str(row.id)))
+		b.focus_entered.connect(_select_item.bind(str(row.id)))
+		_list.add_child(b)
+		_item_buttons[row.id] = b
+	if not shop.errors.is_empty():
+		_list.add_child(_paragraph("The shop catalog could not be loaded. Purchases are unavailable.", &"body", T.PAPER_DIM))
+	_compare.button_pressed = false
+	_set_default_animation()
+	_refresh_detail()
+	_list_scroll.scroll_vertical = 0
+
+
+func _select_item(id: String) -> void:
+	if str(selected.get("id", "")) == id:
+		return
+	selected = shop.item(category, id)
+	_compare.button_pressed = false
+	_refresh_rows()
+	_set_default_animation()
+	_refresh_detail()
+	_detail_scroll.scroll_vertical = 0
+
+
+func _set_default_animation() -> void:
+	var mode := "idle"
+	if category in ["weapon", "skin"]:
+		mode = "weapon"
+	elif category == "victory":
+		mode = "victory"
+	elif category == "effect":
+		mode = "ultimate"
+	_animation.select(MODES.find(mode))
+	_preview.mode = mode
+
+
+func _status(row: Dictionary) -> String:
+	var id := str(row.id)
+	if not shop.eligible(category, id, character_id):
+		return "KYLE EXCLUSIVE"
+	if category == "token":
+		return "%s coins  ·  %d owned" % [Kit.comma(int(row.price)), shop.token_count(id)]
+	if shop.effective_id(character_id, category, shop.gear_for(character_id)) == id:
+		return "EQUIPPED" if Save.owns(character_id) else "CHARACTER DEFAULT"
+	if shop.owns(category, id, character_id):
+		return "OWNED  ·  FREE TO EQUIP"
+	return "%s coins" % Kit.comma(int(row.price))
+
+
+func _refresh_rows() -> void:
+	for row: Dictionary in shop.items(category):
+		if _item_buttons.has(row.id):
+			_item_buttons[row.id].configure(row, _status(row), row.id == selected.get("id"))
+
+
+func _refresh_detail() -> void:
+	if selected.is_empty():
+		_buy.disabled = true
+		_default.disabled = true
+		return
+	var id := str(selected.id)
+	var owned := shop.owns(category, id, character_id)
+	var eligible := shop.eligible(category, id, character_id)
+	var current_gear := shop.gear_for(character_id)
+	var next := shop.preview_gear(character_id, category, id)
+	var current_id := shop.effective_id(character_id, category, current_gear)
+	var equipped_row := shop.item(category, current_id)
+	var equipped := current_id == id
+	_name.text = str(selected.name)
+	_description.text = str(selected.description)
+	_equipped.text = "In inventory: %d  /  Single use" % shop.token_count(id) if category == "token" else "Currently equipped: " + str(equipped_row.get("name", "Signature / default"))
+	var stat := str(selected.get("stat", ""))
+	_effect.text = "+%d%% %s" % [int(selected.get("percent", 0)), str(STAT_NAMES.get(stat, stat)).to_lower()] if not stat.is_empty() else ("Pickup loadout" if category == "weapon" else ("Single-use crate item" if category == "token" else "Cosmetic · no stat changes"))
+	_comparison.text = _comparison_text(current_gear, next)
+	_compare.disabled = category == "token" or not eligible
+	_compare.text = "Show preview" if _compare.button_pressed else "Show current"
+	_animation.disabled = category == "token"
+	var preview_row := selected
+	if _compare.button_pressed and not equipped_row.is_empty():
+		preview_row = equipped_row
+	_preview.show_item(character_id, _rarity, current_gear if _compare.button_pressed else next, preview_row, _compare.button_pressed)
+	_default.visible = category != "token"
+	_default.disabled = _busy or not current_gear.has(category) or not Save.owns(character_id)
+	_loadouts.disabled = _busy or not Save.owns(character_id)
+	_buy.disabled = _busy or not eligible
+	if category == "token":
+		_buy.text = "Buy one · %s coins" % Kit.comma(int(selected.price))
+		_buy.disabled = _buy.disabled or shop.coins() < int(selected.price)
+	elif owned:
+		_buy.text = "Equipped" if equipped else "Equip for free"
+		_buy.disabled = _buy.disabled or equipped or not Save.owns(character_id)
+	else:
+		_buy.text = "Buy · %s coins" % Kit.comma(int(selected.price))
+		_buy.disabled = _buy.disabled or shop.coins() < int(selected.price)
+	if not eligible:
+		_availability.text = "Kyle's quarter-zip is exclusive to Kyle."
+	elif not owned and shop.coins() < int(selected.price):
+		_availability.text = "Need %s more coins. Earn coins in solo and online matches." % Kit.comma(int(selected.price) - shop.coins())
+	elif not Save.owns(character_id) and category != "token":
+		_availability.text = "Previewing a locked fighter. Universal purchases are available when this fighter is unlocked."
+	elif category == "token":
+		_availability.text = "Choose tokens and review exact final probabilities in Character Crates."
+	else:
+		_availability.text = "Gameplay bonuses can be disabled in match rules. Rarity and cosmetics are preserved."
+
+
+func _comparison_text(before: Dictionary, after: Dictionary) -> String:
+	if category == "token":
+		return "Use up to one character token and one rarity token per compatible opening. Tokens are consumed only after a saved crate transaction."
+	if category == "weapon":
+		var old := _weapon_info(str(before.get("weapon", "")))
+		var next := _weapon_info(str(after.get("weapon", "")))
+		if old.is_empty() or next.is_empty():
+			return "Collect a weapon pickup in the match to use this selection."
+		return "CURRENT → PREVIEW\nDurability  %ds → %ds\nKit damage  %d%% → %d%%   /   Knockback  %d%% → %d%%\nKit attack rate  %d%% → %d%%   /   Reach  %d%% → %d%%\nPercentages are relative to each weapon's authored kit." % [int(old.duration_seconds), int(next.duration_seconds), int(old.damage_pct), int(next.damage_pct), int(old.launch_pct), int(next.launch_pct), int(old.rate_pct), int(next.rate_pct), int(old.reach_pct), int(next.reach_pct)]
+	var old := shop.bonus_summary(before)
+	var next := shop.bonus_summary(after)
+	var lines := PackedStringArray()
+	for stat: String in STAT_NAMES:
+		if old.get(stat, 0) != next.get(stat, 0):
+			lines.append("%s   +%d%% → +%d%%" % [STAT_NAMES[stat], int(old.get(stat, 0)), int(next.get(stat, 0))])
+	if lines.is_empty():
+		return "Your fighter's rarity, signature abilities and existing equipment stay with this look."
+	return "TOTAL EQUIPMENT BONUSES\n" + "\n".join(lines) + "\nOne outfit, one style and one attribute active at a time."
+
+
+func _weapon_info(id: String) -> Dictionary:
+	if id.is_empty():
+		var defaults: Dictionary = _weapons.get("defaults", {})
+		id = str(defaults.get(character_id, defaults.get("default", "")))
+	for row: Dictionary in _weapons.get("weapons", []):
+		if row.get("id") == id:
+			return row
+	return {}
+
+
+func _toggle_compare() -> void:
+	_refresh_detail()
+
+
+func _activate() -> void:
+	if _busy or selected.is_empty():
+		return
+	_busy = true
+	var row := selected.duplicate(true)
+	var char_id := character_id
+	var cat := category
+	var id := str(row.id)
+	_refresh_detail()
+	var result: Dictionary
+	if cat != "token" and shop.owns(cat, id, char_id):
+		result = shop.equip(char_id, cat, id)
+	else:
+		var tx := shop.new_transaction_id()
+		var details := "%s\n\n%s golden coins\nBalance after purchase: %s\n\n%s" % [row.name, Kit.comma(int(row.price)), Kit.comma(shop.coins() - int(row.price)), "One single-use token will be added to your inventory." if cat == "token" else "Purchased once for all eligible fighters. Equipping is free."]
+		if not await App.confirm("Confirm purchase", details, "Buy", "Cancel"):
+			_busy = false
+			_refresh_detail()
+			return
+		result = shop.purchase(cat, id, tx, char_id)
+	_busy = false
+	if bool(result.get("ok", false)):
+		App.toast("Token added to inventory." if cat == "token" else ("Equipped." if result.has("gear") else "Purchased. Ready to equip."))
+	else:
+		_show_error(result)
+	_refresh_rows()
+	_refresh_detail()
+	if not _buy.disabled:
+		_buy.grab_focus()
+
+
+func _restore_default() -> void:
+	var result := shop.equip(character_id, category, "")
+	if not result.get("ok", false):
+		_show_error(result)
+	_refresh_rows()
+	_refresh_detail()
+
+
+func _profile_changed() -> void:
+	# commit() signals while its transaction guard is held; refresh after it returns.
+	if is_inside_tree():
+		_refresh_from_profile.call_deferred()
+
+
+func _refresh_from_profile() -> void:
+	if not _built:
+		return
+	_refresh_rows()
+	_refresh_detail()
+
+
+func _show_error(result: Dictionary) -> void:
+	var messages := {"coins":"Not enough coins.", "balance":"The balance could not be validated. Nothing was spent.", "save":"Could not save. Nothing was changed.", "transaction":"This confirmation has expired. Please confirm the purchase again.", "owned":"This loadout contains an item you do not own.", "character":"Unlock this fighter before equipping a loadout.", "limit":"Your token inventory is full.", "busy":"Another transaction is finishing. Please try again."}
+	App.toast(str(messages.get(str(result.get("error", "")), "This selection is unavailable. Nothing was changed.")), &"error")
+
+
+func _show_loadouts() -> void:
+	if _busy or not Save.owns(character_id):
+		return
+	var dialog := Modal.new()
+	var char_id := character_id
+	var labels: Array[Label] = []
+	var slot_list := T.vbox(12)
+	var slot_scroll := T.scroll(slot_list)
+	slot_scroll.custom_minimum_size.y = clampf(size.y - 430, 200, 430)
+	dialog.content.add_child(slot_scroll)
+	for slot in 3:
+		var row := T.hbox(14)
+		var description := _paragraph("", &"small", T.PAPER_DIM)
+		description.custom_minimum_size.x = 250
+		description.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		labels.append(description)
+		row.add_child(description)
+		row.add_child(_button("Save current", func() -> void:
+			if await App.confirm("Save loadout %d?" % (slot + 1), "Store %s's equipped items in this slot? This replaces the saved combination." % Kit.char_name(char_id), "Save"):
+				var result := shop.save_loadout(char_id, slot)
+				if result.get("ok", false):
+					_update_loadout_labels(char_id, labels)
+					App.toast("Loadout saved.")
+				else:
+					_show_error(result)))
+		row.add_child(_button("Apply", func() -> void:
+			var result := shop.apply_loadout(char_id, slot)
+			if result.get("ok", false):
+				App.toast("Loadout %d equipped." % (slot + 1))
+				_refresh_rows()
+				_refresh_detail()
+			else:
+				_show_error(result)))
+		slot_list.add_child(row)
+	dialog.setup("%s's loadouts" % Kit.char_name(char_id), "Three free presets per fighter. Empty slots apply the fighter's defaults. Only owned equipment can be applied.", [["Done", true, &"primary"]], minf(850, size.x - 220))
+	_update_loadout_labels(char_id, labels)
+	App.push_modal(dialog)
+	await dialog.answered
+	App.close_modal(dialog)
+
+
+func _update_loadout_labels(char_id: String, labels: Array[Label]) -> void:
+	var slots := shop.loadouts_for(char_id)
+	for i in 3:
+		var names := PackedStringArray()
+		for key: String in Shop.GEAR_KEYS:
+			var row := shop.item(key, str(slots[i].get(key, "")))
+			if not row.is_empty():
+				names.append(str(row.name))
+		labels[i].text = "LOADOUT %d\n%s" % [i + 1, "Default equipment" if names.is_empty() else " · ".join(names)]
+		labels[i].max_lines_visible = 4
+		labels[i].text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+
+
+func first_focus() -> Control:
+	return _character
+
+
+func leave() -> void:
+	if _preview != null:
+		_preview.set_process(false)
+		_preview.fighter.set_process(false)

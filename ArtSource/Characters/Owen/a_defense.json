@@ -1,0 +1,18 @@
+{
+  "cols": 4,
+  "rows": 3,
+  "cells": [
+    "calib",
+    "block/0",
+    "block/1",
+    "hurt/0",
+    "hurt/1",
+    "launch/0",
+    "launch/1",
+    "launch/2",
+    "down/0",
+    "getup/0",
+    "getup/1",
+    "-"
+  ]
+}

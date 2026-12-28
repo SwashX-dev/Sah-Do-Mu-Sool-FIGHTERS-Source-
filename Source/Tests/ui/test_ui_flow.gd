@@ -78,7 +78,7 @@ func _run() -> void:
 	await idle(6)
 	check(current() == "menu", "any key leaves the title (%s)" % current())
 	check(focus_text() == "Play Online", "menu focuses Play Online (%s)" % focus_text())
-	for want: String in ["Single Player", "Local Multiplayer", "Character Collection", "Character Crates", "Training", "Statistics", "Settings", "Exit Game"]:
+	for want: String in ["Single Player", "Local Multiplayer", "Custom Match", "Character Collection", "Character Crates", "Shop", "The Velvet Lounge", "Tutorial", "Training", "Statistics", "Settings", "Exit Game"]:
 		await key(KEY_DOWN)
 		check(focus_text() == want, "down reaches %s (%s)" % [want, focus_text()])
 	await key(KEY_UP)
@@ -87,7 +87,8 @@ func _run() -> void:
 	await key(KEY_ESCAPE)
 	check(current() == "menu" and focus_text() == "Settings", "back returns and restores focus (%s, %s)" % [current(), focus_text()])
 
-	# Gamepad through the settings.
+	# Gamepad through the settings. Its menu buttons work once it is connected, like a real one.
+	root.get_node("/root/Controls").call("add_pad", 0, "Gamepad", "")
 	await key(KEY_ENTER)
 	check(not bool(app.call("using_gamepad")), "keyboard prompts while typing")
 	await pad(JOY_BUTTON_RIGHT_SHOULDER)
@@ -102,9 +103,20 @@ func _run() -> void:
 	check(focus_text() == "Move left", "button list reachable (%s)" % focus_text())
 	await pad(JOY_BUTTON_A)
 	await create_timer(0.25).timeout
+	# Z is free: one press takes it.
 	await key(KEY_Z, 122)
 	var ev: Array = root.get_node("/root/Controls").call("binding", "kb_solo", "left")
-	check(not ev.is_empty() and int(ev[0].get("c", 0)) == KEY_Z, "a key can be rebound %s" % [ev])
+	check(not ev.is_empty() and int(ev[0].get("c", 0)) == KEY_Z, "a free key is bound at once %s" % [ev])
+	# K belongs to the heavy attack: the first press asks, the second one swaps.
+	await pad(JOY_BUTTON_A)
+	await create_timer(0.25).timeout
+	await key(KEY_K, 107)
+	ev = root.get_node("/root/Controls").call("binding", "kb_solo", "left")
+	check(int(ev[0].get("c", 0)) == KEY_Z, "a used key is not taken without asking")
+	await key(KEY_K, 107)
+	ev = root.get_node("/root/Controls").call("binding", "kb_solo", "left")
+	var heavy: Array = root.get_node("/root/Controls").call("binding", "kb_solo", "heavy")
+	check(int(ev[0].get("c", 0)) == KEY_K and not heavy.is_empty() and int(heavy[0].get("c", 0)) == KEY_Z, "a second press swaps the two keys %s %s" % [ev, heavy])
 	await pad(JOY_BUTTON_B)
 	check(current() == "menu", "B goes back")
 
@@ -196,12 +208,14 @@ func interrupted_starts() -> void:
 			await key(KEY_ESCAPE)
 			check(current() == "menu", "%s cannot reopen a closed room via Back" % event)
 			continue
+		if event == "guest_left":
+			net._peers[1] = {"slot": 1, "link": null}
 		net._enter_match(net._build_cfg(net.lobby, 7), 5)
 		check(app._busy and app.match_view == null, "%s arrives before the match scene exists" % event)
 		if event == "start_fail":
 			net._on_message({"t": "start_fail", "mid": 5, "why": "mismatch"})
 		else:
-			net._on_message({"t": "bye", "why": "left"})
+			net._on_message({"t": "bye", "why": "left"}, 1 if event == "guest_left" else 0)
 		await idle()
 		var target := "online" if event == "host_left" else "lobby"
 		check(current() == target and app.match_view == null and app._queued.is_empty(), "%s returns to %s without a stalled match" % [event, target])

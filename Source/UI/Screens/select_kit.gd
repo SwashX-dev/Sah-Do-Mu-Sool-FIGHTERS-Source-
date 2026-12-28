@@ -18,6 +18,7 @@ const MOVE_LABELS := {
 	"special_n": "Special", "special_s": "Side special", "special_u": "Up special", "special_d": "Down special",
 	"grab": "Grab", "throw_f": "Forward throw", "throw_b": "Back throw", "throw_u": "Up throw", "throw_d": "Down throw",
 }
+static var _shop_items: Dictionary = {}
 
 
 static func node(n: String) -> Node:
@@ -34,6 +35,72 @@ static func character(id: String) -> Dictionary:
 
 static func char_name(id: String) -> String:
 	return str(character(id).get("name", id.capitalize()))
+
+
+static func gear_for(id: String) -> Dictionary:
+	var save := node("Save")
+	return save.call("gear_for", id) if save != null and save.has_method("gear_for") else {}
+
+
+static func is_favorite(id: String, rarity: String) -> bool:
+	var save := node("Save")
+	return save != null and save.has_method("is_favorite") and bool(save.call("is_favorite", id, rarity))
+
+
+static func favorite_variants(id: String) -> PackedStringArray:
+	var out: PackedStringArray = []
+	var save := node("Save")
+	if save == null:
+		return out
+	for rarity: String in save.call("owned_rarities", id):
+		if is_favorite(id, rarity):
+			out.append(rarity)
+	return out
+
+
+## Stable groups keep the familiar roster order within favorites and the remaining fighters.
+static func roster_ids() -> PackedStringArray:
+	var favorites: PackedStringArray = []
+	var rest: PackedStringArray = []
+	for id: String in content().call("character_ids"):
+		if favorite_variants(id).is_empty():
+			rest.append(id)
+		else:
+			favorites.append(id)
+	favorites.append_array(rest)
+	return favorites
+
+
+static func preferred_rarity(id: String) -> String:
+	var save := node("Save")
+	var have: PackedStringArray = save.call("owned_rarities", id)
+	var eq: Dictionary = save.call("equipped")
+	var equipped := str(eq.get("rarity", "standard"))
+	if str(eq.get("char", "")) == id and have.has(equipped):
+		return equipped
+	var favorites := favorite_variants(id)
+	if not favorites.is_empty():
+		return favorites[favorites.size() - 1]
+	return "standard" if have.is_empty() or have.has("standard") else have[have.size() - 1]
+
+
+static func gear_item(category: String, id: String) -> Dictionary:
+	if _shop_items.is_empty() and FileAccess.file_exists("res://Data/shop.json"):
+		var data: Variant = JSON.parse_string(FileAccess.get_file_as_string("res://Data/shop.json"))
+		if data is Dictionary:
+			for item: Dictionary in data.get("items", []):
+				_shop_items[str(item.get("category", "")) + ":" + str(item.get("id", ""))] = item
+	return _shop_items.get(category + ":" + id, {}).duplicate(true)
+
+
+static func gear_name(category: String, id: String, fighter := "") -> String:
+	if id.is_empty():
+		if category == "outfit":
+			return "Signature quarter-zip" if fighter == "kyle" else "Classic uniform"
+		if category == "weapon":
+			return str(character(fighter).get("weapon", "Signature weapon"))
+		return "Default"
+	return str(gear_item(category, id).get("name", id.replace("_", " ").capitalize()))
 
 
 ## This insignia belongs to the fighter. Its color never follows the equipped rarity.

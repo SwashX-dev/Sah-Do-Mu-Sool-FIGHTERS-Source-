@@ -9,22 +9,37 @@ const Atlas = preload("res://Scripts/match/fx_atlas.gd")
 const LENGTH := 36.0
 const COLORS := {
 	"kyle": Color("ffd961"), "kaden": Color("69ddff"), "isaiah": Color("ff784d"),
-	"logan": Color("daa6ff"), "gavin": Color("51ffad"), "noel": Color("e1e3ea")
+	"logan": Color("daa6ff"), "gavin": Color("51ffad"), "noel": Color("e1e3ea"),
+	"nolan": Color("ff8eae"), "mason": Color("ffe4a0"), "owen": Color("ffae66"), "jonathan": Color("a4d9ff")
 }
 
 var _icons: Array[Texture2D] = []
 var _fighters: Array[Fighter] = []
 var ages := PackedFloat32Array()
 var reduced := false
+var detail := 1.0
 
 
 func setup(fighters: Array[Fighter]) -> void:
 	_fighters = fighters
 	ages.resize(fighters.size())
 	ages.fill(-1.0)
+	_icons.clear()
 	for f in fighters:
 		_icons.append(Bank.icon(f.char_id))
 	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+
+
+## Fixed rows cannot reorder when a second/fifth player casts. Leave a clear
+## center lane and stable labels even with six simultaneous portrait cut-ins.
+static func layout(screen: Vector2, slot: int, count: int) -> Dictionary:
+	var compact := 0.76 if count > 4 else (0.84 if count > 2 else 1.0)
+	var scale_by := minf(screen.x / 1920.0, screen.y / 1080.0) * compact
+	var side := 1.0 if slot % 2 == 0 else -1.0
+	var edge := Vector2(0 if side > 0 else screen.x, (162.0 + 187.0 * (slot >> 1)) * scale_by)
+	var size := Vector2(758, 178) * scale_by
+	return {"side": side, "scale": scale_by, "edge": edge,
+		"rect": Rect2(Vector2(0 if side > 0 else screen.x - size.x, edge.y - size.y * 0.5), size)}
 
 
 func _draw() -> void:
@@ -36,9 +51,10 @@ func _draw() -> void:
 		var f := _fighters[i]
 		var col: Color = COLORS.get(f.char_id, T.PAPER)
 		var a := smoothstep(0.0, 5.0, t + 1.0) * (1.0 - smoothstep(LENGTH - 9.0, LENGTH, t))
-		var side := 1.0 if i % 2 == 0 else -1.0
-		var scale_by := minf(screen.x / 1920.0, screen.y / 1080.0) * (0.81 if _fighters.size() > 2 else 1.0)
-		var edge := Vector2(0.0 if side > 0 else screen.x, (136.0 + 181.0 * (i >> 1)) * scale_by)
+		var place := layout(screen, i, _fighters.size())
+		var side: float = place.side
+		var scale_by: float = place.scale
+		var edge: Vector2 = place.edge
 		if not reduced:
 			edge.x -= side * scale_by * (1.0 - a) * 275.0
 		# Mirror the slash and face, keeping lettering upright.
@@ -47,7 +63,7 @@ func _draw() -> void:
 			Vector2(729, -46), Vector2(645, 42), Vector2(695, 35), Vector2(625, 76), Vector2(-20, 76)])
 		draw_colored_polygon(panel, Color(T.INK, 0.91 * a))
 		draw_colored_polygon(PackedVector2Array([Vector2(-12, -72), Vector2(263, -72), Vector2(184, 72), Vector2(-12, 72)]), Color(col, 0.82 * a))
-		for j in 12:
+		for j in int(12 * detail):
 			var y := -68.0 + j * 11.5
 			var x := fposmod(161.0 * j - (0.0 if reduced else t * 11.0), 457.0)
 			Atlas.draw(self, "streak_1", Vector2(x, y), Vector2(110 + 17 * (j % 7), 1.8 + j % 4), Color(col, 0.33 * a))
@@ -66,6 +82,8 @@ func _draw() -> void:
 		var who := "P%d   /   %s" % [i + 1, str(f.def.get("name", f.char_id)).to_upper()]
 		_letter(who, T.font(&"display"), 29, 267, -22, side, Color(col, a))
 		var title := str(f.def.get("ultimate", "")).to_upper()
+		if f.char_id == "nolan":
+			title = "@#$%!"
 		_letter(title, T.font(&"poster"), 48, 247, 40, side, Color(T.PAPER, a))
 	draw_set_transform(Vector2.ZERO)
 

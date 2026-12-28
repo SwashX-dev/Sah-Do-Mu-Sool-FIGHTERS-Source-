@@ -55,8 +55,16 @@ func location_problem() -> String:
 
 
 func staged_version() -> String:
+	# A virus scanner or a cleaning tool can take files out again. Then the update has to be downloaded once more.
 	var info := _read_json(work().path_join("staged.json"))
-	return str(info.get("version", ""))
+	return str(info.get("version", "")) if _is_staged() else ""
+
+
+func _is_staged() -> bool:
+	var fresh := work().path_join("new")
+	if is_mac:
+		return not _find_app(fresh).is_empty()
+	return FileAccess.file_exists(fresh.path_join(EXE_NAME)) and FileAccess.file_exists(fresh.path_join(PCK_NAME))
 
 
 static func file_sha256(path: String) -> String:
@@ -123,6 +131,10 @@ func _unpack_windows(package: String, target: String) -> String:
 		if file == null or not file.store_buffer(data):
 			return "The disk is full."
 		file.close()
+		# Writes are buffered, so a full disk can show only after closing.
+		var written := FileAccess.open(path, FileAccess.READ)
+		if written == null or written.get_length() != data.size():
+			return "The disk is full."
 	return ""
 
 
@@ -257,5 +269,10 @@ static func _read_json(path: String) -> Dictionary:
 
 
 static func _write_json(path: String, data: Dictionary) -> bool:
+	var text := JSON.stringify(data)
 	var file := FileAccess.open(path, FileAccess.WRITE)
-	return file != null and file.store_string(JSON.stringify(data))
+	if file == null or not file.store_string(text):
+		return false
+	file.close()
+	# Reading it back matters: an empty journal after a full disk could not undo a swap.
+	return FileAccess.get_file_as_string(path) == text

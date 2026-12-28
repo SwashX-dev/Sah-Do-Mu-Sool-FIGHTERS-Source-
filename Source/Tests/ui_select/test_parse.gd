@@ -1,9 +1,7 @@
 extends SceneTree
-## Loads every UI-SELECT script once. Fast check for parse errors.
+## Loads every interface and match script once. Fast check for parse errors.
 
-const DIRS: Array = ["res://UI/Screens", "res://UI/hud", "res://UI/widgets"]
-const MINE: Array = ["select", "crates", "collection", "results", "stats", "hud", "stars", "rarity"]
-
+const DIRS: Array = ["res://UI", "res://UI/Screens", "res://UI/hud", "res://UI/theme", "res://UI/widgets", "res://Scripts/match"]
 
 func _initialize() -> void:
 	await process_frame
@@ -11,7 +9,7 @@ func _initialize() -> void:
 	var total := 0
 	for d: String in DIRS:
 		for f in DirAccess.get_files_at(d):
-			if not f.ends_with(".gd") or not MINE.any(func(p: String) -> bool: return f.begins_with(p)):
+			if not f.ends_with(".gd"):
 				continue
 			total += 1
 			var s := load(d + "/" + f) as GDScript

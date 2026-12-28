@@ -62,26 +62,27 @@ func fire(id: String, at: Vector2, text_x := 0.0) -> void:
 	var tier := Rarity.tier(id)
 	var col := Rarity.color(id)
 	var deep := col.darkened(0.62)
-	if tier == 2:
+	if id == "standard":
 		col = Color("8c847b")
 		deep = Color("2b2629")
-	elif tier == 1:
+	elif id in ["shattered", "weakened"]:
 		deep = Color("262427")
 	var u := size.y / 1080.0
 	# [art, offset, size, degrees, colour, delay, bloom]
-	_stroke("brush_wipe.webp", Vector2(-40, 60) * u, Vector2(1500, 560 if tier >= 3 else 400) * u, -13.0, deep, 0.0, 0.0)
-	if tier >= 3 or tier == 0:
+	_stroke("brush_wipe.webp", Vector2(-40, 60) * u, Vector2(1500, 560 if tier >= Rarity.tier("uncommon") else 400) * u, -13.0, deep, 0.0, 0.0)
+	if tier >= Rarity.tier("uncommon") or id == "cursed":
 		_stroke("ink_splash_02.webp", Vector2(-20, 20) * u, Vector2(1240, 1000) * u, 4.0, col.darkened(0.18), 0.12, 0.0)
-	if tier >= 5:
+	if tier >= Rarity.tier("epic"):
 		_stroke("ink_splash_03.webp", Vector2(20, 0) * u, Vector2(1160, 1160) * u, -24.0, col, 0.22, 0.0)
-	if tier >= 6:
+	if tier >= Rarity.tier("legendary"):
 		_stroke("ink_splash_02.webp", Vector2(120, 210) * u, Vector2(1300, 720) * u, 176.0, col.lightened(0.12), 0.32, 0.0)
-	if id == "mythical":
+	if id in ["mythical", "celestial", "transcendent"]:
 		# The wide band stays deep red so the fighter reads against it. Gold only moves through the strokes.
 		for i in range(1, _strokes.size()):
 			(_strokes[i]["mat"] as ShaderMaterial).set_shader_parameter("bloom", 1.0)
-			(_strokes[i]["mat"] as ShaderMaterial).set_shader_parameter("tint_b", Color("eaa733"))
-	var n: int = [8, 0, 0, 10, 18, 34, 64, 110][clampi(tier, 0, 7)]
+			(_strokes[i]["mat"] as ShaderMaterial).set_shader_parameter("tint_b", Color("eaa733") if id == "mythical" else (Color("45d9f4") if id == "celestial" else Color("b586ff")))
+	var particles := {"shattered": 3, "cursed": 8, "weakened": 0, "worn": 3, "standard": 0, "uncommon": 10, "rare": 18, "epic": 34, "legendary": 64, "mythical": 110, "celestial": 96, "transcendent": 120}
+	var n := int(particles.get(id, 0))
 	for i in roundi(float(n) * Kit.particles()) if not Kit.reduced_motion() else 0:
 		_embers.append({"x": randf_range(-0.42, 0.62), "l": randf_range(2.4, 5.2), "o": randf(), "s": randf_range(1.6, 4.2), "w": randf_range(12.0, 46.0), "g": randf()})
 	_text_x = text_x if text_x > 0.0 else 1e9

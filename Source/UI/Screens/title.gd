@@ -20,12 +20,12 @@ func _ready() -> void:
 	v.add_child(_prompt)
 	add_child(v)
 	var ver := T.label("Version " + Content.game_version(), &"small", T.PAPER_DIM)
-	if Content.game_version() == "1.1.0":
-		ver.text = "Character Expansion Pack & Ultimate Update   /   " + ver.text
-	ver.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
-	ver.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	if Content.game_version() == "1.1.1":
+		ver.text = "The Expansion & Customization Update   /   " + ver.text
+	# On the left, clear of the painted fighters.
+	ver.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT)
 	ver.grow_vertical = Control.GROW_DIRECTION_BEGIN
-	ver.offset_right = -T.MARGIN_X
+	ver.offset_left = T.MARGIN_X
 	ver.offset_bottom = -48
 	add_child(ver)
 	if not T.reduced_motion():

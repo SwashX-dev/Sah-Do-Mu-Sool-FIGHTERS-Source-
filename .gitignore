@@ -2,14 +2,22 @@
 .godot/
 *.tmp
 export_credentials.cfg
+/Source/override.cfg
 # Local build output (published through GitHub Releases, never committed)
 /Windows/
 /macOS/
 /Linux/
 /Distribution/
 /build/
-# Never commit reference photos of real people
+# Never commit reference photos of real people, or the prompts that describe those photos
 /refs/
+/refs111/
+/ArtSource/Characters/**/prompts/
+/ArtSource/Characters/**/*prompt*
+/ArtSource/Characters/*/make_specs.py
+# Notes of the image tool, with paths on the artist's computer
+/ArtSource/**/generation.json
+/ArtSource/**/generation-plan.json
 # Misc
 node_modules/
 __pycache__/

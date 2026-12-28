@@ -26,6 +26,8 @@ const MOVE_IDS: PackedStringArray = [
 	"grab", "throw_f", "throw_b", "throw_u", "throw_d"]
 const STATS: PackedStringArray = [
 	"speed", "power", "jump", "agility", "weight", "defense", "attack_speed", "recovery", "knockback", "stamina", "reach"]
+const GEAR_KEYS := ["outfit", "weapon", "skin", "animation", "style", "attribute", "effect", "victory", "banner"]
+const BONUS_STATS := ["power", "defense", "attack_speed", "speed", "move_speed", "agility", "stamina", "recovery", "guard", "knockback", "counter", "kick"]
 
 
 static func ri(v: Variant) -> int:
@@ -59,7 +61,104 @@ static func apex(v: int, g: int) -> int:
 	return n * v - g * n * (n + 1) / 2
 
 
-static func compile(ch: Dictionary, rarity: Dictionary, damping: Dictionary, curves: Dictionary, balanced: bool) -> Dictionary:
+static func _catalog(path: String) -> Dictionary:
+	if not FileAccess.file_exists(path):
+		return {}
+	var value: Variant = JSON.parse_string(FileAccess.get_file_as_string(path))
+	return value if value is Dictionary else {}
+
+
+## Network/save gear supplies identifiers only, never numeric modifiers.
+static func normalize_gear(char_id: String, gear: Dictionary, shop: Dictionary = {}) -> Dictionary:
+	var out := {}
+	for key: String in GEAR_KEYS:
+		var value: Variant = gear.get(key, "")
+		if not value is String or value.is_empty() or value.length() > 64 or not value.is_valid_identifier():
+			continue
+		if key == "outfit" and value == "quarter_zip" and char_id != "kyle":
+			continue
+		var eligible := true
+		for item: Dictionary in shop.get("items", []):
+			if item.get("category", "") == key and item.get("id", "") == value:
+				var allowed: Array = item.get("eligible", [])
+				eligible = allowed.is_empty() or allowed.has(char_id)
+				break
+		if eligible:
+			out[key] = value
+	return out
+
+
+static func weapon_for(char_id: String, gear: Dictionary = {}, bonuses: bool = true, catalog: Dictionary = {}) -> Dictionary:
+	if catalog.is_empty():
+		catalog = _catalog("res://Data/weapons.json")
+	var defaults: Dictionary = catalog.get("defaults", {})
+	var fallback := "extended_bamboo" if char_id == "kyle" else ("dual_swords" if char_id == "kaden" else ("training_staff" if char_id == "noel" else "bamboo_staff"))
+	var id: String = defaults.get(char_id, defaults.get("default", fallback))
+	# Legacy calls still get their fighter's signature even if metadata is absent.
+	if defaults.is_empty():
+		id = fallback
+	if bonuses:
+		for candidate: Dictionary in catalog.get("weapons", []):
+			if candidate.get("id", "") == gear.get("weapon", "") and candidate.get("shop", false):
+				id = candidate.id
+				break
+	var result := {"id": id, "kind": "dual_swords" if char_id == "kaden" else "staff", "kit": "signature",
+		"duration_seconds": 45 if char_id == "kyle" else (60 if char_id == "kaden" else 55),
+		"damage_pct": 108 if char_id == "kyle" else 100, "launch_pct": 110 if char_id == "kyle" else 100,
+		"rate_pct": 100, "reach_pct": 100}
+	for candidate: Dictionary in catalog.get("weapons", []):
+		if candidate.get("id", "") == id:
+			result.merge(candidate.duplicate(true), true)
+			break
+	result["duration"] = clampi(ri(result.duration_seconds), 1, 600) * 60
+	return result
+
+
+static func _gear_bonuses(gear: Dictionary, shop: Dictionary) -> Dictionary:
+	var result := {}
+	for category: String in ["outfit", "style", "attribute"]:
+		var selected: String = gear.get(category, "")
+		if selected == "":
+			continue
+		for item: Dictionary in shop.get("items", []):
+			if item.get("category", "") != category or item.get("id", "") != selected:
+				continue
+			var effects: Dictionary = item.get("stats", {str(item.get("stat", "")): item.get("percent", 0)})
+			for stat: String in effects:
+				if stat in BONUS_STATS:
+					var key := "speed" if stat == "move_speed" else stat
+					result[key] = clampi(int(result.get(key, 0)) + clampi(ri(effects[stat]), -10, 10), -20, 20)
+			break
+	return result
+
+
+static func _pct(value: int, percent: int) -> int:
+	return (value * percent + 50) / 100
+
+
+static func _apply_bonuses(p: PackedInt32Array, effects: Dictionary) -> void:
+	var fields := {
+		"power": [P.DAMAGE_PCT], "attack_speed": [P.RATE_PCT],
+		"speed": [P.WALK, P.RUN, P.SPRINT, P.AIR_SPEED],
+		"agility": [P.ACCEL, P.FRICTION, P.AIR_ACCEL, P.AIR_FRICTION],
+		"stamina": [P.STAMINA_MAX], "recovery": [P.SPECIAL_PCT, P.AIRDODGE_V], "knockback": [P.LAUNCH_PCT]}
+	for stat: String in fields:
+		for field: int in fields[stat]:
+			p[field] = _pct(p[field], 100 + int(effects.get(stat, 0)))
+	p[P.TAKEN_PCT] = _pct(p[P.TAKEN_PCT], 100 - int(effects.get("defense", 0)))
+	p[P.BLOCK_HIT_PCT] = _pct(p[P.BLOCK_HIT_PCT], 100 - int(effects.get("guard", 0)))
+
+
+static func compile(ch: Dictionary, rarity: Dictionary, damping: Dictionary, curves: Dictionary, balanced: bool,
+		gear: Dictionary = {}, bonuses: bool = true, weapon_catalog: Dictionary = {}, shop_catalog: Dictionary = {}) -> Dictionary:
+	if shop_catalog.is_empty() and not gear.is_empty():
+		shop_catalog = _catalog("res://Data/shop.json")
+	var selection := normalize_gear(ch.id, gear, shop_catalog)
+	var equipped := selection.duplicate(true)
+	var weapon := weapon_for(ch.id, selection, bonuses, weapon_catalog)
+	if not weapon.get("shop", false):
+		equipped.erase("weapon")
+	var effects := _gear_bonuses(selection, shop_catalog) if bonuses else {}
 	var stars := {}
 	var r := {}
 	for s: String in STATS:
@@ -128,11 +227,14 @@ static func compile(ch: Dictionary, rarity: Dictionary, damping: Dictionary, cur
 	p[P.HEIGHT] = height * SUB
 	p[P.HALF_W] = ri(mv.get("half_width", 22)) * SUB * scale / 100
 	p[P.LANDING_ROLL] = 1 if mv.get("landing_roll", false) else 0
+	_apply_bonuses(p, effects)
 
 	var out := {
 		"id": ch["id"], "name": ch["name"], "rarity": rarity.get("id", "standard"), "balanced": balanced,
 		"height_cm": height, "height_px": height, "scale_pct": scale, "p": p, "stars": stars,
-		"combo": ch["combo"], "ai": ch.get("ai", {}), "moves": [], "move_index": {}, "hurt": {}}
+		"combo": ch["combo"].duplicate(), "ai": ch.get("ai", {}).duplicate(true), "moves": [], "move_index": {}, "hurt": {},
+		"gear": equipped, "selected_gear": selection, "bonuses": bonuses, "bonus_stats": effects,
+		"weapon": weapon, "duration": weapon.duration}
 	for k: String in P.keys():
 		if k != "SIZE":
 			out[k.to_lower()] = p[P[k]]
@@ -149,15 +251,31 @@ static func compile(ch: Dictionary, rarity: Dictionary, damping: Dictionary, cur
 			ids.append(id)
 	for id: String in ids:
 		out["move_index"][id] = (out["moves"] as Array).size()
-		out["moves"].append(_move(id, ch["moves"][id], p, scale))
+		var move := _move(id, ch["moves"][id], p, scale)
+		for hit: Dictionary in move.hits:
+			var percent := 100
+			if hit.kind == "foot" or hit.kind == "kick":
+				percent += int(effects.get("kick", 0))
+			if move.has("counter"):
+				percent += int(effects.get("counter", 0))
+			hit.dmg = _pct(hit.dmg, percent)
+		out["moves"].append(move)
 	# Append in a fixed order. Existing move indices and references (including throws)
 	# stay stable, and the same compiler applies rarity, size and contact timing.
-	var weapons := WeaponMoves.for_fighter(ch["id"], ch["moves"])
+	var weapons := WeaponMoves.for_fighter(ch["id"], ch["moves"], weapon, ri(ch.get("authored_cm", height)))
+	var weapon_p := p.duplicate()
+	weapon_p[P.RATE_PCT] = maxi(1, _pct(p[P.RATE_PCT], ri(weapon.get("rate_pct", 100))))
+	weapon_p[P.REACH_PCT] = maxi(1, _pct(p[P.REACH_PCT], ri(weapon.get("reach_pct", 100))))
 	out["weapon_combo"] = WeaponMoves.COMBO.duplicate()
 	for id: String in WeaponMoves.ATTACKS:
 		var armed_id := "weapon_" + id
 		out["move_index"][armed_id] = (out["moves"] as Array).size()
-		out["moves"].append(_move(armed_id, weapons[id], p, scale))
+		var move := _move(armed_id, weapons[id], weapon_p, scale)
+		for hit: Dictionary in move.hits:
+			hit.dmg = _pct(hit.dmg, ri(weapon.get("damage_pct", 100)))
+			hit.base_kb = _pct(hit.base_kb, ri(weapon.get("launch_pct", 100)))
+			hit.growth = _pct(hit.growth, ri(weapon.get("launch_pct", 100)))
+		out["moves"].append(move)
 	return out
 
 

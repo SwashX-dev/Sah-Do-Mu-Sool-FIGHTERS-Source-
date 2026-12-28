@@ -55,7 +55,7 @@ func _init() -> void:
 		{"t": "loadout", "char": "../x", "rarity": "standard", "name": "A"}, {"t": "loadout", "char": "noel", "rarity": ["a"], "name": "A"},
 		{"t": "loadout", "char": "n".repeat(33), "rarity": "standard", "name": "A"}, {"t": "resync", "mid": 0, "req": 1}, {"t": "resync", "mid": 1.5, "req": 1},
 		{"t": "resync", "mid": 1e300, "req": 1}, {"t": "result", "mid": 1, "winner": 9, "stocks": [], "kos": [], "ticks": 1},
-		{"t": "result", "mid": 1, "winner": 0, "stocks": [1, 2, 3, 4, 5], "kos": [], "ticks": 1}, {"t": "result", "mid": 1, "winner": 0, "stocks": [-1], "kos": [], "ticks": 1},
+		{"t": "result", "mid": 1, "winner": 0, "stocks": [1, 2, 3, 4, 5, 6, 7], "kos": [], "ticks": 1}, {"t": "result", "mid": 1, "winner": 0, "stocks": [-1], "kos": [], "ticks": 1},
 		{"t": "start_go", "mid": 1, "n": "zz", "check": ""}, {"t": "welcome", "slot": 0, "token": "a".repeat(32), "lobby": lob}, {"t": "lobby", "lobby": []},
 		{"t": "lobby", "lobby": {"settings": lob.settings, "players": []}}, {"t": "lobby", "lobby": {"settings": lob.settings, "players": [lob.players[1]]}},
 		{"t": "lobby", "lobby": {"settings": {"stocks": 9999, "time": 1, "arena": "dojo", "balanced": false}, "players": lob.players}},
@@ -114,7 +114,8 @@ func _init() -> void:
 	var ref := PackedInt64Array()
 	ref.resize(C.H.SIZE + 2 * C.F.SIZE + 32)
 	ref[C.H.COUNT] = 2
-	ref[C.H.OTHER_T] = -1
+	for slot: int in C.PICKUP_SLOTS.slice(1): # only one weapon class in this match
+		ref[C.H.PICKUP_T + slot] = -1
 	for i in 2:
 		ref[C.H.SIZE + i * C.F.SIZE + C.F.FACING] = 1
 	check(Proto.state_ok(ref, ref, []), "plausible match state accepted")
@@ -198,9 +199,9 @@ func _test_combat_state(snapshot: PackedInt64Array, ref: PackedInt64Array) -> vo
 	var decoded := Proto.decode_state(packet, ref.size())
 	check(decoded.state == state and Proto.state_ok(decoded.state, ref, fighters), "armed and marked fighter, active slowdown and pickup clock round trip")
 	for v: Array in [[C.H.PICKUP_T, -2], [C.H.PICKUP_T, 1201], [C.H.PICKUP_INDEX, -1], [C.H.PICKUP_X, 1 << 40],
-			[C.H.OTHER_T, 0], [C.H.OTHER_INDEX, -1], [C.H.OTHER_Y, 1 << 40], [b + C.F.PICKUP_SLOT, C.OTHER_SITE],
+			[C.H.OTHER_T, 0], [C.H.THIRD_T, 0], [C.H.FOURTH_T, 30], [C.H.OTHER_INDEX, -1], [C.H.OTHER_Y, 1 << 40], [b + C.F.PICKUP_SLOT, C.OTHER_SITE],
 			[b + C.F.DRAW_T, C.DRAW_TICKS + 1], [b + C.F.DRAW_X, 1 << 40], [b + C.F.WEAPON, 2], [b + C.F.MARK, 1], [b + C.F.MARK, 3], [b + C.F.ULT_METER, C.ULT_MAX + 1],
-			[b + C.F.ULT_T, -1], [b + C.F.ULT_AGE, 2], [b + C.F.ULT_STAGE, 5], [b + C.F.ULT_AUX, 1 << 45],
+			[b + C.F.ULT_T, -1], [b + C.F.ULT_AGE, 2], [b + C.F.ULT_STAGE, 6], [b + C.F.ULT_AUX, 1 << 45],
 			[b + C.F.ULT_AUX2, -1], [b + C.F.RATE_ACCUM, 1 << 30], [b + C.F.IN_PREV, 65535]]:
 		var bad := state.duplicate()
 		bad[v[0]] = v[1]

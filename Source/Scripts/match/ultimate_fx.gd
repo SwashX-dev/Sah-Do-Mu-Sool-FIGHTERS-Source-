@@ -2,6 +2,8 @@ extends Node2D
 ## Match-only presentation. Persistent visuals are sampled from the state vector,
 ## including on resimulation. Only short, disposable bursts use the event queue.
 
+signal cue(sound: StringName, at: Vector2, volume: float)
+
 const C = preload("res://Scripts/sim/sim_const.gd")
 const Fighter = preload("res://Scripts/match/fighter_view.gd")
 const Fx = preload("res://Scripts/match/fx.gd")
@@ -9,6 +11,8 @@ const Cam = preload("res://Scripts/match/camera.gd")
 const Atlas = preload("res://Scripts/match/fx_atlas.gd")
 const Callout = preload("res://Scripts/match/ultimate_callout.gd")
 const Strokes = preload("res://Scripts/match/ultimate_strokes.gd")
+const Timeline = preload("res://Scripts/match/ultimate_timeline.gd")
+const Expansion = preload("res://Scripts/match/ultimate_expansion.gd")
 const Marks = preload("res://Scripts/match/match_marks.gd")
 const T = preload("res://UI/theme/ui_theme.gd")
 const AIR = preload("res://Scripts/match/warped_air.gdshader")
@@ -45,14 +49,27 @@ var _light := PackedFloat32Array()
 var _colors: Array[Color] = []
 var _motion := true
 var _density := 1.0
+var _flash := 1.0
+var _holy_veil := 0.0
+var _effects := PackedStringArray()
+var _gears: Array[Dictionary] = []
+var _simulation: RefCounted
+var _pickups: Array[Dictionary] = []
+var _camera_points: Array[Vector2] = []
 
 
-func setup(actors: Array[Fighter], fx: Fx, cam: Cam, hud_layer: CanvasLayer, low: bool) -> void:
+func setup(actors: Array[Fighter], fx: Fx, cam: Cam, hud_layer: CanvasLayer, low: bool, simulation: RefCounted = null) -> void:
 	_actors = actors
 	_fx = fx
 	_cam = cam
 	low_quality = low
+	_simulation = simulation
 	_light.resize(actors.size())
+	_colors.clear()
+	_effects.resize(actors.size())
+	_gears.resize(actors.size())
+	for i in actors.size():
+		_gears[i] = {}
 	for f in actors:
 		_colors.append(Callout.COLORS.get(f.char_id, T.PAPER))
 	_strip.setup(actors)
@@ -74,6 +91,35 @@ func setup(actors: Array[Fighter], fx: Fx, cam: Cam, hud_layer: CanvasLayer, low
 	_labels = _layer(47, _draw_labels)
 
 
+func set_simulation(simulation: RefCounted) -> void:
+	_simulation = simulation
+
+
+## Copy only presentation data; never retain or mutate cfg / Save dictionaries.
+func set_loadouts(players: Array) -> void:
+	for i in _actors.size():
+		var player: Dictionary = players[i] if i < players.size() and players[i] is Dictionary else {}
+		var gear: Variant = player.get("gear", {})
+		_gears[i] = gear.duplicate(true) if gear is Dictionary else {}
+		var effect := str(_gears[i].get("effect", ""))
+		_effects[i] = effect if effect in Expansion.EFFECTS else ""
+
+
+func camera_points() -> Array[Vector2]:
+	return _camera_points.duplicate()
+
+
+func status_for(slot: int) -> Dictionary:
+	if slot < 0 or slot >= _actors.size() or _s.size() < C.H.SIZE + (slot + 1) * C.F.SIZE:
+		return {}
+	var b := C.H.SIZE + slot * C.F.SIZE
+	var left := int(_s[b + C.F.ULT_T])
+	var id := _actors[slot].char_id
+	return {"attack_slow": int(_s[b + C.F.SLOW_T]),
+		"protection": maxi(int(_s[b + C.F.GUARD_T]), left if id == "mason" else 0),
+		"movement_boost": left if id == "mason" or (id == "nolan" and _s[b + C.F.ULT_AGE] >= 30) else 0}
+
+
 func _layer(z: int, paint: Callable) -> Layer:
 	var l := Layer.new()
 	l.paint = paint
@@ -92,23 +138,34 @@ func _show(layer: Node2D, active: bool) -> void:
 ## Called once per displayed frame before the fighters are lit. In a mirror match
 ## the longest remaining field wins. Each fighter keeps their own ability clock.
 func sync(s: PackedInt64Array, fraction: float, done: bool) -> void:
+	if s.size() < C.H.SIZE + _actors.size() * C.F.SIZE:
+		return
 	_s = s
 	_tick = s[C.H.TICK] + fraction
 	_motion = not _cam.reduce_motion
-	_density = _fx.density * (0.38 if low_quality else 0.68)
+	_flash = _fx.flash_scale
+	var cast_count := 0
+	for i in _actors.size():
+		if s[C.H.SIZE + i * C.F.SIZE + C.F.ULT_T] > 0:
+			cast_count += 1
+	_density = _fx.density * (0.38 if low_quality else 0.68) / (1.0 + maxf(0, cast_count - 1) * 0.16)
 	_digital = 0.0
 	_stasis = 0.0
 	_focus = 0.0
+	_holy_veil = 0.0
+	_camera_points.clear()
 	_ripple = Vector4.ZERO
 	var casting := false
 	var marked := false
 	var intro := false
 	var moving := false
+	var guarded := false
 	var point := Vector2.ZERO
 	var magnify := 0.0
 	var total := 0.0
 	var headroom := 0.0
 	var live := not done and s[C.H.PHASE] == C.Ph.FIGHT
+	_sync_pickups(live)
 	for i in _actors.size():
 		_strip.ages[i] = -1.0
 		_light[i] = 0.0
@@ -118,6 +175,8 @@ func sync(s: PackedInt64Array, fraction: float, done: bool) -> void:
 		var f := _actors[i]
 		var at := Vector2(s[b + C.F.X], s[b + C.F.Y]) / C.SUB
 		marked = marked or s[b + C.F.MARK] > 0
+		marked = marked or s[b + C.F.SLOW_T] > 0
+		guarded = guarded or s[b + C.F.GUARD_T] > 0
 		if s[b + C.F.FLAGS] & C.FL_ABSOLUTE:
 			moving = true
 			# Hold the point of contact, then open out in the launch direction.
@@ -169,6 +228,42 @@ func sync(s: PackedInt64Array, fraction: float, done: bool) -> void:
 				weight = ramp * (1.0 - smoothstep(24, 38, age))
 				_light[i] = weight
 				mid.x += f.facing * 67
+			"nolan":
+				weight = ramp * (1.0 - smoothstep(30, 43, age))
+				zoom_to = 1.23 if age < 30 else 0.97
+				_light[i] = maxf(weight * 0.7, 0.18 * smoothstep(0, 35, left))
+				marked = marked or age < 62
+			"mason":
+				weight = ramp * (1.0 - smoothstep(22, 38, age))
+				if s[b + C.F.ULT_STAGE] == 0:
+					weight *= 1.0 - smoothstep(30, 38, age)
+				_holy_veil = maxf(_holy_veil, weight * 0.18)
+				_light[i] = 0.38 * smoothstep(0, 10, age + 1) * smoothstep(0, 45, left)
+			"owen":
+				var landing := Vector2(s[b + C.F.ULT_X], s[b + C.F.ULT_Y]) / C.SUB
+				weight = ramp * (1.0 - smoothstep(116, 138, age))
+				zoom_to = 1.1 if age < 18 else 0.92
+				if age >= Timeline.FOOTBALL_SHOW:
+					var ball := Timeline.football(landing, age, i)
+					if not ball.is_empty():
+						var top: Vector2 = ball.center - Vector2(0, ball.size.y * 0.5 + 35)
+						_camera_points.append(top)
+						_camera_points.append(landing + Vector2(-310, 35))
+						_camera_points.append(landing + Vector2(310, 35))
+						mid = mid.lerp((top + landing) * 0.5, 0.55)
+						headroom = maxf(headroom, maxf(0, _cam.bounds.position.y - top.y))
+					zoom_to = 0.87
+				_light[i] = weight * 0.5
+			"jonathan":
+				var landing := Vector2(s[b + C.F.ULT_X], s[b + C.F.ULT_Y]) / C.SUB
+				weight = ramp * (1.0 - smoothstep(78, 99, age))
+				zoom_to = 1.12 if age < 12 else 0.89
+				if age >= 12 and age < 78:
+					_camera_points.append(landing + Vector2(-240, 25))
+					_camera_points.append(landing + Vector2(240, 25))
+					headroom = maxf(headroom, maxf(0, _cam.bounds.position.y - at.y + f.height + 85))
+					mid = mid.lerp(landing - Vector2(0, f.height * 0.5), 0.3)
+				_light[i] = weight * 0.72
 			_:
 				_light[i] = weight
 		_focus = maxf(_focus, weight)
@@ -180,15 +275,43 @@ func sync(s: PackedInt64Array, fraction: float, done: bool) -> void:
 		magnify /= total
 	_cam.frame_action(point, minf(total, 1.0), magnify, headroom)
 	_strip.reduced = not _motion
-	var pickup := live and ((s[C.H.PICKUP_T] >= 0 and s[C.H.PICKUP_T] <= C.PICKUP_WARNING) \
-			or (s[C.H.OTHER_T] >= 0 and s[C.H.OTHER_T] <= C.PICKUP_WARNING))
+	_strip.detail = _fx.density * (0.5 if low_quality else 1.0)
 	_show(_strip, intro)
-	_show(_sky, _focus > 0 or _digital > 0 or _stasis > 0)
-	_show(_under, casting or pickup or moving)
+	_show(_sky, _focus > 0 or _digital > 0 or _stasis > 0 or _holy_veil > 0)
+	_show(_under, casting or not _pickups.is_empty() or moving or guarded)
 	_show(_ghost, (moving or casting) and _density > 0 and _motion)
-	_show(_over, casting)
+	_show(_over, casting or guarded)
 	_show(_labels, marked)
 	_air.visible = not low_quality and (_digital > 0 or _stasis > 0 or (_motion and _ripple.w > 0))
+
+
+func _sync_pickups(live: bool) -> void:
+	_pickups.clear()
+	if not live:
+		return
+	# Query the declared site layout, including future additions, rather than
+	# treating every odd site as swords or assuming a two-player roster.
+	var slots: Array = (C as Script).get_script_constant_map().get("PICKUP_SLOTS", [0, C.OTHER_SITE])
+	for site: int in slots:
+		var left := int(_s[C.H.PICKUP_T + site])
+		if left < 0 or left > C.PICKUP_WARNING:
+			continue
+		var kind := "staff"
+		if _simulation != null and _simulation.has_method(&"pickup_kind"):
+			kind = str(_simulation.call(&"pickup_kind", site))
+		elif not _actors.is_empty():
+			kind = "dual_swords" if (_actors[0].char_id == "kaden") != (site != 0) else "staff"
+		_pickups.append({"at": Vector2(_s[C.H.PICKUP_X + site], _s[C.H.PICKUP_Y + site]) / C.SUB,
+			"left": left, "kind": kind, "dropped": false})
+	if _simulation != null and _simulation.has_method(&"dropped_weapons"):
+		for drop: Dictionary in _simulation.call(&"dropped_weapons"):
+			var site := int(drop.get("slot", 0))
+			var kind := str(drop.get("kind", "staff"))
+			if _simulation.has_method(&"pickup_kind"):
+				kind = str(_simulation.call(&"pickup_kind", site))
+			_pickups.append({"at": Vector2(float(drop.get("x", 0)), float(drop.get("y", 0))) / C.SUB,
+				"left": 0, "kind": kind, "dropped": true,
+				"durability": int(drop.get("durability", 0)), "max": maxi(1, int(drop.get("durability_max", 1)))})
 
 
 ## Convert world positions after the camera has selected this frame's zoom.
@@ -223,7 +346,7 @@ func _draw_sky(ci: Node2D) -> void:
 	if low_quality:
 		ci.draw_rect(r, Color(0.11, 0.07, 0.18, _stasis * 0.29))
 		ci.draw_rect(r, Color(0.01, 0.095, 0.067, _digital * 0.76))
-	ci.draw_rect(r, Color(T.INK, _focus * 0.31 * (1.0 - 0.65 * _digital)))
+	ci.draw_rect(r, Color(T.INK, maxf(_holy_veil, _focus * 0.31 * (1.0 - 0.65 * _digital)) * _flash))
 	if _digital <= 0 or _density <= 0:
 		return
 	var font := T.font(&"num")
@@ -251,12 +374,13 @@ func _draw_sky(ci: Node2D) -> void:
 
 func _draw_under(ci: Node2D) -> void:
 	var t := _tick if _motion else 0.0
-	for slot: int in [0, C.OTHER_SITE]:
-		var left := _s[C.H.PICKUP_T + slot]
-		if left >= 0 and left <= C.PICKUP_WARNING and not _actors.is_empty():
-			var place := Vector2(_s[C.H.PICKUP_X + slot], _s[C.H.PICKUP_Y + slot]) / C.SUB
-			var swords := (_actors[0].char_id == "kaden") != (slot != 0)
-			Marks.weapon(ci, place, left, t, _density, swords)
+	for pickup: Dictionary in _pickups:
+		Marks.weapon(ci, pickup.at, pickup.left, t, _density, pickup.kind)
+		if pickup.dropped:
+			var ratio := clampf(float(pickup.durability) / float(pickup.max), 0, 1)
+			var start: Vector2 = pickup.at + Vector2(-23, 12)
+			ci.draw_line(start, start + Vector2(46, 0), Color(T.INK, 0.88), 5, true)
+			ci.draw_line(start, start + Vector2(46 * ratio, 0), Color("f39a69") if ratio < 0.2 else Color("a5d7bd"), 2, true)
 	for i in _actors.size():
 		var f := _actors[i]
 		if f.hidden_body:
@@ -267,6 +391,8 @@ func _draw_under(ci: Node2D) -> void:
 			Strokes.launch(ci, mid, f.velocity, Strokes.FIRE, _density)
 		if _stasis > 0 and _s[b + C.F.ULT_AUX2] == 15:
 			Strokes.clock_face(ci, f.position + Vector2(0, -7), t * 0.15, _stasis * 0.79, Vector2(0.53, 0.135))
+		if _s[b + C.F.GUARD_T] > 0 and not (f.char_id == "mason" and _s[b + C.F.ULT_T] > 0):
+			Expansion.rosary(ci, f.position, f.height, _tick, _s[b + C.F.GUARD_T], false, _density, _motion, _flash, true)
 		var age := _strip.ages[i]
 		if age < 0:
 			continue
@@ -282,6 +408,22 @@ func _draw_under(ci: Node2D) -> void:
 					Strokes.clock_face(ci, mid, age, 0.56 * smoothstep(0, 10, age) * (1.0 - smoothstep(33, 56, age)), Vector2.ONE * 0.85)
 			"gavin":
 				_draw_pixels(ci, mid, t)
+			"nolan":
+				Expansion.nolan_pulse(ci, f.position, f.height, age, _density, _motion, _flash)
+				if age >= 42 and absf(f.velocity.x) > 80 and _density > 0 and _motion:
+					Strokes.launch(ci, f.position - Vector2(0, 12), f.velocity * 0.5, Expansion.ROSE, _density * 0.45)
+			"mason":
+				Expansion.rosary(ci, f.position, f.height, age, _s[b + C.F.ULT_T], false, _density, _motion, _flash)
+			"owen":
+				var landing := Vector2(_s[b + C.F.ULT_X], _s[b + C.F.ULT_Y]) / C.SUB
+				Expansion.touchdown(ci, landing, age, i, f.player_color, _density, _motion, _flash, false)
+				if age >= 18 and age < 67 and _motion:
+					Strokes.launch(ci, mid, f.velocity, Expansion.AMBER, _density)
+			"jonathan":
+				var landing := Vector2(_s[b + C.F.ULT_X], _s[b + C.F.ULT_Y]) / C.SUB
+				Expansion.judgment_arc(ci, f.position, f.height, f.facing, landing, age, _density, _motion, _flash)
+		if i < _effects.size() and not _effects[i].is_empty():
+			Expansion.cosmetic(ci, _effects[i], f.position, f.height, age, _s[b + C.F.ULT_T], _density, _motion, _flash, i)
 
 
 func _draw_pixels(ci: Node2D, mid: Vector2, t: float) -> void:
@@ -307,6 +449,10 @@ func _draw_ghosts(ci: Node2D) -> void:
 			col = Strokes.FIRE
 		elif f.char_id == "kaden" and _s[b + C.F.ULT_STAGE] > 0:
 			col = Strokes.ICE
+		elif f.char_id == "owen" and _s[b + C.F.ULT_STAGE] in [2, 3]:
+			col = Expansion.AMBER
+		elif f.char_id == "jonathan" and _s[b + C.F.ULT_STAGE] in [2, 4]:
+			col = Expansion.BLUE
 		elif digital:
 			col = Color(Strokes.MINT, _digital)
 		elif _stasis > 0 and _s[b + C.F.ULT_AUX2] == 15:
@@ -333,8 +479,31 @@ func _draw_ghosts(ci: Node2D) -> void:
 func _draw_over(ci: Node2D) -> void:
 	for i in _actors.size():
 		var f := _actors[i]
-		if not f.hidden_body and _strip.ages[i] >= 0 and f.char_id == "kyle":
-			Strokes.holy_spin(ci, f.position, f.facing, _strip.ages[i], true, _density)
+		if f.hidden_body:
+			continue
+		var b := C.H.SIZE + i * C.F.SIZE
+		var age := _strip.ages[i]
+		if _s[b + C.F.GUARD_T] > 0 and not (f.char_id == "mason" and age >= 0):
+			Expansion.rosary(ci, f.position, f.height, _tick, _s[b + C.F.GUARD_T], true, _density, _motion, _flash, true)
+		if age < 0:
+			continue
+		match f.char_id:
+			"kyle":
+				Strokes.holy_spin(ci, f.position, f.facing, age, true, _density)
+			"mason":
+				Expansion.rosary(ci, f.position, f.height, age, _s[b + C.F.ULT_T], true, _density, _motion, _flash)
+			"owen":
+				var landing := Vector2(_s[b + C.F.ULT_X], _s[b + C.F.ULT_Y]) / C.SUB
+				Expansion.touchdown(ci, landing, age, i, f.player_color, _density, _motion, _flash, true)
+			"jonathan":
+				var landing := Vector2(_s[b + C.F.ULT_X], _s[b + C.F.ULT_Y]) / C.SUB
+				var target := int(_s[b + C.F.ULT_TARGET])
+				var target_at := landing
+				var target_height := 170.0
+				if target >= 0 and target < _actors.size():
+					target_at = _actors[target].position
+					target_height = _actors[target].height
+				Expansion.judgment_target(ci, landing, target_at, target_height, age, i, f.player_color, _motion)
 
 
 func _draw_labels(ci: Node2D) -> void:
@@ -349,3 +518,73 @@ func _draw_labels(ci: Node2D) -> void:
 			Marks.bible(ci, f.head_pos(), _tick if _motion else 0.0)
 		if age >= 0 and age < 66 and f.char_id == "logan":
 			Marks.mumble(ci, f.head_pos() - Vector2(0, 48 if marked else 0), age, f.facing, not _motion)
+		if age >= 0 and f.char_id == "nolan":
+			Expansion.censorship(ci, f.head_pos() - Vector2(0, 45 if marked else 0), f.facing, age, not _motion, i)
+		if _s[b + C.F.SLOW_T] > 0:
+			Expansion.slow_symbols(ci, f.head_pos() - Vector2(0, 77 if marked else 18), _tick, _s[b + C.F.SLOW_T], i, _motion)
+
+
+## Invoke from the confirmed event route only. A true return means this method
+## owns that event's new cinematic bursts; HUD and gameplay still receive it.
+func present_event(event: Array, snapshot: PackedInt64Array = PackedInt64Array()) -> bool:
+	if event.size() < 5 or _fx == null:
+		return false
+	var type := int(event[0])
+	var slot := int(event[1])
+	if slot < 0 or slot >= _actors.size():
+		return false
+	var f := _actors[slot]
+	var at := Vector2(float(event[2]), float(event[3])) / C.SUB
+	var gear: Dictionary = _gears[slot] if slot < _gears.size() else {}
+	if type == C.Ev.WEAPON_BREAK:
+		_fx.reduce_motion = _cam.reduce_motion
+		var kind := "dual_swords" if f.char_id == "kaden" else "staff"
+		var weapon_id := str(gear.get("weapon", ""))
+		if weapon_id == "batons":
+			kind = "batons"
+		elif weapon_id == "practice_sword":
+			kind = "sword"
+		_fx.weapon_break(at - Vector2(0, f.height * 0.58), kind, str(gear.get("skin", "")), f.facing)
+		cue.emit(&"swords" if kind in ["sword", "dual_swords"] else &"bamboo", at, 0.78)
+		return true
+	if f.char_id not in Timeline.NEW_FIGHTERS or type not in [C.Ev.ULTIMATE, C.Ev.ULT_IMPACT]:
+		return false
+	var color: Color = _colors[slot]
+	var effect := _effects[slot] if slot < _effects.size() else ""
+	if type == C.Ev.ULTIMATE:
+		_fx.ultimate_accent(at, effect, color, false)
+		if f.char_id != "nolan":
+			cue.emit(&"burst", at, 0.6 if f.char_id == "mason" else 0.75)
+		return true
+	var victim := int(event[4])
+	match f.char_id:
+		"nolan":
+			cue.emit(&"nolan_censor", at, 0.68)
+			_fx.ultimate_accent(at, effect, color, true)
+			_cam.shake(0.15, Vector2(f.facing, 0))
+		"mason":
+			_fx.ultimate_accent(at, effect, color, true)
+		"owen":
+			if victim < 0:
+				# ULT_IMPACT's event origin is normally the caster. Football
+				# particles belong at ULT_X/Y even when he is across the arena.
+				var state := snapshot if not snapshot.is_empty() else _s
+				var b := C.H.SIZE + slot * C.F.SIZE
+				if state.size() >= b + C.F.SIZE:
+					at = Vector2(state[b + C.F.ULT_X], state[b + C.F.ULT_Y]) / C.SUB
+				_fx.ground_impact(at, 0.65, color)
+				_fx.ultimate_accent(at, effect, color, true)
+				_cam.shake(0.38, Vector2.DOWN)
+				cue.emit(&"ground_impact", at, 0.85)
+			else:
+				_fx.whoosh_lines(at - Vector2(0, f.height * 0.5), Vector2(f.facing, -0.22), 5, color)
+				_cam.shake(0.22, Vector2(f.facing, -0.16))
+		"jonathan":
+			if victim < 0:
+				_fx.ground_impact(at, 0.45, color)
+				_fx.ultimate_accent(at, effect, color, true)
+				_cam.shake(0.32, Vector2.DOWN)
+				cue.emit(&"ground_impact", at, 0.78)
+			else:
+				_fx.finisher(at - Vector2(0, f.height * 0.5), f.facing, f.char_id, color)
+	return true

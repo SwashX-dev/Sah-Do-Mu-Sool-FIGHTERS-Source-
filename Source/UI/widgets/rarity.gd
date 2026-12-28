@@ -2,10 +2,12 @@ extends RefCounted
 ## Rarity lookups shared by every screen. Numbers and names come from Content (Data/rarities.json);
 ## the values here only cover a missing or partial definition.
 
-const ORDER: PackedStringArray = ["cursed", "weakened", "standard", "uncommon", "rare", "epic", "legendary", "mythical"]
+const ORDER: PackedStringArray = ["shattered", "cursed", "weakened", "worn", "standard", "uncommon", "rare", "epic", "legendary", "mythical", "celestial", "transcendent"]
 const COLORS := {
+	"shattered": Color("85898e"), "worn": Color("9a7960"),
 	"cursed": Color("8f1720"), "weakened": Color("77736f"), "standard": Color("f1e9dc"), "uncommon": Color("4fa463"),
 	"rare": Color("3f7fd0"), "epic": Color("9a57cf"), "legendary": Color("d9a441"), "mythical": Color("d01c26"),
+	"celestial": Color("e9ffff"), "transcendent": Color("ffd267"),
 }
 const GOLD := Color("ffcf5a")
 const RED := Color("e0261f")
@@ -37,19 +39,37 @@ static func label(id: String) -> String:
 
 
 static func tier(id: String) -> int:
-	return maxi(0, ORDER.find(id))
+	return maxi(0, ids().find(id))
+
+
+static func animated(id: String) -> bool:
+	return id in ["legendary", "mythical", "celestial", "transcendent"]
+
+
+static func accent(id: String) -> Color:
+	var fallback: Color = {"mythical": GOLD, "celestial": Color("45d9f4"), "transcendent": Color("b586ff")}.get(id, color(id))
+	return Color.from_string(str(info(id).get("color2", "")), fallback)
 
 
 ## The rarity colour. Mythical moves between lacquer red and gold when a clock is given.
 static func color(id: String, clock := -1.0) -> Color:
-	if id == "mythical" and clock >= 0.0:
-		return RED.lerp(GOLD, 0.5 + 0.5 * sin(clock * 2.4))
-	return COLORS.get(id, COLORS["standard"])
+	var base := Color.from_string(str(info(id).get("color", "")), COLORS.get(id, COLORS["standard"]))
+	if id in ["mythical", "celestial", "transcendent"] and clock >= 0.0:
+		var other: Color = {"mythical": GOLD, "celestial": Color("45d9f4"), "transcendent": Color("b586ff")}[id]
+		other = Color.from_string(str(info(id).get("color2", "")), other)
+		return base.lerp(other, 0.5 + 0.5 * sin(clock * 1.6))
+	return base
+
+
+## Lift low tiers only for lettering; frames and portraits retain their actual colours.
+static func text_color(id: String, clock := -1.0) -> Color:
+	var col := color(id, clock)
+	return col.lightened(0.42) if tier(id) < tier("standard") else col
 
 
 static func reveal_sound(id: String) -> StringName:
 	match id:
-		"mythical": return &"reveal_mythical"
+		"mythical", "celestial", "transcendent": return &"reveal_mythical"
 		"legendary": return &"reveal_legendary"
 		"epic": return &"reveal_epic"
 		"rare", "uncommon": return &"reveal_rare"

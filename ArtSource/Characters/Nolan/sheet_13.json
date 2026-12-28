@@ -1,0 +1,19 @@
+{
+  "cols": 4,
+  "rows": 3,
+  "cells": [
+    "calib",
+    "grab/0",
+    "grab/1",
+    "grab/2",
+    "hold/0",
+    "throw_f/0",
+    "throw_f/1",
+    "throw_f/2",
+    "throw_u/0",
+    "throw_u/1",
+    "throw_u/2",
+    "ledge/0"
+  ],
+  "scale": 1.1476608187134503
+}

@@ -3,7 +3,7 @@ extends SceneTree
 ## change fighter, ready up, fight, compare results, rematch, and one player leaving or crashing.
 ## Options after "--": end=leave|crash|host_leave|host_crash window=1 (shows both games) shots=<folder>
 
-var opt := {"end": "leave", "window": "", "shots": ""}
+var opt := {"end": "leave", "window": "", "shots": "", "server": ""}
 var fails := 0
 
 
@@ -67,6 +67,12 @@ func judge(h: Dictionary, g: Dictionary) -> void:
 		check(false, "both games reached the results")
 		return
 	print("INFO result: %s" % JSON.stringify(hr[0]))
+	# Each game calls its own fighter "human" and the other one "remote".
+	for result: Dictionary in [hr[0], gr[0]]:
+		for player: Dictionary in result["players"]:
+			player.erase("kind")
+	if hr[0]["players"] != gr[0]["players"]:
+		print("INFO guest result: %s" % JSON.stringify(gr[0]))
 	check(hr[0]["winner"] == gr[0]["winner"] and hr[0]["players"] == gr[0]["players"] and hr[0]["duration_ticks"] == gr[0]["duration_ticks"], "the results screens show the same winner and numbers")
 	check(int(hr[0]["local_slot"]) == 0 and int(gr[0]["local_slot"]) == 1, "each player sees their own side")
 	var pay := func(award: Dictionary) -> int: return int(award.get("base", -1))
@@ -82,7 +88,7 @@ func judge(h: Dictionary, g: Dictionary) -> void:
 
 func spawn(role: String, dir: String) -> int:
 	var args := ["--path", ProjectSettings.globalize_path("res://"), "--log-file", dir.path_join(role + ".log"), "-s", "res://Tests/net/app_peer.gd", "--",
-			"role=" + role, "dir=" + dir, "end=" + opt.end, "shots=" + opt.shots]
+			"role=" + role, "dir=" + dir, "end=" + opt.end, "shots=" + opt.shots, "server=" + opt.server]
 	if opt.window == "":
 		args.push_front("--headless")
 	return OS.create_process(OS.get_executable_path(), args)

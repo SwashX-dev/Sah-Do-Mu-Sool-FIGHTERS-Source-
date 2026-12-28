@@ -4,6 +4,10 @@ extends RefCounted
 
 static var _catalog: Dictionary = {}
 
+const BackPrints := preload("res://Scripts/match/back_prints.gd")
+## The longest red name patch, in atlas pixels.
+const NAME_PATCH_MAX := 75.0
+
 ## What to show when an animation has not been painted: nearest relative first.
 const FALLBACK := {
 	"walk": ["run", "idle"], "crouch": ["land", "idle"], "jump": ["idle"], "djump": ["jump"], "fall": ["jump"], "land": ["crouch", "idle"],
@@ -78,7 +82,7 @@ static func get_bank(char_id: String) -> Dictionary:
 			var atlas := load_texture(dir + "/weapon.webp")
 			if w is Dictionary and w.get("anims") is Dictionary and atlas != null and is_equal_approx(float(w.get("px_per_unit", 0)), float(bank.ppu)):
 				var sheet: Array[Texture2D] = [atlas]
-				var clips := _clips(w, sheet)
+				var clips := _clips(w, sheet, dir, true)
 				bank.tex.append(atlas)
 				bank.anims.merge(clips)
 			else:
@@ -104,28 +108,44 @@ static func _parse(d: Dictionary, dir: String) -> Dictionary:
 		i += 1
 	if tex.is_empty():
 		return {}
-	return {"ppu": float(d.get("px_per_unit", 2.4)), "tex": tex, "anims": _clips(d, tex), "placeholder": false}
+	return {"ppu": float(d.get("px_per_unit", 2.4)), "tex": tex, "anims": _clips(d, tex, dir), "placeholder": false}
 
 
-static func _clips(d: Dictionary, tex: Array[Texture2D]) -> Dictionary:
+static func _clips(d: Dictionary, tex: Array[Texture2D], dir: String = "", painted_weapon: bool = false) -> Dictionary:
 	var anims := {}
+	var prints: Dictionary = BackPrints.BOXES.get(dir.get_base_dir().get_file().to_lower(), {})
 	for a: String in d["anims"]:
 		var out: Array[Dictionary] = []
 		for f: Dictionary in d["anims"][a]:
 			var r: Array = f["rect"]
 			var pv: Array = f["pivot"]
 			var b: Array = f.get("belt", [pv[0], float(pv[1]) - 180.0, 0.0])
-			out.append({"tex": tex[clampi(int(f.get("atlas", 0)), 0, tex.size() - 1)],
+			var atlas_index := clampi(int(f.get("atlas", 0)), 0, tex.size() - 1)
+			# Preserve optional artist sockets and occlusion metadata through every
+			# costume/skin pass; callers never modify the shared parsed bank.
+			var parsed := f.duplicate(true)
+			parsed.merge({"tex": tex[atlas_index],
 				"rect": Rect2(float(r[0]), float(r[1]), float(r[2]), float(r[3])), "pivot": Vector2(float(pv[0]), float(pv[1])),
 				"belt": Vector2(float(b[0]), float(b[1])), "belt_rot": deg_to_rad(float(b[2]) if b.size() > 2 else 0.0),
-				"back": bool(f.get("back", false)), "patches": _patches(f.get("patches", []))})
+				"back": bool(f.get("back", false)), "patches": _patches(f.get("patches", []), prints.get("%s/%d" % [a, out.size()], []), r),
+				"atlas_index": atlas_index, "pose_id": a, "pose_index": out.size(),
+				"source_path": dir + ("/weapon.webp" if painted_weapon else "/atlas_%d.webp" % atlas_index),
+				"source_rect": Rect2(float(r[0]), float(r[1]), float(r[2]), float(r[3])),
+				"baked_weapon": bool(f.get("baked_weapon", painted_weapon))}, true)
+			out.append(parsed)
 		if not out.is_empty():
 			anims[a] = out
 	return anims
 
 
 ## Lettering boxes in the layout of fighter.gdshader: [centre and width, height].
-static func _patches(list: Array) -> Array:
+## Anything longer than a name patch is a guess at a back print and often wrong: highlights in curly hair look like its
+## gold crown. The real ones are measured in back_prints.gd.
+static func _patches(found: Array, print_box: Array, corner: Array) -> Array:
+	var list := found.filter(func(p: Array) -> bool:
+		return maxf(Vector2(p[2], p[3]).length(), Vector2(p[4], p[5]).length()) <= NAME_PATCH_MAX)
+	if not print_box.is_empty():
+		list.push_front([print_box[0] + corner[0], print_box[1] + corner[1]] + print_box.slice(2))
 	if list.is_empty():
 		return []
 	var a := PackedVector4Array()
@@ -189,3 +209,6 @@ static func icon(char_id: String) -> Texture2D:
 static func clear() -> void:
 	_store(&"sprite_banks").clear()
 	_store(&"sprite_icons").clear()
+	var tree := Engine.get_main_loop() as SceneTree
+	if tree and tree.root.has_meta(&"outfit_cache"):
+		tree.root.remove_meta(&"outfit_cache")

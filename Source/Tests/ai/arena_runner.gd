@@ -26,14 +26,20 @@ func schedule(first_seed: int) -> Array[Array]:
 
 
 ## Returns {"winner","ticks","done","sd":[..],"falls":[..],"kos":[..],"damage":[..],"hits","combo","stocks","think_us","think_max","checksum","moves"}.
-func play(chars: Array, levels: Array, arena: String, match_seed: int, stocks: int = 3, time: int = 180) -> Dictionary:
+func play(chars: Array, levels: Array, arena: String, match_seed: int, stocks: int = 3, time: int = 180, rules: Dictionary = {}) -> Dictionary:
 	var players: Array = []
-	var loads: Array[Dictionary] = []
 	for i: int in chars.size():
-		players.append({"name": "CPU", "char": chars[i], "rarity": "standard", "kind": "cpu", "local_slot": i})
-		loads.append(content.call("loadout", chars[i], "standard", false))
+		var teams: Array = rules.get("teams", [])
+		var gear: Array = rules.get("gear", [])
+		players.append({"name": "CPU", "char": chars[i], "rarity": "standard", "kind": "cpu", "local_slot": i,
+			"difficulty": levels[i], "team": teams[i] if i < teams.size() else 0,
+			"gear": gear[i] if i < gear.size() else {}})
+	var cfg := {"seed": match_seed, "arena": arena, "stocks": stocks, "time": time, "balanced": false, "mode": "solo"}
+	cfg.merge(rules, true)
+	cfg["players"] = players
+	var loads: Array[Dictionary] = content.call("loadouts_for", cfg)
 	var sim := MatchSim.new()
-	sim.setup({"seed": match_seed, "arena": arena, "stocks": stocks, "time": time, "balanced": false, "mode": "solo", "players": players}, loads, content.call("arena", arena))
+	sim.setup(cfg, loads, content.call("arena", arena))
 	var brains: Array[Brain] = []
 	for i: int in chars.size():
 		var brain := Brain.new()
@@ -69,6 +75,9 @@ func play(chars: Array, levels: Array, arena: String, match_seed: int, stocks: i
 			thinks += 1
 		sim.step(inputs)
 		ticks += 1
+		# One low-priority headless worker; yield periodically while the user plays.
+		if ticks % 120 == 0:
+			OS.delay_msec(1)
 		for e: Array in sim.events:
 			if e[0] == C.Ev.KO and e[5] < 0:
 				sd[e[1]] += 1
@@ -82,7 +91,7 @@ func play(chars: Array, levels: Array, arena: String, match_seed: int, stocks: i
 				pickups += 1
 			elif e[0] == C.Ev.ULTIMATE:
 				ultimates += 1
-	var out := {"winner": sim.S[C.H.WINNER], "ticks": ticks, "done": sim.S[C.H.PHASE] >= C.Ph.GAME_SET, "sd": sd, "sd_notes": sd_notes, "moves": moves,
+	var out := {"winner": sim.S[C.H.WINNER], "winner_team": sim.S[C.H.WINNER_TEAM], "ticks": ticks, "done": sim.S[C.H.PHASE] >= C.Ph.GAME_SET, "sd": sd, "sd_notes": sd_notes, "moves": moves,
 		"blocked": blocked, "pickups": pickups, "ultimates": ultimates,
 		"think_us": float(think_us) / maxf(1.0, thinks), "think_max": worst, "checksum": sim.checksum(),
 		"falls": [], "kos": [], "damage": [], "hits": [], "combo": [], "stocks": []}

@@ -162,7 +162,8 @@ func overlaps() -> void:
 	var sim := make(["logan", "noel", "gavin", "logan"])
 	for i in 4:
 		put(sim, i, C.F.ULT_METER, C.ULT_MAX)
-	put(sim, 3, C.F.TEAM, g(sim, 0, C.F.TEAM))
+	put(sim, 0, C.F.TEAM, 1)
+	put(sim, 3, C.F.TEAM, 1)
 	sim.step(PackedInt32Array([C.IN_ULTIMATE, 0, C.IN_ULTIMATE, C.IN_ULTIMATE]))
 	check(rates(sim, 0) == DEBUFF and rates(sim, 3) == DEBUFF and rates(sim, 1) == [15, 75, 75] and rates(sim, 2) == BOOST,
 		"strongest enemy slow wins, allies are exempt and active Gavin is immune")
@@ -215,7 +216,8 @@ func holy_spin() -> void:
 	place(sim, 1, 0, 1)
 	place(sim, 2, -90, 1)
 	place(sim, 3, 150, -1)
-	put(sim, 3, C.F.TEAM, g(sim, 1, C.F.TEAM))
+	put(sim, 1, C.F.TEAM, 1)
+	put(sim, 3, C.F.TEAM, 1)
 	put(sim, 1, C.F.ULT_METER, C.ULT_MAX)
 	var neutral := sim.save_state()
 	go(sim, 0, C.IN_ULTIMATE)

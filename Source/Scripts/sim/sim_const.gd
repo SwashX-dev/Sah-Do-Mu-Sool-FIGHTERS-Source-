@@ -5,7 +5,7 @@ extends RefCounted
 const TICK_RATE := 60
 ## 1 world pixel = SUB sub-units. 1 world pixel is about 1 cm of character height. +Y is DOWN.
 const SUB := 256
-const MAX_FIGHTERS := 4
+const MAX_FIGHTERS := 6
 
 # ---- Input bits (one int per player per tick) ----
 const IN_LEFT := 1
@@ -56,7 +56,8 @@ enum Ev {
 	CLANK, ## two ground attacks cancelled each other. a = other fighter
 	TECH, ## landed safely out of a tumble. a = 1 when rolling
 	SUDDEN_DEATH, ## timer ran out on an exact tie
-	ULTIMATE, WEAPON_SPAWN, PICKUP, DISCARD, MARK, MARK_USED, ULT_IMPACT
+	ULTIMATE, WEAPON_SPAWN, PICKUP, DISCARD, MARK, MARK_USED, ULT_IMPACT,
+	WEAPON_BREAK ## equipped durability reached zero; fighter = owner
 }
 
 # ---- State vector layout: one PackedInt64Array ----
@@ -65,10 +66,15 @@ enum Ev {
 ## HITSTOP is the largest hitlag of any fighter this tick. R0 = 1 during sudden death. R1 = end reason (0 stocks, 1 time).
 enum H { TICK, PHASE, PHASE_T, TIME_LEFT, RNG, COUNT, WINNER, HITSTOP, R0, R1, R2, R3,
 	PICKUP_X, PICKUP_Y, PICKUP_T, PICKUP_INDEX,
-	OTHER_X, OTHER_Y, OTHER_T, OTHER_INDEX, SIZE }
-# The first pickup matches player one's weapon class. A second site only
-# exists for a mixed roster. Both site clocks are in the rollback snapshot.
+	OTHER_X, OTHER_Y, OTHER_T, OTHER_INDEX,
+	THIRD_X, THIRD_Y, THIRD_T, THIRD_INDEX,
+	FOURTH_X, FOURTH_Y, FOURTH_T, FOURTH_INDEX,
+	WINNER_TEAM, ## -1 unresolved/draw; 0 FFA; positive winning team
+	SIZE }
+# Pickup classes follow canonical roster order; only present classes spawn.
+# All four site clocks and indices are part of the rollback snapshot.
 const OTHER_SITE := H.OTHER_X - H.PICKUP_X
+const PICKUP_SLOTS := [0, 4, 8, 12]
 enum F {
 	X, Y, ## feet centre, sub-units
 	VX, VY, FACING, ## facing is 1 or -1
@@ -92,7 +98,13 @@ enum F {
 	GRAB_IMM, ## ticks of grab immunity
 	WEAPON, ULT_METER, ULT_T, ULT_AGE, MARK, ULT_STAGE, ULT_AUX, ULT_AUX2, RATE_ACCUM,
 	PICKUP_SLOT, DRAW_T, DRAW_X, DRAW_Y,
-	SIZE = 80
+	DURABILITY = 80, DURABILITY_MAX, ## equipped weapon life, fight ticks
+	DMG_TAKEN, DMG_AVOIDED, COMBOS, ULT_USES, PICKUPS,
+	ULT_TARGET, ULT_X, ULT_Y, ULT_MASK, ## target slot (-1 none), coordinates, one hit per victim
+	SLOW_T, GUARD_T, ## Nolan attack slow and Mason ally protection, fight ticks
+	WEAPON_DROP_X, WEAPON_DROP_Y, WEAPON_DROP_DUR, WEAPON_DROP_MAX,
+	COMBO_TARGET, ## attacker combo ownership, prevents cross-victim chains
+	SIZE
 }
 
 const FL_TAP_SPRINT := 1 ## sprint started with a double tap
@@ -105,4 +117,4 @@ const FL_LEDGE_ATTACK := 64 ## this LEDGE_CLIMB ends in an attack
 const FL_LAUNCH := 256 ## launch velocity in KBX/KBY is applied when hitlag ends
 const FL_JUMP_CUT := 512 ## releasing jump still shortens this jump
 const FL_AIR_START := 1024 ## the current move started in the air
-const FL_ABSOLUTE := 2048 ## Isaiah's confirmed kick, protected through the first blast crossing
+const FL_ABSOLUTE := 2048 ## confirmed guaranteed launch, protected through the first blast crossing

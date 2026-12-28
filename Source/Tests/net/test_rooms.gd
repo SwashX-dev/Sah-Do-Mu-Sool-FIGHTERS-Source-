@@ -62,15 +62,19 @@ func check_weapon_row(host: Node, guest: Node) -> void:
 	var form: Control = screen.RoomRules.new()
 	form.load_rules(host.lobby.settings, true)
 	form.rules_changed.connect(host.set_match_settings)
-	var row: Control = form._weapons
-	check(row.value() == 20 and not row.disabled, "weapon row starts at 20 seconds")
-	for seconds: int in [30, 0, 10, 20]:
-		row._step(1)
+	var weapons: Control = form._rows.weapons
+	var interval: Control = form._rows.weapon_interval
+	check(weapons.value() == true and interval.value() == 20 and not interval.disabled, "weapons start on, every 20 seconds")
+	for seconds: int in [30, 10, 20]:
+		interval._step(1)
 		var synced := await until(func() -> bool: return guest.lobby.settings == host.lobby.settings, 5.0)
-		var settings: Dictionary = guest.lobby.settings
-		check(synced and settings.weapons == (seconds != 0) and (seconds == 0 or settings.weapon_interval == seconds), "weapon row syncs choice %d" % seconds)
+		check(synced and guest.lobby.settings.weapons and guest.lobby.settings.weapon_interval == seconds, "weapon interval syncs choice %d" % seconds)
+	for on: bool in [false, true]:
+		weapons._step(1)
+		var synced := await until(func() -> bool: return guest.lobby.settings == host.lobby.settings, 5.0)
+		check(synced and guest.lobby.settings.weapons == on and interval.disabled == not on, "weapons switch syncs %s" % on)
 	form.load_rules(guest.lobby.settings, false)
-	check(row.disabled and row.value() == 20 and form.get_child_count() == 5, "guest sees one read-only weapon row")
+	check(weapons.disabled and interval.disabled and interval.value() == 20, "guest sees read-only weapon rows")
 	form.free()
 
 
@@ -111,7 +115,11 @@ func _initialize() -> void:
 	check(await until(func() -> bool: return a.state == a.S.LOBBY and host.state == host.S.LOBBY, 30.0), "guest joined with a dash in the code")
 	b.set_meta("err", "")
 	b.join_room(code)
-	check(await until(func() -> bool: return err(b) == "full", 25.0), "third player told the room is full (%s)" % err(b))
+	# Rooms hold six. test_multi_rooms111 checks that a seventh is refused.
+	check(await until(func() -> bool: return b.state == b.S.LOBBY and host.lobby.players.size() == 3, 30.0), "a third player joins the same room (%s)" % err(b))
+	b.leave_room()
+	check(await until(func() -> bool: return host.lobby.players.size() == 2 and a.lobby.players.size() == 2, 8.0), "the room goes back to two players")
+	host.set_meta("left", "")
 	var clash := make(NetScript, "Foxtrot")
 	clash.create_room({"code": code})
 	check(await until(func() -> bool: return err(clash) != "" or clash.state == clash.S.WAITING, 25.0) and err(clash) == "network", "a second host cannot open the same code")
@@ -131,6 +139,10 @@ func _initialize() -> void:
 	host.set_ready(true)
 	a.set_ready(true)
 	check(await until(func() -> bool: return a.state == a.S.IN_MATCH and host.state == host.S.IN_MATCH, 8.0), "match starts when both are ready")
+	if not host.has_meta("match"): # nothing below can run
+		print("RESULT FAIL")
+		quit(1)
+		return
 	var cfg: Dictionary = host.get_meta("match")
 	var digest: String = host._cfg_check(cfg)
 	check(not cfg.weapons and cfg.weapon_interval == 30 and cfg.arena == "falls" and cfg.players[1].rarity == "rare" and a._cfg_check(a.get_meta("match")) == digest, "match configurations agree including disabled weapons and rarity")

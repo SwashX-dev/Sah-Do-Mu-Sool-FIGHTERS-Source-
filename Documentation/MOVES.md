@@ -55,7 +55,7 @@ Binding for both the simulation (hitboxes, timing) and the painted frames. Facin
 | throw_u | Knee lift | Power lift | Vault throw |
 | throw_d | Clinch sweep | Driving slam | Trip throw |
 
-All six fighters turn before using the `throw_f` clip for `throw_b`. They use the `heavy_down` clip for `throw_d`.
+All ten fighters turn before using the `throw_f` clip for `throw_b`. They use the `heavy_down` clip for `throw_d`.
 
 ### Timing and follow-ups
 
@@ -64,3 +64,69 @@ All six fighters turn before using the `throw_f` clip for `throw_b`. They use th
 - Logan can exit the cartwheel into an aerial attack or double jump, or wait for landing and sweep. A dive kick that hits bounces him back into the air for a follow-up. A miss commits him to the landing.
 
 For exact windows, read the compiled loadout. The authored ticks in `character.json` scale with attack speed outside contact and invulnerability windows. The unarmed regression tests in `Source/Tests/sim/test_unarmed.gd` exercise these techniques with normal player inputs.
+
+## 1.1.1 unarmed techniques
+
+The four new fighters each have 23 authored moves. They use the existing animation catalog and its frame counts. Positions are relative to the fighter's feet: positive x is forward while facing right; negative y is above the floor. Authored body height equals gameplay height, so no additional size adjustment is required before the ordinary reach and rarity modifiers.
+
+| Move | Nolan · Adaptability | Mason · Defense and counters | Owen · Momentum and power | Jonathan · Reach and downward attacks |
+| --- | --- | --- | --- | --- |
+| light1 | Quick jab | Guarding palm | Driving straight | Downward backfist |
+| light2 | Reverse punch | Intercepting reverse punch | Braced body hook | Long side kick |
+| light3 | Planted spinning roundhouse | Planted counter side kick | Driving front kick | Planted inside axe kick |
+| light_side | Compact side kick | Stop kick | Advancing shoulder check | Extended side kick |
+| light_up | Rising palm | Rising knife-hand | Rising forearm | High roundhouse |
+| light_down | Low roundhouse | Ankle reap | Planted low kick | Long ankle sweep |
+| heavy_side | Turning roundhouse | Planted heel thrust | Braced power side kick | Turning long heel kick |
+| heavy_up | Rising heel | Guarded rising kick | Explosive rising knee | Vertical axe lift |
+| heavy_down | Compact heel drop | Rooted low sweep covering both sides | Driving heel stamp | Jumping inside axe kick |
+| air_n | Compact wheel kick | Guarded aerial knee | Aerial body check | Long crescent kick |
+| air_f | Airborne snap kick | Aerial stop kick | Flying shoulder check | Flying extended side kick |
+| air_b | Turning back kick | Retreating heel kick | Reverse elbow | Long back thrust |
+| air_u | Upward crescent | Upward palm | Rising aerial knee | Overhead scissor kick |
+| air_d | Descending heel | Guarded heel drop | Falling knee | Falling inside axe |
+| special_n | Two palms, separate contacts | Intercepting palm | Shoulder into palm drive, separate contacts | Long straight punch aimed toward a shorter upper body |
+| special_s | Forward evasive sidestep | Backward guarded retreat | Committed charging shoulder | Advancing defensive side kick |
+| special_u | Spiraling recovery kick | Guarded rising palm | Explosive recovery knee | Soaring recovery kick |
+| special_d | Slip into palm counter | Parry into heel counter | Braced shoulder counter | Descending axe kick and landing impact |
+| grab | Compact sleeve grab | Wrist control | Body lock | Long collar grab |
+| throw_f | Turning hip throw | Wrist turn throw | Shoulder toss | Long-lever hip throw |
+| throw_b | Reverse hip throw | Pivot reversal | Backward body toss | Turning lever throw |
+| throw_u | Palm lift throw | Controlled lift | Explosive lift | High lift throw |
+| throw_d | Ankle trip | Leg reap | Driving takedown | Long leg reap |
+
+### Proportions and contact poses
+
+- Nolan's body and standing hurtbox reach 152 cm. His Afro brings the visual silhouette to 157 cm without adding vulnerable area. Mason is 150 cm, Owen is 175 cm, and Jonathan is 195 cm. Crouching, aerial and downed hurtboxes follow each body separately. Jonathan is tall and slim; Owen has the broadest new torso.
+- Jonathan's backfist sweeps downward in two adjoining contact windows with a shared hit group. Its low contact can hit crouching Mason, Nolan and Kyle. His second strike stays near torso height. His inside axe finisher sweeps from above the shoulder toward the floor; it remains planted so the basic chain does not jump over a short opponent.
+- The first two light attacks show contact on frame 1. The finisher shows chamber/turn on frame 1, contact on frame 2, follow-through on frame 3, settle on frame 4 and guard on frame 5. Charged attacks show contact on frame 2. Aerials show contact on frame 1. The authored animation keys remain inside the standard catalog.
+- Jonathan has the longest natural reach, including punches, side kicks, sweeps and grabs. His reach advantage comes with a taller vulnerable body. Nolan and Mason stay compact; Owen commits his body to forward attacks. Isaiah retains the strongest unarmed side-heavy horizontal launch.
+
+### Decisions and follow-ups
+
+- Nolan can convert the first jab into a low kick, double-palm special or sidestep. The sidestep moves forward through a short evasion window and can end in a jab, directional attack, grab or jump. The slip counter strikes only after an incoming attack triggers it.
+- Mason's stop kick and intercepting palm control the approach. His side special retreats while facing his opponent, then permits a jab, punish, counter or jump. His longer parry window answers a confirmed incoming strike with a heel thrust. Whiffing the parry leaves a recovery period; it never produces an automatic hit. His five-star stamina supports repeated defensive decisions without granting invulnerability.
+- Owen advances with a straight, body hook and front kick. His neutral special has two linked contacts, shoulder then palm. The side-special shoulder charge has a visible startup and committed recovery. His down special braces for a strike and only releases the shoulder counter when triggered. His power and weight emphasize grounded pressure; his air control and recovery require commitment.
+- Jonathan can branch from his long light attacks into sweeps, aerials or an axe descent. His airborne downward attacks launch downward. The descending axe's aerial contact and landing impact share a hit group, preventing one opponent from taking both hits. The jumping heavy axe has a separate landing recovery sequence.
+- All four upward specials are recoveries with a short launch protection window, stamina cost and helpless fall. Their AI preferences reference their actual moves: Nolan mixes options, Mason favors defensive spacing, Owen commits forward, and Jonathan spaces with long kicks and downward aerials. The usual weapon compiler adds staff attacks without replacing their unarmed identity.
+
+The unarmed tests exercise all four three-hit chains against the full roster at three starting distances, both facings and every rarity. They also cover shorter crouching opponents, true counter triggers and misses, linked special contacts, movement cancels, helpless recovery, shared axe hit groups, stat profiles, body heights, natural reach and catalog frame bounds.
+
+## 1.1.1 weapons
+
+Weapons last for a number of seconds in a fighter's hands, set in `Source/Data/weapons.json`. The time stops during ultimates, knockouts and grabs, and while the weapon lies on the ground.
+
+- Nolan, Mason, Owen and Jonathan each have 14 staff attacks of their own. Unarmed moves and specials stay the same with a staff.
+- The four shop weapons (wooden staff, batons, reinforced staff and practice sword) have complete sets of 14 attacks. Every fighter can use them.
+- Kaden's sword attacks are painted with the swords in his hands, in `Source/Characters/Kaden/sprites/weapon.webp`. `Source/Scripts/match/kaden_weapon_pose.gd` picks the frame from the hit windows, so timing and reach come from the simulation only. A shop weapon uses the drawn weapon over his unarmed poses instead.
+
+## 1.1.1 ultimates
+
+Times are in ticks, 60 per second, counted from the button press. Radii are world pixels, about 1 cm each.
+
+| Fighter | Length | What happens |
+| --- | ---: | --- |
+| Nolan · Slur | 510 | A pulse at 30 reaches 440 px. It staggers opponents and slows their attacks for 480 ticks. Nolan moves 20% faster until the end. |
+| Mason · The Holy Rosary | 900 | Removes up to 25 damage points at once. Mason takes 35% less damage and 30% less knockback, and moves 10% faster. Teammates within 440 px get weaker protection for 480 ticks. |
+| Owen · Touchdown | 150 | A tackle from 18 to 47 carries the first opponent it reaches, and the throw at 66 knocks them out. A football lands in the middle of the stage at 112, also after a miss. It never hits the tackled opponent. |
+| Jonathan · Judgment Axe | 100 | He leaps and follows a target from 12, adjusts from 44 and cannot steer after 56. He lands at 72. The dive and the landing hit each opponent once at most. |

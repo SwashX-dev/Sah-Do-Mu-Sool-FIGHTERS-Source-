@@ -1,0 +1,168 @@
+{
+  "schema": 1,
+  "id": "glacier",
+  "name": "Glacier Crown",
+  "order": 7,
+  "description": "A broad ice shelf with twin low perches and a high central crown.",
+  "thumbnail": "thumbnail.webp",
+  "music": "temple",
+  "solids": [
+    [
+      -700,
+      0,
+      1400,
+      250
+    ]
+  ],
+  "platforms": [
+    [
+      -510,
+      -180,
+      300
+    ],
+    [
+      210,
+      -180,
+      300
+    ],
+    [
+      -160,
+      -355,
+      320
+    ]
+  ],
+  "ledges": [
+    [
+      -700,
+      0,
+      -1
+    ],
+    [
+      700,
+      0,
+      1
+    ]
+  ],
+  "blast": [
+    -1390,
+    -1170,
+    1390,
+    650
+  ],
+  "camera": [
+    -1180,
+    -920,
+    1180,
+    440
+  ],
+  "spawns": [
+    [
+      -310,
+      0
+    ],
+    [
+      310,
+      0
+    ],
+    [
+      -565,
+      0
+    ],
+    [
+      565,
+      0
+    ],
+    [
+      -115,
+      0
+    ],
+    [
+      115,
+      0
+    ]
+  ],
+  "respawn": [
+    0,
+    -540
+  ],
+  "layers": [
+    {
+      "file": "sky.webp",
+      "parallax": 0.025,
+      "z": -100
+    },
+    {
+      "file": "far.webp",
+      "parallax": 0.11,
+      "z": -90
+    },
+    {
+      "file": "mid.webp",
+      "parallax": 0.22,
+      "z": -80
+    },
+    {
+      "file": "near.webp",
+      "parallax": 0.35,
+      "z": -60
+    }
+  ],
+  "stage_art": [
+    {
+      "file": "stage.webp"
+    },
+    {
+      "file": "platform.webp"
+    }
+  ],
+  "light": {
+    "tint": "#effaff",
+    "rim": "#b0f5ff",
+    "rim_strength": 0.2,
+    "outline": 0.48,
+    "key": [
+      -0.7,
+      -0.71
+    ],
+    "shadow": 0.65,
+    "dust": "#cee9f1",
+    "reflection": 0
+  },
+  "ambient": [
+    {
+      "kind": "snow",
+      "rate": 38,
+      "color": "#ecfbffbc",
+      "parallax": 1
+    },
+    {
+      "kind": "mist",
+      "rate": 5,
+      "color": "#caf4ff45",
+      "parallax": 0.28,
+      "z": -70,
+      "area": [
+        -1350,
+        190,
+        2700,
+        240
+      ]
+    }
+  ],
+  "shafts": [
+    {
+      "pos": [
+        -620,
+        -690
+      ],
+      "angle": -28,
+      "size": [
+        240,
+        1100
+      ],
+      "color": "#fff3d724",
+      "parallax": 0.15,
+      "speed": 0.22
+    }
+  ]
+}

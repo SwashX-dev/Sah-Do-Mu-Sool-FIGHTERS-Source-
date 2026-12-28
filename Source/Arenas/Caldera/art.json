@@ -1,0 +1,28 @@
+{
+  "stage": {
+    "size": [
+      1595,
+      364
+    ],
+    "top_y": 8,
+    "left": 25,
+    "right": 1569
+  },
+  "platform": {
+    "size": [
+      1050,
+      149
+    ],
+    "top_y": 8,
+    "left": 21,
+    "right": 1028
+  },
+  "layers": [
+    "sky.webp",
+    "far.webp",
+    "mid.webp",
+    "near.webp"
+  ],
+  "light": "#ffa774",
+  "notes": "Surface coordinates are zero-based, right inclusive. Original generated alpha is preserved. Extracted terrain uses the measured straight upper edge; 8px transparent padding. All scenery layers are 16:9 with uniform scale and bottom alignment."
+}

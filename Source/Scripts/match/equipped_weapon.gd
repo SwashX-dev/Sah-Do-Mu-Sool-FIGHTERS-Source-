@@ -10,6 +10,9 @@ const STEEL := Color("#c1edff")
 const SWORD_REACH := 60.0
 const BURIED_REACH := 48.5
 const BAMBOO_LENGTH := 185.0
+const Skins = preload("res://Scripts/match/weapon_skin.gd")
+const Grips = preload("res://Scripts/match/weapon_grips.gd")
+const WEAPON_LENGTHS := {"wood_staff": 178.0, "reinforced": 192.0, "batons": 58.0, "practice_sword": 86.0}
 const JUMP_SUPPORT := {
 	"kyle": Vector2(25,-147), "gavin": Vector2(6,-166),
 	"isaiah": Vector2(7,-157), "noel": Vector2(-4,-144),
@@ -166,17 +169,51 @@ var _previous := ""
 var _last_t := 0.0
 var _face := 0.0
 var _origin := Vector2.ZERO
+var _gear: Dictionary = {}
+var _bank: Dictionary = {}
+var _weapon_id := ""
+var _skin := ""
+var _short := false
 
 
 func configure(id: String, height: float) -> void:
 	_id = id
 	_height = height
-	_dual = id == "kaden"
-	_length = LENGTH.get(id, BAMBOO_LENGTH)
 	_guard = GUARDS.get(id, -0.92)
 	_pose = {}
+	_bank = {}
+	configure_gear({})
 	visible = false
 	clear_trails()
+
+
+func configure_gear(gear: Dictionary) -> void:
+	_gear = gear.duplicate(true)
+	_weapon_id = str(_gear.get("weapon", ""))
+	if not WEAPON_LENGTHS.has(_weapon_id):
+		_weapon_id = ""
+	_skin = Skins.valid_skin(_gear.get("skin", ""))
+	_dual = is_dual_swords() or _weapon_id == "batons"
+	_short = _dual or _weapon_id == "practice_sword"
+	_length = float(WEAPON_LENGTHS.get(_weapon_id, LENGTH.get(_id, BAMBOO_LENGTH)))
+	clear_trails()
+	queue_redraw()
+
+
+func configure_frames(bank: Dictionary) -> void:
+	_bank = bank
+
+
+func uses_painted_poses() -> bool:
+	return _weapon_id.is_empty()
+
+
+func is_dual_swords() -> bool:
+	return _id == "kaden" and _weapon_id.is_empty()
+
+
+static func apply_skin(character_id: String, gear: Dictionary, frame: Dictionary) -> Dictionary:
+	return Skins.apply_skin(character_id, gear, frame)
 
 
 func clear_trails() -> void:
@@ -206,16 +243,28 @@ func _fit_staff() -> void:
 
 
 func _hands(anim: String, frame: int) -> void:
-	var poses := KADEN
+	var poses: Dictionary = {}
 	match _id:
+		"kaden": poses = KADEN
 		"kyle": poses = KYLE
 		"noel": poses = NOEL
 		"isaiah": poses = ISAIAH
 		"logan": poses = LOGAN
 		"gavin": poses = GAVIN
+	var measured := Grips.sample(_id, anim, frame, _bank)
+	var sequence: Array = _bank.get("anims", {}).get(anim, [])
+	var explicit: bool = not sequence.is_empty() and sequence[posmod(frame, sequence.size())].has("weapon_grips")
+	if not measured.is_empty() and (explicit or _weapon_id != ""):
+		_grip[0] = measured[0]
+		_grip[1] = measured[1] if measured.size() > 1 else measured[0] + Vector2(-14.0, 6.0)
+		return
 	var keys: Array = poses.get(anim, [])
 	if keys.is_empty():
-		_stowed = true
+		if measured.is_empty() or anim not in ["idle", "walk", "run", "crouch", "block", "jump", "fall", "land", "light1", "light2", "grab", "hold", "light_up", "light_down", "throw_f", "throw_u", "air_n", "air_f", "air_b", "air_u", "air_d"]:
+			_stowed = true
+		else:
+			_grip[0] = measured[0]
+			_grip[1] = measured[1] if measured.size() > 1 else measured[0] + Vector2(-14.0, 6.0)
 		return
 	var i := posmod(frame, keys.size())
 	if keys[i] is Vector4:
@@ -225,6 +274,7 @@ func _hands(anim: String, frame: int) -> void:
 		_grip[1] = Vector2(pair.z, pair.w) * s
 	else:
 		_grip[0] = keys[i]
+		_grip[1] = measured[1] if measured.size() > 1 else _grip[0] + Vector2(-14.0, 6.0)
 
 
 func sample(move: Dictionary, t: float, anim: String, frame: int, stage: int, time: float, lifting: bool = false) -> void:
@@ -247,23 +297,25 @@ func sample(move: Dictionary, t: float, anim: String, frame: int, stage: int, ti
 	drive = 0.0
 	_active.fill(false)
 	_hands(anim, frame)
-	_two_handed = not _stowed and anim == "run" and RUN_SUPPORT.has(_id)
+	_two_handed = not _short and not _stowed and anim == "run" and RUN_SUPPORT.has(_id)
 	if _two_handed:
 		_grip[1] = RUN_SUPPORT[_id][posmod(frame, 6)]
-	elif anim == "jump" and frame == 1 and JUMP_SUPPORT.has(_id):
+	elif not _short and not _stowed and anim == "run" and _grip[0].distance_to(_grip[1]) > 12.0:
+		_two_handed = true
+	elif not _short and anim == "jump" and frame == 1 and JUMP_SUPPORT.has(_id):
 		_two_handed = true
 		_grip[1] = JUMP_SUPPORT[_id]
-	elif anim == "land" and frame == 0 and _id in ["gavin", "isaiah"]:
+	elif not _short and anim == "land" and frame == 0 and _id in ["gavin", "isaiah"]:
 		_two_handed = true
 		_grip[1] = Vector2(-6, _grip[0].y)
-	elif lifting and frame == 0:
+	elif not _short and lifting and frame == 0:
 		if anim == "land" and _id == "logan":
 			# The lower palm takes the catch. His upper fist carries in normal landings.
 			_grip[0] = Vector2(19,-7)
 		elif anim == "throw_u" and _id == "kyle":
 			_two_handed = true
 			_grip[1] = Vector2(10,-26)
-	if _dual and anim == "hold" and move_id == "weapon_light2":
+	if is_dual_swords() and anim == "hold" and move_id == "weapon_light2":
 		_grip.reverse()
 	if _stowed:
 		return
@@ -279,8 +331,8 @@ func sample(move: Dictionary, t: float, anim: String, frame: int, stage: int, ti
 	elif anim == "idle":
 		lean = 0.02 if _id == "gavin" else -0.026
 	_angle[0] = guard
-	_tip[0] = SWORD_REACH if _dual else _length * (0.40 if carrying else 0.45)
-	_tip[1] = SWORD_REACH
+	_tip[0] = _short_reach() if _short else _length * (0.40 if carrying else 0.45)
+	_tip[1] = _short_reach()
 	if _dual:
 		_sword_guard(anim, frame)
 	elif _two_handed:
@@ -290,12 +342,12 @@ func sample(move: Dictionary, t: float, anim: String, frame: int, stage: int, ti
 	elif anim == "jump" and frame == 0:
 		_angle[0] = 0.28
 		_tip[0] = _length * 0.28
-	elif anim == "crouch" or anim == "block":
+	elif not _short and (anim == "crouch" or anim == "block"):
 		_tip[0] = maxf(_tip[0], _length + _grip[0].y + 7.0)
 	if lifting and ((anim in ["throw_u", "land"] and frame == 0) or (anim == "light_down" and frame == 3)):
 		_angle[0] = 0.0
 		_angle[1] = PI
-		if not _dual:
+		if not _short:
 			_tip[0] = _length * 0.5
 	if _action == "":
 		return
@@ -358,15 +410,23 @@ func sample(move: Dictionary, t: float, anim: String, frame: int, stage: int, ti
 		var windup := lerp_angle(float(_angle[i]), end - swing, load_up)
 		var cutting := lerp_angle(windup, end - 0.24 * swing, release) + swing * 0.48 * follow
 		_angle[i] = lerp_angle(cutting, float(_angle[i]), recovery)
-		if not _dual:
+		if not _short:
 			# Feed the shaft through the palm for reach. The butt retreats by
 			# the same amount, so the bamboo never changes length.
 			_tip[i] = lerpf(float(_tip[i]), clampf(aim.length(), _length * 0.25, _length * 0.91), release * (1.0 - recovery))
 		_active[i] = t >= first - 3.0 and t <= last + 2.0
 	if _dual:
 		_sword_clearance(anim, frame)
-	else:
+	elif not _short:
 		_staff_clearance(anim, frame)
+
+
+func _short_reach() -> float:
+	if _weapon_id == "batons":
+		return 43.0
+	if _weapon_id == "practice_sword":
+		return 70.0
+	return SWORD_REACH
 
 
 func _sword_clearance(anim: String, frame: int) -> void:
@@ -394,7 +454,7 @@ func _sword_clearance(anim: String, frame: int) -> void:
 	for i in 2:
 		var offset: Vector2 = _grip[1 - i] - _grip[i]
 		var span := offset.length()
-		if span > SWORD_REACH + 7.0 or span < 1.0:
+		if span > _short_reach() + 7.0 or span < 1.0:
 			continue
 		var bearing := offset.angle()
 		var gap := asin(minf(11.0 / span, 1.0))
@@ -483,7 +543,11 @@ func present(body: Transform2D, pose: Dictionary, ppu: float, origin: Vector2, f
 			_grip[1] = knot + Vector2(-2.0, 3.0)
 			_angle[0] = PI - 0.19
 			_angle[1] = PI - 0.36
-			_tip.fill(SWORD_REACH)
+			_tip.fill(_short_reach())
+		elif _short:
+			_grip[0] = knot + Vector2(0.0, -3.0)
+			_angle[0] = PI - 0.24
+			_tip[0] = _short_reach()
 		else:
 			_grip[0] = knot
 			_angle[0] = -0.24
@@ -537,8 +601,11 @@ func pickup_from(ground_local: Vector2, progress: float) -> void:
 			var side := 1.0 if i == 0 else -1.0
 			at = start + Vector2(19.0 * side, -48.0)
 			angle = PI * 0.5 + side * 0.17
-		else:
-			_tip[i] = lerpf(BAMBOO_LENGTH * 0.5, _tip[i], weight)
+		elif not _short:
+			_tip[i] = lerpf((_length if not _weapon_id.is_empty() else BAMBOO_LENGTH) * 0.5, _tip[i], weight)
+		if _weapon_id == "batons":
+			at = start + Vector2(8.0 * (1.0 if i == 0 else -1.0), -5.0 - i * 5.0)
+			angle = 0.08 * (1.0 if i == 0 else -1.0)
 		# Clear the floor before turning the points into a low landing pose.
 		var lift := minf(20.0, absf(_grip[i].y) * 0.19)
 		if _dual:
@@ -555,12 +622,12 @@ func _draw() -> void:
 		_draw_trail(i)
 	for i in range(1 if _dual else 0, -1, -1):
 		draw_set_transform(_grip[i], _angle[i])
-		if _dual and _stowed and _pickup_weight >= 1.0:
-			_sword(self, true)
-		elif not _dual and _pickup_weight < 1.0:
-			_bamboo(self, _id, lerpf(BAMBOO_LENGTH, _length, _pickup_weight), _tip[i], _pickup_weight)
+		if is_dual_swords() and _stowed and _pickup_weight >= 1.0:
+			_sword(self, true, false, _skin)
+		elif not _short and _pickup_weight < 1.0:
+			_bamboo(self, _id, lerpf(BAMBOO_LENGTH if _weapon_id.is_empty() else _length, _length, _pickup_weight), _tip[i], _pickup_weight, _skin, _weapon_id)
 		else:
-			draw_piece(self, _id, _tip[i], _pickup_weight == 0.0)
+			draw_piece(self, _id, _tip[i], _pickup_weight == 0.0, _gear)
 	if not _stowed and not _far_side and _pickup_weight >= 1.0 and _pose.has("rect"):
 		draw_set_transform(Vector2.ZERO)
 		for i in (2 if _dual or _two_handed else 1):
@@ -585,6 +652,8 @@ func _draw_trail(i: int) -> void:
 		return
 	var inv := transform.affine_inverse()
 	var tint := STEEL if _dual else (GOLD if _id == "kyle" else Color("#f5d19a"))
+	if not _skin.is_empty():
+		tint = Skins.palette(_skin).light
 	var points := PackedVector2Array()
 	var colors := PackedColorArray()
 	# Round the corners of sparse 60 Hz samples. Never draw a straight chord
@@ -613,20 +682,26 @@ func _draw_trail(i: int) -> void:
 
 # Shared with the ground pickup. The caller sets the local transform at
 # the handle center, with +X along the weapon toward the striking end.
-static func draw_piece(ci: CanvasItem, id: String, tip: float = -1.0, buried: bool = false) -> void:
-	if id == "kaden":
-		_sword(ci, false, buried)
+static func draw_piece(ci: CanvasItem, id: String, tip: float = -1.0, buried: bool = false, gear: Dictionary = {}) -> void:
+	var kind := str(gear.get("weapon", ""))
+	var skin := Skins.valid_skin(gear.get("skin", ""))
+	if kind == "batons":
+		_baton(ci, skin)
+	elif kind == "practice_sword":
+		_practice_sword(ci, skin)
+	elif id == "kaden" and not WEAPON_LENGTHS.has(kind):
+		_sword(ci, false, buried, skin)
 	else:
-		var length := float(LENGTH.get(id, BAMBOO_LENGTH))
+		var length := float(WEAPON_LENGTHS.get(kind, LENGTH.get(id, BAMBOO_LENGTH)))
 		var ground_staff := tip < 0.0 and length == BAMBOO_LENGTH
-		_bamboo(ci, id, length, length * 0.5 if tip < 0.0 else tip, 0.0 if ground_staff else 1.0)
+		_bamboo(ci, id, length, length * 0.5 if tip < 0.0 else tip, 0.0 if ground_staff else 1.0, skin, kind)
 
 
 static func _bar(ci: CanvasItem, x0: float, x1: float, y: float, col: Color, width: float, thickness: float = 1.0) -> void:
 	ci.draw_line(Vector2(x0,y * thickness), Vector2(x1,y * thickness), col, width * thickness, true)
 
 
-static func _bamboo(ci: CanvasItem, id: String, length: float, finish: float, weight: float = 1.0) -> void:
+static func _bamboo(ci: CanvasItem, id: String, length: float, finish: float, weight: float = 1.0, skin: String = "", kind: String = "") -> void:
 	var start := finish - length
 	# Match the diameter of the painted carry poses. Every dropped staff
 	# has the same dimensions until the fighter takes it in hand.
@@ -642,50 +717,82 @@ static func _bamboo(ci: CanvasItem, id: String, length: float, finish: float, we
 	if id == "kyle":
 		wood = wood.lerp(Color("#eda73c"), weight)
 		wrap = wrap.lerp(Color("#75322b"), weight)
+	if kind == "wood_staff":
+		wood = Color("#9f6940")
+		wrap = Color("#382a28")
+	elif kind == "reinforced":
+		wood = Color("#b49857")
+		gauge *= 1.22
+	var colors := Skins.palette(skin)
+	var shade := Color("#754127")
+	var light := Color("#ffe0a0")
+	var metal := GOLD
+	if not colors.is_empty():
+		wood = colors.base
+		wrap = colors.grip
+		shade = colors.shadow
+		light = colors.light
+		metal = colors.accent
 	_bar(ci, start, finish, 0, INK, 6.5, gauge)
-	_bar(ci, start, finish, 0, Color("#754127"), 4.8, gauge)
+	_bar(ci, start, finish, 0, shade, 4.8, gauge)
 	_bar(ci, start, finish, -0.55, wood, 3.5, gauge)
-	_bar(ci, start, finish, -1.4, Color("#ffe0a0"), 1.05, gauge)
+	_bar(ci, start, finish, -1.4, light, 1.05, gauge)
+	_material_marks(ci, start + 2.0, finish - 2.0, gauge * 2.0, skin, colors)
+	if kind == "wood_staff":
+		for j in 3:
+			var x := start + 13.0 + j * length * 0.29
+			ci.draw_polyline(PackedVector2Array([Vector2(x, 0.5 * gauge), Vector2(x + 8.0, 0), Vector2(x + 19.0, 0.8 * gauge)]), shade.lightened(0.12), 0.55, true)
 	# Raised bamboo joints with a narrow light-facing lip. The wrapping
 	# and fittings follow the wood as the fighter slides their grip.
 	var mid := start + length * 0.5
 	for side in [-1.0, 1.0]:
 		var end: float = mid + side * length * 0.5
 		var x: float = mid + side * 31.0
-		while absf(end - x) > 13.0 and absf(x - mid) < length * 0.5:
-			_bar(ci, x - 1.1, x + 1.1, 0, Color("#693e25"), 5.7, gauge)
-			_bar(ci, x - 0.4, x + 0.8, -0.5, Color("#f3bb6e"), 4.3, gauge)
+		while kind != "wood_staff" and absf(end - x) > 13.0 and absf(x - mid) < length * 0.5:
+			_bar(ci, x - 1.1, x + 1.1, 0, shade, 5.7, gauge)
+			_bar(ci, x - 0.4, x + 0.8, -0.5, wood.lightened(0.17), 4.3, gauge)
 			x += 29.0 * side
 		var inner: float = end - 11.0 * side
 		_bar(ci, inner, end, 0, INK, 7.5, gauge)
 		_bar(ci, inner + side, end - side, -0.5, wrap, 4.7, gauge)
-		_bar(ci, inner + side, end - side, -1.7, Color("#ac7962"), 0.85, gauge)
+		_bar(ci, inner + side, end - side, -1.7, wrap.lightened(0.3), 0.85, gauge)
 		for band in [2.4, 8.4]:
 			var bx: float = inner + band * side
-			_bar(ci, bx - 0.9, bx + 0.9, 0, Color("#c48a46"), 6.0, gauge)
-			_bar(ci, bx - 0.9, bx + 0.9, -1.2, Color("#ffe5a6"), 2.4, gauge)
+			_bar(ci, bx - 0.9, bx + 0.9, 0, metal.darkened(0.15), 6.0, gauge)
+			_bar(ci, bx - 0.9, bx + 0.9, -1.2, metal.lightened(0.35), 2.4, gauge)
+		if kind == "reinforced":
+			for band in [0.27, 0.67]:
+				var band_x: float = mid + side * length * 0.5 * band
+				_bar(ci, band_x - 2.0, band_x + 2.0, 0, INK, 7.5, gauge)
+				_bar(ci, band_x - 1.35, band_x + 1.35, -0.3, colors.get("accent", Color("#a5b1b6")), 5.9, gauge)
+				_bar(ci, band_x - 1.3, band_x + 1.3, -1.8, Color("#eef2e4"), 1.2, gauge)
 	_bar(ci, mid - 20.0, mid + 20.0, 0, INK, 6.8, gauge)
 	_bar(ci, mid - 19.0, mid + 19.0, -0.25, wrap, 4.7, gauge)
 	for j in range(-4, 5):
 		var x := mid + j * 4.0
-		ci.draw_line(Vector2(x-1.0,2 * gauge), Vector2(x+1.0,-2 * gauge), Color("#996852"), 0.95 * gauge, true)
+		ci.draw_line(Vector2(x-1.0,2 * gauge), Vector2(x+1.0,-2 * gauge), wrap.lightened(0.3), 0.95 * gauge, true)
 	for x in [mid - 19.0, mid + 19.0]:
-		_bar(ci, x - 0.8, x + 0.8, -0.3, GOLD, 5.2, gauge)
+		_bar(ci, x - 0.8, x + 0.8, -0.3, metal, 5.2, gauge)
 
 
-static func _sword(ci: CanvasItem, sheathed: bool = false, buried: bool = false) -> void:
+static func _sword(ci: CanvasItem, sheathed: bool = false, buried: bool = false, skin: String = "") -> void:
+	var colors := Skins.palette(skin)
+	var steel: Color = colors.get("base", Color("#8299af"))
+	var edge: Color = colors.get("light", Color("#edfaff"))
+	var metal: Color = colors.get("accent", Color("#e6a554"))
+	var cord: Color = colors.get("grip", Color("#702528"))
 	# Blackened tang, braided oxblood cord and a brass pommel.
 	_bar(ci, -14.0, 12.0, 0, INK, 6.2)
-	_bar(ci, -12.0, 10.0, -0.4, Color("#702528"), 3.8)
+	_bar(ci, -12.0, 10.0, -0.4, cord, 3.8)
 	for j in range(-3, 3):
 		var x := j * 3.2
-		ci.draw_line(Vector2(x-1.1,1.9), Vector2(x+1.1,-1.9), Color("#db5740"), 1.35, true)
+		ci.draw_line(Vector2(x-1.1,1.9), Vector2(x+1.1,-1.9), colors.get("accent", Color("#db5740")), 1.35, true)
 	_bar(ci, -14.0, -10.0, 0, INK, 7.7)
 	_bar(ci, -13.3, -10.9, 0, Color("#b36a34"), 6.1)
 	_bar(ci, -13.3, -10.9, -1.2, Color("#ffe39a"), 2.9)
 	if sheathed:
 		_bar(ci, 9.0, SWORD_REACH, 0, INK, 9.0)
-		_bar(ci, 10.0, SWORD_REACH - 1.0, -0.4, Color("#442126"), 6.0)
+		_bar(ci, 10.0, SWORD_REACH - 1.0, -0.4, colors.get("shadow", Color("#442126")), 6.0)
 		_bar(ci, 10.0, SWORD_REACH - 1.0, 1.8, Color("#a75538"), 1.1)
 		for x in [12.0, 17.0, 55.0, 58.0]:
 			_bar(ci, x - 0.8, x + 0.8, 0, Color("#d89a54"), 7.2)
@@ -697,13 +804,14 @@ static func _sword(ci: CanvasItem, sheathed: bool = false, buried: bool = false)
 		# Cut the existing bevel at floor level, keeping a flat visible edge.
 		blade[2] = Vector2(BURIED_REACH, -2.54)
 		blade[3] = Vector2(BURIED_REACH, 2.13)
-	ci.draw_colored_polygon(blade, Color("#edfaff"))
-	ci.draw_colored_polygon(PackedVector2Array([Vector2(12,-2.9), Vector2(46,-2.5), blade[2], Vector2(47,0.8), Vector2(12,1.6)]), Color("#8299af"))
+	ci.draw_colored_polygon(blade, edge)
+	ci.draw_colored_polygon(PackedVector2Array([Vector2(12,-2.9), Vector2(46,-2.5), blade[2], Vector2(47,0.8), Vector2(12,1.6)]), steel)
 	var bevel := PackedVector2Array([Vector2(13,-2.7), Vector2(46,-2.4), tip, Vector2(13,-0.2)])
 	if buried:
 		bevel.insert(2, blade[2])
-	ci.draw_colored_polygon(bevel, Color("#d3e4ed"))
-	ci.draw_line(Vector2(17,0), Vector2(44,-0.4), Color("#627b92"), 0.75, true)
+	ci.draw_colored_polygon(bevel, colors.get("light", Color("#d3e4ed")))
+	_material_marks(ci, 17.0, 43.0, 1.6, skin, colors)
+	ci.draw_line(Vector2(17,0), Vector2(44,-0.4), steel.darkened(0.16), 0.75, true)
 	ci.draw_line(Vector2(26,1.3), Vector2(31,-2.3), Color(1,1,1,0.62), 1.8, true)
 	if buried:
 		ci.draw_polyline(blade.slice(0, 3), Color("#364254"), 0.88, true)
@@ -715,8 +823,67 @@ static func _sword(ci: CanvasItem, sheathed: bool = false, buried: bool = false)
 	_bar(ci, 12.0, 15.3, -0.3, Color("#cd8b40"), 6.0)
 	_bar(ci, 12.0, 15.3, -2.1, Color("#ffe5ab"), 1.5)
 	var guard := PackedVector2Array([Vector2(8,-4),Vector2(10,-7),Vector2(13,-7),Vector2(12,-3),Vector2(12,3),Vector2(13,7),Vector2(10,7),Vector2(8,4),Vector2(8,-4)])
-	ci.draw_colored_polygon(guard, Color("#e6a554"))
+	ci.draw_colored_polygon(guard, metal)
 	ci.draw_polyline(guard, Color("#462516"), 1.0, true)
 	ci.draw_line(Vector2(9,-3.6), Vector2(10.8,-6.3), Color("#fff4ba"), 1.3, true)
 	ci.draw_circle(Vector2(10,0), 1.65, INK, true, -1.0, true)
 	ci.draw_circle(Vector2(10,-0.3), 0.9, Color("#fa6132"), true, -1.0, true)
+
+
+static func _material_marks(ci: CanvasItem, start: float, finish: float, half_width: float, skin: String, colors: Dictionary) -> void:
+	if colors.is_empty() or finish <= start:
+		return
+	var x := start
+	while x < finish - 3.0:
+		var col := Skins.surface(skin, 0.66, Vector2(x * 2.2, half_width * 2.2), colors)
+		ci.draw_line(Vector2(x, 0.15), Vector2(minf(x + 3.0, finish), -0.2), col, minf(half_width, 1.25), true)
+		x += 3.0
+	if skin == "marble" or skin == "obsidian":
+		x = start + 7.0
+		while x < finish - 6.0:
+			ci.draw_polyline(PackedVector2Array([Vector2(x - 2.0, -half_width), Vector2(x, -0.1), Vector2(x + 4.0, half_width)]), Color(colors.light if skin == "obsidian" else colors.shadow, 0.6), 0.55, true)
+			x += 25.0
+	elif skin == "blossom":
+		x = start + 9.0
+		while x < finish - 3.0:
+			for petal in 5:
+				ci.draw_circle(Vector2(x, 0) + Vector2.from_angle(petal * TAU / 5.0) * minf(0.9, half_width * 0.45), minf(0.8, half_width * 0.4), colors.light, true, -1.0, true)
+			x += 28.0
+
+
+static func _baton(ci: CanvasItem, skin: String) -> void:
+	var colors := Skins.palette(skin)
+	var wood: Color = colors.get("base", Color("#bd8b54"))
+	var shade: Color = colors.get("shadow", Color("#634029"))
+	var light: Color = colors.get("light", Color("#ead2a1"))
+	_bar(ci, -15, 43, 0, INK, 7.0)
+	_bar(ci, -14, 42, 0, shade, 5.5)
+	_bar(ci, -13, 42, -0.5, wood, 4.0)
+	_bar(ci, -12, 41, -1.7, light, 0.9)
+	_material_marks(ci, 12, 39, 1.5, skin, colors)
+	_bar(ci, -10, 9, 0, colors.get("grip", Color("#37373d")), 5.8)
+	for j in range(-3, 3):
+		ci.draw_line(Vector2(j * 3.0 - 1, 2.6), Vector2(j * 3.0 + 1, -2.6), colors.get("accent", Color("#ad8a66")), 0.8, true)
+	for x in [-12.0, 11.0, 40.0]:
+		_bar(ci, x - 0.8, x + 0.8, 0, colors.get("accent", Color("#d6b778")), 5.2)
+
+
+static func _practice_sword(ci: CanvasItem, skin: String) -> void:
+	var colors := Skins.palette(skin)
+	var wood: Color = colors.get("base", Color("#b47c43"))
+	var light: Color = colors.get("light", Color("#eed19b"))
+	var shade: Color = colors.get("shadow", Color("#65412b"))
+	var shape := PackedVector2Array([Vector2(10, -4.4), Vector2(49, -4.0), Vector2(66, -2.5), Vector2(70, -0.2), Vector2(67, 2.3), Vector2(48, 3.6), Vector2(10, 4.4)])
+	ci.draw_colored_polygon(shape, shade)
+	ci.draw_colored_polygon(PackedVector2Array([Vector2(11, -3.5), Vector2(49, -3.2), Vector2(66, -1.6), Vector2(69, -0.2), Vector2(48, 0.1), Vector2(11, 0.5)]), wood)
+	ci.draw_polyline(PackedVector2Array([Vector2(12, -3.7), Vector2(49, -3.4), Vector2(65, -2.0)]), light, 1.0, true)
+	_material_marks(ci, 16, 59, 2.1, skin, colors)
+	var outline := shape.duplicate()
+	outline.append(shape[0])
+	ci.draw_polyline(outline, INK, 1.0, true)
+	_bar(ci, -16, 10, 0, INK, 7.0)
+	_bar(ci, -15, 10, -0.3, colors.get("grip", Color("#3b302c")), 5.2)
+	for j in range(-4, 3):
+		ci.draw_line(Vector2(j * 3.1 - 1, 2.3), Vector2(j * 3.1 + 1, -2.3), colors.get("accent", Color("#bb9a70")), 0.9, true)
+	ci.draw_line(Vector2(10, -9), Vector2(10, 9), INK, 5.2, true)
+	ci.draw_line(Vector2(10, -8), Vector2(10, 8), colors.get("accent", Color("#9a6740")), 3.2, true)

@@ -4,11 +4,12 @@ extends Control
 ## corner knots, a second band, a moving light and finally the moving red and gold Mythical border.
 
 const Rarity = preload("res://UI/widgets/rarity.gd")
+const T = preload("res://UI/theme/ui_theme.gd")
 
 var rarity := "standard": set = set_rarity
 var width := 5.0
 var active := true
-var reduced_motion := false
+var reduced_motion := false: set = set_reduced_motion
 var _clock := 0.0
 
 
@@ -24,7 +25,13 @@ func set_rarity(v: String) -> void:
 
 
 func _is_animated() -> bool:
-	return not reduced_motion and (rarity == "mythical" or rarity == "legendary")
+	return not reduced_motion and not T.reduced_motion() and Rarity.animated(rarity)
+
+
+func set_reduced_motion(v: bool) -> void:
+	reduced_motion = v
+	set_process(_is_animated())
+	queue_redraw()
 
 
 func _process(delta: float) -> void:
@@ -34,19 +41,35 @@ func _process(delta: float) -> void:
 
 
 func _draw() -> void:
-	draw_frame(self, Rect2(Vector2.ZERO, size), rarity, width, _clock)
+	draw_frame(self, Rect2(Vector2.ZERO, size), rarity, width, 0.0 if reduced_motion else _clock)
 
 
 static func draw_frame(ci: CanvasItem, r: Rect2, id: String, w: float, clock: float) -> void:
+	if r.size.x <= w * 5.0 or r.size.y <= w * 5.0:
+		return
+	if T.reduced_motion() or bool(T.setting("reduce_flashing", false)):
+		clock = 0.0
 	var col := Rarity.color(id)
 	var tier := Rarity.tier(id)
 	var inner := r.grow(-w * 0.5)
 	match id:
-		"mythical":
-			_moving_border(ci, inner, w * 1.35, clock)
-			ci.draw_rect(r.grow(-w * 2.1), Color(Rarity.GOLD, 0.9), false, 1.5)
-			_corners(ci, r, w * 3.4, Rarity.GOLD, Rarity.RED)
-			_sparks(ci, r, clock)
+		"mythical", "celestial", "transcendent":
+			var second := Rarity.accent(id)
+			_moving_border(ci, inner, w * 1.35, clock, col, second)
+			ci.draw_rect(r.grow(-w * 2.1), Color(second, 0.9), false, 1.5)
+			_corners(ci, r.grow(-w * 2.0), w * 2.4, second, col)
+			if id == "celestial":
+				for side: float in [-1.0, 1.0]:
+					var at := r.get_center() + Vector2(side * (r.size.x * 0.5 - w * 2.5), 0)
+					ci.draw_line(at - Vector2(0, w * 3), at + Vector2(0, w * 3), col, 1.5, true)
+			elif id == "transcendent":
+				_dashed(ci, r.grow(-w * 3.0), Color(col, 0.6), 1.0, w * 2.0, w * 2.0)
+			if clock > 0.0:
+				_sparks(ci, r.grow(-w * 3.0), clock, col, second)
+			return
+		"shattered":
+			_dashed(ci, inner, col, w, w * 4.0, w * 2.0)
+			_cracks(ci, r, col, w * 1.3)
 			return
 		"cursed":
 			ci.draw_rect(inner, col, false, w)
@@ -55,12 +78,16 @@ static func draw_frame(ci: CanvasItem, r: Rect2, id: String, w: float, clock: fl
 		"weakened":
 			_dashed(ci, inner, col, w, w * 3.6, w * 1.6)
 			return
+		"worn":
+			ci.draw_rect(inner, col, false, w)
+			_dashed(ci, r.grow(-w * 1.8), Color(col, 0.45), 1.0, w * 3.0, w * 2.0)
+			return
 	ci.draw_rect(inner, col, false, w)
 	_dashed(ci, r.grow(-w * 1.9), Color(col, 0.75), maxf(1.0, w * 0.3), w * 1.7, w * 1.1)
-	if tier >= 4:
-		_corners(ci, r, w * (2.2 + 0.3 * float(tier - 4)), col, Color("0b090c"))
-	if tier >= 5:
-		ci.draw_rect(r.grow(w * 0.9), Color(col, 0.55), false, maxf(1.0, w * 0.35))
+	if tier >= Rarity.tier("rare"):
+		_corners(ci, r.grow(-w * 2.0), w * (2.2 + 0.3 * float(tier - Rarity.tier("rare"))), col, Color("0b090c"))
+	if tier >= Rarity.tier("epic"):
+		ci.draw_rect(r.grow(-w * 0.9), Color(col, 0.55), false, maxf(1.0, w * 0.35))
 	if id == "legendary":
 		var p := fmod(clock * 0.22, 1.0)
 		var at := _on_edge(inner, p)
@@ -81,13 +108,13 @@ static func _on_edge(r: Rect2, p: float) -> Vector2:
 	return Vector2(r.position.x, r.end.y - (d - r.size.x))
 
 
-static func _moving_border(ci: CanvasItem, r: Rect2, w: float, clock: float) -> void:
+static func _moving_border(ci: CanvasItem, r: Rect2, w: float, clock: float, first := Rarity.RED, second := Rarity.GOLD) -> void:
 	var n := 56
 	for i in n:
 		var a := float(i) / float(n)
 		var b := float(i + 1) / float(n)
 		var k := 0.5 + 0.5 * sin(a * TAU * 3.0 - clock * 3.6)
-		var c := Rarity.RED.lerp(Rarity.GOLD, k * k)
+		var c := first.lerp(second, k * k)
 		var pa := _on_edge(r, a)
 		var pb := _on_edge(r, b)
 		if absf(pa.x - pb.x) > 0.5 and absf(pa.y - pb.y) > 0.5:
@@ -97,7 +124,7 @@ static func _moving_border(ci: CanvasItem, r: Rect2, w: float, clock: float) -> 
 		else:
 			ci.draw_line(pa, pb, c, w)
 	for c: Vector2 in [r.position, Vector2(r.end.x, r.position.y), r.end, Vector2(r.position.x, r.end.y)]:
-		ci.draw_rect(Rect2(c - Vector2(w, w) * 0.5, Vector2(w, w)), Rarity.GOLD)
+		ci.draw_rect(Rect2(c - Vector2(w, w) * 0.5, Vector2(w, w)), second)
 
 
 static func _dashed(ci: CanvasItem, r: Rect2, col: Color, w: float, dash: float, gap: float) -> void:
@@ -134,9 +161,12 @@ static func _cracks(ci: CanvasItem, r: Rect2, col: Color, w: float) -> void:
 		ci.draw_polyline(line, col, maxf(1.0, w * 0.45), true)
 
 
-static func _sparks(ci: CanvasItem, r: Rect2, clock: float) -> void:
-	for i in 14:
+static func _sparks(ci: CanvasItem, r: Rect2, clock: float, first := Rarity.GOLD, second := Rarity.RED) -> void:
+	var settings := T._settings()
+	var count := roundi(10.0 * float(settings.call("particle_scale"))) if settings != null and settings.has_method("particle_scale") else 10
+	for i in mini(14, count):
 		var h := absf(fmod(sin(float(i) * 78.233) * 43758.5453, 1.0))
 		var life := fmod(clock * (0.3 + 0.25 * h) + h * 5.0, 1.0)
 		var p := _on_edge(r, h + float(i) * 0.071) + Vector2(sin(clock * 2.0 + float(i)) * 3.0, -life * 26.0)
-		ci.draw_circle(p, 1.7 * (1.0 - 0.6 * life), Color(Rarity.GOLD.lerp(Rarity.RED, life), sin(life * PI)))
+		p = p.clamp(r.position, r.end)
+		ci.draw_circle(p, 1.7 * (1.0 - 0.6 * life), Color(first.lerp(second, life), sin(life * PI)))

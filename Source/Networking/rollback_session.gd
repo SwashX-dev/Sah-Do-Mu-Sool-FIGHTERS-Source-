@@ -25,7 +25,7 @@ const BUTTONS := C.IN_JUMP | C.IN_LIGHT | C.IN_HEAVY | C.IN_SPECIAL | C.IN_GRAB 
 ## Confirm one-shot cues before presentation. The live HUD and timed effects read
 ## the predicted state directly, so they can also rewind and resume mid-effect.
 const HELD_EVENTS: Array[int] = [C.Ev.KO, C.Ev.GAME_SET, C.Ev.WEAPON_SPAWN, C.Ev.PICKUP, C.Ev.DISCARD,
-	C.Ev.ULTIMATE, C.Ev.ULT_IMPACT, C.Ev.MARK, C.Ev.MARK_USED]
+	C.Ev.ULTIMATE, C.Ev.ULT_IMPACT, C.Ev.MARK, C.Ev.MARK_USED, C.Ev.WEAPON_BREAK]
 
 enum Peer { WAITING, OK, INTERRUPTED, LOST, LEFT, FORFEIT }
 
@@ -80,6 +80,7 @@ var _held := {} ## tick -> events waiting for confirmation
 var _held_done := -1
 var _log: Array = [] ## [tick, event] already handed out, for matching after a rollback
 var _resync_req := 0
+var _resync_serial := 0
 var _resync_at := -100000
 var _served_at := -100000
 var _served := 0
@@ -103,6 +104,35 @@ func start(sim: RefCounted, cfg: Dictionary) -> void:
 	_sim = sim
 	_rules = Proto.clean_settings(cfg, {}, PackedStringArray())
 	tick = 0
+	running = false
+	finished = false
+	desynced = false
+	failed = false
+	peer_state = Peer.WAITING
+	_peer_ready = false
+	_dirty = -1
+	_since_skip = 0
+	_stall_ticks = 0
+	_recent_rollback = 0
+	_recent_at = 0
+	_checks.clear()
+	_remote_checks.clear()
+	_checked_to = -1
+	_sent_check = -1
+	_events.clear()
+	_held.clear()
+	_held_done = -1
+	_log.clear()
+	_resync_req = 0
+	_resync_serial = 0
+	_resync_at = -100000
+	_served_at = -100000
+	_served = 0
+	_delay_votes = 0
+	_hello_at = -100000
+	_carry = 0
+	for key: String in stats:
+		stats[key] = 0
 	_inputs.clear()
 	_used.clear()
 	_states.clear()
@@ -119,6 +149,8 @@ func start(sim: RefCounted, cfg: Dictionary) -> void:
 		_last[p] = -1
 		_acked[p] = -1
 		_remote_tick[p] = 0
+		_remote_adv[p] = 0.0
+		_local_adv[p] = 0.0
 	_states.resize(MAX_ROLLBACK + CHECK_EVERY * 2)
 	if adaptive_delay:
 		delay = _wanted_delay()
@@ -495,7 +527,9 @@ func _exchange_checks() -> void:
 				failed = true
 				return
 			_resync_at = now
-			_resync_req = (_resync_req % 65000) + 1
+			if _resync_req == 0:
+				_resync_serial = (_resync_serial % 65000) + 1
+				_resync_req = _resync_serial
 			send_reliable.call({"t": "resync", "mid": match_id, "req": _resync_req})
 	elif desynced and is_host and _served > 0 and _checked_to >= 0 and clock.call() - _served_at > 1500:
 		desynced = false

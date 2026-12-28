@@ -37,6 +37,8 @@ func _initialize() -> void:
 		if a == "sim=fake":
 			use_real = false
 	print("INFO simulation: %s" % ("match_sim.gd" if use_real else "fake_sim.gd"))
+	if only in [-1, 0]:
+		run_restart()
 	var cases := [
 		{"name": "ideal", "lat": 0, "jit": 0, "loss": 0.0},
 		{"name": "lan, unarmed", "lat": 2, "jit": 1, "loss": 0.0, "arena": "summit", "ids": ["isaiah", "kaden"], "weapons": false},
@@ -56,6 +58,28 @@ func _initialize() -> void:
 		run_mixed_duel()
 	print("RESULT %s" % ("PASS" if fails == 0 else "FAIL"))
 	quit(1 if fails > 0 else 0)
+
+
+func run_restart() -> void:
+	var cfg := make_cfg(991)
+	var sim := Fake.new()
+	sim.setup(cfg, [{}, {}] as Array[Dictionary], {})
+	var session := Rollback.new()
+	session.configure(91, 0, 2, true)
+	session.start(sim, cfg)
+	session._peer_ready = true
+	session._store(0, 0, C.IN_LIGHT)
+	session._events.append([C.Ev.PICKUP, 0, 0, 0, 0, 0, 0])
+	session._checks[30] = 42
+	session.stats.checks = 9
+	session.failed = true
+	session.desynced = true
+	session.finish()
+	session.configure(92, 0, 2, true)
+	session.start(sim, cfg)
+	check(session.tick == 0 and session.running and not session.finished and not session.failed and not session.desynced
+		and not session._peer_ready and session._last[0] == -1 and session._checks.is_empty()
+		and session.poll_events().is_empty() and session.stats.checks == 0, "1v1 session restart clears prior match state")
 
 
 func make_sim(cfg: Dictionary) -> RefCounted:

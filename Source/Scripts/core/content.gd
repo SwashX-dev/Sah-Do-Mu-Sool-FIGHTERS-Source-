@@ -12,6 +12,8 @@ const ARENA_HASH_KEYS: PackedStringArray = ["id", "solids", "platforms", "ledges
 var errors: PackedStringArray = []
 var curves: Dictionary = {}
 var damping: Dictionary = {}
+var weapons: Dictionary = {}
+var shop: Dictionary = {}
 var _characters: Dictionary = {}
 var _character_ids: PackedStringArray = []
 var _character_dirs: Dictionary = {}
@@ -41,6 +43,8 @@ func reload() -> void:
 	_cache = {}
 	_hash = ""
 	curves = read_json("res://Data/stat_curves.json")
+	weapons = read_json("res://Data/weapons.json")
+	shop = read_json("res://Data/shop.json") if FileAccess.file_exists("res://Data/shop.json") else {}
 	var rar := read_json("res://Data/rarities.json")
 	damping = rar.get("damping", {})
 	for r: Dictionary in rar.get("rarities", []):
@@ -66,8 +70,9 @@ func game_version() -> String: return str(ProjectSettings.get_setting("applicati
 
 
 ## The only entry point for compiled loadouts. The result is shared and must be treated as read-only.
-func loadout(char_id: String, rarity_id: String, balanced: bool) -> Dictionary:
-	var key := "%s|%s|%d" % [char_id, rarity_id, int(balanced)]
+func loadout(char_id: String, rarity_id: String, balanced: bool, gear: Dictionary = {}, bonuses: bool = true) -> Dictionary:
+	var selection := Loadout.normalize_gear(char_id, gear, shop)
+	var key := "%s|%s|%d|%d|%s" % [char_id, rarity_id, int(balanced), int(bonuses), canonical(selection)]
 	if _cache.has(key):
 		return _cache[key]
 	if not _characters.has(char_id):
@@ -76,7 +81,7 @@ func loadout(char_id: String, rarity_id: String, balanced: bool) -> Dictionary:
 	if not _rarities.has(rarity_id):
 		push_error("Content.loadout: unknown rarity '%s'" % rarity_id)
 		return {}
-	var l := Loadout.compile(_characters[char_id], _rarities[rarity_id], damping, curves, balanced)
+	var l := Loadout.compile(_characters[char_id], _rarities[rarity_id], damping, curves, balanced, selection, bonuses, weapons, shop)
 	_cache[key] = l
 	return l
 
@@ -85,14 +90,21 @@ func loadout(char_id: String, rarity_id: String, balanced: bool) -> Dictionary:
 func loadouts_for(cfg: Dictionary) -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
 	for pl: Dictionary in cfg.get("players", []):
-		out.append(loadout(pl["char"], pl.get("rarity", "standard"), bool(cfg.get("balanced", false))))
+		var gear: Variant = pl.get("gear", {})
+		out.append(loadout(pl["char"], pl.get("rarity", "standard"), bool(cfg.get("balanced", false)),
+			gear if gear is Dictionary else {}, bool(cfg.get("bonuses", true))))
 	return out
 
 
 ## Same value on every platform for the same gameplay data. Text, colours and scenery are not part of it.
 func content_hash() -> String:
 	if _hash == "":
-		var parts := PackedStringArray([canonical(curves), canonical(damping)])
+		var parts := PackedStringArray([canonical(curves), canonical(damping), canonical(weapons.get("defaults", {}))])
+		for w: Dictionary in weapons.get("weapons", []):
+			parts.append(canonical(_subset(w, ["id", "kind", "kit", "shop", "duration_seconds", "damage_pct", "launch_pct", "rate_pct", "reach_pct"])))
+		for item: Dictionary in shop.get("items", []):
+			if item.get("category", "") in ["outfit", "style", "attribute"]:
+				parts.append(canonical(_subset(item, ["id", "category", "eligible", "stat", "percent", "stats"])))
 		for id in _rarity_ids:
 			parts.append("%s=%s" % [id, canonical(_rarities[id].get("multiplier", 1))])
 		for id in _character_ids:

@@ -11,24 +11,29 @@ const STOCKS: Array = [1, 2, 3, 4, 5]
 const TIMES: Array = [0, 180, 300, 420, 480, 600]
 const LEVELS: Array = ["easy", "normal", "hard", "expert", "nightmare"]
 const WEAPON_INTERVALS := [0, 10, 20, 30] # Off is a switch, not a zero-second respawn.
+const PAGE_SIZE := 4
 
 var mode := "solo"
 var focus := 0
 var _arenas: PackedStringArray = []
 var _v := {"arena": "dojo", "stocks": 3, "time": 420, "balanced": false, "difficulty": "normal",
-	"weapons": true, "weapon_interval": 20}
+	"weapons": true, "weapon_interval": 20, "ultimates": true, "bonuses": true, "friendly_fire": false}
 var _rows: Array[String] = []
 var _hover := -1
+var _page := 0
 
 
 func setup(m: String, args: Dictionary) -> void:
 	mode = m
-	_arenas = Kit.content().call("arena_ids")
+	# A copy: packed arrays are shared, and Random belongs to this screen only.
+	_arenas = (Kit.content().call("arena_ids") as PackedStringArray).duplicate()
+	if mode != "online":
+		_arenas.append("random")
 	if not _arenas.is_empty() and not _arenas.has(_v["arena"]):
 		_v["arena"] = _arenas[0]
 	_v["difficulty"] = str(args.get("difficulty", "normal"))
 	apply(args.get("settings", {}))
-	_rows = ["arena"]
+	_rows.assign(["weapons", "arena"] if mode != "online" else ["arena"])
 	if mode == "solo":
 		_rows.append("difficulty")
 	if mode != "training":
@@ -37,10 +42,11 @@ func setup(m: String, args: Dictionary) -> void:
 		_v["time"] = 0
 	_rows.append("balanced")
 	if mode != "online":
-		_rows.append_array(["weapons", "start"])
+		_rows.append_array(["bonuses", "ultimates", "weapon_interval", "start"])
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	mouse_default_cursor_shape = Control.CURSOR_ARROW
-	focus = _rows.size() - 1 if mode != "online" else 0
+	focus = 0
+	_reveal_arena()
 
 
 func values() -> Dictionary:
@@ -51,6 +57,9 @@ func apply(s: Dictionary) -> void:
 	for k: String in _v:
 		if s.has(k):
 			_v[k] = int(s[k]) if k in ["stocks", "time", "weapon_interval"] else s[k]
+	if not _arenas.is_empty() and not _arenas.has(str(_v["arena"])):
+		_v["arena"] = _arenas[0]
+	_reveal_arena()
 	queue_redraw()
 
 
@@ -69,23 +78,33 @@ func summary() -> String:
 
 func _text(k: String) -> String:
 	match k:
-		"arena": return str((Kit.content().call("arena", _v["arena"]) as Dictionary).get("name", str(_v["arena"]).capitalize()))
+		"arena": return "Random arena" if _v["arena"] == "random" else str((Kit.content().call("arena", _v["arena"]) as Dictionary).get("name", str(_v["arena"]).capitalize()))
 		"stocks": return str(_v["stocks"])
 		"time": return "No time limit" if int(_v["time"]) == 0 else Kit.clock(int(_v["time"]))
 		"balanced": return "On" if _v["balanced"] else "Off"
-		"weapons": return "%d s" % _v["weapon_interval"] if _v["weapons"] else "Off"
+		"bonuses", "ultimates": return "On" if _v[k] else "Off"
+		"weapons": return "On" if _v["weapons"] else "Off · all fighters"
+		"weapon_interval": return "%d s" % _v["weapon_interval"] if _v["weapons"] else "Disabled"
 		"difficulty": return str(_v["difficulty"]).capitalize()
 	return ""
 
 
 func command(action: String) -> void:
+	if _rows.is_empty():
+		return
 	match action:
 		"up", "down":
 			focus = posmod(focus + (1 if action == "down" else -1), _rows.size())
 			Kit.ui_sound(&"move")
 		"left": _change(_rows[focus], -1)
 		"right": _change(_rows[focus], 1)
-		"accept": start_pressed.emit()
+		"accept":
+			if _rows[focus] == "start":
+				start_pressed.emit()
+			else:
+				_change(_rows[focus], 1)
+		"page_prev": _turn_page(-1)
+		"page_next": _turn_page(1)
 	queue_redraw()
 
 
@@ -97,14 +116,14 @@ func _change(k: String, dir: int) -> void:
 		"stocks": _v[k] = STOCKS[posmod(STOCKS.find(_v[k]) + dir, STOCKS.size())]
 		"time": _v[k] = TIMES[posmod(maxi(0, TIMES.find(_v[k])) + dir, TIMES.size())]
 		"difficulty": _v[k] = LEVELS[posmod(LEVELS.find(_v[k]) + dir, LEVELS.size())]
-		"balanced": _v[k] = not _v[k]
-		"weapons":
-			var current := int(_v["weapon_interval"]) if _v["weapons"] else 0
-			var seconds := int(WEAPON_INTERVALS[posmod(WEAPON_INTERVALS.find(current) + dir, WEAPON_INTERVALS.size())])
-			_v["weapons"] = seconds > 0
-			if seconds > 0:
-				_v["weapon_interval"] = seconds
+		"balanced", "bonuses", "ultimates", "weapons": _v[k] = not _v[k]
+		"weapon_interval":
+			if not _v["weapons"]:
+				return
+			var options := [10, 20, 30]
+			_v[k] = options[posmod(options.find(int(_v[k])) + dir, options.size())]
 		_: return
+	_reveal_arena()
 	Kit.ui_sound(&"move")
 	changed.emit()
 	queue_redraw()
@@ -127,16 +146,36 @@ func _row_rect(i: int) -> Rect2:
 
 func _arena_rect(i: int) -> Rect2:
 	var full := size.x - _list_rect().size.x - 48.0 - 64.0 - 48.0
-	var n := maxi(1, _arenas.size())
-	var sel := maxi(0, _arenas.find(_v["arena"]))
+	if i / PAGE_SIZE != _page or i < 0 or i >= _arenas.size():
+		return Rect2()
+	var n := mini(PAGE_SIZE, _arenas.size() - _page * PAGE_SIZE)
 	var gap := 12.0
-	# The chosen arena opens wide, the others stay as narrow strips.
-	var thin := clampf((full * 0.42 - gap * float(n)) / float(maxi(1, n - 1)), 40.0, 150.0)
-	var wide := full - (thin + gap) * float(n - 1)
-	var x := 48.0
-	for k in i:
-		x += (wide if k == sel else thin) + gap
-	return Rect2(x, 28.0, wide if i == sel else thin, size.y - 52.0)
+	var width := maxf(24.0, (full - gap * float(n - 1)) / float(n))
+	return Rect2(48.0 + (width + gap) * float(i % PAGE_SIZE), 28.0, width, size.y - 124.0)
+
+
+func page_count() -> int:
+	return maxi(1, ceili(float(_arenas.size()) / PAGE_SIZE))
+
+
+func _reveal_arena() -> void:
+	_page = maxi(0, _arenas.find(str(_v["arena"]))) / PAGE_SIZE
+
+
+func _turn_page(dir: int) -> void:
+	if _arenas.is_empty():
+		return
+	_page = posmod(_page + dir, page_count())
+	_v["arena"] = _arenas[_page * PAGE_SIZE]
+	focus = _rows.find("arena")
+	Kit.ui_sound(&"move")
+	changed.emit()
+	queue_redraw()
+
+
+func _page_rect(next: bool) -> Rect2:
+	var end := _list_rect().position.x - 64.0
+	return Rect2(end - 100.0 if next else 48.0, size.y - 76.0, 100.0, 48.0)
 
 
 func _gui_input(e: InputEvent) -> void:
@@ -150,9 +189,15 @@ func _gui_input(e: InputEvent) -> void:
 	var b := e as InputEventMouseButton
 	if b == null or not b.pressed or b.button_index != MOUSE_BUTTON_LEFT:
 		return
+	for next: bool in [false, true]:
+		if _page_rect(next).has_point(b.position):
+			_turn_page(1 if next else -1)
+			accept_event()
+			return
 	for i in _arenas.size():
 		if _arena_rect(i).has_point(b.position) and _v["arena"] != _arenas[i]:
 			_v["arena"] = _arenas[i]
+			focus = _rows.find("arena")
 			Kit.ui_sound(&"move")
 			changed.emit()
 	for i in _rows.size():
@@ -171,9 +216,16 @@ func _draw() -> void:
 		return
 	draw_rect(Rect2(Vector2.ZERO, size), T.INK_2)
 	T.draw_double(self, Vector2(0, 2), Vector2(size.x, 2), Color(T.PAPER, 0.35), -8.0)
-	for i in _arenas.size():
+	for i in range(_page * PAGE_SIZE, mini(_arenas.size(), (_page + 1) * PAGE_SIZE)):
 		_draw_arena(i)
-	var labels := {"arena": "Arena", "difficulty": "Difficulty", "stocks": "Stocks", "time": "Time", "balanced": "Balanced stats", "weapons": "Weapon spawns"}
+	for next: bool in [false, true]:
+		var r := _page_rect(next)
+		draw_rect(r, T.INK_4)
+		Kit.text_c(self, T.font(&"display"), r.get_center(), "Next >" if next else "< Prev", 25, T.PAPER)
+	var center := Vector2((_page_rect(false).end.x + _page_rect(true).position.x) * 0.5, size.y - 52.0)
+	var pages := "Arenas %d–%d / %d · Page %d/%d" % [_page * PAGE_SIZE + 1, mini(_arenas.size(), (_page + 1) * PAGE_SIZE), _arenas.size(), _page + 1, page_count()]
+	Kit.text_c(self, T.font(&"num"), center, pages, Kit.fit_px(T.font(&"num"), pages, 24, _page_rect(true).position.x - _page_rect(false).end.x - 16.0), T.PAPER_DIM)
+	var labels := {"arena": "Arena", "difficulty": "Difficulty", "stocks": "Stocks", "time": "Time", "balanced": "Base rarity stats", "bonuses": "Gear bonuses", "ultimates": "Ultimates", "weapons": "Weapons (all)", "weapon_interval": "Spawn interval"}
 	for i in _rows.size():
 		var r := _row_rect(i)
 		var on := i == focus
@@ -217,6 +269,8 @@ func _draw_arena(i: int) -> void:
 	var on: bool = id == _v["arena"]
 	var a: Dictionary = Kit.content().call("arena", id)
 	draw_rect(r, Color("1a1216"))
+	if id == "random":
+		Kit.text_c(self, T.font(&"poster"), r.get_center() - Vector2(0, 24), "?", 100, T.PAPER)
 	var dir := str(Kit.content().call("arena_dir", id))
 	var thumbnail := T.art(dir.path_join(str(a["thumbnail"]))) if a.has("thumbnail") else null
 	var drew := thumbnail != null
@@ -230,8 +284,8 @@ func _draw_arena(i: int) -> void:
 			if tex != null:
 				_draw_art(tex, r, on)
 				drew = true
-	# The platform layout, to scale. Useful with artwork too, so it always shows for the chosen arena.
-	if on or not drew:
+	# The platform layout, to scale. Painted thumbnails already show the real one.
+	if thumbnail == null and id != "random":
 		var blast: Array = a.get("camera", [-1100, -800, 1100, 400])
 		var span := float(blast[2]) - float(blast[0])
 		var k := minf(r.size.x * 0.96 / span, r.size.y * 0.7 / 800.0)
@@ -247,11 +301,11 @@ func _draw_arena(i: int) -> void:
 			var at := o + Vector2(float(p[0]), float(p[1])) * k
 			draw_line(at + Vector2(0, 2), at + Vector2(float(p[2]) * k, 2), Color(T.INK, 0.6), 6.0)
 			draw_line(at, at + Vector2(float(p[2]) * k, 0), col, 3.0)
+	draw_rect(Rect2(r.position.x, r.end.y - 58.0, r.size.x, 58.0), Color(T.INK, 0.86))
+	var f := T.font(&"display")
+	var name_text := "Random arena" if id == "random" else str(a.get("name", id.capitalize()))
+	draw_string(f, Vector2(r.position.x + 12.0, r.end.y - 19.0), name_text, HORIZONTAL_ALIGNMENT_LEFT, -1, Kit.fit_px(f, name_text, 32, r.size.x - 24.0), T.PAPER if on else T.PAPER_DIM)
 	if on:
-		draw_rect(Rect2(r.position.x, r.end.y - 58.0, r.size.x, 58.0), Color(T.INK, 0.86))
-		var f := T.font(&"display")
-		var name_text := str(a.get("name", id.capitalize()))
-		draw_string(f, Vector2(r.position.x + 18.0, r.end.y - 19.0), name_text, HORIZONTAL_ALIGNMENT_LEFT, -1, Kit.fit_px(f, name_text, 36, r.size.x - 36.0), T.PAPER)
 		draw_rect(r, T.PAPER, false, 3.0)
 	else:
 		draw_rect(r, T.LINE, false, 2.0)

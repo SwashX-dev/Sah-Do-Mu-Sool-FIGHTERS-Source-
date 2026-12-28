@@ -70,6 +70,20 @@ class Num:
 	var col: Color
 
 
+class Fragment:
+	extends RefCounted
+	var on := false
+	var pos := Vector2.ZERO
+	var vel := Vector2.ZERO
+	var size := Vector2.ONE
+	var angle := 0.0
+	var spin := 0.0
+	var t := 0.0
+	var life := 0.7
+	var metal := false
+	var color := Color.WHITE
+
+
 class Layer:
 	extends Node2D
 	var fx: Node2D
@@ -85,11 +99,13 @@ var layers: Array[Layer] = []
 var smears: Array[Smear] = []
 var trails: Dictionary = {}
 var nums: Array[Num] = []
+var fragments: Array[Fragment] = []
 ## Fighter positions this frame, so smears follow the body.
 var origins: Array[Vector2] = []
 var density := 1.0
 var flash_scale := 1.0
 var show_numbers := true
+var reduce_motion := false
 var dust_color := Color("#d9cfc0")
 var time_scale := 1.0
 var active_count := 0
@@ -112,10 +128,12 @@ func _init() -> void:
 			l.material = m
 		layers.append(l)
 		add_child(l)
-	for i in 10:
+	for i in 18:
 		smears.append(Smear.new())
-	for i in 12:
+	for i in 18:
 		nums.append(Num.new())
+	for i in 24:
+		fragments.append(Fragment.new())
 
 
 func apply_settings(settings: Node) -> void:
@@ -125,6 +143,7 @@ func apply_settings(settings: Node) -> void:
 	density = {"off": 0.0, "low": 0.4, "medium": 0.7}.get(q, 1.0)
 	flash_scale = 0.35 if settings.call(&"get_value", "reduce_flashing", false) else 1.0
 	show_numbers = bool(settings.call(&"get_value", "damage_numbers", true))
+	reduce_motion = bool(settings.call(&"get_value", "reduce_motion", false))
 
 
 func clear() -> void:
@@ -137,7 +156,10 @@ func clear() -> void:
 		s.on = false
 	for n in nums:
 		n.on = false
+	for fragment in fragments:
+		fragment.on = false
 	trails.clear()
+	active_count = 0
 
 
 func _r(a: float, b: float) -> float:
@@ -219,6 +241,18 @@ func step(delta: float) -> void:
 
 func _step_extra(delta: float) -> bool:
 	var busy := false
+	for fragment in fragments:
+		if not fragment.on:
+			continue
+		busy = true
+		fragment.t += delta
+		if fragment.t >= fragment.life:
+			fragment.on = false
+			continue
+		if not reduce_motion:
+			fragment.vel.y += 880 * delta
+			fragment.pos += fragment.vel * delta
+			fragment.angle += fragment.spin * delta
 	for s in smears:
 		if s.on:
 			s.t += delta
@@ -289,7 +323,34 @@ func _draw_layer(l: Layer) -> void:
 		l.draw_texture_rect_region(tex, Rect2(-s * 0.5, s), p.reg, c)
 	l.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 	if l.idx == L.FRONT:
+		_draw_fragments(l)
 		_draw_nums(l)
+
+
+func _draw_fragments(layer: Layer) -> void:
+	for fragment in fragments:
+		if not fragment.on:
+			continue
+		var alpha := 1.0 - smoothstep(0.3, 1.0, fragment.t / fragment.life)
+		var size := fragment.size
+		layer.draw_set_transform(fragment.pos, fragment.angle)
+		var shape := PackedVector2Array([Vector2(-size.x * 0.5, -size.y * 0.5),
+			Vector2(size.x * 0.37, -size.y * 0.5), Vector2(size.x * 0.5, -size.y * 0.1),
+			Vector2(size.x * 0.38, size.y * 0.15), Vector2(size.x * 0.47, size.y * 0.45),
+			Vector2(-size.x * 0.5, size.y * 0.5)])
+		layer.draw_colored_polygon(shape, Color(fragment.color, alpha))
+		var edge := shape.duplicate()
+		edge.append(shape[0])
+		layer.draw_polyline(edge, Color(INK, alpha * 0.85), 1.8, true)
+		layer.draw_line(Vector2(-size.x * 0.46, -size.y * 0.2), Vector2(size.x * 0.3, -size.y * 0.2),
+			Color(fragment.color.lightened(0.45), alpha), 1.5, true)
+		if fragment.metal:
+			layer.draw_line(Vector2(-size.x * 0.48, size.y * 0.3), Vector2(size.x * 0.37, size.y * 0.3), Color(HOT, alpha * 0.8), 1.2, true)
+		else:
+			for j in 2:
+				var x := size.x * (-0.24 + j * 0.38)
+				layer.draw_line(Vector2(x, -size.y * 0.5), Vector2(x, size.y * 0.5), Color(fragment.color.darkened(0.32), alpha), 2.4, true)
+	layer.draw_set_transform(Vector2.ZERO)
 
 
 func _puff_scale(p: P, u: float) -> float:
@@ -742,6 +803,73 @@ func respawn(pos: Vector2, col: Color) -> void:
 
 
 # ---------------------------------------------------------------- pickups and finishers
+## At the old grip, not the floor: readable broken sections bridge the weapon's
+## removal and return to unarmed. Twenty-four reusable pieces cover all six slots.
+func weapon_break(at: Vector2, kind: String = "staff", skin: String = "", face: float = 1.0) -> void:
+	var metal := kind in ["sword", "dual_swords"]
+	var color := Color("a3c6d6") if metal else Color("ba935b")
+	const SKIN_COLORS := {"obsidian": Color("514955"), "gold": Color("d8b158"), "crimson": Color("a84642"),
+		"marble": Color("d6d0c3"), "emerald": Color("4a9f83"), "blue": Color("587ebc"),
+		"blossom": Color("d39cb8"), "hardwood": Color("986d42")}
+	color = SKIN_COLORS.get(skin, color)
+	var count := 2 if density <= 0 else (4 if kind in ["batons", "dual_swords"] else 3)
+	for j in count:
+		var piece: Fragment
+		for candidate in fragments:
+			if not candidate.on:
+				piece = candidate
+				break
+		if piece == null:
+			break
+		piece.on = true
+		piece.t = 0
+		piece.life = 0.46 if reduce_motion else 0.63 + j * 0.035
+		piece.metal = metal
+		piece.color = color
+		var side := -1.0 if j % 2 else 1.0
+		piece.pos = at + Vector2(side * (16 + j * 6), (j - 1) * 7)
+		piece.vel = Vector2(side * (95 + j * 36) + face * 40, -155 - j * 22)
+		piece.angle = side * (0.14 + j * 0.21)
+		piece.spin = side * (2.4 + j * 0.6)
+		piece.size = Vector2(27 + j * 7, 6 if metal else 8) if kind in ["batons", "dual_swords"] else Vector2(48 + j * 12, 7 if metal else 9)
+	spawn(L.FRONT, Atlas.region("streak_1"), at, Vector2(43, 6), 0.13, HOT, Cv.POP)
+	for j in _n(5):
+		var p := spawn(L.FRONT, _pick("chip_", 3), at, Vector2(5, 11), 0.38, color.lightened(0.2))
+		if p:
+			p.vel = Vector2(_r(-155, 155), _r(-170, -70))
+			p.grav = 690
+			p.spin = _r(-5, 5)
+	if metal and density > 0:
+		spawn(L.ADD, Atlas.region("glint"), at, Vector2(58, 35), 0.17, Color(HOT, 0.6), Cv.POP)
+	layers[L.FRONT].queue_redraw()
+
+
+## Purchased ultimate accents are small and capped; the signature warning,
+## hitbox and palette always remain legible. No gameplay data is read or changed.
+func ultimate_accent(at: Vector2, effect: String, signature: Color, impact_: bool = false) -> void:
+	if effect not in ["ink", "embers", "lotus", "frost"] or density <= 0:
+		return
+	var color: Color = {"ink": Color("e7e1d3"), "embers": Color("ffae66"),
+		"lotus": Color("ecb6cf"), "frost": Color("a4d9ff")}[effect]
+	for j in _n(12 if impact_ else 7):
+		var angle := -PI + _r(0.12, PI - 0.12)
+		var region := "streak_1" if effect in ["ink", "lotus"] else "spark_dot"
+		var size := Vector2(18, 6) if effect in ["ink", "lotus"] else Vector2.ONE * _r(5, 9)
+		var layer := L.FRONT if effect in ["ink", "lotus"] else L.ADD
+		var p := spawn(layer, Atlas.region(region), at - Vector2(0, 36), size, _r(0.35, 0.68), color)
+		if p:
+			p.vel = Vector2.from_angle(angle) * _r(90, 225)
+			p.drag = 1.8
+			p.grav = 110 if effect == "embers" else 240
+			p.rot = angle
+			p.spin = _r(-2, 2)
+	if effect == "ink":
+		for j in _n(3):
+			puff(at - Vector2(0, 23), Vector2(_r(-60, 60), -70), 18, 0.35, L.BACK, Color(INK, 0.75))
+	elif impact_:
+		spawn(L.ADD, Atlas.region("glow"), at, Vector2(180, 50), 0.25, Color(color.lerp(signature, 0.3), 0.2))
+
+
 func weapon_burst(at: Vector2, appeared: bool, discarded: bool) -> void:
 	var col := Color("ffcf65") if discarded else Color("5dffd4")
 	var mid := at - Vector2(0, 90 if discarded else 14)

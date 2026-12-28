@@ -1,7 +1,7 @@
 extends Node
 ## The player profile: coins, characters, statistics. Saved with a checksum and two backups.
 ##
-## Change the profile only through this script and economy.gd, then call commit().
+## Services snapshot the profile, mutate it, and restore their snapshot if commit() fails.
 
 signal profile_changed()
 signal save_conflict()
@@ -10,22 +10,28 @@ signal recovered(source: String)
 
 const Files = preload("res://Scripts/meta/user_files.gd")
 
-const SCHEMA := 2
+const SCHEMA := 3
 const FORMAT := "sdms-profile"
 const FILE := "profile.sav"
+const MIGRATION_BACKUP := ".pre-1.1.1"
 const AUTOSAVE_SECONDS := 20.0
 const NAME_MAX := 16
 const STARTER := {"char": "noel", "rarity": "standard"}
-const RARITY_ORDER: Array[String] = ["cursed", "weakened", "standard", "uncommon", "rare", "epic", "legendary", "mythical"]
+const RARITY_ORDER: Array[String] = ["shattered", "cursed", "weakened", "worn", "standard", "uncommon", "rare", "epic", "legendary", "mythical", "celestial", "transcendent"]
 const COUNTERS: Array[String] = [
 	"matches", "wins", "losses", "draws", "kos", "falls", "damage", "hits", "playtime_ticks",
-	"max_combo", "streak", "best_streak",
+	"max_combo", "streak", "best_streak", "damage_taken", "damage_avoided", "combos", "ult_uses", "pickups",
 ]
+const GEAR_KEYS: Array[String] = ["outfit", "weapon", "skin", "animation", "style", "attribute", "effect", "victory", "banner"]
 const COIN_LIMIT := 999_999_999
+## JSON numbers must round-trip exactly, including monotonic receipt/revision counters.
+const COUNTER_LIMIT := 9_007_199_254_740_991
 
 var profile: Dictionary = {}
-## "new", "ok", "recovered" or "reset".
+## "new", "ok", "recovered", "reset", "unsupported", "migration_failed" or "recovery_failed".
 var load_status := "new"
+## Empty after a successful commit; otherwise a stable diagnostic, with no player data.
+var last_error := ""
 ## The directory that holds the profile. Tests may point it elsewhere before calling load_profile().
 var dir := ""
 
@@ -33,6 +39,9 @@ var _dirty := false
 var _autosave_in := AUTOSAVE_SECONDS
 var _disk_revision := -1
 var _conflict := false
+var _disk_signature := ""
+var _migration_text := ""
+var _read_only := false
 
 
 func _init() -> void:
@@ -62,26 +71,53 @@ func _notification(what: int) -> void:
 
 # ---- Saving and loading ----
 
-## Writes the profile now. Returns false when the disk refused it. The old files are untouched in that case.
+## A failed commit never advances the in-memory revision or leaves a recoverable pending purchase.
+## The main file changes only after checked staging and backups. Callers roll back their own mutations.
 func commit() -> bool:
-	# A second copy can be running with an older inventory. Never let its
-	# autosave overwrite progress already committed by the other copy.
-	if _conflict:
+	if _conflict or _read_only:
 		return false
-	if FileAccess.file_exists(dir + FILE):
-		var current := _read(dir + FILE)
-		if not current.is_empty() and int(current["revision"]) != _disk_revision:
-			_conflict = true
-			_dirty = false
-			save_conflict.emit()
-			return false
-	profile["revision"] = int(profile.get("revision", 0)) + 1
+	last_error = ""
+	if _version(profile) > SCHEMA:
+		last_error = "newer_schema"
+		return false
+	if dir == "":
+		last_error = "directory"
+		return false
+	if DirAccess.make_dir_recursive_absolute(dir) != OK:
+		last_error = "directory"
+		return false
+	var lock_path := dir + FILE + ".lock"
+	var lock_owner := Files.acquire_lock(lock_path)
+	if lock_owner == "":
+		last_error = "busy"
+		return false
+	if not _unchanged_disk():
+		Files.release_lock(lock_path, lock_owner)
+		return false
+	if not _backup_migration():
+		last_error = "migration_backup"
+		Files.release_lock(lock_path, lock_owner)
+		return false
+	var before := profile
+	profile = _clean(_migrate(profile))
+	if _disk_revision >= COUNTER_LIMIT:
+		profile = before
+		last_error = "revision_limit"
+		Files.release_lock(lock_path, lock_owner)
+		return false
+	profile["revision"] = maxi(0, _disk_revision) + 1
 	var ok := _write()
 	if ok:
 		_disk_revision = int(profile["revision"])
-	_dirty = not ok
+		_disk_signature = _signature(dir + FILE)
+		_migration_text = ""
+		_dirty = false
+	else:
+		profile = before
 	_autosave_in = AUTOSAVE_SECONDS
-	profile_changed.emit()
+	Files.release_lock(lock_path, lock_owner)
+	if ok:
+		profile_changed.emit()
 	return ok
 
 
@@ -91,50 +127,136 @@ func mark_dirty() -> void:
 
 
 func load_profile() -> void:
+	if dir == "":
+		dir = Files.base()
 	_dirty = false
 	_conflict = false
+	_read_only = false
+	_migration_text = ""
+	last_error = ""
 	_disk_revision = -1
+	_autosave_in = AUTOSAVE_SECONDS
 	var path := dir + FILE
-	var main := _read(path)
+	_disk_signature = _signature(path)
+	var main := _read_document(path)
 	if not main.is_empty():
-		profile = main
-		_disk_revision = int(main["revision"])
+		profile = _clean(_migrate(main))
+		_disk_revision = _nonnegative(main.get("revision"))
 		load_status = "ok"
+		if _version(main) > SCHEMA:
+			_read_only = true
+			load_status = "unsupported"
+			last_error = "newer_schema"
+		elif _version(main) < SCHEMA:
+			_migration_text = Files.read_text(path)
+			if not commit():
+				load_status = "migration_failed"
 		return
 	var best := {}
 	var source := ""
 	var damaged := FileAccess.file_exists(path)
 	for suffix: String in [".tmp", ".bak1", ".bak2"]:
 		damaged = damaged or FileAccess.file_exists(path + suffix)
-		var found := _read(path + suffix)
-		if not found.is_empty() and (best.is_empty() or int(found["revision"]) > int(best["revision"])):
+		var found := _read_document(path + suffix)
+		if not found.is_empty() and (best.is_empty() or _nonnegative(found.get("revision")) > _nonnegative(best.get("revision"))):
 			best = found
 			source = FILE + suffix
-	if FileAccess.file_exists(path):
-		# Kept for support. Never read again by the game.
-		DirAccess.rename_absolute(path, path + ".damaged")
-	profile = best if not best.is_empty() else _new_profile()
+	profile = _clean(_migrate(best)) if not best.is_empty() else _new_profile()
 	load_status = "recovered" if not best.is_empty() else ("reset" if damaged else "new")
+	_disk_revision = _nonnegative(profile.get("revision"))
+	if not best.is_empty() and _version(best) > SCHEMA:
+		_read_only = true
+		load_status = "unsupported"
+		last_error = "newer_schema"
+		return
+	if FileAccess.file_exists(path):
+		# Keep the original bytes for support, including malformed UTF-8, before replacing them.
+		var archive := path + ".damaged"
+		if FileAccess.file_exists(archive):
+			archive += ".%d" % Time.get_ticks_usec()
+		if DirAccess.copy_absolute(path, archive) != OK:
+			load_status = "recovery_failed"
+			last_error = "damage_backup"
+			_read_only = true
+			return
+	if not best.is_empty() and _version(best) < SCHEMA:
+		_migration_text = Files.read_text(dir + source)
 	commit()
 	if load_status == "recovered" or load_status == "reset":
 		recovered.emit(source)
 
 
 func _write() -> bool:
-	DirAccess.make_dir_recursive_absolute(dir)
+	if DirAccess.make_dir_recursive_absolute(dir) != OK:
+		last_error = "directory"
+		return false
 	var path := dir + FILE
+	# Unlike legacy .tmp, a pending file is NEVER a recovery candidate. Even if its
+	# removal fails, a purchase reported as failed cannot become committed after restart.
+	var pending := path + ".pending.%d.%d" % [OS.get_process_id(), get_instance_id()]
 	var data := JSON.stringify(profile, "", true, true)
 	var text := JSON.stringify({"format": FORMAT, "schema": SCHEMA, "sha256": _digest(data), "data": data})
-	if not Files.write_checked(path + ".tmp", text):
+	if not Files.write_checked(pending, text):
+		DirAccess.remove_absolute(pending)
+		last_error = "write"
 		return false
+	var ok := _unchanged_disk()
+	# Never rotate corrupt main/backup bytes over a valid recovery copy.
+	if ok and not _read_document(path).is_empty():
+		if not _read_document(path + ".bak1").is_empty():
+			ok = Files.write_atomic(path + ".bak2", Files.read_text(path + ".bak1"))
+		if ok:
+			ok = Files.write_atomic(path + ".bak1", Files.read_text(path))
+		if not ok:
+			last_error = "backup"
+	if ok:
+		ok = _unchanged_disk()
+	if ok:
+		ok = _promote(pending, path)
+		if not ok:
+			last_error = "replace"
+	if not ok:
+		DirAccess.remove_absolute(pending)
+	return ok
+
+
+func _promote(pending: String, path: String) -> bool:
+	return DirAccess.rename_absolute(pending, path) == OK
+
+
+func _unchanged_disk() -> bool:
+	if _signature(dir + FILE) == _disk_signature:
+		return true
+	_conflict = true
+	_dirty = false
+	last_error = "conflict"
+	save_conflict.emit()
+	return false
+
+
+static func _signature(path: String) -> String:
+	return FileAccess.get_sha256(path) if FileAccess.file_exists(path) else ""
+
+
+func _backup_migration() -> bool:
+	if _migration_text == "":
+		return true
+	var path := dir + FILE + MIGRATION_BACKUP
+	if FileAccess.file_exists(path) and Files.read_text(path) != _migration_text:
+		# Restoring a different legacy profile must not overwrite an earlier migration archive.
+		path += "." + _digest(_migration_text)
 	if FileAccess.file_exists(path):
-		if FileAccess.file_exists(path + ".bak1"):
-			DirAccess.rename_absolute(path + ".bak1", path + ".bak2")
-		DirAccess.copy_absolute(path, path + ".bak1")
-	return DirAccess.rename_absolute(path + ".tmp", path) == OK
+		return Files.read_text(path) == _migration_text
+	return Files.write_atomic(path, _migration_text)
 
 
 static func _read(path: String) -> Dictionary:
+	var parsed := _read_document(path)
+	return _clean(_migrate(parsed)) if not parsed.is_empty() and _version(parsed) <= SCHEMA else {}
+
+
+## Verify the envelope before interpreting the schema. A future schema is valid but read-only.
+static func _read_document(path: String) -> Dictionary:
 	var envelope: Variant = Files.parse(Files.read_text(path))
 	if not envelope is Dictionary or (envelope as Dictionary).get("format") != FORMAT:
 		return {}
@@ -142,7 +264,19 @@ static func _read(path: String) -> Dictionary:
 	if not data is String or _digest(str(data)) != str((envelope as Dictionary).get("sha256")):
 		return {}
 	var parsed: Variant = Files.parse(str(data))
-	return _clean(_migrate(parsed)) if parsed is Dictionary else {}
+	if not parsed is Dictionary:
+		return {}
+	var version := _version(parsed)
+	if version < 1 or ((envelope as Dictionary).has("schema") and _version(envelope) != version):
+		return {}
+	return parsed
+
+
+static func _version(data: Dictionary) -> int:
+	var value: Variant = data.get("schema", 1)
+	if not (value is int or value is float) or not is_finite(float(value)) or float(value) != floorf(float(value)):
+		return 0
+	return _int(value)
 
 
 ## Finds accidental damage. It is not meant to stop someone from editing their own file.
@@ -158,6 +292,8 @@ static func _new_profile() -> Dictionary:
 		"inventory": {"noel": ["standard"]}, "equipped": STARTER.duplicate(),
 		"first_crate_opened": false, "crates_opened": 0, "last_crate": {}, "daily_win_date": "",
 		"stats": {"total": _counters(), "online": _counters(), "solo": _counters(), "chars": {}, "difficulty_wins": {}},
+		"gear": {}, "loadouts": {}, "owned_items": {}, "tokens": {}, "pity": {"rare": 0, "epic": 0},
+		"favorites": {}, "tutorial": {"completed": [], "rewarded": false}, "lounge": {}, "rules": {},
 	}
 
 
@@ -175,7 +311,8 @@ static func _default_name() -> String:
 
 ## Schema 1 kept the inventory as a list of {"char","rarity"} and the first-crate flag as "first_crate".
 static func _migrate(data: Dictionary) -> Dictionary:
-	if int(data.get("schema", 1)) < 2:
+	data = data.duplicate(true)
+	if _version(data) < 2:
 		if data.get("inventory") is Array:
 			var inventory := {}
 			for item: Variant in data["inventory"]:
@@ -186,75 +323,166 @@ static func _migrate(data: Dictionary) -> Dictionary:
 					(inventory[char_id] as Array).append(str((item as Dictionary).get("rarity", "")))
 			data["inventory"] = inventory
 		if data.has("first_crate"):
-			data["first_crate_opened"] = data["first_crate"]
+			# A partially upgraded save may already have the new flag. Never reset it.
+			data["first_crate_opened"] = data.get("first_crate_opened") == true or data["first_crate"] == true
 			data.erase("first_crate")
+	# Schema 3 adds empty extension containers. _clean merges defaults without
+	# replacing values already saved by shop, crates, tutorial or lounge services.
+	if _version(data) <= SCHEMA:
+		data["schema"] = SCHEMA
 	return data
 
 
-## Rebuilds the profile from known keys and correct types. Unknown extra keys survive, so newer data is not lost.
+## Validate known fields while preserving extension keys, including nested receipts and statistics.
 static func _clean(data: Dictionary) -> Dictionary:
-	var out := _new_profile()
-	for key: Variant in data:
+	data = _whole_numbers(data)
+	var out := data.duplicate(true)
+	var defaults := _new_profile()
+	for key: String in defaults:
 		if not out.has(key):
-			out[key] = data[key]
-	for key: String in ["revision", "coins", "crates_opened"]:
-		out[key] = clampi(_int(data.get(key)), 0, COIN_LIMIT)
+			out[key] = defaults[key]
+	out["schema"] = maxi(SCHEMA, _version(data))
+	for key: String in ["revision", "crates_opened"]:
+		out[key] = _nonnegative(data.get(key))
+	out["coins"] = clampi(_int(data.get("coins")), 0, COIN_LIMIT)
 	out["first_crate_opened"] = data.get("first_crate_opened") == true
-	out["daily_win_date"] = str(data.get("daily_win_date", ""))
-	if data.get("last_crate") is Dictionary:
-		out["last_crate"] = data["last_crate"]
-	var clean_name := clean_username(str(data.get("username", "")))
-	if clean_name != "":
-		out["username"] = clean_name
+	out["daily_win_date"] = data.get("daily_win_date", "") if data.get("daily_win_date", "") is String else ""
+	out["last_crate"] = _dictionary(data.get("last_crate"))
+	var clean_name := clean_username(data["username"]) if data.get("username") is String else ""
+	out["username"] = clean_name if clean_name != "" else defaults["username"]
+	out["inventory"] = {"noel": ["standard"]}
 	if data.get("inventory") is Dictionary:
 		for char_id: Variant in data["inventory"]:
-			if str(char_id) == "" or not data["inventory"][char_id] is Array:
+			if not char_id is String or char_id == "" or not data["inventory"][char_id] is Array:
 				continue
 			for rarity: Variant in data["inventory"][char_id]:
-				if str(rarity) in RARITY_ORDER:
-					_add_item(out["inventory"], str(char_id), str(rarity))
+				if rarity is String and rarity in RARITY_ORDER:
+					_add_item(out["inventory"], char_id, rarity)
+	out["equipped"] = STARTER.duplicate()
 	if data.get("equipped") is Dictionary:
 		var char_id := str((data["equipped"] as Dictionary).get("char", ""))
 		var rarity := str((data["equipped"] as Dictionary).get("rarity", ""))
 		if ((out["inventory"] as Dictionary).get(char_id, []) as Array).has(rarity):
-			out["equipped"] = {"char": char_id, "rarity": rarity}
-	if data.get("stats") is Dictionary:
-		var stats_in: Dictionary = data["stats"]
-		for group: String in ["total", "online", "solo"]:
-			out["stats"][group] = _clean_counters(stats_in.get(group))
-		if stats_in.get("chars") is Dictionary:
-			for char_id: Variant in stats_in["chars"]:
-				out["stats"]["chars"][str(char_id)] = _clean_counters(stats_in["chars"][char_id])
-		if stats_in.get("difficulty_wins") is Dictionary:
-			for level: Variant in stats_in["difficulty_wins"]:
-				out["stats"]["difficulty_wins"][str(level)] = maxi(0, _int(stats_in["difficulty_wins"][level]))
+			out["equipped"] = (data["equipped"] as Dictionary).duplicate(true)
+	out["stats"] = _clean_stats(data.get("stats"))
+	out["gear"] = {}
+	for char_id: Variant in _dictionary(data.get("gear")):
+		if char_id is String and char_id != "":
+			out["gear"][char_id] = _clean_gear(data["gear"][char_id])
+	out["loadouts"] = {}
+	for char_id: Variant in _dictionary(data.get("loadouts")):
+		if not char_id is String or char_id == "":
+			continue
+		var slots: Array = data["loadouts"][char_id] if data["loadouts"][char_id] is Array else []
+		var cleaned: Array = []
+		for slot: int in maxi(3, slots.size()):
+			cleaned.append(_clean_gear(slots[slot]) if slot < slots.size() else {})
+		out["loadouts"][char_id] = cleaned
+	for key: String in ["owned_items", "favorites"]:
+		out[key] = {}
+		for id: Variant in _dictionary(data.get(key)):
+			if id is String and id != "" and data[key][id] == true:
+				out[key][id] = true
+	out["tokens"] = _clean_counts(data.get("tokens"))
+	out["pity"] = _dictionary(data.get("pity"))
+	for key: String in ["rare", "epic"]:
+		out["pity"][key] = _nonnegative(out["pity"].get(key))
+	out["tutorial"] = _dictionary(data.get("tutorial"))
+	var chapters: Variant = out["tutorial"].get("completed")
+	var completed: Array = []
+	if chapters is Array:
+		for chapter: Variant in chapters:
+			# Chapter ids may be stable strings or numeric indexes; never stringify them.
+			if chapter is float and is_finite(chapter) and chapter == floorf(chapter):
+				chapter = _int(chapter)
+			if ((chapter is String and chapter != "") or (chapter is int and chapter >= 0)) and not completed.has(chapter):
+				completed.append(chapter)
+	out["tutorial"]["completed"] = completed
+	out["tutorial"]["rewarded"] = out["tutorial"].get("rewarded") == true
+	for key: String in ["lounge", "rules"]:
+		out[key] = _dictionary(data.get(key))
+	return out
+
+
+## JSON reads every number as a float. Whole numbers become ints again, at any depth, so receipts,
+## counters and keys from newer versions are the same before and after a restart.
+static func _whole_numbers(value: Variant) -> Variant:
+	if value is float and is_finite(value) and value == floorf(value) and absf(value) <= COUNTER_LIMIT:
+		return int(value)
+	if value is Dictionary:
+		var out := {}
+		for key: Variant in value:
+			out[key] = _whole_numbers(value[key])
+		return out
+	if value is Array:
+		return (value as Array).map(_whole_numbers)
+	return value
+
+
+static func _dictionary(data: Variant) -> Dictionary:
+	return (data as Dictionary).duplicate(true) if data is Dictionary else {}
+
+
+static func _clean_gear(data: Variant) -> Dictionary:
+	var out := _dictionary(data)
+	for key: String in GEAR_KEYS:
+		if out.has(key) and not out[key] is String:
+			out.erase(key)
+	return out
+
+
+static func _clean_counts(data: Variant) -> Dictionary:
+	var out := {}
+	for key: Variant in _dictionary(data):
+		if key is String and key != "":
+			out[key] = _nonnegative(data[key])
+	return out
+
+
+static func _clean_stats(data: Variant) -> Dictionary:
+	var out := _dictionary(data)
+	for group: String in ["total", "online", "solo"]:
+		out[group] = _clean_counters(out.get(group))
+	out["chars"] = _dictionary(out.get("chars"))
+	for char_id: Variant in out["chars"]:
+		out["chars"][char_id] = _clean_counters(out["chars"][char_id])
+	out["difficulty_wins"] = _clean_counts(out.get("difficulty_wins"))
 	return out
 
 
 static func _clean_counters(data: Variant) -> Dictionary:
-	var out := _counters()
-	if data is Dictionary:
-		for key: String in COUNTERS:
-			out[key] = maxi(0, _int((data as Dictionary).get(key)))
+	var out := _dictionary(data)
+	for key: String in COUNTERS:
+		out[key] = _nonnegative(out.get(key))
 	return out
 
 
 static func _int(value: Variant) -> int:
-	return int(value) if (value is int or value is float) and is_finite(float(value)) else 0
+	if value is int:
+		return value
+	if value is float and is_finite(value):
+		return int(clampf(value, -COUNTER_LIMIT, COUNTER_LIMIT))
+	return 0
+
+
+static func _nonnegative(value: Variant) -> int:
+	return clampi(_int(value), 0, COUNTER_LIMIT)
 
 
 # ---- Name ----
 
 func username() -> String:
-	return str(profile["username"])
+	return str(profile.get("username", ""))
 
 
 func set_username(new_name: String) -> void:
 	var clean := clean_username(new_name)
 	if clean == "" or clean == username():
 		return
+	var before := profile.duplicate(true)
 	profile["username"] = clean
-	commit()
+	if not commit():
+		profile = before
 
 
 ## Letters of any script, digits, space and - _ . only, at most 16 characters. "" when nothing is left.
@@ -267,32 +495,40 @@ static func clean_username(text: String) -> String:
 # ---- Characters ----
 
 func equipped() -> Dictionary:
-	return (profile["equipped"] as Dictionary).duplicate()
+	return _dictionary(profile.get("equipped", STARTER))
 
 
 func equip(char_id: String, rarity_id: String) -> void:
 	if not owns(char_id, rarity_id):
 		return
+	var before := profile.duplicate(true)
 	profile["equipped"] = {"char": char_id, "rarity": rarity_id}
-	commit()
+	if not commit():
+		profile = before
 
 
 func owns(char_id: String, rarity_id: String = "") -> bool:
-	var owned: Array = (profile["inventory"] as Dictionary).get(char_id, [])
+	var value: Variant = _dictionary(profile.get("inventory")).get(char_id, [])
+	var owned: Array = value if value is Array else []
 	return not owned.is_empty() if rarity_id == "" else owned.has(rarity_id)
 
 
 ## Weakest first.
 func owned_rarities(char_id: String) -> PackedStringArray:
-	return PackedStringArray((profile["inventory"] as Dictionary).get(char_id, []) as Array)
+	var owned: Variant = _dictionary(profile.get("inventory")).get(char_id, [])
+	return PackedStringArray(owned) if owned is Array else PackedStringArray()
 
 
 func owned_characters() -> PackedStringArray:
-	return PackedStringArray((profile["inventory"] as Dictionary).keys())
+	return PackedStringArray(_dictionary(profile.get("inventory")).keys())
 
 
 ## Adds a character. Returns false for an exact duplicate. The caller commits.
 func grant(char_id: String, rarity_id: String) -> bool:
+	if char_id == "" or not rarity_id in RARITY_ORDER:
+		return false
+	if not profile.get("inventory") is Dictionary:
+		profile["inventory"] = {}
 	return _add_item(profile["inventory"], char_id, rarity_id)
 
 
@@ -307,12 +543,46 @@ static func _add_item(inventory: Dictionary, char_id: String, rarity_id: String)
 	return true
 
 
+# ---- Customization ----
+
+## Missing fields mean character defaults. Return only gear strings, never shared mutable profile data.
+func gear_for(char_id: String) -> Dictionary:
+	var saved := _clean_gear(_dictionary(profile.get("gear")).get(char_id))
+	var out := {}
+	for key: String in GEAR_KEYS:
+		if saved.has(key):
+			out[key] = saved[key]
+	return out
+
+
+func is_favorite(char_id: String, rarity_id: String) -> bool:
+	return _dictionary(profile.get("favorites")).get(char_id + ":" + rarity_id) == true
+
+
+## Returns whether the toggle was saved, including a successful removal.
+func toggle_favorite(char_id: String, rarity_id: String) -> bool:
+	if not owns(char_id, rarity_id):
+		return false
+	var before := profile.duplicate(true)
+	var favorites := _dictionary(profile.get("favorites"))
+	var key := char_id + ":" + rarity_id
+	if favorites.get(key) == true:
+		favorites.erase(key)
+	else:
+		favorites[key] = true
+	profile["favorites"] = favorites
+	if commit():
+		return true
+	profile = before
+	return false
+
+
 # ---- Statistics ----
 
 ## {"total","online","solo": counters, "chars": {id: counters}, "difficulty_wins": {level: n}}. A copy.
 ## Counters also carry "win_rate" (0..1) and "playtime_seconds".
 func stats() -> Dictionary:
-	var out: Dictionary = (profile["stats"] as Dictionary).duplicate(true)
+	var out := _clean_stats(profile.get("stats"))
 	for group: String in ["total", "online", "solo"]:
 		_derive(out[group])
 	for char_id: String in out["chars"]:
@@ -328,31 +598,44 @@ static func _derive(counters: Dictionary) -> void:
 ## Adds an online or solo match to the statistics. Economy.award_match() calls this. The caller commits.
 func record_match(result: Dictionary) -> void:
 	var mode := str(result.get("mode", ""))
-	var slot := int(result.get("local_slot", 0))
-	var players: Array = result.get("players", [])
-	if not mode in ["online", "solo"] or slot < 0 or slot >= players.size():
+	var slot := _int(result.get("local_slot", 0))
+	var participants: Variant = result.get("players", [])
+	if not participants is Array or not mode in ["online", "solo"] or str(result.get("reason", "")) == "no_contest":
+		return
+	var players: Array = participants
+	if slot < 0 or slot >= players.size() or not players[slot] is Dictionary:
 		return
 	var me: Dictionary = players[slot]
-	var winner := int(result.get("winner", -1))
-	var all: Dictionary = profile["stats"]
+	var winner := _int(result.get("winner", -1))
+	var team := _int(me.get("team", 0))
+	var winner_team := _int(result.get("winner_team", 0))
+	var won := winner == slot or (team > 0 and winner_team == team)
+	var all := _clean_stats(profile.get("stats"))
 	var char_id := str(me.get("char", ""))
+	if char_id == "" or winner >= players.size():
+		return
 	if not (all["chars"] as Dictionary).has(char_id):
 		all["chars"][char_id] = _counters()
 	for counters: Dictionary in [all["total"], all[mode], all["chars"][char_id]]:
-		counters["matches"] += 1
-		counters["playtime_ticks"] += maxi(0, int(result.get("duration_ticks", 0)))
-		for key: String in ["kos", "falls", "damage", "hits"]:
-			counters[key] += maxi(0, int(me.get(key, 0)))
-		counters["max_combo"] = maxi(int(counters["max_combo"]), int(me.get("max_combo", 0)))
-		if winner == slot:
-			counters["wins"] += 1
-			counters["streak"] += 1
+		_add_counter(counters, "matches", 1)
+		_add_counter(counters, "playtime_ticks", result.get("duration_ticks", 0))
+		for key: String in ["kos", "falls", "damage", "hits", "damage_taken", "damage_avoided", "combos", "ult_uses", "pickups"]:
+			_add_counter(counters, key, me.get(key, 0))
+		counters["max_combo"] = maxi(int(counters["max_combo"]), _nonnegative(me.get("max_combo")))
+		if won:
+			_add_counter(counters, "wins", 1)
+			_add_counter(counters, "streak", 1)
 			counters["best_streak"] = maxi(int(counters["best_streak"]), int(counters["streak"]))
 		elif winner < 0:
-			counters["draws"] += 1
+			_add_counter(counters, "draws", 1)
 		else:
-			counters["losses"] += 1
+			_add_counter(counters, "losses", 1)
 			counters["streak"] = 0
-	if mode == "solo" and winner == slot:
+	if mode == "solo" and won:
 		var level := str(result.get("difficulty", "normal"))
-		all["difficulty_wins"][level] = int((all["difficulty_wins"] as Dictionary).get(level, 0)) + 1
+		_add_counter(all["difficulty_wins"], level, 1)
+	profile["stats"] = all
+
+
+static func _add_counter(counters: Dictionary, key: String, amount: Variant) -> void:
+	counters[key] = mini(COUNTER_LIMIT, _nonnegative(counters.get(key)) + _nonnegative(amount))

@@ -1,0 +1,168 @@
+{
+  "schema": 1,
+  "id": "citadel",
+  "name": "Winter Citadel",
+  "order": 17,
+  "description": "Snowbound ramparts rise through two watch posts to a contested high keep.",
+  "thumbnail": "thumbnail.webp",
+  "solids": [
+    [
+      -700,
+      0,
+      1400,
+      210
+    ]
+  ],
+  "platforms": [
+    [
+      -600,
+      -190,
+      260
+    ],
+    [
+      340,
+      -190,
+      260
+    ],
+    [
+      -190,
+      -365,
+      380
+    ]
+  ],
+  "ledges": [
+    [
+      -700,
+      0,
+      -1
+    ],
+    [
+      700,
+      0,
+      1
+    ]
+  ],
+  "blast": [
+    -1510,
+    -1160,
+    1510,
+    650
+  ],
+  "camera": [
+    -1300,
+    -950,
+    1300,
+    450
+  ],
+  "spawns": [
+    [
+      -170,
+      0
+    ],
+    [
+      170,
+      0
+    ],
+    [
+      -390,
+      0
+    ],
+    [
+      390,
+      0
+    ],
+    [
+      -590,
+      0
+    ],
+    [
+      590,
+      0
+    ]
+  ],
+  "respawn": [
+    0,
+    -590
+  ],
+  "music": "temple",
+  "layers": [
+    {
+      "file": "sky.webp",
+      "parallax": 0.04,
+      "z": -100
+    },
+    {
+      "file": "mid.webp",
+      "parallax": 0.21,
+      "z": -80
+    },
+    {
+      "file": "near.webp",
+      "parallax": 0.36,
+      "z": -60,
+      "sway": [
+        2.5,
+        9
+      ]
+    }
+  ],
+  "stage_art": [
+    {
+      "file": "stage.webp"
+    },
+    {
+      "file": "platform.webp"
+    }
+  ],
+  "ambient": [
+    {
+      "kind": "snow",
+      "rate": 60,
+      "color": "#e9f4ffc0",
+      "parallax": 1,
+      "z": 34
+    },
+    {
+      "kind": "mist",
+      "rate": 5,
+      "color": "#d4e7ff48",
+      "parallax": 0.18,
+      "z": -85,
+      "area": [
+        -1300,
+        150,
+        2600,
+        350
+      ]
+    }
+  ],
+  "light": {
+    "tint": "#e9f5ff",
+    "rim": "#d7efff",
+    "rim_strength": 0.22,
+    "outline": 0.55,
+    "key": [
+      0.6,
+      -0.8
+    ],
+    "shadow": 0.68,
+    "dust": "#d3e8f8",
+    "reflection": 0.04
+  },
+  "shafts": [
+    {
+      "pos": [
+        550,
+        -620
+      ],
+      "angle": 24,
+      "size": [
+        270,
+        1080
+      ],
+      "color": "#daefff23",
+      "parallax": 0.08,
+      "speed": 0.26
+    }
+  ]
+}

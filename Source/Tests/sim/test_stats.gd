@@ -180,7 +180,80 @@ func run() -> void:
 	broken["moves"]["light1"]["hits"][0].erase("angle")
 	var errs: PackedStringArray = content.validate_character(broken)
 	check(errs.size() == 3, "validation names each problem: %s" % [errs])
+	gear_contract()
 	packed()
+
+
+func gear_contract() -> void:
+	var plain: Dictionary = content.loadout("noel", "standard", false)
+	var combinations := {
+		"capacity": {"outfit": "tank", "attribute": "endurance"},
+		"defense": {"outfit": "hoodie", "attribute": "guard", "style": "defensive"},
+		"power": {"outfit": "red", "style": "aggressive"},
+		"speed": {"outfit": "tee"},
+		"agility": {"outfit": "midnight", "attribute": "footwork"},
+		"rate": {"outfit": "sleeveless", "style": "kick"},
+		"recovery": {"attribute": "recovery", "style": "counter"},
+		"launch": {"attribute": "momentum"}}
+	var compiled := {}
+	for key: String in combinations:
+		compiled[key] = content.loadout("noel", "standard", false, combinations[key])
+	check(compiled.capacity.stamina_max == 1050, "tank/endurance stack additively to +5% stamina capacity")
+	check(compiled.defense.taken_pct == (plain.taken_pct * 93 + 50) / 100, "outfit/style/attribute defense stack additively to 7% reduction")
+	check(compiled.power.damage_pct == (plain.damage_pct * 104 + 50) / 100, "outfit/style damage stack additively to +4%")
+	check(run_distance(compiled.speed, 60) > run_distance(plain, 60) and compiled.speed.accel == plain.accel,
+		"studio tee changes actual movement speed without changing agility")
+	check(compiled.agility.accel > plain.accel and compiled.agility.air_accel > plain.air_accel and compiled.agility.run == plain.run,
+		"agility affects acceleration without changing top speed")
+	check(compiled.rate.rate_pct == (plain.rate_pct * 104 + 50) / 100 and compiled.rate.moves[6].total < plain.moves[6].total,
+		"sleeveless/kick rate changes actual move timing")
+	var recovery_index: int = plain.move_index.special_u
+	check(compiled.recovery.special_pct == (plain.special_pct * 105 + 50) / 100 and compiled.recovery.moves[recovery_index].motion[1].vy < plain.moves[recovery_index].motion[1].vy,
+		"recovery attributes alter the recovery impulse")
+	check(strike(compiled.power, plain, "heavy_side")[0] > strike(plain, plain, "heavy_side")[0], "power outfit/style produce more damage in combat")
+	check(strike(plain, compiled.defense, "heavy_side")[0] < strike(plain, plain, "heavy_side")[0], "defense equipment reduces damage in combat")
+	check(strike(compiled.launch, plain, "heavy_side")[1] > strike(plain, plain, "heavy_side")[1], "momentum attribute increases actual knockback")
+	var stamina_sim := duel(compiled.capacity, plain)
+	check(g(stamina_sim, 0, C.F.STAMINA) == 1050, "simulation spawns with compiled stamina capacity")
+	put(stamina_sim, 0, C.F.STAMINA, 1040)
+	go(stamina_sim, 0, 0, 60)
+	check(g(stamina_sim, 0, C.F.STAMINA) == 1050, "simulation regeneration caps at compiled stamina capacity")
+	var appearance := {"outfit": "dragon", "skin": "gold", "animation": "aggressive", "effect": "embers", "victory": "bow", "banner": "crimson"}
+	var cosmetic: Dictionary = content.loadout("noel", "standard", false, appearance)
+	check(cosmetic.p == plain.p and cosmetic.moves == plain.moves and cosmetic.duration == plain.duration,
+		"cosmetic outfits, skins, animation packs, effects, victory and banners leave gameplay unchanged")
+	for id: String in content.character_ids():
+		var selection := {"outfit": "red", "style": "aggressive", "attribute": "endurance", "weapon": "batons", "skin": "emerald"}
+		var baseline: Dictionary = content.loadout(id, "mythical", false)
+		var disabled: Dictionary = content.loadout(id, "mythical", false, selection, false)
+		check(disabled.p == baseline.p and disabled.moves == baseline.moves and disabled.duration == baseline.duration,
+			"%s: bonuses=false removes all purchased gameplay effects and preserves rarity" % id)
+		check(disabled.gear.skin == "emerald" and disabled.gear.outfit == "red" and not disabled.gear.has("weapon") and disabled.selected_gear.weapon == "batons",
+			"%s: bonuses=false keeps appearance and original saved choice, uses signature weapon" % id)
+		var balanced: Dictionary = content.loadout(id, "mythical", true, selection)
+		var standard: Dictionary = content.loadout(id, "standard", false, selection)
+		check(balanced.p == standard.p and balanced.moves == standard.moves, "%s: balanced disables rarity independently of shop bonuses" % id)
+		var neutral: Dictionary = content.loadout(id, "standard", false)
+		var competitive: Dictionary = content.loadout(id, "mythical", true, selection, false)
+		check(competitive.p == neutral.p and competitive.moves == neutral.moves, "%s: both toggles restore standard signature gameplay" % id)
+		var cfg := {"bonuses": false, "balanced": true, "players": [{"char": id, "rarity": "mythical", "gear": selection}]}
+		var from_cfg: Array[Dictionary] = content.loadouts_for(cfg)
+		check(from_cfg[0].moves == competitive.moves and from_cfg[0].gear == competitive.gear, "%s: match config carries gear and both rule toggles" % id)
+	var invalid: Dictionary = content.loadout("noel", "standard", false, {"outfit": "quarter_zip", "weapon": "dual_swords", "attribute": {"power": 900}, "damage_pct": 9999})
+	check(invalid.p == plain.p and invalid.moves == plain.moves and not invalid.gear.has("outfit"),
+		"foreign signature equipment, malformed values and numeric gear cannot inject gameplay stats")
+	var mutable := {"outfit": "red", "skin": "gold"}
+	var snapshot: Dictionary = content.loadout("noel", "standard", false, mutable)
+	mutable.outfit = "hoodie"
+	mutable.skin = "blue"
+	check(snapshot.gear.outfit == "red" and snapshot.gear.skin == "gold" and content.loadout("noel", "standard", false).p == plain.p,
+		"editing a source gear dictionary never mutates cached loadouts or defaults")
+	check(content.loadout("noel", "standard", false, {"skin": "gold", "outfit": "red"}) == snapshot,
+		"gear dictionary insertion order does not affect compilation")
+	var no_pickup := MatchSim.new()
+	var cfg := {"players": [{"char": "noel", "gear": {"weapon": "reinforced"}}, {"char": "kyle"}], "weapons": false}
+	no_pickup.setup(cfg, content.loadouts_for(cfg), content.arena("dojo"))
+	check(g(no_pickup, 0, C.F.WEAPON) == 0, "purchased weapon selection does not equip a weapon at match start")
 
 
 ## Discovery has to work from inside a PCK, the way an exported game sees it. Also proves that a new directory is enough.

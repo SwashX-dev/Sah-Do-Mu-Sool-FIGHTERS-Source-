@@ -1,0 +1,19 @@
+{
+  "cols": 4,
+  "rows": 3,
+  "cells": [
+    "calib",
+    "light_side/1",
+    "light_side/2",
+    "light_side/3",
+    "light_up/0",
+    "light_up/1",
+    "light_up/2",
+    "light_up/3",
+    "light_down/0",
+    "light_down/1",
+    "light_down/2",
+    "light_down/3"
+  ],
+  "scale": 1.1476608187134503
+}

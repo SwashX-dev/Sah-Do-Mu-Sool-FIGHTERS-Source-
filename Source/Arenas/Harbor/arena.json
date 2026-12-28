@@ -1,0 +1,180 @@
+{
+  "schema": 1,
+  "id": "harbor",
+  "name": "Jade Tide Harbor",
+  "order": 15,
+  "description": "A broad tidal quay with twin low balconies and a central lookout.",
+  "thumbnail": "thumbnail.webp",
+  "solids": [
+    [
+      -760,
+      0,
+      1520,
+      190
+    ]
+  ],
+  "platforms": [
+    [
+      -560,
+      -175,
+      300
+    ],
+    [
+      260,
+      -175,
+      300
+    ],
+    [
+      -180,
+      -330,
+      360
+    ]
+  ],
+  "ledges": [
+    [
+      -760,
+      0,
+      -1
+    ],
+    [
+      760,
+      0,
+      1
+    ]
+  ],
+  "blast": [
+    -1510,
+    -1160,
+    1510,
+    650
+  ],
+  "camera": [
+    -1300,
+    -950,
+    1300,
+    450
+  ],
+  "spawns": [
+    [
+      -210,
+      0
+    ],
+    [
+      210,
+      0
+    ],
+    [
+      -450,
+      0
+    ],
+    [
+      450,
+      0
+    ],
+    [
+      -650,
+      0
+    ],
+    [
+      650,
+      0
+    ]
+  ],
+  "respawn": [
+    0,
+    -590
+  ],
+  "music": "forest",
+  "layers": [
+    {
+      "file": "sky.webp",
+      "parallax": 0.04,
+      "z": -100,
+      "water": [
+        {
+          "rect": [
+            70,
+            1020,
+            2420,
+            330
+          ],
+          "speed": 1.3,
+          "color": "#e6fff544"
+        }
+      ]
+    },
+    {
+      "file": "mid.webp",
+      "parallax": 0.21,
+      "z": -80
+    },
+    {
+      "file": "near.webp",
+      "parallax": 0.36,
+      "z": -60,
+      "sway": [
+        2.5,
+        9
+      ]
+    }
+  ],
+  "stage_art": [
+    {
+      "file": "stage.webp"
+    },
+    {
+      "file": "platform.webp"
+    }
+  ],
+  "ambient": [
+    {
+      "kind": "mist",
+      "rate": 5,
+      "color": "#e0fff340",
+      "parallax": 0.16,
+      "z": -85,
+      "area": [
+        -1400,
+        190,
+        2800,
+        400
+      ]
+    },
+    {
+      "kind": "embers",
+      "rate": 12,
+      "color": "#ffdbb270",
+      "parallax": 0.7,
+      "z": -20
+    }
+  ],
+  "light": {
+    "tint": "#fff4e7",
+    "rim": "#ffcf9b",
+    "rim_strength": 0.2,
+    "outline": 0.48,
+    "key": [
+      -0.7,
+      -0.7
+    ],
+    "shadow": 0.64,
+    "dust": "#b4d9cf",
+    "reflection": 0.1
+  },
+  "shafts": [
+    {
+      "pos": [
+        -550,
+        -620
+      ],
+      "angle": -24,
+      "size": [
+        270,
+        1080
+      ],
+      "color": "#fff0c622",
+      "parallax": 0.08,
+      "speed": 0.26
+    }
+  ]
+}

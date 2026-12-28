@@ -18,6 +18,8 @@ The [packaging run](https://github.com/SwashX-dev/Sah-Do-Mu-Sool-FIGHTERS-Source
 - The headless tests, on Apple silicon.
 - Updating a real app bundle, including damaged and interrupted downloads, a new version that does not start, and a folder that cannot be written.
 
+After publishing, the workflow also lets the published 1.0.0 and 1.1.0 apps update themselves to the new release on an Intel Mac, and checks that the profile survives.
+
 A launch in a window is also tried, but its result does not block a release, because the build machines have no normal graphics card.
 
 ## Not checked by anyone yet

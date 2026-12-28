@@ -41,7 +41,12 @@ vec2 readable(vec2 uv, vec2 texel) {
 void fragment() {
 	vec2 sp = max(abs(dFdx(UV)) + abs(dFdy(UV)), TEXTURE_PIXEL_SIZE * 0.25);
 	vec2 in_box = step(region.xy, UV) * step(UV, region.zw);
-	vec4 c = patches > 0 ? textureGrad(TEXTURE, readable(UV, TEXTURE_PIXEL_SIZE), dFdx(UV), dFdy(UV)) : texture(TEXTURE, UV);
+	vec4 c = texture(TEXTURE, UV);
+	if (patches > 0) {
+		// A back print's box can reach past the shoulder. Only swap cloth for cloth, so the outline never changes.
+		vec4 turned = textureGrad(TEXTURE, readable(UV, TEXTURE_PIXEL_SIZE), dFdx(UV), dFdy(UV));
+		c = c.a > 0.95 && turned.a > 0.95 ? turned : c;
+	}
 	c.a *= in_box.x * in_box.y;
 
 	// average of a ring of samples: a soft, even line instead of a stair-stepped one

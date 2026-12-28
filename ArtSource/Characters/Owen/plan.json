@@ -1,0 +1,705 @@
+[
+  [
+    "a_idle",
+    4,
+    4,
+    [
+      [
+        "idle/0",
+        "broad low guard neutral, fists near cheeks; lead right foot anchored"
+      ],
+      [
+        "idle/1",
+        "breathing in guard, shoulders rising slightly"
+      ],
+      [
+        "idle/2",
+        "breathing at top, elbows slightly open"
+      ],
+      [
+        "idle/3",
+        "breathing out, shoulders settling"
+      ],
+      [
+        "idle/4",
+        "lower guard breath, knees flex slightly"
+      ],
+      [
+        "idle/5",
+        "returning to neutral guard, torso rises"
+      ],
+      [
+        "walk/0",
+        "walking right, lead foot contacts ground, rear heel raised, fists guard"
+      ],
+      [
+        "walk/1",
+        "walking right, body shifts over front foot"
+      ],
+      [
+        "walk/2",
+        "walking right, rear leg passes under hips"
+      ],
+      [
+        "walk/3",
+        "walking right, opposite foot reaches and contacts"
+      ],
+      [
+        "walk/4",
+        "walking right, weight on opposite front foot"
+      ],
+      [
+        "walk/5",
+        "walking right, other leg passing under hips"
+      ],
+      [
+        "crouch/0",
+        "deep broad defensive squat, heels grounded, fists protecting face"
+      ]
+    ]
+  ],
+  [
+    "a_run",
+    4,
+    4,
+    [
+      [
+        "run/0",
+        "sprinting RIGHT, lead foot contact far ahead, rear leg extended behind, strong forward lean"
+      ],
+      [
+        "run/1",
+        "sprint compression on front leg, rear knee driving forward, arms pumping"
+      ],
+      [
+        "run/2",
+        "sprint flight, lead knee high forward, rear heel curled up, neither foot grounded"
+      ],
+      [
+        "run/3",
+        "sprint opposite foot contacts, legs switch, opposite arm forward"
+      ],
+      [
+        "run/4",
+        "sprint compression opposite foot, powerful drive"
+      ],
+      [
+        "run/5",
+        "sprint flight second half, knees switch, opposite arm pump"
+      ],
+      [
+        "jump/0",
+        "deep jump preparation crouch, both fists tucked"
+      ],
+      [
+        "jump/1",
+        "explosive upward launch, legs extending, arms lifting"
+      ],
+      [
+        "jump/2",
+        "ascending jump, lead knee rises to waist, rear foot trails"
+      ],
+      [
+        "jump/3",
+        "jump apex, both knees bent comfortably, guard"
+      ],
+      [
+        "fall/0",
+        "falling upright, legs open ready to land, guard"
+      ],
+      [
+        "fall/1",
+        "falling with knees slightly more bent, hands bracing"
+      ],
+      [
+        "land/0",
+        "deep impact landing squat, feet wide and flat"
+      ],
+      [
+        "land/1",
+        "rising from landing into fighting guard"
+      ]
+    ]
+  ],
+  [
+    "a_evasion",
+    4,
+    4,
+    [
+      [
+        "djump/0",
+        "airborne forward tuck, knees to chest"
+      ],
+      [
+        "djump/1",
+        "airborne forward somersault, head low to right, hips high, compact ball"
+      ],
+      [
+        "djump/2",
+        "airborne inverted somersault, feet above head, arms tight"
+      ],
+      [
+        "djump/3",
+        "opening out of forward somersault, legs beneath body, faces right"
+      ],
+      [
+        "roll/0",
+        "low crouch preparing rightward shoulder roll"
+      ],
+      [
+        "roll/1",
+        "drops right shoulder toward ground, knees tucked"
+      ],
+      [
+        "roll/2",
+        "rolling on shoulder and upper back, hips above head, tight ball"
+      ],
+      [
+        "roll/3",
+        "rolling on middle back, knees drawn in, feet passing overhead"
+      ],
+      [
+        "roll/4",
+        "planting one foot after roll, palm near ground, crouched"
+      ],
+      [
+        "roll/5",
+        "recovering low guard after roll, both feet planted"
+      ],
+      [
+        "airdodge/0",
+        "airborne compact evasive lean back, knees tucked, forearms cross"
+      ],
+      [
+        "airdodge/1",
+        "airborne lateral body twist, limbs held close, guarded"
+      ],
+      [
+        "spotdodge/0",
+        "grounded quick backward torso slip, feet planted, face right"
+      ],
+      [
+        "spotdodge/1",
+        "grounded deep torso slip lower and left, knees flex, hands guard"
+      ]
+    ]
+  ],
+  [
+    "a_defense",
+    4,
+    3,
+    [
+      [
+        "block/0",
+        "raising both forearms across face, feet planted"
+      ],
+      [
+        "block/1",
+        "tight braced double forearm guard, shoulders hunched"
+      ],
+      [
+        "hurt/0",
+        "takes upper-body impact from right, torso recoils left, pained face"
+      ],
+      [
+        "hurt/1",
+        "body folds from torso impact, one hand over abdomen, face right"
+      ],
+      [
+        "launch/0",
+        "knocked airborne backward LEFT, face right, arched back, feet forward"
+      ],
+      [
+        "launch/1",
+        "airborne backward tumble on side, arms reflexively out"
+      ],
+      [
+        "launch/2",
+        "airborne recoil legs bent above hips, torso reclining, face right"
+      ],
+      [
+        "down/0",
+        "lying defeated on side along ground, head right, bent knees"
+      ],
+      [
+        "getup/0",
+        "pushing from ground on one palm and one knee, head faces right"
+      ],
+      [
+        "getup/1",
+        "getting up into half crouch, rear knee lifting, guard returns"
+      ]
+    ]
+  ],
+  [
+    "a_grapple",
+    4,
+    3,
+    [
+      [
+        "grab/0",
+        "both hands reach right from grounded broad stance"
+      ],
+      [
+        "grab/1",
+        "fully extends both arms forward and wraps hands for BODY LOCK, palms face inward, no opponent"
+      ],
+      [
+        "grab/2",
+        "pulls empty hands back after missed grab, body upright"
+      ],
+      [
+        "hold/0",
+        "braced body-lock clinch, arms rounded forward at chest, no opponent"
+      ],
+      [
+        "throw_f/0",
+        "loads shoulder toss, deep legs, empty hands miming secure clinch"
+      ],
+      [
+        "throw_f/1",
+        "turns hips and coils forward shoulder, hands sweep upward"
+      ],
+      [
+        "throw_f/2",
+        "RELEASE shoulder toss toward right, powerful planted lunge, both arms extend right"
+      ],
+      [
+        "throw_u/0",
+        "squats under imaginary opponent, open palms upward"
+      ],
+      [
+        "throw_u/1",
+        "drives upward with legs, cupped hands lift near shoulders"
+      ],
+      [
+        "throw_u/2",
+        "RELEASE explosive lift, both hands extend above head, heels lift"
+      ]
+    ]
+  ],
+  [
+    "a_end",
+    4,
+    3,
+    [
+      [
+        "ledge/0",
+        "hanging by both hands raised overhead to right, legs dangling, no ledge object"
+      ],
+      [
+        "ledge_climb/0",
+        "pulls upper chest above imaginary ledge, elbows flex, legs dangle"
+      ],
+      [
+        "ledge_climb/1",
+        "one knee comes to chest while pulling onto imaginary ledge"
+      ],
+      [
+        "ledge_climb/2",
+        "crouched stable recovery at top, fists starting to guard"
+      ],
+      [
+        "victory/0",
+        "upright broad proud stance, fists at waist, slight smile"
+      ],
+      [
+        "victory/1",
+        "raises right fist to shoulder in quiet confident celebration"
+      ],
+      [
+        "victory/2",
+        "raises victorious fist overhead, chin up, other hand on hip"
+      ],
+      [
+        "victory/3",
+        "confident relaxed stance, both fists near waist, warm smile"
+      ],
+      [
+        "defeat/0",
+        "tired stance, shoulders drop, head lowers, hands at sides"
+      ],
+      [
+        "defeat/1",
+        "kneels on one knee, forearms resting on raised knee, head low"
+      ],
+      [
+        "defeat/2",
+        "sits back on heels with hands on thighs, respectful weary bowed head"
+      ]
+    ]
+  ],
+  [
+    "b_combo",
+    4,
+    4,
+    [
+      [
+        "light1/0",
+        "DRIVING STRAIGHT windup, rear fist by jaw, torso loaded left"
+      ],
+      [
+        "light1/1",
+        "DRIVING STRAIGHT CONTACT: lead fist fully straight toward RIGHT at chest height, planted step"
+      ],
+      [
+        "light1/2",
+        "straight punch retracts, guard returns"
+      ],
+      [
+        "light2/0",
+        "BRACED BODY HOOK windup, elbow draws back, knees loaded"
+      ],
+      [
+        "light2/1",
+        "BODY HOOK CONTACT toward RIGHT at rib height, bent elbow at 90 degrees, hips turn strongly"
+      ],
+      [
+        "light2/2",
+        "hook retracts toward ribs, stance settles"
+      ],
+      [
+        "light3/0",
+        "DRIVING FRONT KICK coil, body upright, weight on back leg"
+      ],
+      [
+        "light3/1",
+        "front-kick chamber, knee raised directly forward at waist, hands guard"
+      ],
+      [
+        "light3/2",
+        "FRONT KICK CONTACT: one planted foot, other leg fully extended RIGHT at abdomen height, sole forward"
+      ],
+      [
+        "light3/3",
+        "front-kick follow-through, extended leg slightly lower, torso braced"
+      ],
+      [
+        "light3/4",
+        "kicking knee retracts then lowers"
+      ],
+      [
+        "light3/5",
+        "returns both feet to planted broad guard"
+      ]
+    ]
+  ],
+  [
+    "b_lights",
+    4,
+    4,
+    [
+      [
+        "light_side/0",
+        "ADVANCING SHOULDER CHECK windup, torso lowered, hands near ribs"
+      ],
+      [
+        "light_side/1",
+        "SHOULDER CONTACT: low forward planted lunge RIGHT, right shoulder leads, arms compact"
+      ],
+      [
+        "light_side/2",
+        "shoulder-check follow-through, weight far forward, rear leg straight"
+      ],
+      [
+        "light_side/3",
+        "recovers to broad guard from shoulder check"
+      ],
+      [
+        "light_up/0",
+        "RISING FOREARM windup, elbow low near hip, knees flexed"
+      ],
+      [
+        "light_up/1",
+        "RISING FOREARM CONTACT, bent lead forearm thrust diagonally UP-RIGHT above face"
+      ],
+      [
+        "light_up/2",
+        "forearm follow-through upward, torso extends, rear fist guards"
+      ],
+      [
+        "light_up/3",
+        "retracts forearm to neutral guard"
+      ],
+      [
+        "light_down/0",
+        "PLANTED LOW KICK windup, weight shifts rear, front knee chambers low"
+      ],
+      [
+        "light_down/1",
+        "LOW KICK CONTACT, kicking leg extends RIGHT toward ankle height, support foot flat"
+      ],
+      [
+        "light_down/2",
+        "low-kick follow-through, hip rotates and leg passes slightly down"
+      ],
+      [
+        "light_down/3",
+        "retracts low kick and plants in guard"
+      ]
+    ]
+  ],
+  [
+    "b_heavy",
+    4,
+    4,
+    [
+      [
+        "heavy_side/0",
+        "POWER SIDE KICK charge, deep rear leg brace, front knee loaded close to chest"
+      ],
+      [
+        "heavy_side/1",
+        "power side-kick launch, hips turn side-on, knee remains chambered"
+      ],
+      [
+        "heavy_side/2",
+        "POWER SIDE KICK CONTACT: full straight leg extends RIGHT horizontally at chest height, heel leads, support foot grounded"
+      ],
+      [
+        "heavy_side/3",
+        "power side-kick follow-through, strong heel extension, upper body counterbalances left"
+      ],
+      [
+        "heavy_side/4",
+        "power side-kick recovery, knee folds back and torso rises"
+      ],
+      [
+        "heavy_up/0",
+        "RISING KNEE charge, deep compact crouch, fists close"
+      ],
+      [
+        "heavy_up/1",
+        "explosive rising-knee launch, one foot drives ground, opposite knee accelerates up"
+      ],
+      [
+        "heavy_up/2",
+        "RISING KNEE CONTACT: knee drives UP-RIGHT to chest level, torso leans back slightly, feet airborne"
+      ],
+      [
+        "heavy_up/3",
+        "rising-knee follow-through, knee above waist, guard close"
+      ],
+      [
+        "heavy_up/4",
+        "rising-knee recovery, descending with legs opening"
+      ],
+      [
+        "heavy_down/0",
+        "HEEL STAMP charge, grounded wide stance, one knee starts lifting"
+      ],
+      [
+        "heavy_down/1",
+        "heel-stamp launch, knee high, sole faces down, upper body over support leg"
+      ],
+      [
+        "heavy_down/2",
+        "HEEL STAMP CONTACT: stamping heel drives DOWN-RIGHT near ground, planted support foot, body over strike"
+      ],
+      [
+        "heavy_down/3",
+        "heel stamp follow-through, leg reaches floor, torso compresses"
+      ],
+      [
+        "heavy_down/4",
+        "heel stamp recovery, both feet planted, broad guard"
+      ]
+    ]
+  ],
+  [
+    "b_aerial",
+    4,
+    4,
+    [
+      [
+        "air_n/0",
+        "AERIAL BODY CHECK windup, airborne compact knees, torso twists"
+      ],
+      [
+        "air_n/1",
+        "BODY CHECK CONTACT RIGHT, airborne chest and shoulder brace forward, elbows tight"
+      ],
+      [
+        "air_n/2",
+        "body check follow-through, body extends sideways, bent legs trail"
+      ],
+      [
+        "air_n/3",
+        "recovers airborne compact guard"
+      ],
+      [
+        "air_f/0",
+        "FLYING SHOULDER CHECK windup, airborne knees bend, torso lowers"
+      ],
+      [
+        "air_f/1",
+        "FLYING SHOULDER CONTACT RIGHT, body diagonally forward, leading shoulder, arms tucked, legs trail LEFT"
+      ],
+      [
+        "air_f/2",
+        "flying shoulder follow-through nearly horizontal rightward drive"
+      ],
+      [
+        "air_f/3",
+        "pulls knees beneath body to recover in air"
+      ],
+      [
+        "air_b/0",
+        "REVERSE ELBOW windup, still facing RIGHT, rear elbow drawn inward"
+      ],
+      [
+        "air_b/1",
+        "REVERSE ELBOW CONTACT strikes BEHIND to LEFT, head faces right, torso twists, elbow sharply extends left, airborne"
+      ],
+      [
+        "air_b/2",
+        "reverse elbow follow-through left, legs balance right, face still right"
+      ],
+      [
+        "air_b/3",
+        "airborne reverse-elbow retracts, front guard restored"
+      ]
+    ]
+  ],
+  [
+    "b_air_vertical",
+    4,
+    4,
+    [
+      [
+        "air_u/0",
+        "RISING AERIAL KNEE windup, airborne both knees bent low"
+      ],
+      [
+        "air_u/1",
+        "UPWARD AERIAL KNEE CONTACT, right knee drives sharply UP above belt, torso upright"
+      ],
+      [
+        "air_u/2",
+        "aerial knee follow-through upward, fists guard"
+      ],
+      [
+        "air_u/3",
+        "retracts knee and opens legs ready to fall"
+      ],
+      [
+        "air_d/0",
+        "FALLING KNEE windup, airborne tight tuck"
+      ],
+      [
+        "air_d/1",
+        "FALLING KNEE CONTACT DOWNWARD: right knee points steeply DOWN-RIGHT, left foot tucked behind, torso over knee"
+      ],
+      [
+        "air_d/2",
+        "falling-knee follow-through, knee extends lower, body compressed forward"
+      ],
+      [
+        "air_d/3",
+        "knees open ready for landing, airborne guarded"
+      ],
+      [
+        "special_u/0",
+        "EXPLOSIVE RECOVERY KNEE: deep crouch, fists at ribs"
+      ],
+      [
+        "special_u/1",
+        "recovery-knee launch, upward driving body, one leg extends down"
+      ],
+      [
+        "special_u/2",
+        "RECOVERY KNEE UPWARD CONTACT, lead knee raised hard toward chest, torso surges UP-RIGHT"
+      ],
+      [
+        "special_u/3",
+        "recovery apex tuck, both legs curled, guard compact"
+      ],
+      [
+        "special_u/4",
+        "opens legs from apex for controlled fall, body upright"
+      ]
+    ]
+  ],
+  [
+    "b_special",
+    4,
+    3,
+    [
+      [
+        "special_n/0",
+        "SHOULDER TO PALM DRIVE: low crouch, fists compact, coiled"
+      ],
+      [
+        "special_n/1",
+        "shoulder CONTACT toward RIGHT, deep braced lunge, hands tucked"
+      ],
+      [
+        "special_n/2",
+        "recoil from shoulder check, lead hand opens near ribs"
+      ],
+      [
+        "special_n/3",
+        "PALM CONTACT RIGHT: open palm heel fully extended, fingers up, planted power stance"
+      ],
+      [
+        "special_n/4",
+        "braces after palm drive, retracts into broad guard"
+      ],
+      [
+        "special_s/0",
+        "CHARGING SHOULDER: sprinter-like low load, hands compact"
+      ],
+      [
+        "special_s/1",
+        "accelerates hard RIGHT, back leg drives, shoulder drops"
+      ],
+      [
+        "special_s/2",
+        "low shoulder chamber, head behind leading shoulder, knees deep"
+      ],
+      [
+        "special_s/3",
+        "CHARGING SHOULDER CONTACT: broad low powerful RIGHTWARD drive, back leg extended, arms compact, no fist strike"
+      ],
+      [
+        "special_s/4",
+        "slows after charge, front foot brakes, torso rises"
+      ],
+      [
+        "special_s/5",
+        "ends charge in braced broad guard"
+      ]
+    ]
+  ],
+  [
+    "b_counter",
+    4,
+    2,
+    [
+      [
+        "special_d/0",
+        "BRACED COUNTER CHECK: planted broad guard, forearms close"
+      ],
+      [
+        "special_d/1",
+        "absorbs incoming check from RIGHT, both forearms brace across torso, knees compress"
+      ],
+      [
+        "special_d/2",
+        "coils hips low for counter, shoulder behind guard"
+      ],
+      [
+        "special_d/3",
+        "SHORT SHOULDER COUNTER CONTACT RIGHT, short grounded powerful shoulder thrust, fists tucked"
+      ],
+      [
+        "special_d/4",
+        "counter recovery, torso draws back, fists rise"
+      ],
+      [
+        "special_d/5",
+        "settles into planted balanced guard"
+      ]
+    ]
+  ]
+]

@@ -38,6 +38,7 @@ const SPEC := {
 	"tap_sprint": {"section": "controls", "type": "bool", "default": true},
 	"tap_jump": {"section": "controls", "type": "bool", "default": false},
 	"rumble": {"section": "controls", "type": "bool", "default": true},
+	"rumble_strength": {"section": "controls", "type": "float", "default": 1.0, "min": 0.0, "max": 1.0, "step": 0.05},
 
 	"reduce_flashing": {"section": "accessibility", "type": "bool", "default": false},
 	"reduce_motion": {"section": "accessibility", "type": "bool", "default": false},
@@ -51,9 +52,9 @@ const SPEC := {
 	"input_delay": {"section": "online", "type": "int", "default": 2, "min": 0, "max": 8, "step": 1},
 }
 
-const PLAYER_COLORS: Array[Color] = [Color("#e8483f"), Color("#3f8ef0"), Color("#f0b83a"), Color("#46b86a")]
+const PLAYER_COLORS: Array[Color] = [Color("#e8483f"), Color("#3f8ef0"), Color("#f0b83a"), Color("#46b86a"), Color("#b17cf5"), Color("#29cacf")]
 ## Okabe-Ito colours, distinct for the common kinds of colour blindness.
-const PLAYER_COLORS_SAFE: Array[Color] = [Color("#d55e00"), Color("#56b4e9"), Color("#f0e442"), Color("#cc79a7")]
+const PLAYER_COLORS_SAFE: Array[Color] = [Color("#d55e00"), Color("#56b4e9"), Color("#f0e442"), Color("#cc79a7"), Color("#009e73"), Color("#f5f5f5")]
 
 const VIDEO_WINDOW_KEYS: Array[String] = ["window_mode", "resolution"]
 const AUDIO_KEYS: Array[String] = ["master_volume", "music_volume", "sfx_volume"]

@@ -1,5 +1,8 @@
 {
-  "windowed": ["Tests/ui/test_ui_shots.gd", "Tests/match/test_frames.gd"],
+  "windowed": [
+    "Tests/ui/test_ui_shots.gd",
+    "Tests/match/test_frames.gd"
+  ],
   "skip": {
     "Tests/ui/test_ui_shots.gd": "takes screenshots in a window",
     "Tests/match/test_frames.gd": "draws every frame in a window",
@@ -7,9 +10,33 @@
     "Tests/net/test_e2e.gd": "uses public servers on the internet",
     "Tests/net/test_rooms.gd": "uses public servers on the internet",
     "Tests/sim/test_perf.gd": "measures speed, which is not reliable on shared build machines",
-    "Tests/ai/test_ladder.gd": "plays hundreds of matches, run it by hand after changing the AI"
+    "Tests/ai/test_ladder.gd": "plays hundreds of matches, run it by hand after changing the AI",
+    "Tests/net/test_multi_rooms111.gd": "uses public servers on the internet, run it by hand before a release"
   },
   "runs": {
-    "Tests/meta/test_restart.gd": [["--profile=restart_test", "write"], ["--profile=restart_test", "read"]]
+    "Tests/meta/test_restart.gd": [
+      [
+        "--profile=restart_test",
+        "write"
+      ],
+      [
+        "--profile=restart_test",
+        "read"
+      ]
+    ]
+  },
+  "seconds": {
+    "Tests/ai/test_brain.gd": 150,
+    "Tests/lounge/test_tables.gd": 142,
+    "Tests/gear/test_weapon_gear.gd": 101,
+    "Tests/match/test_belt.gd": 51,
+    "Tests/match/test_flow.gd": 46,
+    "Tests/ai/test_expansion.gd": 26,
+    "Tests/audio/test_audio.gd": 25,
+    "Tests/ui/test_ui_flow.gd": 25,
+    "Tests/hud111/test_hud.gd": 21,
+    "Tests/sim/test_determinism.gd": 17,
+    "Tests/meta/test_economy.gd": 16,
+    "Tests/ui_select/test_flow.gd": 15
   }
 }

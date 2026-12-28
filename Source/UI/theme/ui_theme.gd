@@ -21,7 +21,7 @@ const PAPER_MUTE := Color("988d82")
 const GOLD := Color("d9a441")
 const GOLD_DEEP := Color("8a6320")
 ## Default player colours. Prefer player_color(slot), which follows the colour-blind setting.
-const PLAYER: Array[Color] = [Color("e8483f"), Color("3f8ef0"), Color("f0b83a"), Color("46b86a")]
+const PLAYER: Array[Color] = [Color("e8483f"), Color("3f8ef0"), Color("f0b83a"), Color("46b86a"), Color("b17cf5"), Color("29cacf")]
 
 # ---- Layout (design canvas 1920x1080) ----
 const MARGIN_X := 112

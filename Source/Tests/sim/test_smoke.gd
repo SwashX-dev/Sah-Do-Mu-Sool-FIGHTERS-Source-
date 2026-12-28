@@ -2,11 +2,12 @@ extends "res://Tests/sim/sim_test.gd"
 func run() -> void:
 	var ids: PackedStringArray = content.character_ids().duplicate()
 	ids.sort()
-	check(ids == PackedStringArray(["gavin", "isaiah", "kaden", "kyle", "logan", "noel"]), "characters %s" % [content.character_ids()])
+	check(ids == PackedStringArray(["gavin", "isaiah", "jonathan", "kaden", "kyle", "logan", "mason", "noel", "nolan", "owen"]), "characters %s" % [content.character_ids()])
 	var arenas: PackedStringArray = content.arena_ids().duplicate()
 	arenas.sort()
-	check(arenas == PackedStringArray(["courtyard", "dojo", "falls", "forest", "rooftop", "summit", "temple"]),
-		"arenas %s" % [content.arena_ids()])
+	var original := ["courtyard", "dojo", "falls", "forest", "rooftop", "summit", "temple"]
+	check(original.all(func(id: String) -> bool: return arenas.has(id)),
+		"all original arenas retained among %d arenas %s" % [arenas.size(), arenas])
 	print("hash ", content.content_hash())
 	var sim := make(["kyle", "kaden"])
 	go(sim, C.IN_RIGHT, C.IN_LEFT, 60)

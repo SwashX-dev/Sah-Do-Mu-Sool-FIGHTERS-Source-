@@ -1,0 +1,19 @@
+{
+  "cols": 4,
+  "rows": 3,
+  "cells": [
+    "calib",
+    "ledge_climb/0",
+    "ledge_climb/1",
+    "ledge_climb/2",
+    "victory/0",
+    "victory/1",
+    "victory/2",
+    "victory/3",
+    "defeat/0",
+    "defeat/1",
+    "defeat/2",
+    "-"
+  ],
+  "scale": 1.1476608187134503
+}

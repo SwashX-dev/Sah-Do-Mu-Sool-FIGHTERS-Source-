@@ -288,8 +288,11 @@ func _draw_platforms(ci: Part, tex: Texture2D) -> void:
 			_debug_block(ci, Rect2(at, Vector2(w, 18)))
 			continue
 		var m := _surface("platform", tex)
-		var k := 240.0 / (float(m["r"]) - float(m["l"]))
+		# Long platforms are painted larger, so the middle never stretches by more than about half.
+		var k := maxf(240.0, w / 1.2) / (float(m["r"]) - float(m["l"]))
 		_slice(ci, tex, m, at, w, k, 0.3)
+		# A thin lit edge keeps the landing line readable over busy scenery.
+		ci.draw_line(at + Vector2(3, 1), at + Vector2(w - 3, 1), Color(rim.lightened(0.45), 0.6), 2.0)
 
 
 ## Three-slice: both painted ends keep their proportions, the middle stretches.

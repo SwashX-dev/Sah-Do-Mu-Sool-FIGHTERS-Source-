@@ -118,7 +118,9 @@ func _check_weapon_poses(f: Fighter) -> void:
 	s[C.F.MOVE_T] = int(attack.hits[0].from)
 	f.tick(s, 0, attack, kit)
 	f.frame(1.0 / 60, Vector2.ZERO, attack, s[C.F.MOVE_T])
-	check(f.weapon.visible and f.weapon.grip_transform().is_finite() and f.anim != "armed_run", "%s takes the weapon into a live strike" % f.char_id)
+	# Kaden's strikes are painted together with both swords, so nothing is drawn over them.
+	var painted := clips.has("weapon_light1") and f.anim == "weapon_light1" and not f.weapon.visible
+	check(painted or f.weapon.visible and f.weapon.grip_transform().is_finite() and f.anim != "armed_run", "%s takes the weapon into a live strike" % f.char_id)
 	s[C.F.STATE] = C.St.IDLE
 	s[C.F.WEAPON] = 0
 	f.tick(s, 0, {}, kit)

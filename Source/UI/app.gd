@@ -22,7 +22,7 @@ const LOCAL_SESSION := "res://Scripts/match/local_session.gd"
 const PARENT: Dictionary = {
 	&"menu": &"title", &"online": &"menu", &"lobby": &"online", &"select": &"menu", &"results": &"menu",
 	&"collection": &"menu", &"crates": &"menu", &"training": &"menu", &"stats": &"menu", &"settings": &"menu",
-	&"credits": &"settings",
+	&"credits": &"settings", &"shop": &"menu", &"tutorial": &"menu", &"lounge": &"menu", &"battle": &"menu",
 }
 
 var current: StringName = &""
@@ -63,7 +63,10 @@ var _pause_closed_at := -1000
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	_setup_actions()
+	if Controls.has_method(&"apply_menu_bindings"):
+		Controls.call(&"apply_menu_bindings")
 	Net.match_starting.connect(_on_match_starting)
+	Net.match_aborted.connect(_on_match_aborted)
 	Net.peer_left.connect(_on_peer_left)
 	Net.room_error.connect(_on_room_error)
 	Net.returned_to_lobby.connect(_on_returned_to_lobby)
@@ -582,6 +585,16 @@ func start_match(cfg: Dictionary, session: RefCounted = null) -> void:
 	_busy = true
 	close_pause()
 	match_cfg = cfg.duplicate(true)
+	# Online rosters are already agreed, including each player's equipment.
+	if not online:
+		for pl: Dictionary in match_cfg["players"]:
+			if pl.get("kind", "human") == "human" and not pl.has("gear"):
+				pl["gear"] = Save.gear_for(pl["char"])
+	# One id per match, so a reward can never be paid twice for the same result.
+	if online:
+		match_cfg["match_id"] = "net-%d-%d" % [int(match_cfg.get("seed", 0)), int(session.get(&"match_id"))]
+	else:
+		match_cfg["match_id"] = "local-%d-%d" % [int(Time.get_unix_time_from_system() * 1000.0), Time.get_ticks_usec()]
 	_match_online = online
 	_match_over = false
 	ResourceLoader.load_threaded_request(MATCH_SCENE)
@@ -681,6 +694,10 @@ func quit_match() -> void:
 	var args: Dictionary = {}
 	while not _history.is_empty():
 		var h: Array = _history.pop_back()
+		if h[0] == &"battle":
+			target = &"battle"
+			args = {"config": match_cfg}
+			break
 		if h[0] in [&"select", &"menu", &"training"]:
 			target = h[0]
 			args = h[1]
@@ -718,7 +735,23 @@ func _on_match_starting(cfg: Dictionary, local_slot: int) -> void:
 	await start_match(with_slot, Net.create_session())
 
 
+func _on_match_aborted(reason: String) -> void:
+	# A missing peer in a larger match has no single opponent to credit.
+	# Never commit a partial result, pay a prize or carry a pending pause over.
+	_match_over = true
+	_close_room_dialogs()
+	close_pause()
+	clear_history()
+	toast("Match ended without a result. " + ("The players lost sync." if reason == "desync" else "A player disconnected."))
+	if Net.state == Net.S.OFFLINE or Net.lobby.is_empty():
+		await goto(&"online")
+	else:
+		await goto(&"lobby")
+
+
 func _on_peer_left(reason: String) -> void:
+	if current == &"lounge" or Net.lobby.get("lounge", false):
+		return
 	if Net.state == Net.S.IN_MATCH and not Net.create_session().has_begun():
 		# No shared tick was played. Unwind the pending start without recording a result.
 		toast("Your opponent left before the match started.")
@@ -747,7 +780,7 @@ func _on_peer_left(reason: String) -> void:
 func _on_room_error(kind: String, message: String) -> void:
 	if current == &"lobby" and Net.state == Net.S.OFFLINE:
 		_close_room_dialogs()
-	if current == &"online" or current == &"lobby":
+	if current in [&"online", &"lobby", &"lounge"]:
 		return # Those screens show the message in place.
 	if current == &"select" and _args.get("mode") == "online" and Net.state == Net.S.OFFLINE:
 		clear_history()
@@ -758,6 +791,8 @@ func _on_room_error(kind: String, message: String) -> void:
 
 
 func _on_returned_to_lobby() -> void:
+	if current == &"lounge":
+		return
 	if Net.state == Net.S.OFFLINE:
 		clear_history()
 		await goto(&"online")

@@ -17,13 +17,17 @@ signal pause_pressed(slot: int)
 ## An assigned gamepad was unplugged, or came back.
 signal device_lost(slot: int)
 signal device_restored(slot: int)
+signal pads_changed()
+signal prompts_changed()
+signal save_failed()
 
 const C = preload("res://Scripts/sim/sim_const.gd")
 const Files = preload("res://Scripts/meta/user_files.gd")
 
 const FILE := "controls.json"
-const SCHEMA := 1
-const MAX_SLOTS := 4
+const SCHEMA := 2
+const MAX_SLOTS := 6
+const MAX_PAD_PROFILES := 12
 const MAX_EVENTS := 3
 const DOUBLE_TAP_TICKS := 14
 const CHARGE_TOGGLE_TICKS := 70
@@ -31,19 +35,24 @@ const PROFILES: Array[String] = ["kb_solo", "kb1", "kb2", "pad"]
 const PROFILE_NAMES := {"kb_solo": "Keyboard", "kb1": "Keyboard left", "kb2": "Keyboard right", "pad": "Gamepad"}
 const ACTIONS: Array[String] = [
 	"left", "right", "up", "down", "jump", "light", "heavy", "special", "block", "grab", "dodge", "weapon", "ultimate",
-	"walk", "sprint", "pause",
+	"walk", "sprint", "pause", "discard", "menu_accept", "menu_cancel",
 ]
 const ACTION_NAMES := {
 	"left": "Move left", "right": "Move right", "up": "Up", "down": "Down", "jump": "Jump", "light": "Light attack",
 	"heavy": "Heavy attack", "special": "Special", "block": "Block", "grab": "Grab", "dodge": "Dodge",
 	"weapon": "Pick up / discard weapon", "ultimate": "Ultimate", "walk": "Walk (hold)", "sprint": "Sprint (hold)", "pause": "Pause",
+	"discard": "Separate weapon discard", "menu_accept": "Menu confirmation", "menu_cancel": "Menu cancellation",
 }
 const BIT_PAUSE := 1 << 16 ## Local only, outside the 16-bit match input.
+const BIT_DISCARD := 1 << 17
+const BIT_PICKUP := 1 << 18
+const MENU_ACTIONS := {"menu_accept": &"ui_accept", "menu_cancel": &"ui_cancel", "pause": &"menu_pause"}
 const BITS := {
 	"left": C.IN_LEFT, "right": C.IN_RIGHT, "up": C.IN_UP, "down": C.IN_DOWN, "jump": C.IN_JUMP, "light": C.IN_LIGHT,
 	"heavy": C.IN_HEAVY, "special": C.IN_SPECIAL, "block": C.IN_BLOCK, "grab": C.IN_GRAB, "dodge": C.IN_DODGE,
 	"weapon": C.IN_WEAPON, "ultimate": C.IN_ULTIMATE,
 	"walk": C.IN_WALK, "sprint": C.IN_SPRINT, "pause": BIT_PAUSE,
+	"discard": BIT_DISCARD, "menu_accept": 0, "menu_cancel": 0,
 }
 const LOCATED_KEYS: Array[int] = [KEY_SHIFT, KEY_CTRL, KEY_ALT, KEY_META]
 const STICK_AXES: Array[int] = [JOY_AXIS_LEFT_X, JOY_AXIS_LEFT_Y, JOY_AXIS_RIGHT_X, JOY_AXIS_RIGHT_Y]
@@ -62,12 +71,20 @@ var dir := ""
 
 var _bindings: Dictionary = {}
 var _compiled: Dictionary = {}
-var _slots: Array[Dictionary] = [{}, {}, {}, {}]
+var _slots: Array[Dictionary] = [{}, {}, {}, {}, {}, {}]
 var _auto_pad := -1
 var _pads: Dictionary = {}
 var _keys_down: Dictionary = {}
 var _gamepad_last := false
 var _last_family := "generic"
+var _last_pad := -1
+var _active_keyboard := "kb_solo"
+var _profile_names: Dictionary = {}
+var _profile_options: Dictionary = {}
+var _device_profiles: Dictionary = {}
+var _pad_state: Dictionary = {}
+var _equipped := PackedByteArray([0, 0, 0, 0, 0, 0])
+var load_status := "new"
 
 var _stick_dead := 0.25
 var _trigger_dead := 0.3
@@ -78,16 +95,16 @@ var _toggle_charge := false
 var _toggle_block := false
 
 # Per slot sampling state.
-var _frame := PackedInt64Array([-1, -1, -1, -1])
-var _cached := PackedInt32Array([0, 0, 0, 0])
-var _raw_prev := PackedInt32Array([0, 0, 0, 0])
-var _latch := PackedInt32Array([0, 0, 0, 0])
-var _latch_frame := PackedInt64Array([-10, -10, -10, -10])
-var _tap_dir := PackedInt32Array([0, 0, 0, 0])
-var _tap_age := PackedInt32Array([99, 99, 99, 99])
-var _sprinting := PackedInt32Array([0, 0, 0, 0])
-var _charge_held := PackedInt32Array([0, 0, 0, 0])
-var _block_held := PackedInt32Array([0, 0, 0, 0])
+var _frame := PackedInt64Array([-1, -1, -1, -1, -1, -1])
+var _cached := PackedInt32Array([0, 0, 0, 0, 0, 0])
+var _raw_prev := PackedInt32Array([0, 0, 0, 0, 0, 0])
+var _latch := PackedInt32Array([0, 0, 0, 0, 0, 0])
+var _latch_frame := PackedInt64Array([-10, -10, -10, -10, -10, -10])
+var _tap_dir := PackedInt32Array([0, 0, 0, 0, 0, 0])
+var _tap_age := PackedInt32Array([99, 99, 99, 99, 99, 99])
+var _sprinting := PackedInt32Array([0, 0, 0, 0, 0, 0])
+var _charge_held := PackedInt32Array([0, 0, 0, 0, 0, 0])
+var _block_held := PackedInt32Array([0, 0, 0, 0, 0, 0])
 
 
 func _init() -> void:
@@ -107,9 +124,12 @@ func _ready() -> void:
 		_read_settings(settings)
 	# This signal comes before any screen can consume the event, so a key release is never missed.
 	get_tree().root.window_input.connect(handle_event)
-	Input.joy_connection_changed.connect(_on_joy_connection_changed)
-	for id: int in Input.get_connected_joypads():
-		_add_pad(id)
+	# Headless QA never discovers, polls or vibrates the user's physical controllers.
+	if DisplayServer.get_name() != "headless":
+		Input.joy_connection_changed.connect(_on_joy_connection_changed)
+		for id: int in Input.get_connected_joypads():
+			_add_pad(id)
+	apply_menu_bindings.call_deferred()
 
 
 func _notification(what: int) -> void:
@@ -120,12 +140,22 @@ func _notification(what: int) -> void:
 ## Forgets every held key. Called when the window loses focus.
 func release_all() -> void:
 	_keys_down.clear()
+	_pad_state.clear()
 	for slot: int in MAX_SLOTS:
-		_latch[slot] = 0
-		_raw_prev[slot] = 0
-		_sprinting[slot] = 0
-		_charge_held[slot] = 0
-		_block_held[slot] = 0
+		_clear_slot_state(slot)
+
+
+func _clear_slot_state(slot: int) -> void:
+	_frame[slot] = -1
+	_cached[slot] = 0
+	_latch[slot] = 0
+	_latch_frame[slot] = -10
+	_raw_prev[slot] = 0
+	_sprinting[slot] = 0
+	_charge_held[slot] = 0
+	_block_held[slot] = 0
+	_tap_dir[slot] = 0
+	_tap_age[slot] = 99
 
 
 func _on_setting_changed(_key: String, _value: Variant) -> void:
@@ -145,14 +175,21 @@ func _read_settings(settings: Node) -> void:
 # ---- Sampling ----
 
 ## The input bits of a local slot for this tick. Repeated calls in one physics tick return the same value.
-func sample(local_slot: int) -> int:
+func sample(local_slot: int, equipped: Variant = null) -> int:
 	if local_slot < 0 or local_slot >= MAX_SLOTS:
 		return 0
+	if equipped is bool:
+		set_weapon_equipped(local_slot, equipped)
 	var frame := Engine.get_physics_frames()
 	if _frame[local_slot] != frame:
 		_frame[local_slot] = frame
 		_cached[local_slot] = _shape(local_slot, _read_raw(local_slot))
 	return _cached[local_slot]
+
+
+func set_weapon_equipped(local_slot: int, equipped: bool) -> void:
+	if local_slot >= 0 and local_slot < MAX_SLOTS:
+		_equipped[local_slot] = 1 if equipped else 0
 
 
 ## Buttons that are down now, plus any that were pressed and released since the last tick.
@@ -167,7 +204,7 @@ func _read_raw(slot: int) -> int:
 			bits |= _read_pad(_auto_pad)
 	elif device["type"] == "keyboard":
 		bits = _read_keys(device["profile"])
-	elif device["connected"]:
+	elif device.get("connected", false):
 		bits = _read_pad(device["id"])
 	if Engine.get_physics_frames() - _latch_frame[slot] <= 2:
 		bits |= _latch[slot]
@@ -186,18 +223,28 @@ func _read_keys(profile: String) -> int:
 
 
 func _read_pad(id: int) -> int:
+	if not _pads.has(id):
+		return 0
+	return _pad_bits(id, _state_for_pad(id, false))
+
+
+func _pad_bits(id: int, state: Dictionary) -> int:
 	var bits := 0
-	var map: Dictionary = _compiled["pad"]
+	var profile := str((_pads.get(id, {}) as Dictionary).get("profile", "pad"))
+	var options := pad_options(profile)
+	var map: Dictionary = _compiled.get(profile, _compiled["pad"])
 	var buttons: Dictionary = map["buttons"]
+	var down: Dictionary = state.get("buttons", {})
+	var axes: Dictionary = state.get("axes", {})
 	for button: int in buttons:
-		if Input.is_joy_button_pressed(id, button as JoyButton):
+		if down.get(button, false):
 			bits |= int(buttons[button])
 	for entry: Array in map["triggers"]:
-		if Input.get_joy_axis(id, entry[0]) > _trigger_dead:
+		if float(axes.get(entry[0], 0.0)) > float(options["trigger_deadzone"]):
 			bits |= int(entry[1])
 	for entry: Array in map["sticks"]:
-		var value := Vector2(Input.get_joy_axis(id, entry[0]), Input.get_joy_axis(id, entry[1]))
-		bits |= stick_bits(value, entry[2], _stick_dead, _run_at)
+		var value := Vector2(float(axes.get(entry[0], 0.0)), float(axes.get(entry[1], 0.0)))
+		bits |= stick_bits(value, entry[2], options["stick_deadzone"], options["run_threshold"])
 	return bits
 
 
@@ -205,7 +252,7 @@ func _read_pad(id: int) -> int:
 ## Round dead zone, eight directions, and a light push walks. Only a stick that moves the fighter can walk.
 static func stick_bits(value: Vector2, map: PackedInt32Array, dead: float, run_at: float) -> int:
 	var length := value.length()
-	if length < dead:
+	if length <= 0.0 or length < dead:
 		return 0
 	var bits := 0
 	var unit := value / length
@@ -221,6 +268,10 @@ static func stick_bits(value: Vector2, map: PackedInt32Array, dead: float, run_a
 
 ## Adds tap-to-sprint and the accessibility toggles.
 func _shape(slot: int, raw: int) -> int:
+	# Separate bindings are gated locally; the simulation still receives only IN_WEAPON.
+	if (raw & BIT_DISCARD and _equipped[slot] != 0) or (raw & BIT_PICKUP and _equipped[slot] == 0):
+		raw |= C.IN_WEAPON
+	raw &= ~(BIT_DISCARD | BIT_PICKUP)
 	var pressed := raw & ~_raw_prev[slot]
 	_raw_prev[slot] = raw
 	var out := raw
@@ -280,6 +331,14 @@ func handle_event(event: InputEvent) -> void:
 			if key.echo:
 				return
 			_keys_down[code] = true
+			for seat: int in MAX_SLOTS:
+				var layout := _keyboard_profile(seat)
+				if layout != "" and (_compiled[layout]["keys"] as Dictionary).has(code):
+					if _active_keyboard != layout:
+						_active_keyboard = layout
+						apply_menu_bindings()
+						prompts_changed.emit()
+					break
 			_note_kind(false)
 			for slot: int in MAX_SLOTS:
 				var profile := _keyboard_profile(slot)
@@ -289,16 +348,29 @@ func handle_event(event: InputEvent) -> void:
 			_keys_down.erase(code)
 	elif event is InputEventJoypadButton:
 		var button := event as InputEventJoypadButton
+		if not _pads.has(button.device):
+			return
+		var state := _observed_state(button.device)
+		if button.pressed:
+			state["buttons"][int(button.button_index)] = true
+		else:
+			state["buttons"].erase(int(button.button_index))
 		if button.pressed:
 			_note_pad(button.device)
 			var slot := slot_of_pad(button.device)
 			if slot >= 0:
-				_add_latch(slot, int((_compiled["pad"]["buttons"] as Dictionary).get(button.button_index, 0)))
+				var profile := str(_pads[button.device].get("profile", "pad"))
+				_add_latch(slot, int((_compiled[profile]["buttons"] as Dictionary).get(button.button_index, 0)))
 	elif event is InputEventJoypadMotion:
 		var motion := event as InputEventJoypadMotion
+		if not _pads.has(motion.device) or not is_finite(motion.axis_value):
+			return
+		_observed_state(motion.device)["axes"][int(motion.axis)] = clampf(motion.axis_value, -1.0, 1.0)
 		if absf(motion.axis_value) > 0.5:
 			_note_pad(motion.device)
 	elif event is InputEventMouseButton:
+		_note_kind(false)
+	elif event is InputEventMouseMotion and (event as InputEventMouseMotion).relative.length_squared() > 9.0:
 		_note_kind(false)
 
 
@@ -318,6 +390,8 @@ func _note_pad(id: int) -> void:
 		if not _pads.has(id):
 			_note_kind(true)
 			return
+	var different := _last_pad != id or _last_family != str(_pads[id]["family"])
+	_last_pad = id
 	_last_family = _pads[id]["family"]
 	var free := true
 	for device: Dictionary in _slots:
@@ -328,12 +402,15 @@ func _note_pad(id: int) -> void:
 		if _slots[0].is_empty():
 			device_changed.emit(0, assigned(0))
 	_note_kind(true)
+	if different:
+		prompts_changed.emit()
 
 
 func _note_kind(gamepad: bool) -> void:
 	if _gamepad_last != gamepad:
 		_gamepad_last = gamepad
 		input_kind_changed.emit(gamepad)
+		prompts_changed.emit()
 
 
 func last_input_is_gamepad() -> bool:
@@ -341,12 +418,18 @@ func last_input_is_gamepad() -> bool:
 
 
 func rumble(local_slot: int, weak: float, strong: float, seconds: float) -> void:
+	if DisplayServer.get_name() == "headless":
+		return
 	var settings := get_node_or_null("/root/Settings")
 	if settings != null and not settings.call("get_value", "rumble", true):
 		return
 	var device := assigned(local_slot)
-	if device.get("type", "") == "pad" and device["connected"]:
-		Input.start_joy_vibration(device["id"], clampf(weak, 0.0, 1.0), clampf(strong, 0.0, 1.0), seconds)
+	if device.get("type", "") == "pad" and device.get("connected", false) and not device.get("simulated", true):
+		var options := pad_options(str(device.get("profile", "pad")))
+		if not options["rumble"]:
+			return
+		var strength := float(options["rumble_strength"])
+		Input.start_joy_vibration(device["id"], clampf(weak * strength, 0.0, 1.0), clampf(strong * strength, 0.0, 1.0), clampf(seconds, 0.01, 2.0))
 
 
 # ---- Devices ----
@@ -385,7 +468,7 @@ func assign(local_slot: int, device: Dictionary) -> void:
 		var id := int(device.get("id", -1))
 		next = (_pads[id] as Dictionary).duplicate() if _pads.has(id) else device.duplicate()
 		next.merge({"name": "Gamepad", "guid": "", "family": "generic"})
-		next["profile"] = "pad"
+		next["profile"] = str(next.get("profile", "pad")) if _bindings.has(str(next.get("profile", "pad"))) else "pad"
 		next["connected"] = _pads.has(id)
 	elif device.get("type", "") == "keyboard" and str(device.get("profile", "")) in ["kb_solo", "kb1", "kb2"]:
 		next = keyboard_device(device["profile"])
@@ -398,14 +481,13 @@ func assign(local_slot: int, device: Dictionary) -> void:
 
 func _set_slot(slot: int, device: Dictionary) -> void:
 	_slots[slot] = device
-	_latch[slot] = 0
-	_raw_prev[slot] = 0
-	_sprinting[slot] = 0
+	_clear_slot_state(slot)
 	if device.get("type", "") == "pad" and device["id"] == _auto_pad:
 		_auto_pad = -1
 	if slot == 0 and device.is_empty() and _auto_pad < 0:
 		_auto_pad = _first_free_pad()
 	device_changed.emit(slot, assigned(slot))
+	prompts_changed.emit()
 
 
 ## The one-player layout and the left layout share keys, so only one of them can be in use.
@@ -481,39 +563,49 @@ func _first_free_pad() -> int:
 
 func _add_pad(id: int) -> void:
 	# Synthetic events and buffered input after an unplug have no live device to query.
-	if not Input.get_connected_joypads().has(id):
+	if DisplayServer.get_name() == "headless" or not Input.get_connected_joypads().has(id):
 		return
 	var info := Input.get_joy_info(id)
 	var pad_name := Input.get_joy_name(id)
-	add_pad(id, pad_name if pad_name != "" else "Gamepad", Input.get_joy_guid(id), int(info.get("vendor_id", 0)), int(info.get("product_id", 0)))
+	add_pad(id, pad_name if pad_name != "" else "Gamepad", Input.get_joy_guid(id), int(info.get("vendor_id", 0)), int(info.get("product_id", 0)), Input.is_joy_known(id), false)
 
 
-## Registers a gamepad and gives it back to a slot that lost one: the same model first, then any.
-func add_pad(id: int, pad_name: String, guid: String, vendor: int = 0, product: int = 0) -> void:
+## Reconnect only to a matching identity. An unrelated controller never steals a missing player's seat.
+## Direct registrations default to simulated, so unit tests never poll or vibrate physical hardware.
+func add_pad(id: int, pad_name: String, guid: String, vendor: int = 0, product: int = 0, known: bool = false, simulated: bool = true) -> void:
+	var profile := str(_device_profiles.get(guid, "pad")) if guid != "" else "pad"
+	if not _bindings.has(profile):
+		profile = "pad"
 	var pad := {
-		"type": "pad", "profile": "pad", "id": id, "name": pad_name, "guid": guid,
-		"family": pad_family(pad_name, vendor, product), "connected": true,
+		"type": "pad", "profile": profile, "id": id, "name": pad_name, "guid": guid,
+		"family": pad_family(pad_name, vendor, product), "connected": true, "known": known, "simulated": simulated,
 	}
 	_pads[id] = pad
+	_pad_state.erase(id)
 	var waiting := -1
 	for slot: int in MAX_SLOTS:
 		var held := _slots[slot]
 		if held.is_empty() or held["type"] != "pad" or held["connected"]:
 			continue
-		if held["guid"] == guid:
+		if (guid != "" and held.get("guid", "") == guid) or (guid == "" and held.get("guid", "") == "" and held.get("name", "") == pad_name):
 			waiting = slot
 			break
-		if waiting < 0:
-			waiting = slot
 	if waiting >= 0:
+		var restored_profile := str(_slots[waiting].get("profile", profile))
+		pad["profile"] = restored_profile if _bindings.has(restored_profile) else "pad"
 		_set_slot(waiting, pad.duplicate())
 		device_restored.emit(waiting)
 	elif _auto_pad < 0:
 		_auto_pad = id
+	apply_menu_bindings()
+	pads_changed.emit()
 
 
 func remove_pad(id: int) -> void:
 	_pads.erase(id)
+	_pad_state.erase(id)
+	if _last_pad == id:
+		_last_pad = -1
 	if _auto_pad == id:
 		_auto_pad = _first_free_pad()
 		if _slots[0].is_empty():
@@ -521,9 +613,12 @@ func remove_pad(id: int) -> void:
 	for slot: int in MAX_SLOTS:
 		if not _slots[slot].is_empty() and _slots[slot]["type"] == "pad" and _slots[slot]["id"] == id:
 			_slots[slot]["connected"] = false
-			_raw_prev[slot] = 0
+			_clear_slot_state(slot)
 			device_changed.emit(slot, assigned(slot))
 			device_lost.emit(slot)
+	apply_menu_bindings()
+	pads_changed.emit()
+	prompts_changed.emit()
 
 
 func _on_joy_connection_changed(id: int, connected: bool) -> void:
@@ -553,7 +648,15 @@ func actions() -> PackedStringArray:
 
 
 func profiles() -> PackedStringArray:
-	return PackedStringArray(PROFILES)
+	return PackedStringArray(_bindings.keys())
+
+
+static func is_pad_profile(profile: String) -> bool:
+	return profile == "pad" or profile.begins_with("pad_")
+
+
+func profile_name(profile: String) -> String:
+	return str(PROFILE_NAMES.get(profile, _profile_names.get(profile, "Gamepad profile")))
 
 
 static func default_bindings(profile: String) -> Dictionary:
@@ -564,6 +667,7 @@ static func default_bindings(profile: String) -> Dictionary:
 				"light": [_k(KEY_J)], "heavy": [_k(KEY_K)], "special": [_k(KEY_L)], "block": [_k(KEY_SHIFT, 1)],
 				"grab": [_k(KEY_I)], "dodge": [_k(KEY_O)], "weapon": [_k(KEY_Q)], "ultimate": [_k(KEY_U)],
 				"walk": [_k(KEY_CTRL, 1)], "sprint": [_k(KEY_E)], "pause": [_k(KEY_ESCAPE)],
+				"discard": [], "menu_accept": [_k(KEY_ENTER), _k(KEY_SPACE), _k(KEY_KP_ENTER)], "menu_cancel": [_k(KEY_ESCAPE)],
 			}
 		"kb1":
 			return {
@@ -571,6 +675,7 @@ static func default_bindings(profile: String) -> Dictionary:
 				"light": [_k(KEY_F)], "heavy": [_k(KEY_G)], "special": [_k(KEY_H)], "block": [_k(KEY_SHIFT, 1)],
 				"grab": [_k(KEY_R)], "dodge": [_k(KEY_T)], "weapon": [_k(KEY_Q)], "ultimate": [_k(KEY_Y)],
 				"walk": [_k(KEY_CTRL, 1)], "sprint": [_k(KEY_E)], "pause": [_k(KEY_ESCAPE)],
+				"discard": [], "menu_accept": [_k(KEY_ENTER), _k(KEY_SPACE), _k(KEY_KP_ENTER)], "menu_cancel": [_k(KEY_ESCAPE)],
 			}
 		"kb2":
 			# The second key of each pair is for keyboards without a number pad.
@@ -581,6 +686,7 @@ static func default_bindings(profile: String) -> Dictionary:
 				"grab": [_k(KEY_KP_5), _k(KEY_APOSTROPHE)], "dodge": [_k(KEY_KP_6), _k(KEY_BRACKETLEFT)],
 				"weapon": [_k(KEY_KP_9), _k(KEY_ENTER)], "ultimate": [_k(KEY_KP_ADD), _k(KEY_P)],
 				"walk": [_k(KEY_KP_7), _k(KEY_CTRL, 2)], "sprint": [_k(KEY_KP_8), _k(KEY_BRACKETRIGHT)], "pause": [_k(KEY_KP_ENTER), _k(KEY_BACKSPACE)],
+				"discard": [], "menu_accept": [_k(KEY_ENTER), _k(KEY_SPACE), _k(KEY_KP_ENTER)], "menu_cancel": [_k(KEY_ESCAPE)],
 			}
 	return {
 		"left": [_a(JOY_AXIS_LEFT_X, -1), _b(JOY_BUTTON_DPAD_LEFT)], "right": [_a(JOY_AXIS_LEFT_X, 1), _b(JOY_BUTTON_DPAD_RIGHT)],
@@ -589,6 +695,7 @@ static func default_bindings(profile: String) -> Dictionary:
 		"block": [_a(JOY_AXIS_TRIGGER_LEFT, 1)], "grab": [_b(JOY_BUTTON_RIGHT_SHOULDER)], "dodge": [_a(JOY_AXIS_TRIGGER_RIGHT, 1)],
 		"weapon": [_b(JOY_BUTTON_RIGHT_STICK)], "ultimate": [_b(JOY_BUTTON_BACK)],
 		"walk": [_b(JOY_BUTTON_LEFT_STICK)], "sprint": [_b(JOY_BUTTON_LEFT_SHOULDER)], "pause": [_b(JOY_BUTTON_START)],
+		"discard": [], "menu_accept": [_b(JOY_BUTTON_A)], "menu_cancel": [_b(JOY_BUTTON_B)],
 	}
 
 
@@ -612,23 +719,25 @@ func binding(profile: String, action: String) -> Array:
 ## Replaces the events of an action and saves. InputEvents are accepted too.
 ## An event that another action of the same profile uses moves here. If that leaves the other action empty,
 ## it receives the events this action gives up, so nothing ends up without a button.
-func set_binding(profile: String, action: String, events: Array) -> void:
+func set_binding(profile: String, action: String, events: Array) -> bool:
 	if not _bindings.has(profile) or not action in ACTIONS:
-		return
+		return false
 	var clean: Array = []
 	for event: Variant in events:
-		var entry := event_from_input(event as InputEvent) if event is InputEvent else _clean_event(profile, event)
+		var entry := _clean_event(profile, event_from_input(event as InputEvent) if event is InputEvent else event)
 		if not entry.is_empty() and _fits(profile, entry) and _index_of(clean, entry) < 0 and clean.size() < MAX_EVENTS:
 			clean.append(entry)
-	if clean.is_empty():
-		return
-	var map: Dictionary = _bindings[profile]
+	if clean.is_empty() and action != "discard":
+		return false
+	# Work on a copy: a later conflict or failed write must not partially change another action.
+	var before: Dictionary = _bindings[profile]
+	var map: Dictionary = before.duplicate(true)
 	var spare: Array = []
 	for old: Dictionary in map[action]:
 		if _index_of(clean, old) < 0:
 			spare.append(old)
 	for other: String in ACTIONS:
-		if other == action:
+		if other == action or not _same_context(action, other):
 			continue
 		var kept: Array = []
 		for entry: Dictionary in map[other]:
@@ -636,16 +745,20 @@ func set_binding(profile: String, action: String, events: Array) -> void:
 				kept.append(entry)
 		if kept.size() == (map[other] as Array).size():
 			continue
-		if kept.is_empty():
+		if kept.is_empty() and other != "discard":
 			if spare.is_empty():
 				# Nothing to trade. Refuse, because `other` would lose its last button.
-				return
+				return false
 			kept.append(spare.pop_front())
 		map[other] = kept
 	map[action] = clean
-	_compile()
-	save_bindings()
-	bindings_changed.emit()
+	_bindings[profile] = map
+	if dir != "" and not save_bindings():
+		_bindings[profile] = before
+		save_failed.emit()
+		return false
+	_bindings_updated()
+	return true
 
 
 ## Replaces one event of an action (index 0, 1 or 2), for a "press a key" prompt.
@@ -665,23 +778,29 @@ func rebind(profile: String, action: String, index: int, event: InputEvent) -> D
 		events.append(entry)
 	else:
 		events[MAX_EVENTS - 1] = entry
-	set_binding(profile, action, events)
-	return {"ok": _index_of(binding(profile, action), entry) >= 0, "swapped": swapped}
+	var ok := set_binding(profile, action, events)
+	return {"ok": ok, "swapped": swapped if ok else PackedStringArray()}
 
 
 ## The other actions of this profile that use the event.
 func conflicts(profile: String, action: String, event: Dictionary) -> PackedStringArray:
 	var out := PackedStringArray()
 	for other: String in ACTIONS:
-		if other != action and _index_of(binding(profile, other), event) >= 0:
+		if other != action and _same_context(action, other) and _index_of(binding(profile, other), event) >= 0:
 			out.append(other)
 	return out
+
+
+static func _same_context(a: String, b: String) -> bool:
+	return a.begins_with("menu_") == b.begins_with("menu_")
 
 
 ## Keys that both two-player layouts use, as [["kb1 action", "kb2 action"], ..]. Empty when all is well.
 func shared_keyboard_conflicts() -> Array:
 	var out: Array = []
 	for action: String in ACTIONS:
+		if action.begins_with("menu_"):
+			continue
 		for event: Dictionary in binding("kb1", action):
 			for other: String in conflicts("kb2", "", event):
 				out.append([action, other])
@@ -689,13 +808,25 @@ func shared_keyboard_conflicts() -> Array:
 
 
 ## Resets one profile, or every profile when `profile` is "".
-func reset_bindings(profile: String) -> void:
-	for id: String in PROFILES:
+func reset_bindings(profile: String) -> bool:
+	var before := _bindings.duplicate(true)
+	for id: String in profiles():
 		if profile == "" or profile == id:
 			_bindings[id] = default_bindings(id)
+	if dir != "" and not save_bindings():
+		_bindings = before
+		save_failed.emit()
+		return false
+	_bindings_updated()
+	return true
+
+
+func _bindings_updated() -> void:
 	_compile()
-	save_bindings()
+	release_all()
+	apply_menu_bindings()
 	bindings_changed.emit()
+	prompts_changed.emit()
 
 
 ## Turns a pressed key, button, trigger or stick into a binding event. {} when it cannot be bound.
@@ -715,7 +846,7 @@ static func event_from_input(event: InputEvent) -> Dictionary:
 
 
 static func _fits(profile: String, event: Dictionary) -> bool:
-	return (event["t"] == "key") == (profile != "pad")
+	return (event["t"] == "key") == (not is_pad_profile(profile))
 
 
 static func _clean_event(profile: String, data: Variant) -> Dictionary:
@@ -728,16 +859,22 @@ static func _clean_event(profile: String, data: Variant) -> Dictionary:
 			if _number(event.get("c")) > 0:
 				out = _k(_number(event.get("c")), clampi(_number(event.get("l")), 0, 2))
 		"btn":
-			if event.has("b") and _number(event["b"]) in range(0, JOY_BUTTON_SDL_MAX):
+			if _valid_number(event.get("b")) and _number(event["b"]) in range(0, JOY_BUTTON_MAX):
 				out = _b(_number(event["b"]))
 		"axis":
-			if event.has("a") and _number(event["a"]) in range(0, JOY_AXIS_SDL_MAX) and _number(event.get("s")) in [-1, 1]:
+			if _valid_number(event.get("a")) and _number(event["a"]) in range(0, JOY_AXIS_SDL_MAX) and _number(event.get("s")) in [-1, 1]:
 				out = _a(_number(event["a"]), _number(event["s"]))
+				if out["a"] in [JOY_AXIS_TRIGGER_LEFT, JOY_AXIS_TRIGGER_RIGHT] and out["s"] != 1:
+					return {}
 	return out if not out.is_empty() and _fits(profile, out) else {}
 
 
 static func _number(value: Variant) -> int:
-	return int(value) if value is int or value is float else 0
+	return int(value) if _valid_number(value) else 0
+
+
+static func _valid_number(value: Variant) -> bool:
+	return (value is int or value is float) and is_finite(float(value)) and float(value) == floorf(float(value))
 
 
 static func _index_of(events: Array, event: Dictionary) -> int:
@@ -760,13 +897,18 @@ static func _key_id(code: int, location: int) -> int:
 
 ## Builds the lookup tables that sample() reads.
 func _compile() -> void:
-	for profile: String in PROFILES:
+	_compiled.clear()
+	for profile: String in profiles():
 		var key_bits := {}
 		var button_bits := {}
 		var triggers: Array[Array] = []
 		var axis_bits := {}
 		for action: String in ACTIONS:
 			var bit: int = BITS[action]
+			if bit == 0:
+				continue
+			if action == "weapon" and not (_bindings[profile]["discard"] as Array).is_empty():
+				bit = BIT_PICKUP
 			for event: Dictionary in _bindings[profile][action]:
 				match str(event["t"]):
 					"key":
@@ -793,13 +935,40 @@ func _compile() -> void:
 
 
 func load_bindings() -> void:
+	_bindings.clear()
+	_profile_names.clear()
+	_profile_options.clear()
+	_device_profiles.clear()
 	for profile: String in PROFILES:
 		_bindings[profile] = default_bindings(profile)
 	var data: Variant = Files.parse(Files.read_text(dir + FILE))
+	load_status = "ok" if data is Dictionary and data.get("profiles") is Dictionary else "new"
+	if load_status != "ok":
+		data = Files.parse(Files.read_text(dir + FILE + ".bak"))
+		if data is Dictionary and data.get("profiles") is Dictionary:
+			load_status = "recovered"
+		elif FileAccess.file_exists(dir + FILE):
+			load_status = "reset"
 	if data is Dictionary and (data as Dictionary).get("profiles") is Dictionary:
+		var names: Variant = data.get("profile_names", {})
+		if names is Dictionary:
+			for id: Variant in names:
+				if id is String and id.begins_with("pad_") and id.length() <= 32 and _profile_names.size() < MAX_PAD_PROFILES and data["profiles"].get(id) is Dictionary and names[id] is String:
+					_bindings[id] = default_bindings(id)
+					_profile_names[id] = str(names[id]).strip_edges().left(40)
+		var options: Variant = data.get("profile_options", {})
+		if options is Dictionary:
+			for id: String in profiles():
+				if is_pad_profile(id) and options.get(id) is Dictionary:
+					_profile_options[id] = _clean_options(options[id])
+		var linked: Variant = data.get("device_profiles", {})
+		if linked is Dictionary:
+			for guid: Variant in linked:
+				if guid is String and guid != "" and guid.length() <= 128 and linked[guid] is String and _bindings.has(linked[guid]) and is_pad_profile(linked[guid]) and _device_profiles.size() < 128:
+					_device_profiles[guid] = linked[guid]
 		# Restore every saved layout before choosing keys for actions missing from older saves.
 		var pending: Array[Array] = []
-		for profile: String in PROFILES:
+		for profile: String in profiles():
 			for action: String in ["weapon", "ultimate"]:
 				pending.append([profile, action, _bindings[profile][action]])
 				_bindings[profile][action] = []
@@ -812,7 +981,7 @@ func load_bindings() -> void:
 				var events: Array = []
 				for entry: Variant in saved[action]:
 					var clean := _clean_event(profile, entry)
-					if not clean.is_empty() and events.size() < MAX_EVENTS:
+					if not clean.is_empty() and events.size() < MAX_EVENTS and _index_of(events, clean) < 0:
 						events.append(clean)
 				if not events.is_empty():
 					_bindings[profile][action] = events
@@ -824,6 +993,7 @@ func load_bindings() -> void:
 					if not free.is_empty():
 						events.append(free)
 	_compile()
+	apply_menu_bindings()
 
 
 ## A custom layout may already use the new key, even on the other half of a shared keyboard.
@@ -831,7 +1001,7 @@ func load_bindings() -> void:
 func _free_default(profile: String, preferred: Dictionary) -> Dictionary:
 	var layouts := [profile]
 	var choices := [preferred]
-	match profile:
+	match "pad" if is_pad_profile(profile) else profile:
 		"pad":
 			choices.append_array([_a(JOY_AXIS_RIGHT_Y, -1), _a(JOY_AXIS_RIGHT_Y, 1), _a(JOY_AXIS_RIGHT_X, 1), _a(JOY_AXIS_RIGHT_X, -1)])
 		"kb2":
@@ -847,7 +1017,7 @@ func _free_default(profile: String, preferred: Dictionary) -> Dictionary:
 	# Consider original controls they freed up, except the always-active menu pause button.
 	var defaults := default_bindings(profile)
 	for action: String in ACTIONS:
-		if action not in ["weapon", "ultimate", "pause"]:
+		if action not in ["weapon", "ultimate", "pause", "menu_accept", "menu_cancel"]:
 			choices.append_array(defaults[action])
 	for candidate: Dictionary in choices:
 		var taken := false
@@ -864,7 +1034,210 @@ func save_bindings() -> bool:
 	if dir == "":
 		return false
 	DirAccess.make_dir_recursive_absolute(dir)
-	return Files.write_atomic(dir + FILE, JSON.stringify({"schema": SCHEMA, "profiles": _bindings}, "\t"))
+	var path := dir + FILE
+	var previous: Variant = Files.parse(Files.read_text(path))
+	if previous is Dictionary and previous.get("profiles") is Dictionary:
+		if not Files.write_atomic(path + ".bak", JSON.stringify(previous, "\t")):
+			return false
+	return Files.write_atomic(path, JSON.stringify({"schema": SCHEMA, "profiles": _bindings, "profile_names": _profile_names, "profile_options": _profile_options, "device_profiles": _device_profiles}, "\t"))
+
+
+# ---- Saved controller profiles and read-only diagnostics ----
+
+func create_pad_profile(title: String, source: String = "pad") -> String:
+	if not _bindings.has(source) or not is_pad_profile(source) or _profile_names.size() >= MAX_PAD_PROFILES:
+		return ""
+	var index := 1
+	while _bindings.has("pad_%d" % index):
+		index += 1
+	var id := "pad_%d" % index
+	_bindings[id] = (_bindings[source] as Dictionary).duplicate(true)
+	_profile_names[id] = title.strip_edges().left(40) if title.strip_edges() != "" else "Controller profile %d" % index
+	_profile_options[id] = pad_options(source)
+	if dir != "" and not save_bindings():
+		_bindings.erase(id)
+		_profile_names.erase(id)
+		_profile_options.erase(id)
+		save_failed.emit()
+		return ""
+	_bindings_updated()
+	return id
+
+
+func set_pad_profile(id: int, profile: String) -> bool:
+	if not _pads.has(id) or not _bindings.has(profile) or not is_pad_profile(profile):
+		return false
+	var previous := _device_profiles.duplicate()
+	var guid := str(_pads[id].get("guid", ""))
+	if guid != "":
+		_device_profiles[guid] = profile
+	if dir != "" and not save_bindings():
+		_device_profiles = previous
+		save_failed.emit()
+		return false
+	_pads[id]["profile"] = profile
+	for slot: int in MAX_SLOTS:
+		if _slots[slot].get("type", "") == "pad" and int(_slots[slot].get("id", -1)) == id:
+			_slots[slot]["profile"] = profile
+			_clear_slot_state(slot)
+			device_changed.emit(slot, assigned(slot))
+	apply_menu_bindings()
+	pads_changed.emit()
+	prompts_changed.emit()
+	return true
+
+
+func pad_options(profile: String = "pad") -> Dictionary:
+	var settings := get_node_or_null("/root/Settings") if is_inside_tree() else null
+	var defaults := {"stick_deadzone": _stick_dead, "trigger_deadzone": _trigger_dead, "run_threshold": _run_at,
+		"rumble": true, "rumble_strength": 1.0}
+	if settings != null:
+		defaults["rumble"] = settings.call("get_value", "rumble", true)
+		defaults["rumble_strength"] = settings.call("get_value", "rumble_strength", 1.0)
+	defaults.merge(_profile_options.get(profile, {}), true)
+	defaults["run_threshold"] = maxf(float(defaults["run_threshold"]), float(defaults["stick_deadzone"]) + 0.05)
+	return defaults
+
+
+static func _clean_options(raw: Dictionary) -> Dictionary:
+	var out := {}
+	for key: String in ["stick_deadzone", "trigger_deadzone", "run_threshold", "rumble_strength"]:
+		var value: Variant = raw.get(key)
+		if (value is float or value is int) and is_finite(float(value)):
+			var limits: Array = {"stick_deadzone": [0.05, 0.7], "trigger_deadzone": [0.05, 0.9], "run_threshold": [0.3, 0.95], "rumble_strength": [0.0, 1.0]}[key]
+			out[key] = clampf(float(value), limits[0], limits[1])
+	if raw.get("rumble") is bool:
+		out["rumble"] = raw["rumble"]
+	return out
+
+
+func set_pad_option(profile: String, key: String, value: Variant) -> bool:
+	if not _bindings.has(profile) or not is_pad_profile(profile):
+		return false
+	var clean := _clean_options({key: value})
+	if clean.is_empty():
+		return false
+	var previous := _profile_options.duplicate(true)
+	var options: Dictionary = _profile_options.get(profile, {}).duplicate()
+	options.merge(clean, true)
+	_profile_options[profile] = options
+	if dir != "" and not save_bindings():
+		_profile_options = previous
+		save_failed.emit()
+		return false
+	_bindings_updated()
+	return true
+
+
+func _observed_state(id: int) -> Dictionary:
+	if not _pad_state.has(id):
+		_pad_state[id] = {"buttons": {}, "axes": {}}
+	return _pad_state[id]
+
+
+func _state_for_pad(id: int, all_buttons: bool = true) -> Dictionary:
+	var state := _observed_state(id)
+	if _pads[id].get("simulated", true) or DisplayServer.get_name() == "headless":
+		return state
+	# Godot's established mapping database supplies normalized buttons and axes.
+	state["buttons"].clear()
+	var buttons: Array = range(JOY_BUTTON_MAX) if all_buttons else (_compiled[str(_pads[id].get("profile", "pad"))]["buttons"] as Dictionary).keys()
+	for button: int in buttons:
+		if Input.is_joy_button_pressed(id, button as JoyButton):
+			state["buttons"][button] = true
+	for axis: int in JOY_AXIS_SDL_MAX:
+		state["axes"][axis] = Input.get_joy_axis(id, axis as JoyAxis)
+	return state
+
+
+func pad_snapshot(id: int) -> Dictionary:
+	if not _pads.has(id):
+		return {"id": id, "name": "No controller connected", "connected": false, "buttons": {}, "axes": {}, "actions": []}
+	var out: Dictionary = _pads[id].duplicate(true)
+	var state := _state_for_pad(id)
+	out.merge(state.duplicate(true))
+	out["profile_name"] = profile_name(str(out.get("profile", "pad")))
+	out["options"] = pad_options(str(out.get("profile", "pad")))
+	var raw := _pad_bits(id, state)
+	var active: Array[String] = []
+	for action: String in ACTIONS:
+		var bit := int(BITS[action])
+		if action == "weapon":
+			bit |= BIT_PICKUP
+		if bit != 0 and raw & bit:
+			active.append(str(ACTION_NAMES[action]))
+	out["actions"] = active
+	return out
+
+
+# ---- Menu bindings and prompts ----
+
+func prompt_device(local_slot: int = -1) -> Dictionary:
+	if local_slot >= 0:
+		return assigned(local_slot)
+	if _gamepad_last and _pads.has(_last_pad):
+		return _pads[_last_pad].duplicate()
+	return keyboard_device(_active_keyboard)
+
+
+func prompt_binding(action: String, local_slot: int = -1) -> Dictionary:
+	var mapped := {"ui_accept": "menu_accept", "ui_cancel": "menu_cancel", "menu_pause": "pause"}
+	var actual := str(mapped.get(action, action))
+	var device := prompt_device(local_slot)
+	var entries := binding(str(device.get("profile", "kb_solo")), actual)
+	if entries.is_empty():
+		return {}
+	return {"event": entries[0], "family": str(device.get("family", "keyboard")), "label": event_label(entries[0], str(device.get("family", "keyboard")))}
+
+
+func _input_event(entry: Dictionary, device: int = -1) -> InputEvent:
+	match str(entry["t"]):
+		"key":
+			var key := InputEventKey.new()
+			key.physical_keycode = int(entry["c"]) as Key
+			key.location = int(entry.get("l", 0)) as KeyLocation
+			return key
+		"btn":
+			var button := InputEventJoypadButton.new()
+			button.device = device
+			button.button_index = int(entry["b"]) as JoyButton
+			return button
+	var axis := InputEventJoypadMotion.new()
+	axis.device = device
+	axis.axis = int(entry["a"]) as JoyAxis
+	axis.axis_value = float(entry["s"])
+	return axis
+
+
+## Install after App creates its menu actions. Device-specific maps preserve different pad profiles.
+func apply_menu_bindings() -> void:
+	if not is_inside_tree():
+		return
+	for action: String in MENU_ACTIONS:
+		var menu: StringName = MENU_ACTIONS[action]
+		if not InputMap.has_action(menu):
+			InputMap.add_action(menu, 0.5)
+		InputMap.action_erase_events(menu)
+		for entry: Dictionary in binding(_active_keyboard, action):
+			InputMap.action_add_event(menu, _input_event(entry))
+		for id: int in _pads:
+			for entry: Dictionary in binding(str(_pads[id].get("profile", "pad")), action):
+				InputMap.action_add_event(menu, _input_event(entry, id))
+
+
+func menu_action_for_event(event: InputEvent) -> StringName:
+	var entry := event_from_input(event)
+	if entry.is_empty():
+		return &""
+	var profile := _active_keyboard
+	if event is InputEventJoypadButton or event is InputEventJoypadMotion:
+		if not _pads.has(event.device):
+			return &""
+		profile = str(_pads[event.device].get("profile", "pad"))
+	for action: String in MENU_ACTIONS:
+		if _index_of(binding(profile, action), entry) >= 0:
+			return MENU_ACTIONS[action]
+	return &""
 
 
 # ---- Names on buttons ----
@@ -886,7 +1259,8 @@ func glyph_for_slot(local_slot: int, action: String) -> String:
 	var device := assigned(local_slot)
 	if device.is_empty():
 		return ""
-	return glyph("pad:" + str(device["family"]) if device["type"] == "pad" else str(device["profile"]), action)
+	var events := binding(str(device.get("profile", "pad")), action)
+	return event_label(events[0], str(device.get("family", "generic"))) if not events.is_empty() else ""
 
 
 static func event_label(event: Dictionary, family: String = "generic") -> String:

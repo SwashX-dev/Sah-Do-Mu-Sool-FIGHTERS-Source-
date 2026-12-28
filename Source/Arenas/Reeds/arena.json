@@ -1,0 +1,201 @@
+{
+  "schema": 1,
+  "id": "reeds",
+  "name": "Amber Reedwater",
+  "order": 8,
+  "description": "Two stone islands joined by a low reedwater crossing.",
+  "thumbnail": "thumbnail.webp",
+  "music": "forest",
+  "solids": [
+    [
+      -700,
+      0,
+      590,
+      190
+    ],
+    [
+      110,
+      0,
+      590,
+      190
+    ]
+  ],
+  "platforms": [
+    [
+      -150,
+      -110,
+      300
+    ],
+    [
+      -515,
+      -260,
+      290
+    ],
+    [
+      225,
+      -260,
+      290
+    ]
+  ],
+  "ledges": [
+    [
+      -700,
+      0,
+      -1
+    ],
+    [
+      -110,
+      0,
+      1
+    ],
+    [
+      110,
+      0,
+      -1
+    ],
+    [
+      700,
+      0,
+      1
+    ]
+  ],
+  "blast": [
+    -1390,
+    -1170,
+    1390,
+    650
+  ],
+  "camera": [
+    -1180,
+    -920,
+    1180,
+    440
+  ],
+  "spawns": [
+    [
+      -400,
+      0
+    ],
+    [
+      400,
+      0
+    ],
+    [
+      -590,
+      0
+    ],
+    [
+      590,
+      0
+    ],
+    [
+      -205,
+      0
+    ],
+    [
+      205,
+      0
+    ]
+  ],
+  "respawn": [
+    0,
+    -450
+  ],
+  "layers": [
+    {
+      "file": "sky.webp",
+      "parallax": 0.025,
+      "z": -100
+    },
+    {
+      "file": "far.webp",
+      "parallax": 0.11,
+      "z": -90
+    },
+    {
+      "file": "mid.webp",
+      "parallax": 0.22,
+      "z": -80
+    },
+    {
+      "file": "near.webp",
+      "parallax": 0.35,
+      "z": -60,
+      "sway": [
+        3.5,
+        9
+      ]
+    }
+  ],
+  "stage_art": [
+    {
+      "file": "stage.webp"
+    },
+    {
+      "file": "platform.webp"
+    }
+  ],
+  "light": {
+    "tint": "#fff5df",
+    "rim": "#ffdf9b",
+    "rim_strength": 0.19,
+    "outline": 0.5,
+    "key": [
+      0.7,
+      -0.71
+    ],
+    "shadow": 0.68,
+    "dust": "#d6bc81",
+    "reflection": 0
+  },
+  "ambient": [
+    {
+      "kind": "leaves",
+      "rate": 15,
+      "color": "#e5bb6fc0",
+      "parallax": 1
+    },
+    {
+      "kind": "fireflies",
+      "rate": 18,
+      "color": "#ffe6a694",
+      "parallax": 0.6,
+      "z": -50,
+      "area": [
+        -1100,
+        -390,
+        2200,
+        670
+      ]
+    },
+    {
+      "kind": "mist",
+      "rate": 5,
+      "color": "#ffe6be44",
+      "parallax": 0.24,
+      "z": -70,
+      "area": [
+        -1400,
+        160,
+        2800,
+        220
+      ]
+    }
+  ],
+  "shafts": [
+    {
+      "pos": [
+        480,
+        -680
+      ],
+      "angle": 30,
+      "size": [
+        340,
+        1050
+      ],
+      "color": "#fff4c02b",
+      "parallax": 0.18,
+      "speed": 0.27
+    }
+  ]
+}

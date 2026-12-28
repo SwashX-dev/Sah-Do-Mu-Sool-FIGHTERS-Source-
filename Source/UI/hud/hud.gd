@@ -30,6 +30,8 @@ var _ping := -1
 var _quality := 4
 var _stalled := false
 var _status_t := 0.0
+var _rule_labels: Array[String] = []
+var _winner_text := ""
 
 
 func _ready() -> void:
@@ -48,6 +50,8 @@ func setup(match_view: Node) -> void:
 	var overlay := match_view.get("overlay") as Control
 	if overlay != null:
 		overlay.set(&"hud_plates", _plates)
+		if overlay.has_method(&"configure"):
+			overlay.call(&"configure", cfg)
 
 
 func bind(new_sim: RefCounted, new_cfg: Dictionary, new_session: RefCounted = null, slot := 0) -> void:
@@ -56,17 +60,29 @@ func bind(new_sim: RefCounted, new_cfg: Dictionary, new_session: RefCounted = nu
 	session = new_session
 	local_slot = slot
 	for p in _plates:
+		p.hide()
 		p.queue_free()
 	_plates.clear()
 	_cd_max.clear()
 	_stocks = PackedInt32Array()
 	_status_t = 0.0
+	_count = -1
+	_count_t = 9.0
+	_set_t = -1.0
+	_phase = -1
+	_time_left = -1
+	_last_t = 9.0
+	_ping = -1
+	_stalled = false
+	_winner_text = ""
+	_build_rules()
 	var list: Array = cfg.get("players", [])
 	var mode := str(cfg.get("mode", "local"))
-	for i in list.size():
+	for i in mini(list.size(), C.MAX_FIGHTERS):
 		var pl := Plate.new()
 		add_child(pl)
-		pl.setup(list[i], Kit.player_color(i), int(cfg.get("stocks", 3)))
+		pl.setup(list[i], T.player_color(i), int(cfg.get("stocks", 3)), i, cfg)
+		pl.set_compact(list.size() > 4)
 		# MatchView samples a device slot, which can differ from the fighter index online.
 		var human := str(list[i].get("kind", "human")) == "human"
 		if human and (mode != "online" or i == local_slot) and (mode != "training" or i == 0):
@@ -81,14 +97,41 @@ func _layout() -> void:
 	var n := _plates.size()
 	if n == 0:
 		return
-	# Two plates stand apart from the centre, three or four share the width.
-	var pitch := Plate.SIZE.x + (280.0 if n == 2 else 40.0)
-	pitch = minf(pitch, (size.x - 40.0) / float(n))
-	var k := minf(1.0, pitch / (Plate.SIZE.x + 12.0))
+	# Five/six use purpose-sized plates so text stays readable at 720p.
+	var dimensions := Plate.COMPACT_SIZE if n > 4 else Plate.SIZE
+	var pitch := dimensions.x + (280.0 if n == 2 else (20.0 if n > 4 else 40.0))
+	pitch = minf(pitch, maxf(1.0, size.x - 40.0) / float(n))
+	var k := minf(1.0, pitch / (dimensions.x + 12.0))
 	var x := size.x * 0.5 - pitch * float(n) * 0.5
 	for i in n:
 		_plates[i].scale = Vector2(k, k)
-		_plates[i].position = Vector2(x + pitch * float(i) + (pitch - Plate.SIZE.x * k) * 0.5, size.y - Plate.SIZE.y * k - 14.0)
+		_plates[i].position = Vector2(x + pitch * float(i) + (pitch - dimensions.x * k) * 0.5, size.y - dimensions.y * k - 14.0)
+	if is_instance_valid(_view):
+		var camera := _view.get("cam") as Camera2D
+		if camera != null and camera.has_method(&"set_hud_insets"):
+			camera.call(&"set_hud_insets", 72.0, dimensions.y * k + 28.0)
+
+
+func _build_rules() -> void:
+	_rule_labels.clear()
+	var armed := bool(cfg.get("weapons", true))
+	var balanced := bool(cfg.get("balanced", false))
+	var bonuses := bool(cfg.get("bonuses", true))
+	if not armed and balanced and not bonuses:
+		_rule_labels.append("COMPETITIVE · UNARMED · BASE STATS")
+	else:
+		if not armed:
+			_rule_labels.append("UNARMED")
+		if balanced:
+			_rule_labels.append("RARITY BONUSES OFF")
+		if not bonuses:
+			_rule_labels.append("GEAR BONUSES OFF")
+	if not bool(cfg.get("ultimates", true)):
+		_rule_labels.append("ULTIMATES OFF")
+	for p: Dictionary in cfg.get("players", []):
+		if int(p.get("team", 0)) > 0:
+			_rule_labels.append("TEAMS · FRIENDLY FIRE %s" % ("ON" if bool(cfg.get("friendly_fire", false)) else "OFF"))
+			break
 
 
 func _process(delta: float) -> void:
@@ -111,6 +154,8 @@ func _process(delta: float) -> void:
 func _read_status() -> void:
 	# Follow the active device and remaps without resolving glyphs on every draw.
 	var controls := get_node_or_null(^"/root/Controls")
+	for plate in _plates:
+		plate.color = T.player_color(plate.slot)
 	if controls != null:
 		for plate in _plates:
 			if plate.input_slot >= 0:
@@ -144,6 +189,10 @@ func _read(s: PackedInt64Array) -> void:
 		elif phase < C.Ph.GAME_SET:
 			_set_t = -1.0
 	_time_left = int(s[C.H.TIME_LEFT])
+	if phase == C.Ph.GAME_SET:
+		var winner := int(s[C.H.WINNER])
+		var team := int(s[C.H.WINNER_TEAM])
+		_winner_text = "TEAM %d WINS" % team if team > 0 else ("P%d WINS" % (winner + 1) if winner >= 0 else "DRAW")
 	for i in _plates.size():
 		var o: int = C.H.SIZE + i * C.F.SIZE
 		if s.size() < o + C.F.SIZE:
@@ -160,29 +209,39 @@ func _read(s: PackedInt64Array) -> void:
 		if stocks < _stocks[i] and stocks == 1 and _set_t < 0.0:
 			_last_t = 0.0
 			_last_text = "Last stock: %s" % _plates[i].player_name
-			_last_col = Kit.player_color(i)
+			_last_col = T.player_color(i)
 		_stocks[i] = stocks
 		var plate := _plates[i]
 		plate.set_values(int(s[o + C.F.DAMAGE]), stocks, float(s[o + C.F.STAMINA]) / _stamina_max(i), cd)
 		# Read the current snapshot on every frame, including after a rollback or training reset.
 		var live := phase < C.Ph.GAME_SET and stocks > 0
-		plate.equipped = live and s[o + C.F.WEAPON] != 0
-		plate.can_pick_up = live and not plate.equipped and plate.input_slot >= 0 and _pickup_in_reach(s, o)
+		plate.set_weapon_state(live and s[o + C.F.WEAPON] != 0, int(s[o + C.F.DURABILITY]), int(s[o + C.F.DURABILITY_MAX]))
+		plate.can_pick_up = live and plate.weapons_enabled and not plate.equipped and plate.input_slot >= 0 and _pickup_in_reach(s, o, i)
 		plate.marked = live and s[o + C.F.MARK] != 0
+		plate.team = maxi(0, int(s[o + C.F.TEAM]))
+		plate.attack_slow = live and s[o + C.F.SLOW_T] > 0
+		plate.protected = live and (s[o + C.F.GUARD_T] > 0 or (plate.char_id == "mason" and s[o + C.F.ULT_T] > 0))
 		plate.speed_pct = int(sim.call(&"movement_pct", i)) if live and sim.has_method(&"movement_pct") else 100
-		plate.ability.set_state(s[o + C.F.ULT_METER] if live else 0, s[o + C.F.ULT_T] if live else 0, s[o + C.F.ULT_AGE])
+		plate.ability.set_state(s[o + C.F.ULT_METER] if live else 0, s[o + C.F.ULT_T] if live else 0, s[o + C.F.ULT_AGE], s[o + C.F.ULT_STAGE])
 
 
-func _pickup_in_reach(s: PackedInt64Array, o: int) -> bool:
+func _pickup_in_reach(s: PackedInt64Array, o: int, fighter := -1) -> bool:
+	if not bool(cfg.get("weapons", true)):
+		return false
 	var slot := s[o + C.F.PICKUP_SLOT]
-	if s[C.H.PICKUP_T + slot] != 0 or s[C.H.PHASE] != C.Ph.FIGHT or s[o + C.F.HITLAG] > 0 or s[o + C.F.ULT_STAGE] > 0:
+	if s[C.H.PHASE] != C.Ph.FIGHT or s[o + C.F.HITLAG] > 0 or s[o + C.F.ULT_STAGE] > 0:
 		return false
 	var state := s[o + C.F.STATE]
 	if state != C.St.AIR and (state > C.St.CROUCH or s[o + C.F.GROUNDED] == 0):
 		return false
+	const R := C.PICKUP_RADIUS * C.SUB
+	if fighter >= 0 and sim != null and sim.has_method(&"nearest_pickup"):
+		var pickup: Dictionary = sim.call(&"nearest_pickup", fighter)
+		return not pickup.is_empty() and int(pickup.get("distance", R * R + 1)) <= R * R
+	if slot < 0 or C.H.PICKUP_T + slot >= C.H.SIZE or s[C.H.PICKUP_T + slot] != 0:
+		return false
 	var dx := s[o + C.F.X] - s[C.H.PICKUP_X + slot]
 	var dy := s[o + C.F.Y] - s[C.H.PICKUP_Y + slot]
-	const R := C.PICKUP_RADIUS * C.SUB
 	return dx * dx + dy * dy <= R * R
 
 
@@ -221,6 +280,7 @@ func _band(y: float, h: float, k: float) -> void:
 
 func _draw() -> void:
 	_draw_timer()
+	_draw_rules()
 	if str(cfg.get("mode", "")) == "online":
 		_draw_ping()
 	if _count_t < 0.95 and _count >= 0 and _set_t < 0.0:
@@ -243,8 +303,24 @@ func _draw() -> void:
 			k = 1.0
 		_band(size.y * 0.36, 210.0, k)
 		_big("GAME SET", size.y * 0.36, 168, lerpf(1.35, 1.0, k), Color(T.PAPER, k))
+		Kit.text_c(self, T.font(&"display"), Vector2(size.x * 0.5, size.y * 0.36 + 145), _winner_text, 44, T.PAPER)
 	if _stalled:
-		Kit.text_c(self, T.font(&"display"), Vector2(size.x * 0.5, size.y * 0.24), "Waiting for the other player", 40, T.PAPER)
+		Kit.text_c(self, T.font(&"display"), Vector2(size.x * 0.5, size.y * 0.24), "Waiting for players", 40, T.PAPER)
+
+
+func _draw_rules() -> void:
+	var f := T.font(&"display")
+	var pos := Vector2(24, 18)
+	var limit := maxf(270.0, size.x * 0.5 - 120)
+	for caption in _rule_labels:
+		var px := Kit.fit_px(f, caption, 22, limit - 44)
+		var width := f.get_string_size(caption, HORIZONTAL_ALIGNMENT_LEFT, -1, px).x + 22
+		if pos.x > 24 and pos.x + width > limit:
+			pos = Vector2(24, pos.y + 33)
+		var r := Rect2(pos, Vector2(width, 28))
+		draw_rect(r, Color(T.INK, 0.82))
+		Kit.text_c(self, f, r.get_center(), caption, px, T.PAPER_DIM)
+		pos.x += width + 8
 
 
 func _draw_timer() -> void:

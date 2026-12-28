@@ -1,8 +1,8 @@
 <h1 align="center">Sah Do Mu Sool: FIGHTERS</h1>
 
 <p align="center">
-  A free 1v1 platform fighter with six martial artists and seven arenas.<br>
-  Take on the computer, share a keyboard, or invite a friend online.
+  A free platform fighter with ten martial artists and 19 maps, for one to six players.<br>
+  Take on the computer, share a keyboard, or invite friends online.
 </p>
 
 <table align="center">
@@ -34,28 +34,42 @@
   <a href="Documentation/screenshots/crates.png"><img src="Documentation/screenshots/crates.png" width="32%" alt="Crate odds for each fighter and rarity"></a>
 </p>
 
-## Character Expansion Pack & Ultimate Update
+## New in 1.1.1: The Expansion & Customization Update
 
-Fight under the lanterns of **Moonlit Courtyard**, climb the platforms at **Temple of the Falls**, or duel above the clouds on **Golden Summit**.
+- **Four new fighters:** Nolan, Mason, Owen and Jonathan.
+- **Matches for up to six**, everyone for themselves or in teams, on one computer or online. Computer opponents can fill the empty places.
+- **Twelve new maps** and four new songs.
+- **A shop** with outfits, weapons, skins, stances and more, paid with coins you earn by playing. There are no real-money purchases.
+- **Seven crates, twelve rarities.** The exact odds are on screen before you pay. [See every price and probability](Documentation/COSMETICS.md).
+- **A tutorial** with 16 playable lessons, and **The Velvet Lounge** for blackjack, roulette and high card.
 
-| Fighter | Weapon | Ultimate |
+The [changelog](CHANGELOG.md) has the full list.
+
+## The ten fighters
+
+| Fighter | Fights with | Ultimate |
 | :--- | :--- | :--- |
-| **Gavin** · Donbow Nim | Bamboo staff | **Reality Manipulation** gives Gavin 20 seconds of extra speed and power while slowing his opponent. |
-| **Isaiah** · Donbow Nim | Bamboo staff | **Absolute Impact** takes one stock on a direct hit. Fight unarmed for stronger knockback, or use the staff for reach. |
-| **Logan** · Black Belt | Bamboo staff | **Procrastinate** slows the opponent’s movement by 85% for 30 seconds. |
-| **Kyle** · SWAT Instructor | Extended bamboo staff | **Holy Spin Kick** marks the opponent. Kyle’s next hit on that stock deals 50% extra damage. |
-| **Kaden** · SWAT Instructor | Dual short swords | **Heavenfall** sends a shockwave across the stage. The closer the opponent is to the landing, the harder it hits. |
-| **Noel** · Starter | Training staff | **Charged Punch** sends a short shockwave straight ahead. |
+| **Noel** · Starter | Plain punches and kicks, training staff | **Charged Punch** sends a short shockwave straight ahead. |
+| **Kyle** · SWAT Instructor | The fastest hands, extended bamboo staff | **Holy Spin Kick** marks opponents. Kyle’s next hit on each mark deals 50% more damage. |
+| **Kaden** · SWAT Instructor | Long kicks and high jumps, two short swords | **Heavenfall** sends out a shockwave that hits hardest at the center. |
+| **Gavin** · Donbow Nim | Elbows and knees, bamboo staff | **Reality Manipulation** makes Gavin faster and stronger for 20 seconds and slows his opponents. |
+| **Isaiah** · Donbow Nim | Heavy kicks, bamboo staff | **Absolute Impact** knocks one opponent out of the arena on a direct hit. |
+| **Logan** · Black Belt | Cartwheels and dive kicks, bamboo staff | **Procrastinate** slows opponents by 85% for 30 seconds. |
+| **Nolan** · Black Belt | Quick hands and a sidestep, bamboo staff | **Slur** staggers nearby opponents and slows their attacks for 8 seconds. |
+| **Mason** · SWAT Instructor | Stop kicks and counters, bamboo staff | **The Holy Rosary** removes up to 25 damage points and protects Mason for 15 seconds. |
+| **Owen** · SWAT Instructor | Shoulder checks and power, bamboo staff | **Touchdown** tackles one opponent out of the arena. A football follows, even after a miss. |
+| **Jonathan** · SWAT Instructor | The longest reach, bamboo staff | **Judgment Axe** leaps, follows an opponent and comes down with an axe kick. |
 
-<p align="center">
-  <a href="Documentation/screenshots/weapons.png"><img src="Documentation/screenshots/weapons.png" width="32%" alt="Kaden faces Kyle’s extended staff with his short swords in Moonlit Courtyard"></a>
-  <a href="Documentation/screenshots/summit.png"><img src="Documentation/screenshots/summit.png" width="32%" alt="Gavin and Isaiah charge with bamboo staffs on Golden Summit"></a>
-  <a href="Documentation/screenshots/falls.png"><img src="Documentation/screenshots/falls.png" width="32%" alt="Logan uses Procrastinate at Temple of the Falls"></a>
-</p>
+**Look for your weapon on the stage.** Press **Q** near it to pick it up, and **Q** again to drop it. Each weapon wears out after a while in your hands, and losing a stock disarms you. The match rules let you change how often weapons appear, or turn them off.
 
-**Look for your weapon on the stage.** Kaden draws two short swords planted in the ground. Everyone else picks up a staff lying flat on a platform. Press **Q** nearby to equip it, then press **Q** again to discard it. Losing a stock disarms you. Hosts can set the respawn interval to 10, 20 or 30 seconds, or turn weapons off.
+Deal or take damage to fill your meter. When it’s full, press **U** while grounded to use your ultimate.
 
-Deal or take damage to fill your meter. When it’s full, press **U** while grounded to activate your ultimate. In **Training**, you can refill the meter after each use.
+<details>
+<summary><strong>All 19 maps</strong></summary>
+
+Mountain Dojo · City Rooftop · Temple Courtyard · Forest Clearing · Moonlit Courtyard · Temple of the Falls · Golden Summit · Glacier Crown · Amber Reedwater · Moonpool Coast · Petalwind Grove · Emberlake Caldera · Cloudveil Karst · Aurora Wilds · Saffron Gorge · Jade Tide Harbor · Blossom Moon Palace · Winter Citadel · Cloud River Crossing
+
+</details>
 
 ## Installation
 
@@ -73,7 +87,14 @@ The Windows installer is unsigned. The Mac app is signed locally and has not bee
 
 </details>
 
-**Updates** — The game checks GitHub at launch. Choose **Update now** and then **Install and restart** to keep playing with your existing save. You can keep playing offline if you skip an update.
+### How updates work
+
+The game looks for a new release on GitHub each time it starts. Choose **Update now**, and then **Install and restart** when the download is done. Nothing is installed until you choose it.
+
+- Each download is checked against the release’s SHA-256 hash. If the connection drops, the download continues where it stopped.
+- If the new version does not start, the game puts the old one back.
+- Your fighters, coins, settings and buttons are stored apart from the game, so they stay.
+- You can skip an update and play offline. Online, everyone in the room needs the same version.
 
 ## Your first match
 
@@ -81,20 +102,21 @@ Choose **Single Player** to start as **Noel** against another Noel on Easy. Each
 
 **Off the edge?** Jump back toward the stage, then use **Up + Special** (`W` + `L` on the keyboard) to gain height. In **Training**, turn on **Show hit areas** and **Show frame data** to practice timing.
 
-Finish a solo or online match of at least 20 seconds to earn coins, even if you lose. Your first win of the day adds 200 coins, enough for one **Character Crate**. Turn on **Balanced stats** to play without rarity bonuses or penalties.
+New to platform fighters? Start with the **Tutorial**. All 16 lessons together pay 100 coins.
 
-Crates roll a fighter first, then a rarity. **Gavin, Isaiah and Logan** each have a **25%** chance. **Kyle and Kaden** each have a **12.5%** chance. Noel is yours from the start. Previously unlocked versions of Noel stay in your collection.
+Finish a match against the computer or online of at least 20 seconds to earn coins, even if you lose. Your first win of the day adds 200 coins, enough for one **Standard Crate**. A crate gives you a fighter in one of twelve rarities. Noel is yours from the start. [COSMETICS.md](Documentation/COSMETICS.md) lists every shop price, the exact crate odds, the guarantees and what duplicates pay back.
 
-### Play with a friend
+### Play with friends
 
 - **On one computer** — Choose **Local Multiplayer**. On a shared keyboard, press **Space** to join on the left and **Enter** to join on the right. You can also use controllers.
-- **Online** — Both players need the same game version. In **Play Online**, choose **Create Room** and share the six-character code privately. Your friend chooses **Join Room** and enters the code. Select **Ready** to keep your equipped fighter or **Change Character** to pick another. The match starts when both players are ready.
+- **Custom Match** — Set up two to six fighters, teams, computer opponents and your own rules.
+- **Online** — Everyone needs the same game version. In **Play Online**, choose **Create Room** and share the six-character code privately. Up to five friends choose **Join Room** and enter it. Select **Ready** to keep your equipped fighter or **Change character** to pick another. The match starts when everyone is ready.
 
-Online matches use a direct peer-to-peer connection, so your opponent can see your IP address. If a network blocks direct connections, try another network.
+Online matches use direct peer-to-peer connections, so other players in the room can see your IP address. If a network blocks direct connections, try another network.
 
 ## Controls
 
-Hold a direction while attacking to change the move. You can remap each layout under **Settings** → **Buttons**.
+Hold a direction while attacking to change the move. You can change every button in **Settings**, and save a separate profile for each controller.
 
 | Action | Keyboard | Xbox | PlayStation |
 | :--- | :--- | :--- | :--- |
@@ -103,7 +125,7 @@ Hold a direction while attacking to change the move. You can remap each layout u
 | Light attack | J | X | Square |
 | Heavy attack | K | Y | Triangle |
 | Special | L | B | Circle |
-| Pick up / discard | Q | Press right stick | R3 |
+| Pick up / drop weapon | Q | Press right stick | R3 |
 | Ultimate | U | View | Share / Create |
 | Block | Left Shift | LT | L2 |
 | Grab | I | RB | R1 |
@@ -143,6 +165,7 @@ Open [Source/project.godot](Source/project.godot) in [Godot 4.7.2](https://godot
 | Change gameplay | [Simulation](Source/Scripts/sim) · [Fighters](Source/Characters) · [Arenas](Source/Arenas) · [System interfaces](Documentation/CONTRACTS.md) |
 | Work on multiplayer | [Rooms and rollback](Source/Networking) · [Optional signaling server](Multiplayer%20Server/README.md) |
 | Test and package | [Build instructions](Documentation/BUILDING.md) · [Test suite](Source/Tests) · [macOS testing](Documentation/MACOS_STATUS.md) |
+| Change prices or odds | [Shop, crates and odds](Documentation/COSMETICS.md) · [Data files](Source/Data) |
 | Publish an update | [Release guide](Documentation/RELEASING.md) · [Changelog](CHANGELOG.md) |
 
 The code uses the [MIT license](LICENSE). The Sah Do Mu Sool logo belongs to its owner and is excluded from that license. See [third-party notices](Documentation/THIRD_PARTY_NOTICES.md) for Godot, WebRTC and the fonts.

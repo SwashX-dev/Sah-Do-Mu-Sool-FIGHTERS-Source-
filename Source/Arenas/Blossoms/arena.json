@@ -1,0 +1,179 @@
+{
+  "schema": 1,
+  "id": "blossoms",
+  "name": "Petalwind Grove",
+  "order": 10,
+  "description": "Three flowerstone perches fan across an open spring clearing.",
+  "thumbnail": "thumbnail.webp",
+  "music": "forest",
+  "solids": [
+    [
+      -710,
+      0,
+      1420,
+      200
+    ]
+  ],
+  "platforms": [
+    [
+      -555,
+      -205,
+      280
+    ],
+    [
+      -140,
+      -205,
+      280
+    ],
+    [
+      275,
+      -205,
+      280
+    ]
+  ],
+  "ledges": [
+    [
+      -710,
+      0,
+      -1
+    ],
+    [
+      710,
+      0,
+      1
+    ]
+  ],
+  "blast": [
+    -1390,
+    -1170,
+    1390,
+    650
+  ],
+  "camera": [
+    -1180,
+    -920,
+    1180,
+    440
+  ],
+  "spawns": [
+    [
+      -320,
+      0
+    ],
+    [
+      320,
+      0
+    ],
+    [
+      -585,
+      0
+    ],
+    [
+      585,
+      0
+    ],
+    [
+      -110,
+      0
+    ],
+    [
+      110,
+      0
+    ]
+  ],
+  "respawn": [
+    0,
+    -445
+  ],
+  "layers": [
+    {
+      "file": "sky.webp",
+      "parallax": 0.025,
+      "z": -100
+    },
+    {
+      "file": "far.webp",
+      "parallax": 0.11,
+      "z": -90
+    },
+    {
+      "file": "mid.webp",
+      "parallax": 0.22,
+      "z": -80
+    },
+    {
+      "file": "near.webp",
+      "parallax": 0.35,
+      "z": -60,
+      "sway": [
+        3.5,
+        9
+      ]
+    }
+  ],
+  "stage_art": [
+    {
+      "file": "stage.webp"
+    },
+    {
+      "file": "platform.webp"
+    }
+  ],
+  "light": {
+    "tint": "#fff3f0",
+    "rim": "#ffe7ae",
+    "rim_strength": 0.18,
+    "outline": 0.46,
+    "key": [
+      -0.71,
+      -0.7
+    ],
+    "shadow": 0.68,
+    "dust": "#e2c6ca",
+    "reflection": 0
+  },
+  "ambient": [
+    {
+      "kind": "petals",
+      "rate": 32,
+      "color": "#ffd3e5df",
+      "parallax": 1
+    },
+    {
+      "kind": "petals",
+      "rate": 14,
+      "color": "#efbfd0b8",
+      "parallax": 0.45,
+      "z": -50
+    },
+    {
+      "kind": "mist",
+      "rate": 4,
+      "color": "#f8e9ed35",
+      "parallax": 0.25,
+      "z": -70,
+      "area": [
+        -1350,
+        160,
+        2700,
+        230
+      ]
+    }
+  ],
+  "shafts": [
+    {
+      "pos": [
+        -610,
+        -730
+      ],
+      "angle": -26,
+      "size": [
+        300,
+        1100
+      ],
+      "color": "#fff4bd29",
+      "parallax": 0.22,
+      "speed": 0.3
+    }
+  ]
+}

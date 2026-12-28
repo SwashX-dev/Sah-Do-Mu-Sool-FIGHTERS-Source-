@@ -2,6 +2,7 @@ extends "res://UI/widgets/screen.gd"
 ## Player statistics: win rate first, then a table by mode, then results per character.
 
 const LEVELS: Array = [["easy", "Easy"], ["normal", "Normal"], ["hard", "Hard"], ["expert", "Expert"], ["nightmare", "Nightmare"]]
+const METRICS: Array = [["Matches", "matches"], ["Wins", "wins"], ["Knockouts", "kos"], ["Falls", "falls"], ["Damage dealt", "damage"], ["Damage received", "damage_taken"], ["Damage avoided", "damage_avoided"], ["Successful combos", "combos"], ["Ultimates used", "ult_uses"], ["Weapons collected", "pickups"], ["Longest combo", "max_combo"], ["Best win streak", "best_streak"], ["Time played", "playtime_seconds"]]
 
 var _scroll: ScrollContainer
 var _left: ScrollContainer
@@ -32,7 +33,9 @@ func enter(_args: Dictionary) -> void:
 	split.custom_minimum_size = Vector2(480, 26)
 	split.draw.connect(_draw_split.bind(split, total))
 	left.add_child(split)
-	left.add_child(T.label("%d wins,  %d losses,  %d draws" % [_i(total, "wins"), _i(total, "losses"), _i(total, "draws")], &"body", T.PAPER_DIM))
+	var record := T.label("%s wins,  %s losses,  %s draws" % [Coins.grouped(_i(total, "wins")), Coins.grouped(_i(total, "losses")), Coins.grouped(_i(total, "draws"))], &"body", T.PAPER_DIM)
+	record.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	left.add_child(record)
 	left.add_child(T.spacer(0, 18))
 	left.add_child(Belt.make(480))
 	left.add_child(T.label("Wins by difficulty", &"h3"))
@@ -54,7 +57,7 @@ func enter(_args: Dictionary) -> void:
 	var online: Dictionary = s.get("online", {})
 	var solo: Dictionary = s.get("solo", {})
 	_line(right, ["", "All", "Online", "Single player"], &"body", T.PAPER_MUTE)
-	for e: Array in [["Matches", "matches"], ["Wins", "wins"], ["Knockouts", "kos"], ["Falls", "falls"], ["Damage dealt", "damage"], ["Longest combo", "max_combo"], ["Best win streak", "best_streak"], ["Time played", "playtime_seconds"]]:
+	for e: Array in METRICS:
 		var cells: Array = [e[0]]
 		for g: Dictionary in [total, online, solo]:
 			cells.append(_fmt(String(e[1]), g))
@@ -63,7 +66,9 @@ func enter(_args: Dictionary) -> void:
 	right.add_child(T.label("Characters", &"h2"))
 	var chars: Dictionary = s.get("chars", {})
 	if chars.is_empty():
-		right.add_child(T.label("Play online or in single player to record results.", &"body", T.PAPER_DIM))
+		var empty := T.label("Play online or in single player to record results.", &"body", T.PAPER_DIM)
+		empty.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		right.add_child(empty)
 	_line(right, ["", "Matches", "Wins", "Win rate"], &"body", T.PAPER_MUTE)
 	# Keep historical results, then show unplayed fighters in roster order.
 	var played: Array = chars.keys()
@@ -89,7 +94,7 @@ func _i(d: Dictionary, key: String) -> int:
 func _fmt(key: String, g: Dictionary) -> String:
 	var v := _i(g, key)
 	match key:
-		"damage": return Coins.grouped(roundi(v)) + "%"
+		"damage", "damage_taken", "damage_avoided": return Coins.grouped(v) + "%"
 		"playtime_seconds": return "%d h %02d m" % [v / 3600, (v / 60) % 60] if v >= 3600 else "%d m" % (v / 60)
 	return Coins.grouped(v)
 
@@ -104,7 +109,8 @@ func _line(to: VBoxContainer, cells: Array, style: StringName, col: Color) -> vo
 		l.size_flags_stretch_ratio = 1.4 if first else 1.0
 		l.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT if first else HORIZONTAL_ALIGNMENT_RIGHT
-		l.clip_text = true
+		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		l.add_theme_font_size_override(&"font_size", mini(T.fs(&"label" if first else style), 30))
 		h.add_child(l)
 	h.draw.connect(func() -> void: h.draw_line(Vector2(0, h.size.y), Vector2(h.size.x, h.size.y), T.LINE, 1.0))
 	to.add_child(h)

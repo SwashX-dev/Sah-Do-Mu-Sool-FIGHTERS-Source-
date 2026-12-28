@@ -5,7 +5,11 @@ extends SceneTree
 
 const T_PATH := "res://UI/theme/ui_theme.gd"
 const DEFAULT_SCREENS: Array[String] = ["title", "menu", "online", "online_join", "online_private", "online_busy", "lobby_wait", "lobby", "lobby_rules", "stats", "settings_video", "settings_audio",
-	"settings_controls", "settings_buttons", "settings_accessibility", "settings_online", "settings_game", "training", "credits", "name_prompt", "update_prompt", "update_progress", "confirm", "pause", "pause_training", "boot", "wipe_cover", "wipe_reveal"]
+	"settings_controls", "settings_buttons", "settings_accessibility", "settings_online", "settings_game", "training", "credits", "name_prompt", "update_prompt", "update_progress", "confirm", "pause", "pause_training", "boot", "wipe_cover", "wipe_reveal",
+	"select_fighters", "select_arena", "select_arena_page", "select_local", "battle", "battle_six", "battle_editor", "lobby_six", "shop", "shop_weapon", "shop_loadouts",
+	"collection", "collection_moves", "collection_gear", "crates", "crates_confirm", "crates_reveal", "lounge", "lounge_blackjack", "lounge_roulette", "lounge_high_card", "lounge_rules",
+	"tutorial", "settings_test", "results_two", "results_six"]
+const ROSTER: Array[String] = ["noel", "kyle", "kaden", "gavin", "isaiah", "logan", "nolan", "mason", "owen", "jonathan"]
 
 var _size := Vector2i(1920, 1080)
 var _suffix := ""
@@ -82,6 +86,10 @@ func _fake_profile(save: Node) -> void:
 	var p: Dictionary = save.get("profile")
 	p["username"] = "Tester"
 	p["coins"] = 1240
+	for id in ROSTER:
+		save.call("grant", id, "standard")
+	save.call("grant", "kyle", "epic")
+	save.call("grant", "noel", "mythical")
 	var stats: Dictionary = p["stats"]
 	var c := {"matches": 48, "wins": 29, "losses": 17, "draws": 2, "kos": 121, "falls": 96, "damage": 14823, "hits": 2210, "max_combo": 11, "streak": 2, "best_streak": 6, "playtime_ticks": 60 * 60 * 214}
 	stats["total"] = c.duplicate()
@@ -93,13 +101,36 @@ func _fake_profile(save: Node) -> void:
 	stats["difficulty_wins"] = {"easy": 4, "normal": 6, "hard": 1}
 
 
-func _lobby(full: bool) -> void:
+func _six() -> Array:
+	var list: Array = []
+	for i in 6:
+		list.append({"slot": i, "name": ["Tester", "Opponent_16_char", "CPU 3", "CPU 4", "Wide Name W", "CPU 6"][i], "char": ROSTER[i + 4], "rarity": ["standard", "epic", "rare", "cursed", "mythical", "legendary"][i],
+			"kind": "human" if i in [0, 1, 4] else "cpu", "difficulty": "hard", "team": 1 + i % 2, "ready": i != 1, "connected": true, "local_slot": i})
+	return list
+
+
+func _result(count: int) -> Dictionary:
+	var list: Array = []
+	for i in count:
+		var p: Dictionary = _six()[i]
+		p.merge({"kos": 5 - i, "falls": i, "damage": 412 - 47 * i, "hits": 88 - 9 * i, "max_combo": 9 - i, "stocks": maxi(0, 2 - i), "damage_taken": 180 + 31 * i,
+			"damage_avoided": 96 - 11 * i, "combos": 14 - 2 * i, "ult_uses": 3 - i / 2, "pickups": i}, true)
+		if count == 2:
+			p["team"] = 0
+		list.append(p)
+	return {"mode": "solo" if count == 2 else "local", "winner": 0, "winner_team": 0 if count == 2 else 1, "local_slot": 0, "duration_ticks": 9120, "reason": "stocks", "difficulty": "hard", "players": list}
+
+
+func _lobby(full: bool, six: bool = false) -> void:
 	var net := root.get_node("/root/Net")
 	var players: Array = [{"slot": 0, "name": "Tester", "char": "noel", "rarity": "standard", "ready": false, "connected": true}]
 	if full:
 		players[0]["ready"] = true
 		players.append({"slot": 1, "name": "Opponent_16_char", "char": "kaden", "rarity": "epic", "ready": false, "connected": true})
+	if six:
+		players = _six()
 	net.set("lobby", {"code": "K7MX42", "host_slot": 0, "settings": {"stocks": 3, "time": 420, "arena": "dojo", "balanced": false}, "players": players})
+	net.set("_host", true)
 	net.set("state", net.get("S").LOBBY if full else net.get("S").WAITING)
 
 
@@ -108,7 +139,65 @@ func _open(s: String) -> void:
 	var parts := s.split("_")
 	match parts[0]:
 		"settings":
-			await _app.goto(&"settings", {"tab": parts[1]})
+			await _app.goto(&"settings", {"tab": parts[1] if s != "settings_test" else "controls"})
+			if s == "settings_test":
+				_app.get("screen").set("_testing", true)
+				_app.get("screen").call("_show", 2)
+		"select":
+			await _app.goto(&"select", {"mode": "local" if s == "select_local" else "solo", "slots": 2})
+			var sel: Control = _app.get("screen")
+			if s == "select_local":
+				sel.call("_join", "kb1")
+				sel.call("_join", "pad0")
+			elif s != "select_fighters":
+				for i in 2:
+					for step in 2:
+						if int(sel.get("players")[i]["state"]) < 3:
+							sel.call("_command", i, "accept")
+				await create_timer(1.0).timeout
+				if s == "select_arena_page":
+					for i in 2:
+						sel.get("_setup").call("command", "page_next")
+		"battle":
+			var cfg := {"players": _six(), "arena": "palace", "stocks": 3, "time": 420}
+			await _app.goto(&"battle", {"config": cfg} if s != "battle" else {})
+			if s == "battle_editor":
+				_app.get("screen").call("_edit_slot", 2)
+		"shop":
+			await _app.goto(&"shop", {"char": "kyle", "category": "weapon" if s == "shop_weapon" else "outfit"})
+			if s == "shop_loadouts":
+				_app.get("screen").call("_show_loadouts")
+		"collection":
+			await _app.goto(&"collection", {"char": "kyle"})
+			if s != "collection":
+				_app.get("screen").get("_tabs").call("select", 1 if s == "collection_moves" else 3)
+		"crates":
+			await _app.goto(&"crates")
+			var box: Control = _app.get("screen")
+			if s == "crates_confirm":
+				box.call("open_crate")
+			elif s == "crates_reveal":
+				box.get("_idle_box").visible = false
+				box.set("_result", {"char": "jonathan", "rarity": "transcendent", "duplicate": false, "refund": 0})
+				box.call("_show_reveal", "transcendent", false)
+				await _settle(0.8)
+		"lounge":
+			await _app.goto(&"lounge")
+			var room: Control = _app.get("screen")
+			if s != "lounge":
+				room.call("_select_setup_game", "high_card" if s == "lounge_high_card" else ("roulette" if s == "lounge_roulette" else "blackjack"))
+				if s == "lounge_rules":
+					room.call("_show_rules")
+				else:
+					room.call("_start_solo")
+					await _settle(0.3)
+					room.call("_send", {"action": "ready", "amount": 100, "choice": "red", "confirm": true})
+					await _settle(0.3)
+					room.call("_send", {"action": "deal"})
+					await _settle(2.6)
+		"results":
+			await _app.goto(&"results", {"result": _result(6 if s == "results_six" else 2), "award": {"coins": 300, "base": 100, "daily_bonus": 200, "won": true, "paid": true, "reason": "win", "balance": 1750}, "cfg": {"mode": "solo"}, "online": false})
+			await _settle(2.0)
 		"online":
 			await _app.goto(&"online", {"code": "K7M"} if s == "online_join" else {})
 			var scr: Control = _app.get("screen")
@@ -120,7 +209,7 @@ func _open(s: String) -> void:
 			elif s == "online_busy":
 				scr.call("_start_busy", "Joining room K7MX42")
 		"lobby":
-			_lobby(s != "lobby_wait")
+			_lobby(s != "lobby_wait", s == "lobby_six")
 			await _app.goto(&"lobby")
 			if s == "lobby":
 				(_app.get("screen").get("_cards")[1]).call("set_ping", 42, 3)
@@ -131,7 +220,7 @@ func _open(s: String) -> void:
 			load("res://UI/widgets/name_prompt.gd").open(true)
 		"update":
 			await _app.goto(&"menu")
-			updater.set("latest", {"version": "1.1.0", "size": 88080384, "minimum_version": "1.1.0"})
+			updater.set("latest", {"version": "1.2.0", "size": 88080384, "minimum_version": "1.1.1"})
 			updater.set("state", updater.get("S").AVAILABLE if s == "update_prompt" else updater.get("S").DOWNLOADING)
 			load("res://UI/widgets/update_prompt.gd").open()
 			if s == "update_progress":
@@ -166,6 +255,9 @@ func _close() -> void:
 	if _hold_wipe:
 		_hold_wipe = false
 		(_app.get("_wipe") as Control).visible = false
+	var current: Control = _app.get("screen")
+	if current != null and current.get("_service") is Node:
+		current.call("_return_to_setup")
 	var modals: Array = _app.get("_modals")
 	while not modals.is_empty():
 		var m: Control = modals[-1]
@@ -181,6 +273,7 @@ func _close() -> void:
 		t.free()
 	root.get_node("/root/Net").set("state", 0)
 	root.get_node("/root/Net").set("lobby", {})
+	root.get_node("/root/Net").set("_host", false)
 	root.get_node("/root/Updater").set("state", 0)
 	root.get_node("/root/Updater").set("latest", {})
 	await process_frame
@@ -228,7 +321,8 @@ func _check(name: String) -> void:
 	var top: Node = _app.get("_modals")[-1] if not (_app.get("_modals") as Array).is_empty() else (_app.get("_pause") if _app.get("_pause") != null else _app.get("screen"))
 	_walk(name, top, view, false)
 	var f := root.gui_get_focus_owner()
-	if not name in ["title", "boot"] and f == null:
+	# Character select draws a focus of its own for every player.
+	if not (name in ["title", "boot"] or name.begins_with("select_")) and f == null:
 		_fail(name, "nothing has focus")
 	elif f != null and not top.is_ancestor_of(f):
 		_fail(name, "focus is outside the top layer: %s" % f)

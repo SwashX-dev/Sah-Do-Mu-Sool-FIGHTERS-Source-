@@ -1,0 +1,164 @@
+{
+  "schema": 1,
+  "id": "tide",
+  "name": "Moonpool Coast",
+  "order": 9,
+  "description": "A sweeping shore shelf with a single long moonlit overpass.",
+  "thumbnail": "thumbnail.webp",
+  "music": "forest",
+  "solids": [
+    [
+      -740,
+      0,
+      1480,
+      210
+    ]
+  ],
+  "platforms": [
+    [
+      -360,
+      -230,
+      720
+    ]
+  ],
+  "ledges": [
+    [
+      -740,
+      0,
+      -1
+    ],
+    [
+      740,
+      0,
+      1
+    ]
+  ],
+  "blast": [
+    -1390,
+    -1170,
+    1390,
+    650
+  ],
+  "camera": [
+    -1180,
+    -920,
+    1180,
+    440
+  ],
+  "spawns": [
+    [
+      -320,
+      0
+    ],
+    [
+      320,
+      0
+    ],
+    [
+      -610,
+      0
+    ],
+    [
+      610,
+      0
+    ],
+    [
+      -110,
+      0
+    ],
+    [
+      110,
+      0
+    ]
+  ],
+  "respawn": [
+    0,
+    -460
+  ],
+  "layers": [
+    {
+      "file": "sky.webp",
+      "parallax": 0.025,
+      "z": -100
+    },
+    {
+      "file": "far.webp",
+      "parallax": 0.11,
+      "z": -90
+    },
+    {
+      "file": "mid.webp",
+      "parallax": 0.22,
+      "z": -80
+    },
+    {
+      "file": "near.webp",
+      "parallax": 0.35,
+      "z": -60
+    }
+  ],
+  "stage_art": [
+    {
+      "file": "stage.webp"
+    },
+    {
+      "file": "platform.webp"
+    }
+  ],
+  "light": {
+    "tint": "#eaf5ff",
+    "rim": "#a7f5ee",
+    "rim_strength": 0.23,
+    "outline": 0.56,
+    "key": [
+      0.72,
+      -0.69
+    ],
+    "shadow": 0.65,
+    "dust": "#8ebbc8",
+    "reflection": 0
+  },
+  "ambient": [
+    {
+      "kind": "fireflies",
+      "rate": 20,
+      "color": "#6eece7a8",
+      "parallax": 0.65,
+      "z": -50,
+      "area": [
+        -1200,
+        80,
+        2400,
+        300
+      ]
+    },
+    {
+      "kind": "mist",
+      "rate": 6,
+      "color": "#a8dff55b",
+      "parallax": 0.22,
+      "z": -70,
+      "area": [
+        -1400,
+        150,
+        2800,
+        270
+      ]
+    }
+  ],
+  "clouds": {
+    "count": 4,
+    "y": [
+      -500,
+      -250
+    ],
+    "speed": 8,
+    "color": "#cddaf638",
+    "parallax": 0.1,
+    "scale": [
+      0.4,
+      0.7
+    ],
+    "z": -95
+  }
+}

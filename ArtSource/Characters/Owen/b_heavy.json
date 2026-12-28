@@ -1,0 +1,22 @@
+{
+  "cols": 4,
+  "rows": 4,
+  "cells": [
+    "calib",
+    "heavy_side/0",
+    "heavy_side/1",
+    "heavy_side/2",
+    "heavy_side/3",
+    "heavy_side/4",
+    "heavy_up/0",
+    "heavy_up/1",
+    "heavy_up/2",
+    "heavy_up/3",
+    "heavy_up/4",
+    "heavy_down/0",
+    "heavy_down/1",
+    "heavy_down/2",
+    "heavy_down/3",
+    "heavy_down/4"
+  ]
+}

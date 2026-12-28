@@ -14,4 +14,8 @@ The full texts are in `Source/Licenses/` and `Source/Assets/Fonts/`. They are in
 | usrsctp | BSD 3-Clause | `webrtc_usrsctp.txt` |
 | Anton, Barlow, Barlow Condensed, Black Han Sans, Gothic A1 | SIL Open Font License 1.1 | `OFL-*.txt` |
 
+Version 1.1.1 adds no new libraries or fonts.
+
+The pictures, music and sounds were made for this game, partly with AI image and sound generators. They contain no third-party recordings or artwork.
+
 The WebRTC libraries are the unchanged official build from https://github.com/godotengine/webrtc-native. The source of the MPL 2.0 parts is at https://github.com/paullouisageneau/libdatachannel and https://github.com/paullouisageneau/libjuice.

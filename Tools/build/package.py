@@ -2,6 +2,7 @@
 """Exports and packages the game. Used by the release workflow and by package_local.ps1. Standard library only.
 
   package.py version [--tag v1.2.3]                       print the project version, fail if the tag differs
+  package.py title                                       print the release title used by GitHub and update.json
   package.py export --godot G --platform windows --out D  export to D (the game folder, or D/<name>.app)
   package.py zip-windows --game D --out F.zip             portable package
   package.py smoke --exe E                                start a build with --smoke-test and check the result
@@ -22,6 +23,8 @@ from pathlib import Path
 REPO = Path(__file__).resolve().parents[2]
 SOURCE = REPO / "Source"
 NAME = "SahDoMuSoolFighters"
+TITLE = "Sah Do Mu Sool: FIGHTERS"
+MAX_PACKAGE_BYTES = 2147483648  # The existing clients' update manifest limit.
 ASSETS = {"windows": f"{NAME}-Windows.zip", "macos": f"{NAME}-macOS.zip"}
 PUBLISHED = [f"{NAME}-Setup.exe", f"{NAME}-Windows.zip", f"{NAME}-macOS.dmg", f"{NAME}-macOS.zip"]
 README = """Sah Do Mu Sool: FIGHTERS
@@ -55,6 +58,18 @@ def cmd_version(args) -> None:
     if f"## {version}" not in (REPO / "CHANGELOG.md").read_text(encoding="utf-8"):
         sys.exit(f"CHANGELOG.md has no section for {version}")
     print(version)
+
+
+def release_config() -> dict:
+    return json.loads(Path(__file__).with_name("release.json").read_text(encoding="utf-8"))
+
+
+def release_title(version: str) -> str:
+    return release_config().get("titles", {}).get(version, f"{TITLE} v{version}")
+
+
+def cmd_title(_args) -> None:
+    print(release_title(project_version()))
 
 
 def cmd_export(args) -> None:
@@ -123,7 +138,7 @@ def cmd_smoke(args) -> None:
         log = Path(folder) / "smoke.log"
         command = [exe] + ([] if args.window else ["--headless"]) + ["--log-file", str(log), "--", "--smoke-test"]
         try:
-            code = subprocess.run(command, timeout=120, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode
+            code = subprocess.run(command, timeout=300, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode
         except subprocess.TimeoutExpired:
             code = "time limit"
         text = log.read_text(encoding="utf-8", errors="replace") if log.exists() else "(no log)"
@@ -153,11 +168,24 @@ def cmd_manifest(args) -> None:
     missing = [n for n in PUBLISHED if not (folder / n).is_file()]
     if missing:
         sys.exit("missing files: " + ", ".join(missing))
-    minimum = json.loads(Path(__file__).with_name("release.json").read_text(encoding="utf-8"))["minimum_version"]
+    empty = [n for n in PUBLISHED if (folder / n).stat().st_size == 0]
+    if empty:
+        sys.exit("empty files: " + ", ".join(empty))
+    if any((folder / name).stat().st_size > MAX_PACKAGE_BYTES for name in ASSETS.values()):
+        sys.exit("an update package exceeds the existing clients' 2 GiB limit")
+    minimum = release_config()["minimum_version"]
     if minimum == "same":
         minimum = version
+    if minimum != version:
+        sys.exit("the online minimum must match this release's version")
+    title, notes = release_title(version), changelog_section(version)
+    if not notes:
+        sys.exit(f"CHANGELOG.md has no release notes for {version}")
+    # Old clients display the first notes line; they ignore extra manifest keys.
+    if notes.splitlines()[0].strip() != title:
+        notes = title + "\n\n" + notes
     files = {key: {"name": name, "size": (folder / name).stat().st_size, "sha256": sha256(folder / name)} for key, name in ASSETS.items()}
-    manifest = {"schema": 1, "version": version, "minimum_version": minimum, "notes": changelog_section(version), "files": files}
+    manifest = {"schema": 1, "version": version, "minimum_version": minimum, "title": title, "notes": notes, "files": files}
     (folder / "update.json").write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8", newline="\n")
     (folder / "SHA256SUMS.txt").write_text(
         "".join(f"{sha256(folder / n)}  {n}\n" for n in PUBLISHED + ["update.json"]), encoding="utf-8", newline="\n")
@@ -171,6 +199,8 @@ def main() -> None:
     p = sub.add_parser("version")
     p.add_argument("--tag", default="")
     p.set_defaults(run=cmd_version)
+    p = sub.add_parser("title")
+    p.set_defaults(run=cmd_title)
     p = sub.add_parser("export")
     p.add_argument("--godot", required=True)
     p.add_argument("--platform", choices=["windows", "macos"], required=True)

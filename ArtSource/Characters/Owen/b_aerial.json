@@ -1,0 +1,22 @@
+{
+  "cols": 4,
+  "rows": 4,
+  "cells": [
+    "calib",
+    "air_n/0",
+    "air_n/1",
+    "air_n/2",
+    "air_n/3",
+    "air_f/0",
+    "air_f/1",
+    "air_f/2",
+    "air_f/3",
+    "air_b/0",
+    "air_b/1",
+    "air_b/2",
+    "air_b/3",
+    "-",
+    "-",
+    "-"
+  ]
+}

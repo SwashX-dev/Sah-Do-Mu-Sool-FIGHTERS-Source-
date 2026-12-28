@@ -7,6 +7,7 @@ const Brush := preload("res://UI/widgets/brush.gd")
 
 var hint: String = ""
 var big: bool = false
+var compact := false
 ## Optional short text on the right side of the stroke, for example "New".
 var note: String = ""
 
@@ -39,8 +40,12 @@ func _ready() -> void:
 		_label.uppercase = true
 	_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	add_child(_label)
+	if compact:
+		_label.add_theme_font_size_override(&"font_size", roundi((64.0 if big else 38.0) * T.text_scale()))
 	var min_size := _label.get_minimum_size()
 	custom_minimum_size = Vector2(maxf(custom_minimum_size.x, min_size.x + 200.0), maxf(custom_minimum_size.y, maxf(112.0, T.fs(&"title") * 1.33) if big else maxf(64.0, T.fs(&"item") * 1.2)))
+	if compact:
+		custom_minimum_size = Vector2(min_size.x + 48.0, maxf(88.0 if big else 52.0, min_size.y + 4.0))
 	resized.connect(_layout)
 	focus_entered.connect(_set_active.bind(true))
 	focus_exited.connect(_set_active.bind(false))

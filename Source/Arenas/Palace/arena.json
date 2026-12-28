@@ -1,0 +1,181 @@
+{
+  "schema": 1,
+  "id": "palace",
+  "name": "Blossom Moon Palace",
+  "order": 16,
+  "description": "An open royal terrace beneath cherry blossoms, with two flanking balconies.",
+  "thumbnail": "thumbnail.webp",
+  "solids": [
+    [
+      -800,
+      0,
+      1600,
+      200
+    ]
+  ],
+  "platforms": [
+    [
+      -510,
+      -205,
+      310
+    ],
+    [
+      200,
+      -205,
+      310
+    ]
+  ],
+  "ledges": [
+    [
+      -800,
+      0,
+      -1
+    ],
+    [
+      800,
+      0,
+      1
+    ]
+  ],
+  "blast": [
+    -1510,
+    -1160,
+    1510,
+    650
+  ],
+  "camera": [
+    -1300,
+    -950,
+    1300,
+    450
+  ],
+  "spawns": [
+    [
+      -200,
+      0
+    ],
+    [
+      200,
+      0
+    ],
+    [
+      -450,
+      0
+    ],
+    [
+      450,
+      0
+    ],
+    [
+      -690,
+      0
+    ],
+    [
+      690,
+      0
+    ]
+  ],
+  "respawn": [
+    0,
+    -590
+  ],
+  "music": "temple",
+  "layers": [
+    {
+      "file": "sky.webp",
+      "parallax": 0.04,
+      "z": -100,
+      "water": [
+        {
+          "rect": [
+            70,
+            920,
+            2420,
+            440
+          ],
+          "speed": 0.55,
+          "color": "#dcc9ff30"
+        }
+      ]
+    },
+    {
+      "file": "mid.webp",
+      "parallax": 0.21,
+      "z": -80
+    },
+    {
+      "file": "near.webp",
+      "parallax": 0.36,
+      "z": -60,
+      "sway": [
+        2.5,
+        9
+      ]
+    }
+  ],
+  "stage_art": [
+    {
+      "file": "stage.webp"
+    },
+    {
+      "file": "platform.webp"
+    }
+  ],
+  "ambient": [
+    {
+      "kind": "petals",
+      "rate": 32,
+      "color": "#ffd5edcc",
+      "parallax": 1,
+      "z": 35
+    },
+    {
+      "kind": "fireflies",
+      "rate": 14,
+      "color": "#ffce90aa",
+      "parallax": 0.5,
+      "z": -25,
+      "area": [
+        -1100,
+        -280,
+        2200,
+        600
+      ]
+    }
+  ],
+  "light": {
+    "tint": "#eef0ff",
+    "rim": "#fbd3ef",
+    "rim_strength": 0.23,
+    "outline": 0.5,
+    "key": [
+      0.7,
+      -0.7
+    ],
+    "shadow": 0.66,
+    "dust": "#e8bedb",
+    "reflection": 0.12,
+    "points": [
+      {
+        "pos": [
+          -620,
+          -130
+        ],
+        "color": "#ffc481",
+        "radius": 340,
+        "energy": 0.14,
+        "flicker": 0.06
+      },
+      {
+        "pos": [
+          620,
+          -130
+        ],
+        "color": "#ffc481",
+        "radius": 340,
+        "energy": 0.14,
+        "flicker": 0.06
+      }
+    ]
+  }
+}

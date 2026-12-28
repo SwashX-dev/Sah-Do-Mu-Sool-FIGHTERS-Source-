@@ -16,6 +16,10 @@ const WEAPON_TIPS := {
 	"gavin": "Use quick staff strikes to keep the pressure on. Sweep low to set up your next attack.",
 	"isaiah": "The staff trades some knockback for reach and wide sweeps. Discard it for your strongest launches.",
 	"logan": "Catch opponents above you with a rising strike, then follow them into the air.",
+	"nolan": "Use quick staff taps to hold space, then return to compact unarmed combinations.",
+	"mason": "Keep your guard, check an approach with the staff, and punish a missed attack.",
+	"owen": "Control the ground with planted staff strikes before advancing.",
+	"jonathan": "Combine your natural reach with rising staff strikes to cover opponents above you.",
 }
 
 var char_id := ""
@@ -33,6 +37,7 @@ var _meta: Label
 var _rank: Label
 var _move: Label
 var _tabs: Tabs
+var _shade: ColorRect
 var _stars: Stars
 var _stat_note: Label
 var _text: Label
@@ -44,6 +49,21 @@ var _skill_titles := {}
 var _skill_details := {}
 var _bindings := {}
 var _equip: Button
+var _favorite: Button
+var _filter: Button
+var _filter_mode := 0
+var _empty_list: Label
+var _page := 0
+var _per_page := 4
+var _page_prev: Button
+var _page_next: Button
+var _page_label: Label
+var _stats_scroll: ScrollContainer
+var _stats_box: VBoxContainer
+var _gear_scroll: ScrollContainer
+var _gear_box: VBoxContainer
+var _gear: Dictionary = {}
+var _status: Label
 
 
 func _init() -> void:
@@ -55,6 +75,12 @@ func enter(args: Dictionary) -> void:
 	_list = T.vbox(8)
 	_scroll = T.scroll(_list)
 	add_child(_scroll)
+	_filter = _small_button("All fighters", _cycle_filter)
+	add_child(_filter)
+	_empty_list = T.label("No favorites yet. Star an owned variant to find it here.", &"small", T.PAPER_DIM)
+	_empty_list.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_list.add_child(_empty_list)
+	_empty_list.hide()
 	_stage = Control.new()
 	_stage.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_stage.clip_contents = true
@@ -79,30 +105,51 @@ func enter(args: Dictionary) -> void:
 		t.pressed.connect(_pick_variant.bind(id, true))
 		add_child(t)
 		_variants.append(t)
+	_page_prev = _small_button("< Previous", _turn_page.bind(-1))
+	_page_next = _small_button("Next >", _turn_page.bind(1))
+	_page_label = T.label("", &"small", T.PAPER_DIM)
+	_page_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_page_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	for control: Control in [_page_prev, _page_label, _page_next]:
+		add_child(control)
+	_shade = ColorRect.new()
+	_shade.color = Color(T.INK, 0.62)
+	_shade.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_shade)
 	_tabs = Tabs.new()
 	add_child(_tabs)
-	_tabs.setup(["Stats", "Moves", "Skills"])
+	_tabs.setup(["Stats", "Moves", "Skills", "Gear"])
 	# Leave room for both shoulder-button glyphs at the largest text scale.
 	for tab in _tabs.get_children():
 		if tab is Button:
-			tab.add_theme_font_size_override(&"font_size", mini(29, T.fs(&"h3")))
+			tab.add_theme_font_size_override(&"font_size", mini(26, T.fs(&"h3")))
 			for state: StringName in [&"normal", &"hover", &"pressed", &"focus"]:
-				tab.add_theme_stylebox_override(state, T.flat(Color.TRANSPARENT, 12, 12))
+				tab.add_theme_stylebox_override(state, T.flat(Color.TRANSPARENT, 8, 12))
 	_tabs.tab_changed.connect(func(_i: int) -> void: _show_tab())
+	_stats_box = T.vbox(12)
+	_stats_scroll = T.scroll(_stats_box)
+	_stats_scroll.focus_mode = Control.FOCUS_ALL
+	add_child(_stats_scroll)
 	_stars = Stars.new()
 	_stars.reduced_motion = Kit.reduced_motion()
-	add_child(_stars)
 	_stat_note = T.label("", &"small", T.PAPER_DIM)
-	add_child(_stat_note)
+	_stat_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_stats_box.add_child(_stat_note)
+	_stats_box.add_child(_stars)
 	_text = T.label("", &"small", T.PAPER_DIM)
 	_text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	add_child(_text)
+	_stats_box.add_child(_text)
 	_moves = T.vbox(4)
 	_moves_scroll = T.scroll(_moves)
 	add_child(_moves_scroll)
 	_skills = T.vbox(8)
 	_skills_scroll = T.scroll(_skills)
+	_skills_scroll.focus_mode = Control.FOCUS_ALL
 	add_child(_skills_scroll)
+	_gear_box = T.vbox(12)
+	_gear_scroll = T.scroll(_gear_box)
+	_gear_scroll.focus_mode = Control.FOCUS_ALL
+	add_child(_gear_scroll)
 	_skill_section("ultimate", "Deal or take damage to fill the meter. Activate on the ground when it’s full.")
 	_skills.add_child(T.spacer(0, 8))
 	_skills.add_child(Belt.make(0, 0.5))
@@ -112,36 +159,53 @@ func enter(args: Dictionary) -> void:
 	_update_bindings()
 	_equip = Btn.make("Equip", &"primary", _on_equip)
 	add_child(_equip)
+	_favorite = _small_button("Favorite", _toggle_favorite)
+	add_child(_favorite)
+	_status = T.label("", &"small", T.PAPER_DIM)
+	_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	add_child(_status)
 	var save := Kit.node("Save")
-	for id: String in Kit.content().call("character_ids"):
+	for id: String in Kit.roster_ids():
 		var c := Tile.new()
 		c.kind = "char"
 		c.char_id = id
 		c.owned = save.call("owns", id)
 		c.owned_list = save.call("owned_rarities", id)
-		c.custom_minimum_size = Vector2(0, 100)
+		c.custom_minimum_size = Vector2(0, 82)
+		c.favorite = not Kit.favorite_variants(id).is_empty()
+		c.tooltip_text = "%s · %d / %d variants owned" % [Kit.char_name(id), c.owned_list.size(), Rarity.ids().size()]
 		c.pressed.connect(_pick.bind(id))
 		c.focus_entered.connect(_pick.bind(id))
 		_list.add_child(c)
 		_chars.append(c)
-	footer([[&"nav", "Browse"], [&"ui_accept", "Select"], [&"menu_alt", "Preview moves", _demo], [&"ui_cancel", "Back", func() -> void: App.back()]])
+	footer([[&"nav", "Browse"], [&"ui_accept", "Select"], [&"menu_alt", "Preview", _demo], [&"menu_extra", "Favorite", _toggle_favorite], [&"ui_cancel", "Back", func() -> void: App.back()]])
 	resized.connect(_layout)
 	_layout()
 	var eq: Dictionary = save.call("equipped")
 	_pick(str(args.get("char", eq.get("char", ""))))
+	if char_id.is_empty() and not _chars.is_empty():
+		_pick(_chars[0].char_id)
 
 
 func first_focus() -> Control:
 	for c in _chars:
-		if c.char_id == char_id:
+		if c.char_id == char_id and c.visible:
 			return c
-	return _chars[0] if not _chars.is_empty() else null
+	return _filter
 
 
 func _unhandled_input(e: InputEvent) -> void:
-	if e.is_action_pressed(&"menu_alt") and not App.is_blocked():
+	if App.is_blocked() or not is_visible_in_tree():
+		return
+	if e.is_action_pressed(&"menu_alt"):
 		get_viewport().set_input_as_handled()
 		_demo()
+	elif e.is_action_pressed(&"menu_extra"):
+		get_viewport().set_input_as_handled()
+		_toggle_favorite()
+	elif e is InputEventKey and e.pressed and not e.echo and e.keycode in [KEY_PAGEUP, KEY_PAGEDOWN]:
+		_turn_page(-1 if e.keycode == KEY_PAGEUP else 1)
+		get_viewport().set_input_as_handled()
 
 
 func _demo() -> void:
@@ -154,9 +218,10 @@ func _pick(id: String) -> void:
 		return
 	char_id = id
 	var save := Kit.node("Save")
-	var eq: Dictionary = save.call("equipped")
-	var have: PackedStringArray = save.call("owned_rarities", id)
-	rarity = str(eq["rarity"]) if str(eq.get("char", "")) == id else ("standard" if have.has("standard") or have.is_empty() else have[have.size() - 1])
+	rarity = Kit.preferred_rarity(id)
+	_gear = Kit.gear_for(id)
+	_page = maxi(0, Rarity.ids().find(rarity)) / _per_page
+	_status.text = ""
 	for t in _chars:
 		t.selected = t.char_id == id
 	_name.text = str(c.get("name", id)).to_upper()
@@ -172,6 +237,7 @@ func _pick(id: String) -> void:
 	_skills_scroll.scroll_vertical = 0
 	_moves_scroll.scroll_vertical = 0
 	_build_moves(c)
+	_build_gear()
 	_refresh(true)
 	_layout()
 
@@ -197,20 +263,26 @@ func _refresh(restart: bool) -> void:
 		t.owned = have.has(t.rarity)
 		t.selected = t.rarity == rarity
 		t.equipped = str(eq.get("char", "")) == char_id and str(eq.get("rarity", "")) == t.rarity
+		t.favorite = Kit.is_favorite(char_id, t.rarity)
+		t.tooltip_text = "%s · %s · %.2fx%s" % [Kit.char_name(char_id), Rarity.label(t.rarity), Kit.multiplier(t.rarity), " · Favorite" if t.favorite else ""]
 		t.queue_redraw()
 	_portrait.visible = T.portrait(char_id, "select") != null
 	_portrait.show_character(char_id, is_locked)
-	_preview.show_fighter(char_id, rarity, is_locked)
+	_preview.show_fighter(char_id, rarity, is_locked, T.PAPER, _gear)
 	_stars.set_fighter(Kit.character(char_id), "" if rarity == "standard" else rarity, restart)
 	var owned := have.has(rarity)
 	var equipped: bool = str(eq.get("char", "")) == char_id and str(eq.get("rarity", "")) == rarity
-	Kit.fit(_stat_note, "%s%s" % [Rarity.label(rarity), "" if rarity == "standard" else ", compared with Standard"], &"small", 510.0)
+	_stat_note.text = "%s · %.2fx\nBase stars; rarity changes compared with Standard." % [Rarity.label(rarity), Kit.multiplier(rarity)]
 	_equip.disabled = not owned or equipped
-	var unavailable := "Legacy rarity" if char_id == "noel" else "Not owned. Found in crates"
+	var unavailable := "Not owned · found in crates"
 	_equip.text = "Equipped" if equipped else ("Equip %s" % Rarity.label(rarity) if owned else unavailable)
 	_equip.queue_redraw()
+	_favorite.disabled = not owned
+	_favorite.text = "Remove favorite" if Kit.is_favorite(char_id, rarity) else "Favorite variant"
+	_favorite.tooltip_text = "Favorites appear first in fighter selection and collection."
 	_stage.queue_redraw()
 	_show_tab()
+	_layout()
 
 
 func _on_equip() -> void:
@@ -219,6 +291,12 @@ func _on_equip() -> void:
 		Kit.ui_sound(&"error")
 		return
 	save.call("equip", char_id, rarity)
+	var now: Dictionary = save.call("equipped")
+	if now.get("char", "") != char_id or now.get("rarity", "") != rarity:
+		_status.text = "Could not save. Please try again."
+		Kit.ui_sound(&"error")
+		return
+	_status.text = ""
 	Kit.ui_sound(&"ready")
 	_refresh(false)
 	for t in _variants:
@@ -306,11 +384,116 @@ func _move_row(title: String, key: String, dmg: float, act: Callable) -> void:
 
 func _show_tab() -> void:
 	var stats := _tabs.current == 0
-	_stars.visible = stats
-	_stat_note.visible = stats
-	_text.visible = stats
+	_stats_scroll.visible = stats
 	_moves_scroll.visible = _tabs.current == 1
 	_skills_scroll.visible = _tabs.current == 2
+	_gear_scroll.visible = _tabs.current == 3
+	# A hidden tab must not retain keyboard focus.
+	var owner := get_viewport().gui_get_focus_owner()
+	if owner != null and not owner.is_visible_in_tree():
+		var target: Control = [_stats_scroll, _moves_scroll, _skills_scroll, _gear_scroll][_tabs.current]
+		target.grab_focus()
+
+
+func _small_button(label: String, callback: Callable) -> Button:
+	var b := Button.new()
+	b.theme = T.theme()
+	b.text = label
+	b.custom_minimum_size.y = 48
+	b.add_theme_font_size_override(&"font_size", mini(T.fs(&"button"), 26))
+	for state: StringName in [&"normal", &"hover", &"pressed", &"disabled"]:
+		b.add_theme_stylebox_override(state, T.outlined(T.INK_4 if state == &"hover" else T.INK_2, T.LINE, 1, 12, 8))
+	b.pressed.connect(callback)
+	b.focus_entered.connect(b.queue_redraw)
+	b.focus_exited.connect(b.queue_redraw)
+	b.draw.connect(func() -> void:
+		if b.has_focus():
+			T.draw_focus(b, Rect2(Vector2.ZERO, b.size).grow(-3.0)))
+	return b
+
+
+func _toggle_favorite() -> void:
+	var save := Kit.node("Save")
+	if not save.has_method("toggle_favorite") or not bool(save.call("toggle_favorite", char_id, rarity)):
+		_status.text = "Favorite could not be saved. Own this variant first, then try again."
+		Kit.ui_sound(&"error")
+		return
+	_status.text = ""
+	Kit.ui_sound(&"confirm")
+	for card in _chars:
+		card.favorite = not Kit.favorite_variants(card.char_id).is_empty()
+		card.queue_redraw()
+	var ids := Kit.roster_ids()
+	for id in ids:
+		for card in _chars:
+			if card.char_id == id:
+				_list.move_child(card, _list.get_child_count() - 1)
+	_apply_filter()
+	_refresh(false)
+
+
+func _cycle_filter() -> void:
+	_filter_mode = posmod(_filter_mode + 1, 3)
+	_filter.text = ["All fighters", "Owned fighters", "Favorites"][ _filter_mode ]
+	_apply_filter()
+
+
+func _apply_filter() -> void:
+	var count := 0
+	for card in _chars:
+		card.visible = _filter_mode == 0 or (card.owned if _filter_mode == 1 else card.favorite)
+		count += int(card.visible)
+	_empty_list.visible = count == 0
+	var owner := get_viewport().gui_get_focus_owner()
+	if owner != null and not owner.is_visible_in_tree():
+		_filter.grab_focus()
+
+
+func page_count() -> int:
+	return maxi(1, ceili(float(_variants.size()) / float(_per_page)))
+
+
+func _turn_page(dir: int) -> void:
+	_page = posmod(_page + dir, page_count())
+	Kit.ui_sound(&"move")
+	_layout()
+	# Paging moves focus into the visible cards, without changing the equipped variant.
+	var first := _page * _per_page
+	if first < _variants.size():
+		_variants[first].grab_focus()
+
+
+func _build_gear() -> void:
+	for child in _gear_box.get_children():
+		_gear_box.remove_child(child)
+		child.queue_free()
+	var title := T.label("Equipped gear", &"h3")
+	_gear_box.add_child(title)
+	for entry: Array in [["outfit", "Outfit"], ["weapon", "Pickup weapon"], ["skin", "Weapon skin"], ["animation", "Stance"], ["style", "Fighting style"], ["attribute", "Attribute"], ["effect", "Ultimate effect"], ["victory", "Victory pose"], ["banner", "Player banner"]]:
+		var key := str(entry[0])
+		var id := str(_gear.get(key, ""))
+		var label := T.label(str(entry[1]).to_upper(), &"small", T.PAPER_MUTE)
+		label.add_theme_font_size_override(&"font_size", 19)
+		_gear_box.add_child(label)
+		var value := T.label(Kit.gear_name(key, id, char_id), &"body")
+		value.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		_gear_box.add_child(value)
+		var item := Kit.gear_item(key, id)
+		var bonus := float(item.get("percent", 0))
+		if not is_zero_approx(bonus):
+			var note := T.label("%+.1f%% %s · when gear bonuses are on" % [bonus, str(item.get("stat", "")).replace("_", " ")], &"small", T.PAPER_DIM)
+			note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			_gear_box.add_child(note)
+	var help := T.label("Weapons are collected in the arena. Gear bonuses can be disabled in match rules; your appearance is retained.", &"small", T.PAPER_DIM)
+	help.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_gear_box.add_child(help)
+	_gear_box.add_child(_small_button("Customize / saved loadouts", func() -> void: App.goto(&"shop", {"char": char_id})))
+
+
+func _process(delta: float) -> void:
+	for scroll: ScrollContainer in [_stats_scroll, _moves_scroll, _skills_scroll, _gear_scroll]:
+		if scroll != null and scroll.has_focus():
+			scroll.scroll_vertical += roundi(Input.get_axis(&"ui_up", &"ui_down") * 800.0 * delta)
 
 
 func _layout() -> void:
@@ -320,63 +503,83 @@ func _layout() -> void:
 	var h := size.y
 	var top := 176.0
 	var bottom := h - T.MARGIN_BOTTOM - 22.0
-	var rw := 520.0
-	var rx := w - T.MARGIN_X - rw
-	_scroll.position = Vector2(T.MARGIN_X - 8.0, top - 8.0)
-	_scroll.size = Vector2(316, bottom - top + 8.0)
-	var sx := T.MARGIN_X + 340.0
-	var sw := rx - sx - 40.0
-	var n := float(_variants.size())
-	var gap := 12.0
-	var tw := minf(128.0, (sw - gap * (n - 1.0)) / n)
-	var th := tw * 1.36
-	_stage.position = Vector2(sx, top - 8.0)
-	_stage.size = Vector2(sw, bottom - top - th - 24.0)
+	var margin := minf(T.MARGIN_X, w * 0.055)
+	var available := w - 2.0 * margin
+	var lw := clampf(available * 0.17, 220.0, 300.0)
+	var rw := clampf(available * 0.31, 390.0, 560.0)
+	var rx := w - margin - rw
+	var sx := margin + lw + 24.0
+	var sw := rx - sx - 24.0
+	_filter.position = Vector2(margin, top)
+	_filter.size = Vector2(lw, 48)
+	_scroll.position = Vector2(margin, top + 60)
+	_scroll.size = Vector2(lw, bottom - top - 60.0)
+	var new_per_page := 4 if sw >= 620.0 else (3 if sw >= 420.0 else 2)
+	if new_per_page != _per_page:
+		_per_page = new_per_page
+		_page = maxi(0, Rarity.ids().find(rarity)) / _per_page
+	_page = clampi(_page, 0, page_count() - 1)
+	var th := clampf((bottom - top) * 0.24, 140.0, 196.0)
+	var tw := (sw - 12.0 * float(_per_page - 1)) / float(_per_page)
+	_stage.position = Vector2(sx, top)
+	_stage.size = Vector2(sw, bottom - top - th - 78.0)
 	for i in _variants.size():
-		_variants[i].size = Vector2(tw, th)
-		_variants[i].position = Vector2(sx + (sw - (tw + gap) * n + gap) * 0.5 + (tw + gap) * float(i), bottom - th)
-	_portrait.position = Vector2(sw * 0.2, 0)
-	_portrait.size = Vector2(minf(sw * 0.62, 560.0), _stage.size.y - 40.0)
-	_preview.size = Vector2(minf(sw, 460.0), _stage.size.y - 42.0)
-	_preview.position = Vector2(sw * 0.58 - _preview.size.x * 0.5, 0)
-	_preview.zoom = clampf((_stage.size.y - 120.0) / 200.0, 1.0, 3.6)
-	_name.position = Vector2(20, 8)
-	_name.size = Vector2(sw * 0.5, 100)
-	_meta.position = Vector2(22, maxf(114.0, 14.0 + T.style_font(&"title").get_height(T.fs(&"title"))))
-	_rank.position = Vector2(22, _meta.position.y + _meta.get_combined_minimum_size().y + 12.0)
-	_move.position = Vector2(sw * 0.58 - 250.0, _stage.size.y - 38.0)
-	_move.size = Vector2(500, 36)
-	_tabs.position = Vector2(rx, top - 12.0)
-	_equip.position = Vector2(rx, bottom - 72.0)
-	_equip.size = Vector2(rw, 72)
-	_stat_note.position = Vector2(rx, top + 64.0)
-	_stars.position = Vector2(rx, top + 102.0)
+		var tile := _variants[i]
+		tile.visible = i / _per_page == _page
+		tile.size = Vector2(tw, th)
+		tile.position = Vector2(sx + (tw + 12.0) * float(i % _per_page), bottom - 60.0 - th)
+		if tile.visible:
+			tile.focus_neighbor_left = _page_prev.get_path() if i % _per_page == 0 else _variants[i - 1].get_path()
+			tile.focus_neighbor_right = _page_next.get_path() if i % _per_page == _per_page - 1 or i == _variants.size() - 1 else _variants[i + 1].get_path()
+			tile.focus_neighbor_bottom = _page_next.get_path()
+	var bw := minf(140.0, sw * 0.29)
+	_page_prev.position = Vector2(sx, bottom - 48)
+	_page_prev.size = Vector2(bw, 48)
+	_page_next.position = Vector2(sx + sw - bw, bottom - 48)
+	_page_next.size = Vector2(bw, 48)
+	_page_label.position = Vector2(sx + bw, bottom - 48)
+	_page_label.size = Vector2(sw - bw * 2.0, 48)
+	_page_label.text = "%d / %d" % [_page + 1, page_count()]
+	_page_prev.tooltip_text = "Previous rarity page · Page Up"
+	_page_next.tooltip_text = "Next rarity page · Page Down"
+	_portrait.position = Vector2(sw * 0.15, 70)
+	_portrait.size = Vector2(sw * 0.75, maxf(40.0, _stage.size.y - 112.0))
+	_preview.size = Vector2(minf(sw, 460.0), _stage.size.y - 82.0)
+	_preview.position = Vector2(sw * 0.58 - _preview.size.x * 0.5, 38)
+	_preview.zoom = clampf((_stage.size.y - 148.0) / 200.0, 0.55, 3.6)
+	Kit.fit(_name, _name.text, &"title", sw - 36.0)
+	_name.position = Vector2(18, 4)
+	_name.size = Vector2(sw - 36.0, _name.get_theme_font_size(&"font_size") * 1.18)
+	_meta.position = Vector2(20, _name.position.y + _name.size.y + 4.0)
+	_rank.position = Vector2(20, _meta.position.y + _meta.get_combined_minimum_size().y + 8.0)
+	_move.position = Vector2(16, _stage.size.y - 80.0)
+	_move.size = Vector2(sw - 32.0, 34)
+	Kit.fit(_move, _move.text, &"small", sw - 32.0, 16)
+	_shade.position = Vector2(rx - 12, top - 12)
+	_shade.size = Vector2(rw + 24, bottom - top + 12)
+	_tabs.position = Vector2(rx, top - 12)
+	_favorite.position = Vector2(rx, bottom - 128)
+	_favorite.size = Vector2(rw, 48)
+	_equip.position = Vector2(rx, bottom - 68)
+	_equip.size = Vector2(rw, 68)
+	_equip.add_theme_font_size_override(&"font_size", Kit.fit_px(T.font(&"display"), _equip.text, T.fs(&"button"), rw - 84))
+	_status.position = Vector2(rx, bottom - 186)
+	_status.size = Vector2(rw, 48)
+	_status.add_theme_font_size_override(&"font_size", 18)
 	_stars.font = T.font(&"num")
-	_stars.font_size = mini(T.scaled(25), 30)
-	_stars.label_width = 170.0
-	_stars.star_radius = 11.0
-	# The summary keeps the chosen text size when it fits above the button and shrinks only when it does not.
-	var row_min := float(_stars.font_size) * 1.05
-	var rows := float(maxi(1, _stars.row_count()))
-	var stars_y := top + 102.0
-	var text_end := bottom - 72.0 - 16.0
-	var px := T.fs(&"small")
-	var lines := _text_height(px, rw)
-	while px > 18 and stars_y + row_min * rows + 12.0 + lines > text_end:
-		px -= 1
-		lines = _text_height(px, rw)
-	_stars.row_height = clampf((text_end - lines - 12.0 - stars_y) / rows, minf(row_min, 26.0), 40.0)
+	_stars.font_size = mini(T.scaled(25), 28)
+	_stars.label_width = maxf(128.0, rw * 0.32)
+	_stars.star_radius = minf(11.0, rw * 0.022)
+	_stars.row_height = maxf(32.0, _stars.font_size * 1.25)
 	_stars.update_minimum_size()
-	_stars.size = Vector2(rw, _stars.row_height * rows)
 	_stars.queue_redraw()
-	_text.add_theme_font_size_override(&"font_size", px)
-	_text.position = Vector2(rx, stars_y + _stars.size.y + 12.0)
-	_text.size = Vector2(rw, lines)
-	_moves_scroll.position = Vector2(rx, top + 64.0)
-	_moves_scroll.size = Vector2(rw, bottom - 92.0 - top - 64.0)
-	_skills_scroll.position = _moves_scroll.position + Vector2(0, 8)
-	_skills_scroll.size = _moves_scroll.size - Vector2(0, 8)
-	_skills_scroll.focus_mode = Control.FOCUS_ALL if _skills.get_combined_minimum_size().y > _skills_scroll.size.y else Control.FOCUS_NONE
+	for scroll: ScrollContainer in [_stats_scroll, _moves_scroll, _skills_scroll, _gear_scroll]:
+		scroll.position = Vector2(rx, top + 60)
+		scroll.size = Vector2(rw, maxf(60.0, bottom - 196.0 - top - 60.0))
+		if scroll == _moves_scroll:
+			scroll.focus_mode = Control.FOCUS_ALL
+	for title: Label in _skill_titles.values():
+		title.add_theme_font_size_override(&"font_size", Kit.fit_px(T.font(&"display"), title.text, mini(T.fs(&"h3"), 38), rw - 20.0))
 	_stage.queue_redraw()
 
 
@@ -394,6 +597,6 @@ func _draw_stage() -> void:
 	_stage.draw_line(Vector2(0, fy), Vector2(s.x, fy), Color("4a2a22"), 2.0)
 	var f := T.font(&"display")
 	var col := Rarity.color(rarity)
-	_stage.draw_string(f, Vector2(20, s.y - 14), Rarity.label(rarity), HORIZONTAL_ALIGNMENT_LEFT, -1, 30, col.lightened(0.25) if Rarity.tier(rarity) < 2 else col)
+	_stage.draw_string(f, Vector2(20, s.y - 14), Rarity.label(rarity), HORIZONTAL_ALIGNMENT_LEFT, -1, 30, Rarity.text_color(rarity))
 	_stage.draw_string(T.font(&"num"), Vector2(32.0 + f.get_string_size(Rarity.label(rarity), HORIZONTAL_ALIGNMENT_LEFT, -1, 30).x, s.y - 14), "%.2fx" % Kit.multiplier(rarity), HORIZONTAL_ALIGNMENT_LEFT, -1, 26, T.PAPER_DIM)
 	T.draw_double(_stage, Vector2(0, 0), Vector2(s.x, 0), Color(T.PAPER, 0.25), -7.0)

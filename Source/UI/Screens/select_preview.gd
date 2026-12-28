@@ -22,6 +22,7 @@ var _pose := "guard"
 var _pose_t := 0.0
 var _clock := 0.0
 var _cycle := -1
+var _gear: Dictionary = {}
 
 
 func _ready() -> void:
@@ -48,9 +49,11 @@ static func art_ready(id: String) -> bool:
 	return ResourceLoader.exists(VIEW_PATH) and FileAccess.file_exists(dir)
 
 
-func show_fighter(id: String, rarity: String, is_locked := false, color := T.PAPER) -> void:
+func show_fighter(id: String, rarity: String, is_locked := false, color := T.PAPER, gear: Dictionary = {}) -> void:
 	tint = color
-	if id == _char and rarity == _rarity and is_locked == locked:
+	var same_gear := gear == _gear
+	_gear = gear.duplicate(true)
+	if id == _char and rarity == _rarity and is_locked == locked and same_gear:
 		return
 	locked = is_locked
 	_queue.clear()
@@ -69,6 +72,8 @@ func show_fighter(id: String, rarity: String, is_locked := false, color := T.PAP
 			if _view.has_method("set_player_color"):
 				_view.call("set_player_color", color)
 	if _view != null:
+		if _view.has_method("set_gear"):
+			_view.call("set_gear", _gear)
 		# The fighter's shader ignores modulate, so a locked fighter stands in no light, with a red edge.
 		if locked:
 			_view.call("set_light", Color(0.03, 0.02, 0.025), Color(T.RED_HOT, 0.75), Vector2(-0.7, -0.7), 0.0)
@@ -76,6 +81,10 @@ func show_fighter(id: String, rarity: String, is_locked := false, color := T.PAP
 			_view.call("set_light", Color.WHITE, Color(1.0, 0.86, 0.62, 0.55), Vector2(-0.7, -0.7))
 	_idle()
 	_place()
+
+
+func set_gear(gear: Dictionary) -> void:
+	show_fighter(_char, _rarity, locked, tint, gear)
 
 
 func world_height() -> float:

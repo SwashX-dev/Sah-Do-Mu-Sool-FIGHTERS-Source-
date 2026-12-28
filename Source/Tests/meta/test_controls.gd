@@ -77,11 +77,15 @@ func run() -> void:
 		var seen := {}
 		var clean := true
 		for action: String in c.actions():
+			if action == "discard":
+				clean = clean and c.binding(profile, action).is_empty()
+				continue
 			clean = clean and not c.binding(profile, action).is_empty() and c.glyph(profile, action) != ""
 			for event: Dictionary in c.binding(profile, action):
-				clean = clean and not seen.has(str(event))
-				seen[str(event)] = true
-		t.check(clean, "%s: every action is bound, named and free of conflicts" % profile)
+				var group := "menu" if action.begins_with("menu_") else "fight"
+				clean = clean and not seen.has(group + str(event))
+				seen[group + str(event)] = true
+		t.check(clean, "%s: required actions are bound, optional discard is combined, no conflicts within a context" % profile)
 	t.check(c.shared_keyboard_conflicts().is_empty(), "the two-player layouts share no key")
 
 	# Reading.
@@ -222,7 +226,7 @@ func run() -> void:
 	t.check(c.assigned(2).is_empty() and c.assigned(3)["id"] == 41, "a gamepad cannot hold two slots")
 	c.remove_pad(41)
 	c.remove_pad(44)
-	for slot: int in 4:
+	for slot: int in ControlsScript.MAX_SLOTS:
 		c.assign(slot, {})
 
 	# Remapping.
@@ -264,6 +268,7 @@ func run() -> void:
 	t.check(c.glyph("kb_solo", "weapon") == "Q" and c.glyph("kb_solo", "ultimate") == "U" and c.glyph("pad:ps5", "ultimate") == "R3", "resetting the keyboard leaves the controller remap alone")
 	c.reset_bindings("")
 	t.check(c.glyph("kb_solo", "light") == "J" and c.glyph("pad:ps5", "jump") == "Cross", "reset restores the defaults")
+	await check_expansion_controls()
 
 	# Cost.
 	c.add_pad(50, "DualSense", "guid-c")
@@ -280,3 +285,123 @@ func run() -> void:
 		cost = minf(cost, float(Time.get_ticks_usec() - start) / 100.0)
 	t.check(cost < 60.0, "sampling a keyboard and a gamepad costs %.1f us" % cost)
 	t.finish(self)
+
+
+func axis(index: JoyAxis, value: float, device: int) -> InputEventJoypadMotion:
+	var e := InputEventJoypadMotion.new()
+	e.axis = index
+	e.axis_value = value
+	e.device = device
+	return e
+
+
+func check_expansion_controls() -> void:
+	c.release_all()
+	c.use_single_player_devices()
+	# Separate discard remains a local interpretation of the original network input.
+	t.check(c.set_binding("kb_solo", "discard", [key(KEY_V)]), "optional separate discard can be assigned")
+	c.handle_event(key(KEY_Q))
+	await physics_frame
+	t.check(c.sample(0, false) == C.IN_WEAPON, "pickup binding sends the original weapon bit while unarmed")
+	await physics_frame
+	t.check(c.sample(0, true) == 0, "holding pickup cannot discard an equipped weapon in separate mode")
+	c.release_all()
+	c.handle_event(key(KEY_V))
+	await physics_frame
+	t.check(c.sample(0, false) == 0, "discard cannot pick up a weapon")
+	await physics_frame
+	t.check(c.sample(0, true) == C.IN_WEAPON, "discard sends the same original weapon bit while armed")
+	c.release_all()
+	t.check(c.set_binding("kb_solo", "discard", []), "separate discard may be cleared")
+	c.handle_event(key(KEY_Q))
+	await physics_frame
+	t.check(c.sample(0, true) == C.IN_WEAPON, "clearing discard restores legacy combined behavior")
+	c.release_all()
+	c.set_weapon_equipped(0, false)
+
+	# Menu bindings are allowed to overlap combat, but not one another.
+	c.set_binding("pad", "menu_accept", [button(JOY_BUTTON_X)])
+	t.check(c.glyph("pad:xbox", "menu_accept") == "X" and c.glyph("pad:xbox", "light") == "X", "menu confirmation remap preserves the combat action on that button")
+	c.set_binding("pad", "menu_cancel", [button(JOY_BUTTON_X)])
+	t.check(c.glyph("pad:xbox", "menu_accept") == "B" and c.glyph("pad:xbox", "menu_cancel") == "X", "menu conflicts swap within the menu context")
+	t.check(not c.set_binding("pad", "menu_cancel", []), "menu cancellation cannot be removed")
+	c.reset_bindings("pad")
+	var before := c._bindings.duplicate(true)
+	t.check(not c.set_binding("kb_solo", "discard", [key(KEY_J), key(KEY_K)]) and c._bindings == before, "failed multi-conflict rebind is atomic")
+	t.check(not c.set_binding("pad", "jump", [{"t": "btn", "b": "bad"}]), "malformed button zero is rejected instead of rebinding South")
+	t.check(not c.set_binding("pad", "jump", [axis(JOY_AXIS_TRIGGER_LEFT, -1.0, 60)]), "negative trigger direction is rejected")
+
+	# Six fully isolated simulated devices, without Input.parse_input_event or physical polling.
+	for slot: int in 6:
+		c.add_pad(60 + slot, "Test gamepad %d" % slot, "test-guid-%d" % slot)
+		c.assign(slot, {"type": "pad", "id": 60 + slot})
+		c.handle_event(button(JOY_BUTTON_X, 60 + slot))
+	await physics_frame
+	var all_six := true
+	for slot: int in 6:
+		all_six = all_six and c.sample(slot) == C.IN_LIGHT and c.slot_of_pad(60 + slot) == slot
+	t.check(all_six and c.sample(6) == 0 and c.sample(-1) == 0, "all six seats receive only their assigned controller input")
+	c.release_all()
+	c.handle_event(button(JOY_BUTTON_A, 65))
+	await physics_frame
+	t.check(c.sample(5) == C.IN_JUMP and c.sample(0) == 0, "sixth controller never leaks input into seat one")
+	t.check(c.menu_action_for_event(button(JOY_BUTTON_A, 65)) == &"ui_accept" and button(JOY_BUTTON_A, 65).is_action_pressed(&"ui_accept"), "mapped menu confirmation reaches Godot UI actions")
+	c.release_all()
+
+	var profile := c.create_pad_profile("Sixth player", "pad")
+	t.check(profile != "" and c.set_pad_profile(65, profile), "a named saved profile can be assigned to the sixth controller")
+	c.set_binding(profile, "light", [button(JOY_BUTTON_Y)])
+	c.set_binding(profile, "menu_accept", [button(JOY_BUTTON_RIGHT_SHOULDER)])
+	c.set_pad_option(profile, "stick_deadzone", 0.45)
+	c.set_pad_option(profile, "trigger_deadzone", 0.65)
+	c.set_pad_option(profile, "rumble", false)
+	c.set_pad_option(profile, "rumble_strength", 0.35)
+	t.check(c.glyph_for_slot(5, "light") == "Button 4" and c.glyph_for_slot(0, "light") == "Button 3", "different controllers retain separate action bindings")
+	t.check(c.menu_action_for_event(button(JOY_BUTTON_RIGHT_SHOULDER, 65)) == &"ui_accept" and c.menu_action_for_event(button(JOY_BUTTON_RIGHT_SHOULDER, 60)) == &"", "menu events respect per-controller profiles")
+	t.check(button(JOY_BUTTON_RIGHT_SHOULDER, 65).is_action_pressed(&"ui_accept") and not button(JOY_BUTTON_RIGHT_SHOULDER, 60).is_action_pressed(&"ui_accept"), "InputMap remaps are device specific")
+	c.handle_event(axis(JOY_AXIS_LEFT_X, 0.35, 65))
+	c.handle_event(axis(JOY_AXIS_TRIGGER_LEFT, 0.5, 65))
+	t.check(await next(5) == 0, "saved stick and trigger thresholds reject subthreshold values")
+	c.handle_event(axis(JOY_AXIS_TRIGGER_LEFT, 0.8, 65))
+	t.check(await next(5) == C.IN_BLOCK, "a trigger above its profile threshold activates block")
+	var snapshot := c.pad_snapshot(65)
+	t.check(snapshot["simulated"] and snapshot["profile_name"] == "Sixth player" and is_equal_approx(snapshot["axes"][JOY_AXIS_TRIGGER_LEFT], 0.8) and "Block" in snapshot["actions"], "live telemetry includes connection, active profile, axes and mapped actions")
+	c.remove_pad(65)
+	t.check(c.sample(5) == 0 and not c.assigned(5)["connected"] and not c.pad_snapshot(65)["connected"], "disconnect clears cached inputs immediately and reports disconnected telemetry")
+	c.add_pad(66, "Unrelated pad", "different-guid")
+	t.check(not c.assigned(5)["connected"], "unrelated hotplug never steals a disconnected player's seat")
+	c.add_pad(67, "Test gamepad 5", "test-guid-5")
+	t.check(c.assigned(5)["id"] == 67 and c.assigned(5)["profile"] == profile and c.pad_options(profile)["trigger_deadzone"] == 0.65, "reconnect restores the same seat, bindings and thresholds under a new device id")
+
+	var restored := ControlsScript.new()
+	restored.dir = c.dir
+	restored.load_bindings()
+	restored.add_pad(80, "Test gamepad 5", "test-guid-5")
+	t.check(restored.profile_name(profile) == "Sixth player" and restored.devices()[-1]["profile"] == profile and restored.binding(profile, "light") == c.binding(profile, "light") and not restored.pad_options(profile)["rumble"], "profile names, bindings, thresholds, vibration and device choices survive restart")
+	var before_write := c._bindings.duplicate(true)
+	var original_dir := c.dir
+	c.dir = "res://project.godot/invalid/"
+	t.check(not c.set_binding("pad", "light", [button(JOY_BUTTON_Y)]) and c._bindings == before_write, "failed control persistence rolls back the entire rebind")
+	c.dir = original_dir
+	restored.free()
+
+	var changes: Array = [0]
+	var listener := func() -> void: changes[0] += 1
+	c.prompts_changed.connect(listener)
+	c.add_pad(68, "Xbox Series Controller", "test-xbox")
+	c.add_pad(69, "Nintendo Switch Pro Controller", "test-switch")
+	c.handle_event(button(JOY_BUTTON_A, 68))
+	var xbox: Dictionary = c.prompt_binding("ui_accept")
+	var initial: int = changes[0]
+	c.handle_event(button(JOY_BUTTON_A, 69))
+	var nintendo: Dictionary = c.prompt_binding("ui_accept")
+	t.check(changes[0] > initial and xbox["label"] == "A" and nintendo["label"] == "B", "prompts switch Xbox to Nintendo without a keyboard event")
+	t.check(ControlsScript.pad_family("Joy-Con (L)") == "switch" and ControlsScript.pad_family("DirectInput USB Gamepad") == "generic", "Joy-Con and generic HID names retain appropriate mapping-based labels")
+	c.handle_event(key(KEY_J))
+	t.check(c.prompt_binding("light")["label"] == "J", "gameplay glyphs follow the actual last keyboard binding")
+	c.prompts_changed.disconnect(listener)
+	for id: int in range(60, 70):
+		c.remove_pad(id)
+	c.release_all()
+	c.use_single_player_devices()
+	c.reset_bindings("")

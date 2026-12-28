@@ -1,6 +1,7 @@
 extends SceneTree
 ## Focused checks: same seed same match, honest reaction time, getting back to the stage, every character on every arena,
-## four players at once, time per decision.
+## four/six players at once, time per decision. Optional --shard=N/M selects
+## deterministic arena partitions without changing the checks or match duration.
 const C = preload("res://Scripts/sim/sim_const.gd")
 const MatchSim = preload("res://Scripts/sim/match_sim.gd")
 const Moves = preload("res://Scripts/ai/ai_moves.gd")
@@ -9,7 +10,7 @@ const Runner = preload("res://Tests/ai/arena_runner.gd")
 const FS: int = C.F.SIZE
 const HS: int = C.H.SIZE
 const FOE := HS + FS
-const ROSTER := ["noel", "kyle", "kaden", "gavin", "isaiah", "logan"]
+const ROSTER := ["noel", "kyle", "kaden", "gavin", "isaiah", "logan", "nolan", "mason", "owen", "jonathan"]
 const STAGES := ["dojo", "rooftop", "temple", "forest", "courtyard", "falls", "summit"]
 
 var content: Node
@@ -46,11 +47,27 @@ func run() -> void:
 	runner.content = content
 	var ids: PackedStringArray = content.call("character_ids")
 	var arenas: PackedStringArray = content.call("arena_ids")
-	check(ROSTER.all(func(id: String) -> bool: return ids.has(id)), "all six fighters are available")
-	check(STAGES.all(func(id: String) -> bool: return arenas.has(id)), "all seven arenas are available")
+	check(ROSTER.all(func(id: String) -> bool: return ids.has(id)), "all ten fighters are available")
+	check(STAGES.all(func(id: String) -> bool: return arenas.has(id)) and arenas.size() == 19, "all 19 arenas, including the original seven, are available")
 	if failed:
 		quit(1)
 		return
+	for arg: String in OS.get_cmdline_user_args():
+		if arg.begins_with("--shard="):
+			var spec := arg.trim_prefix("--shard=").split("/")
+			var valid := spec.size() == 2 and spec[0].is_valid_int() and spec[1].is_valid_int()
+			var part := int(spec[0]) if valid else -1
+			var total := int(spec[1]) if valid else 0
+			check(valid and total > 0 and total <= arenas.size() and part >= 0 and part < total, "valid arena shard")
+			if failed:
+				quit(1)
+				return
+			var subset := PackedStringArray()
+			for k: int in arenas.size():
+				if k % total == part:
+					subset.append(arenas[k])
+			arenas = subset
+			print("Arena shard %d/%d: %s; all other checks remain enabled" % [part, total, arenas])
 
 	var one := runner.play([ids[0], ids[1]], ["hard", "expert"], arenas[0], 77, 2, 120)
 	var two := runner.play([ids[0], ids[1]], ["hard", "expert"], arenas[0], 77, 2, 120)
@@ -92,6 +109,8 @@ func run() -> void:
 	check(think / games < 150.0, "a decision takes under 150 us")
 	var four := runner.play(["logan", "gavin", "isaiah", "kyle"], ["easy", "normal", "hard", "expert"], "falls", 9, 2, 180)
 	check(four["done"], "four players finish a match: %d s, winner %d" % [four["ticks"] / 60, four["winner"]])
+	var six := runner.play(["nolan", "mason", "owen", "jonathan", "kaden", "gavin"], ["hard", "expert", "nightmare", "hard", "expert", "nightmare"], arenas[0], 19, 2, 120)
+	check(six["done"] and six["hits"].all(func(h: int) -> bool: return h > 0), "six-player FFA finishes with every CPU participating")
 	quit(1 if failed > 0 else 0)
 
 
@@ -126,6 +145,20 @@ func _reaction(level: String) -> void:
 	check(earliest >= delay and reacted > 0, "%s reacts no sooner than %d ticks (earliest %d, reacted in %d of %d, touched first in %d)" % [level, delay, earliest, reacted, TRIALS, touched])
 
 
+## The middle of the stage, or beside the gap on this side when the middle is open air.
+func _solid_start(arena: String, side: int) -> int:
+	var stage: Dictionary = content.call("arena", arena)
+	var best := 9999
+	for floor_at: Array in stage["solids"] + stage["platforms"]:
+		if int(floor_at[1]) != 0:
+			continue
+		if floor_at[0] <= -100 and floor_at[0] + floor_at[2] >= 10:
+			return 0
+		if floor_at[0] > 0:
+			best = mini(best, int(floor_at[0]) + 130)
+	return best * side # every stage is symmetric
+
+
 ## The opponent is on the other side of the arena. Reaching these pickups
 ## requires leaving the usual approach route and climbing to real platforms.
 func _weapons(ids: PackedStringArray, arenas: PackedStringArray) -> void:
@@ -137,7 +170,7 @@ func _weapons(ids: PackedStringArray, arenas: PackedStringArray) -> void:
 			if int(pl[1]) < target.y:
 				target = Vector2i(int(pl[0] + pl[2] * 0.5), int(pl[1]))
 		var sim := make([ids[k % ids.size()], "noel"], arena)
-		sim.S[HS + C.F.X] = 0
+		sim.S[HS + C.F.X] = _solid_start(arena, 1 if target.x >= 0 else -1) * C.SUB
 		sim.S[FOE + C.F.X] = (-460 if target.x >= 0 else 460) * C.SUB
 		sim.S[C.H.PICKUP_T] = 0
 		sim.S[C.H.PICKUP_X] = target.x * C.SUB
@@ -220,13 +253,14 @@ func _ultimates(arenas: PackedStringArray) -> void:
 			brain.setup(0, "nightmare", 33)
 			sim.S[HS + C.F.ULT_METER] = C.ULT_MAX
 			# Face away from a stationary target to exercise deliberate aiming.
-			sim.S[HS + C.F.X] = 0
-			sim.S[FOE + C.F.X] = -90 * C.SUB
+			sim.S[HS + C.F.X] = _solid_start(arena, 1) * C.SUB
+			sim.S[FOE + C.F.X] = sim.S[HS + C.F.X] - 90 * C.SUB
 			var casts := 0
 			var hit := false
 			for tick: int in 100:
 				var bits := brain.think(sim)
-				if bits & C.IN_WEAPON or (sim.S[HS + C.F.ULT_STAGE] and bits != 0):
+				var adjusting := id == "jonathan" and sim.S[HS + C.F.ULT_AGE] >= 43 and sim.S[HS + C.F.ULT_AGE] < MatchSim.JUDGMENT_LOCK - 1 and bits & ~(C.IN_LEFT | C.IN_RIGHT) == 0
+				if bits & C.IN_WEAPON or (sim.S[HS + C.F.ULT_STAGE] and bits != 0 and not adjusting):
 					early.append(id + " " + arena)
 					break
 				sim.step(PackedInt32Array([bits, 0]))
@@ -237,15 +271,18 @@ func _ultimates(arenas: PackedStringArray) -> void:
 						hit = sim.S[FOE + C.F.DAMAGE] > 0
 				if MatchSim.ULT_INTRO.has(id):
 					hit = sim.movement_pct(1) < 100 and sim.S[HS + C.F.HITS] > 0
+				if id == "mason":
+					hit = sim.S[HS + C.F.ULT_T] > 0 and sim.movement_pct(0) == 110
 				if hit:
 					break
 			if casts != 1 or not hit:
 				missed.append(id + " " + arena)
-		if not MatchSim.ULT_INTRO.has(id):
+		if not MatchSim.ULT_INTRO.has(id) and id != "mason":
 			var far := make([id, "noel"], "summit")
 			var cpu := Brain.new()
 			cpu.setup(0, "nightmare", 9)
 			far.S[HS + C.F.ULT_METER] = C.ULT_MAX
+			far.S[FOE + C.F.X] = far.S[HS + C.F.X] + 1200 * C.SUB
 			if cpu.think(far) & C.IN_ULTIMATE:
 				early.append(id + " out of range")
 	var fields := make(["logan", "gavin"], "summit")
@@ -255,7 +292,7 @@ func _ultimates(arenas: PackedStringArray) -> void:
 	logan.setup(0, "nightmare", 12)
 	if logan.think(fields) & C.IN_ULTIMATE:
 		early.append("Logan against immune Gavin")
-	check(missed.is_empty(), "all six ultimates connect or enable a follow-up on every stage, missed %s" % [missed])
+	check(missed.is_empty(), "all ten ultimates connect or provide their buff on every stage, missed %s" % [missed])
 	check(early.is_empty(), "respects disabled weapons, range and animation locks, violations %s" % [early])
 
 
@@ -268,6 +305,7 @@ func _recovery(ids: PackedStringArray, arenas: PackedStringArray) -> void:
 		var lost := {}
 		for i: int in ids.size():
 			for k: int in arenas.size():
+				OS.delay_msec(1)
 				var id := ids[i]
 				var arena := arenas[k]
 				# Rotate all five starts across stages for each fighter, on both sides.

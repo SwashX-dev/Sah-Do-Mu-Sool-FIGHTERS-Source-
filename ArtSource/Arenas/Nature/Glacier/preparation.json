@@ -1,0 +1,93 @@
+{
+  "pipeline": "Built-in imagegen originals; technical sprite atlas extraction, uniform canvas fitting and WebP encoding",
+  "layers": {
+    "sky": {
+      "source_size": [
+        1672,
+        941
+      ],
+      "runtime_size": [
+        1920,
+        1080
+      ],
+      "alpha_zero_fraction": 0.0,
+      "fit": "cover"
+    },
+    "far": {
+      "source_size": [
+        1774,
+        887
+      ],
+      "runtime_size": [
+        1920,
+        1080
+      ],
+      "alpha_zero_fraction": 0.3893,
+      "fit": "uniform scale, bottom aligned on transparent 16:9 canvas"
+    },
+    "mid": {
+      "source_size": [
+        1672,
+        941
+      ],
+      "runtime_size": [
+        1920,
+        1080
+      ],
+      "alpha_zero_fraction": 0.6688,
+      "fit": "uniform scale, bottom aligned on transparent 16:9 canvas"
+    },
+    "near": {
+      "source_size": [
+        1672,
+        941
+      ],
+      "runtime_size": [
+        1920,
+        1080
+      ],
+      "alpha_zero_fraction": 0.7101,
+      "fit": "uniform scale, bottom aligned on transparent 16:9 canvas"
+    },
+    "stage": {
+      "atlas_rect": [
+        14,
+        179,
+        1645,
+        366
+      ],
+      "padding": 8,
+      "surface": {
+        "size": [
+          1661,
+          382
+        ],
+        "top_y": 8,
+        "left": 20,
+        "right": 1640
+      }
+    },
+    "platform": {
+      "atlas_rect": [
+        307,
+        729,
+        1058,
+        89
+      ],
+      "padding": 8,
+      "surface": {
+        "size": [
+          1074,
+          105
+        ],
+        "top_y": 8,
+        "left": 18,
+        "right": 1055
+      }
+    }
+  },
+  "thumbnail": [
+    768,
+    432
+  ]
+}

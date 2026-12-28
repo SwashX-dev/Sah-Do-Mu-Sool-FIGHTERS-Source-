@@ -1,0 +1,199 @@
+{
+  "schema": 1,
+  "id": "canyon",
+  "name": "Saffron Gorge",
+  "order": 14,
+  "description": "A compact middle mesa and two outer bluffs with crossing perches.",
+  "thumbnail": "thumbnail.webp",
+  "music": "dojo",
+  "solids": [
+    [
+      -750,
+      0,
+      440,
+      210
+    ],
+    [
+      -170,
+      0,
+      340,
+      210
+    ],
+    [
+      310,
+      0,
+      440,
+      210
+    ]
+  ],
+  "platforms": [
+    [
+      -440,
+      -190,
+      300
+    ],
+    [
+      140,
+      -190,
+      300
+    ],
+    [
+      -155,
+      -375,
+      310
+    ]
+  ],
+  "ledges": [
+    [
+      -750,
+      0,
+      -1
+    ],
+    [
+      -310,
+      0,
+      1
+    ],
+    [
+      -170,
+      0,
+      -1
+    ],
+    [
+      170,
+      0,
+      1
+    ],
+    [
+      310,
+      0,
+      -1
+    ],
+    [
+      750,
+      0,
+      1
+    ]
+  ],
+  "blast": [
+    -1390,
+    -1170,
+    1390,
+    650
+  ],
+  "camera": [
+    -1180,
+    -920,
+    1180,
+    440
+  ],
+  "spawns": [
+    [
+      -430,
+      0
+    ],
+    [
+      430,
+      0
+    ],
+    [
+      -625,
+      0
+    ],
+    [
+      625,
+      0
+    ],
+    [
+      -105,
+      0
+    ],
+    [
+      105,
+      0
+    ]
+  ],
+  "respawn": [
+    0,
+    -580
+  ],
+  "layers": [
+    {
+      "file": "sky.webp",
+      "parallax": 0.025,
+      "z": -100
+    },
+    {
+      "file": "far.webp",
+      "parallax": 0.11,
+      "z": -90
+    },
+    {
+      "file": "mid.webp",
+      "parallax": 0.22,
+      "z": -80
+    },
+    {
+      "file": "near.webp",
+      "parallax": 0.35,
+      "z": -60
+    }
+  ],
+  "stage_art": [
+    {
+      "file": "stage.webp"
+    },
+    {
+      "file": "platform.webp"
+    }
+  ],
+  "light": {
+    "tint": "#fff1df",
+    "rim": "#ffce8b",
+    "rim_strength": 0.2,
+    "outline": 0.5,
+    "key": [
+      -0.72,
+      -0.69
+    ],
+    "shadow": 0.68,
+    "dust": "#d5a47c",
+    "reflection": 0
+  },
+  "ambient": [
+    {
+      "kind": "leaves",
+      "rate": 12,
+      "color": "#d4a36a9b",
+      "parallax": 1
+    },
+    {
+      "kind": "mist",
+      "rate": 5,
+      "color": "#edbd8c3a",
+      "parallax": 0.22,
+      "z": -70,
+      "area": [
+        -1350,
+        200,
+        2700,
+        260
+      ]
+    }
+  ],
+  "clouds": {
+    "count": 5,
+    "y": [
+      -420,
+      -170
+    ],
+    "speed": 13,
+    "color": "#ffe0bb40",
+    "parallax": 0.12,
+    "scale": [
+      0.5,
+      0.85
+    ],
+    "z": -95
+  }
+}

@@ -5,7 +5,7 @@ extends SceneTree
 const Brain := preload("res://Scripts/ai/ai_brain.gd")
 const C := preload("res://Scripts/sim/sim_const.gd")
 
-var opt := {"role": "host", "dir": "", "end": "leave", "shots": ""}
+var opt := {"role": "host", "dir": "", "end": "leave", "shots": "", "server": ""}
 var out := {"steps": [], "failed": "", "results": []}
 var app: Node
 var net: Node
@@ -98,6 +98,9 @@ func _run() -> void:
 	await process_frame
 	app = root.get_node("/root/App")
 	net = root.get_node("/root/Net")
+	if opt.server != "":
+		net.config.signaling_url = opt.server
+		net.config.mqtt_brokers = []
 	if DisplayServer.get_name() != "headless":
 		root.mode = Window.MODE_WINDOWED
 		root.size = Vector2i(1280, 720)

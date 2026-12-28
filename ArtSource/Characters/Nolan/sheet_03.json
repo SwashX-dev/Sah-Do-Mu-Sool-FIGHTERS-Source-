@@ -1,0 +1,19 @@
+{
+  "cols": 4,
+  "rows": 3,
+  "cells": [
+    "calib",
+    "jump/3",
+    "djump/0",
+    "djump/1",
+    "djump/2",
+    "djump/3",
+    "fall/0",
+    "fall/1",
+    "land/0",
+    "land/1",
+    "light1/0",
+    "light1/1"
+  ],
+  "scale": 1.1476608187134503
+}

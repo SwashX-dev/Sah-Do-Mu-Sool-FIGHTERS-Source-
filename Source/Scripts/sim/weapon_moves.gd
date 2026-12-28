@@ -9,19 +9,32 @@ const ATTACKS := [
 const COMBO := ["weapon_light1", "weapon_light2", "weapon_light3"]
 
 
-static func for_fighter(id: String, unarmed: Dictionary) -> Dictionary:
+static func for_fighter(id: String, unarmed: Dictionary, weapon: Dictionary = {}, authored_height: int = 173) -> Dictionary:
 	var moves: Dictionary
-	match id:
-		"kyle": moves = _extended_staff()
-		"kaden": moves = _dual_swords()
-		"gavin": moves = _pressure_staff()
-		"isaiah": moves = _power_staff(unarmed)
-		"logan": moves = _vaulting_staff()
-		_: moves = _training_staff()
-	var trail := "sword" if id == "kaden" else "staff"
+	var kit: String = weapon.get("kit", "signature")
+	if kit in ["wood_staff", "batons", "reinforced", "practice_sword"]:
+		moves = _shop_kit(kit)
+		# Shop kits use a 173 cm rig. Scale their vertical contact to the
+		# actual body; horizontal weapon length is independent of height.
+		for move: Dictionary in moves.values():
+			for hit: Dictionary in move.hits:
+				hit.box[1] = int(hit.box[1]) * authored_height / 173
+				hit.box[3] = maxi(1, int(hit.box[3]) * authored_height / 173)
+	else:
+		match id:
+			"kyle": moves = _extended_staff()
+			"kaden": moves = _dual_swords()
+			"gavin": moves = _pressure_staff()
+			"isaiah": moves = _power_staff(unarmed)
+			"logan": moves = _vaulting_staff()
+			"nolan", "mason", "owen", "jonathan": moves = _new_staff(id)
+			_: moves = _training_staff()
+	var kind: String = weapon.get("kind", "dual_swords" if id == "kaden" else "staff")
+	var trail := "sword" if kind in ["sword", "dual_swords"] else "staff"
 	for attack: String in ATTACKS:
 		var move: Dictionary = moves[attack]
 		move["trail"] = trail
+		move["extra"]["weapon_kind"] = kind
 		var heavy := attack.begins_with("heavy_")
 		if heavy:
 			var charge: Dictionary = unarmed[attack].get("charge", {"max": 60, "dmg": 35, "kb": 22}).duplicate()
@@ -33,6 +46,170 @@ static func for_fighter(id: String, unarmed: Dictionary) -> Dictionary:
 		for hit: Dictionary in move["hits"]:
 			hit["kind"] = "heavy" if heavy else trail
 	return moves
+
+
+## Complete kits in ATTACKS order. Each row authors its own timing, contact
+## geometry and launch. Shared construction only supplies pose/cancel wiring.
+## [name,total,from,to,x,y,w,h,damage,angle,base,growth,stun,optional move fields]
+static func _table(rows: Array) -> Dictionary:
+	var animations := ["light1", "light2", "grab", "grab", "light_up", "light_down",
+		"light2", "throw_u", "light_down", "air_n", "air_f", "air_b", "air_u", "air_d"]
+	var actions := ["thrust", "swing", "thrust", "thrust", "rise", "sweep",
+		"thrust", "rise", "sweep", "spin", "swing", "reverse", "rise", "dive"]
+	var result := {}
+	for index in ATTACKS.size():
+		var row: Array = rows[index]
+		var options: Dictionary = row[13].duplicate(true) if row.size() > 13 else {}
+		if index < 2:
+			options["cancel"] = _link(int(row[3]) + 3, COMBO[index + 1], ["weapon_light_up", "weapon_light_down", "grab"])
+		if index == 1 and not options.has("motion"):
+			options["motion"] = [{"at": 2, "vx": 145}]
+		elif index == 2 and not options.has("motion"):
+			options["motion"] = [{"at": 4, "vx": 265}]
+		if index >= 9 and not options.has("landing_lag"):
+			options["landing_lag"] = 10 if index != 13 else 14
+		result[ATTACKS[index]] = _move(row[0], animations[index], actions[index], row[1], [
+			_hit(row[2], row[3], [row[4], row[5], row[6], row[7]], row[8], row[9], row[10], row[11], row[12])], options)
+	return result
+
+
+## Nolan changes levels quickly; Mason keeps broad defensive coverage;
+## Owen drives from a planted stance; Jonathan angles long arcs down at
+## shorter bodies. All four retain their own unarmed specials and throws.
+static func _new_staff(id: String) -> Dictionary:
+	match id:
+		"nolan":
+			return _table([
+				["Quick-End Check",20,5,7,6,-116,118,35,30,18,115,35,18],
+				["Compact Return",24,6,9,4,-117,133,42,39,24,145,45,22],
+				["Turning Bamboo Drive",39,10,14,2,-120,149,55,72,39,650,1080,13,{"anim":"throw_f"}],
+				["Slip-Step Poke",33,8,11,8,-108,143,36,62,32,470,740,12,{"motion":[{"at":4,"vx":290}]}],
+				["Compact High Guard",30,7,11,-17,-214,105,131,58,83,575,420,14,{"cancel":_link(14,"",["jump","special_u"])}],
+				["Low Pivot Check",27,6,10,0,-42,137,41,49,70,380,310,14,{"cancel":_link(13,"",["weapon_light_up","jump"])}],
+				["Turning Staff Breaker",54,16,21,7,-120,154,49,132,39,740,1670,14,{"motion":[{"at":12,"vx":270}]}],
+				["Rising Bamboo Wheel",51,14,20,-40,-239,130,164,124,87,735,1570,14],
+				["Compact Low Orbit",50,15,21,-68,-57,217,56,120,47,670,1470,14],
+				["Agile Air Wheel",33,6,11,-65,-123,193,58,68,49,470,860,11],
+				["Airborne End Snap",36,8,12,5,-116,146,43,83,36,550,1090,12],
+				["Turning Rear Tap",35,8,12,-134,-119,130,44,87,142,570,1180,12],
+				["High Bamboo Flick",33,7,12,-43,-224,113,133,74,86,510,935,11],
+				["Quick Staff Descent",42,11,17,-18,-65,72,131,97,280,490,1080,14,{"extra":{"bounce":430}}]])
+		"mason":
+			return _table([
+				["Guarding Staff Tap",24,6,9,4,-113,120,37,33,18,120,40,19],
+				["Intercepting Return",28,7,11,2,-116,136,45,41,22,150,55,23],
+				["Rooted Bamboo Push",43,11,16,4,-118,151,51,76,39,660,1100,13],
+				["Guarded Stop Thrust",36,9,14,7,-108,143,43,66,35,500,800,13],
+				["Defensive High Lever",33,8,13,-31,-211,127,139,64,82,600,510,14,{"cancel":_link(16,"",["jump","special_u"])}],
+				["Ankle Intercept",31,8,12,-16,-47,157,46,54,72,420,360,15],
+				["Planted Staff Breaker",58,18,23,5,-120,155,53,140,40,775,1790,15],
+				["Sheltering Arc",55,17,22,-51,-236,142,160,133,86,760,1690,15],
+				["Rooted Leg Clearance",55,17,23,-82,-55,233,54,127,47,700,1550,15],
+				["Covered Air Turn",36,7,13,-80,-121,208,62,72,52,490,920,12],
+				["Airborne Stop Thrust",40,9,14,4,-111,145,48,86,37,565,1170,12],
+				["Retreating End Strike",39,9,14,-137,-117,135,48,90,141,580,1250,12],
+				["Skyward Barrier",36,8,14,-50,-220,122,141,78,86,535,990,12],
+				["Guarded Staff Plant",44,12,18,-21,-68,78,132,100,280,510,1130,14]])
+		"owen":
+			return _table([
+				["Driving End Check",25,7,10,6,-139,123,40,37,18,125,40,20],
+				["Braced Return Blow",30,8,12,2,-131,141,54,45,23,155,50,24],
+				["Momentum Staff Drive",46,12,17,6,-134,157,58,84,38,705,1190,14,{"motion":[{"at":6,"vx":310}]}],
+				["Advancing Bamboo Check",38,10,14,8,-125,151,50,74,31,520,860,13,{"motion":[{"at":5,"vx":330}]}],
+				["Powerful Rising Lever",35,9,14,-20,-240,126,156,72,81,640,590,14],
+				["Planted Shin Sweep",34,9,13,0,-56,149,55,62,66,455,400,14],
+				["Charging Staff Breaker",62,19,25,10,-139,158,56,153,37,820,1870,15,{"motion":[{"at":14,"vx":355}]}],
+				["Explosive High Press",59,18,24,-45,-265,142,182,145,86,815,1780,15],
+				["Driving Ground Sweep",59,18,25,-82,-67,244,66,140,43,755,1680,15],
+				["Airborne Body Guard",39,8,14,-72,-140,215,73,82,48,535,1020,12],
+				["Flying Bamboo Drive",43,10,15,7,-131,154,52,98,35,615,1300,13,{"motion":[{"at":5,"vx":140,"set":false}]}],
+				["Reverse Power Swing",43,10,15,-145,-133,141,56,103,141,640,1380,13],
+				["High Power Lift",40,9,15,-48,-251,128,151,88,85,585,1120,12],
+				["Falling Bamboo Hammer",49,14,20,-22,-82,93,152,116,282,570,1280,16,{"motion":[{"at":13,"vy":570}]}]])
+		_:
+			return _table([
+				["Descending Staff Tap",24,6,9,6,-143,131,64,35,19,120,40,19],
+				["Long Return Arc",28,7,11,3,-143,143,65,44,24,150,50,23],
+				["High-to-Low Bamboo Drive",44,11,16,4,-153,158,89,81,42,690,1150,14,{"anim":"throw_f"}],
+				["Extended Stop Thrust",36,9,13,9,-138,146,57,71,34,510,840,12],
+				["Long Ascending Arc",34,8,13,-28,-280,137,191,69,84,635,560,14,{"cancel":_link(16,"",["jump","special_u"])}],
+				["Long Ankle Reap",33,8,13,-11,-65,165,64,59,71,445,390,14],
+				["Long Lever Breaker",58,18,23,7,-154,162,80,147,40,800,1850,15],
+				["Towering Bamboo Arc",56,17,23,-48,-303,150,220,139,87,795,1740,15],
+				["Descending Staff Axe",57,17,23,-10,-166,159,164,137,60,740,1640,15],
+				["Long Air Crescent",37,7,13,-79,-157,221,89,78,50,515,980,12],
+				["Far-Reaching Air Thrust",41,9,14,6,-149,155,64,94,37,600,1270,13],
+				["Long Rear Extension",40,9,14,-150,-146,146,62,99,142,620,1350,13],
+				["Overhead Bamboo Wheel",38,8,14,-53,-289,140,169,84,86,560,1080,12],
+				["Falling Long Lever",47,13,19,-23,-110,94,192,111,277,550,1230,16,{"extra":{"bounce":450}}]])
+
+
+static func _shop_kit(id: String) -> Dictionary:
+	match id:
+		"batons":
+			return _table([
+				["Lead Baton Tap",22,5,8,9,-135,95,40,32,18,110,35,20],
+				["Off-Hand Baton",26,6,10,7,-131,108,46,40,23,140,45,24],
+				["Crossing Baton Finish",41,10,15,5,-135,127,57,77,40,650,1110,14,{"anim":"throw_f"}],
+				["Passing Baton Check",33,8,12,10,-126,113,43,65,31,460,770,12,{"motion":[{"at":4,"vx":250}]}],
+				["Twin Baton Lift",32,7,12,-18,-219,101,136,63,82,590,530,13],
+				["Low Baton Scissors",30,7,12,-26,-53,145,52,54,70,400,350,14],
+				["Crossing Baton Breaker",56,17,22,8,-139,125,56,141,39,770,1780,15],
+				["Twin Overhead Check",53,16,22,-33,-243,117,163,133,87,770,1690,14],
+				["Low Crossing Sweep",52,16,22,-67,-61,193,60,126,48,705,1530,14],
+				["Compact Baton Wheel",34,6,12,-70,-139,184,68,71,47,475,920,11],
+				["Forward Baton Cut",38,8,13,7,-130,120,48,85,37,550,1150,12],
+				["Rear Baton Snap",37,8,13,-115,-134,111,51,90,141,570,1240,12],
+				["High Baton Guard",35,7,13,-40,-230,104,139,77,86,525,990,11],
+				["Descending Baton Cross",44,11,17,-27,-73,80,136,101,280,505,1120,14]])
+		"practice_sword":
+			return _table([
+				["Practice Sword Point",24,6,9,16,-137,107,38,34,18,115,40,20],
+				["Returning Wooden Edge",28,7,11,10,-142,120,48,42,24,145,50,24],
+				["Turning Wooden Cut",43,11,16,7,-144,139,67,79,42,665,1140,14,{"anim":"throw_f"}],
+				["Stepping Sword Point",35,9,13,16,-126,126,40,68,33,495,820,12,{"motion":[{"at":5,"vx":240}]}],
+				["Rising Wooden Edge",33,8,13,-19,-233,109,148,66,82,610,570,14],
+				["Low Wooden Cut",32,8,13,0,-62,136,59,57,69,430,380,14],
+				["Two-Handed Wooden Cut",58,18,23,13,-147,136,66,145,40,785,1820,15,{"anim":"throw_f"}],
+				["High Wooden Arc",55,17,23,-34,-259,125,177,137,87,785,1730,15],
+				["Descending Wooden Edge",55,17,23,2,-153,137,151,132,56,730,1600,15],
+				["Airborne Wooden Arc",36,7,13,-61,-145,192,71,75,48,495,960,12],
+				["Flying Wooden Cut",40,9,14,9,-139,130,59,90,38,580,1230,13],
+				["Reverse Wooden Edge",39,9,14,-130,-137,125,55,95,142,600,1310,13],
+				["Skyward Wooden Edge",37,8,14,-39,-247,113,150,81,86,545,1040,12],
+				["Falling Wooden Point",46,12,18,-17,-88,70,151,106,279,530,1190,15]])
+		"reinforced":
+			return _table([
+				["Braced Bamboo Tap",25,7,10,7,-139,116,39,35,18,115,40,21],
+				["Weighted Return",29,8,12,3,-132,134,50,43,23,145,50,25],
+				["Reinforced Staff Drive",45,12,17,5,-137,153,58,80,39,675,1130,14],
+				["Braced Long Check",37,10,14,9,-125,144,45,69,33,500,820,13],
+				["Reinforced High Lever",35,9,14,-25,-244,119,158,68,83,620,560,14],
+				["Weighted Leg Sweep",34,9,14,-13,-58,160,57,58,68,430,390,15],
+				["Reinforced Body Breaker",61,19,25,9,-143,151,57,147,39,795,1810,15],
+				["Heavy Bamboo Press",58,18,24,-42,-269,137,184,139,87,790,1730,15],
+				["Weighted Ground Sweep",58,18,24,-82,-65,237,64,134,46,725,1610,15],
+				["Reinforced Air Guard",38,8,14,-76,-142,211,71,77,48,505,970,12],
+				["Braced Aerial Drive",42,10,15,7,-133,146,51,92,37,590,1230,13],
+				["Heavy Rear Swing",41,10,15,-140,-137,136,54,97,142,610,1310,13],
+				["Reinforced High Wheel",39,9,15,-47,-255,128,150,83,86,550,1050,12],
+				["Weighted Staff Plant",48,13,19,-21,-78,83,145,109,281,535,1200,15]])
+		_:
+			return _table([
+				["Wooden End Tap",24,6,9,7,-136,116,38,34,18,115,40,20],
+				["Wooden Return Swing",28,7,11,3,-132,132,47,42,23,145,50,24],
+				["Two-Handed Wooden Drive",44,11,16,5,-135,151,55,78,39,665,1110,14],
+				["Wooden Staff Poke",36,9,13,9,-123,144,40,67,34,490,800,12],
+				["Wooden High Lever",34,8,13,-23,-241,115,151,66,83,610,540,14],
+				["Wooden Ankle Sweep",33,8,13,-10,-53,155,52,56,69,420,370,14],
+				["Wooden Staff Breaker",59,18,24,8,-140,151,52,144,40,785,1800,15],
+				["Wooden Overhead Press",56,17,23,-39,-264,130,179,136,87,780,1710,15],
+				["Wooden Low Orbit",56,17,23,-75,-61,226,60,131,47,715,1580,15],
+				["Wooden Air Turn",37,7,13,-72,-139,203,65,74,49,490,950,12],
+				["Wooden Aerial Poke",41,9,14,6,-131,143,46,89,38,575,1210,12],
+				["Wooden Rear Extension",40,9,14,-137,-134,133,49,94,142,595,1290,12],
+				["Wooden High Wheel",38,8,14,-44,-251,121,143,80,86,540,1020,12],
+				["Wooden Staff Plant",46,12,18,-20,-72,76,137,104,280,520,1160,15]])
 
 
 ## Adjacent phases of one arc share a group. A second group can hit the same
@@ -341,7 +518,7 @@ static func _vaulting_staff() -> Dictionary:
 			{"motion": [{"at": 10, "vy": 725}], "landing_lag": 14, "extra": {"bounce": 640, "impact": 375}})}
 
 
-## Noel and new characters without a dedicated style get a short training staff.
+## Noel and future characters without a dedicated style get a short training staff.
 ## The simple straight combination has generous links, with no automatic jumps.
 static func _training_staff() -> Dictionary:
 	return {

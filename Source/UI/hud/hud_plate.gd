@@ -5,8 +5,10 @@ const T = preload("res://UI/theme/ui_theme.gd")
 const Kit = preload("res://UI/Screens/select_kit.gd")
 const Rarity = preload("res://UI/widgets/rarity.gd")
 const Ability = preload("res://UI/hud/hud_ability.gd")
+const C = preload("res://Scripts/sim/sim_const.gd")
 
-const SIZE := Vector2(352, 146)
+const SIZE := Vector2(352, 178)
+const COMPACT_SIZE := Vector2(292, 174)
 const SLANT := 16.0
 
 var ability := Ability.new()
@@ -22,6 +24,16 @@ var rarity := "standard"
 var color := T.RED
 var start_stocks := 3
 var last_stock := false
+var slot := 0
+var team := 0
+var compact := false
+var weapons_enabled := true
+var attack_slow := false
+var protected := false
+var durability_ticks := 0
+var durability_max := 0
+var _durability := 0.0
+var _durability_shown := 0.0
 
 var _damage := 0
 var _shown := 0.0
@@ -45,17 +57,59 @@ func _ready() -> void:
 	ability.position = Vector2(0, 116)
 
 
-func setup(p: Dictionary, col: Color, stocks: int) -> void:
+func setup(p: Dictionary, col: Color, stocks: int, player_slot := 0, rules: Dictionary = {}) -> void:
 	player_name = str(p.get("name", ""))
 	char_id = str(p.get("char", ""))
 	rarity = str(p.get("rarity", "standard"))
 	color = col
 	start_stocks = stocks
 	_stocks = stocks
+	slot = player_slot
+	team = maxi(0, int(p.get("team", 0)))
+	weapons_enabled = bool(rules.get("weapons", true))
+	ability.enabled = bool(rules.get("ultimates", true))
 	var data := Kit.character(char_id) if Kit.content() != null else {}
 	ability.setup(char_id, str(data.get("ultimate", "Ultimate")))
 	_weapon_label = str(data.get("weapon", "Staff")).to_upper().trim_prefix("TRADITIONAL ").trim_prefix("BASIC ")
 	_weapon_label = _weapon_label.replace("EXTENDED BAMBOO", "LONG").replace("DUAL SHORT", "DUAL")
+	var gear: Dictionary = p.get("gear", {}) if p.get("gear", {}) is Dictionary else {}
+	var weapon_names := {"wood_staff": "WOOD STAFF", "batons": "BATONS", "reinforced": "REINFORCED", "practice_sword": "PRACTICE SWORD"}
+	_weapon_label = weapon_names.get(str(gear.get("weapon", "")), _weapon_label)
+	if player_name.strip_edges().is_empty():
+		player_name = str(data.get("name", char_id.capitalize()))
+	set_compact(compact)
+
+
+func set_compact(value: bool) -> void:
+	compact = value
+	custom_minimum_size = COMPACT_SIZE if compact else SIZE
+	size = custom_minimum_size
+	ability.compact = compact
+	ability.position = Vector2(3, 140) if compact else Vector2(0, 116)
+	ability.size.x = COMPACT_SIZE.x - 6 if compact else 334
+	queue_redraw()
+	ability.queue_redraw()
+
+
+func set_weapon_state(armed: bool, ticks: int, full: int) -> void:
+	var was_equipped := equipped
+	equipped = armed and weapons_enabled
+	durability_max = maxi(0, full) if equipped else 0
+	durability_ticks = clampi(ticks, 0, durability_max)
+	_durability = float(durability_ticks) / durability_max if durability_max > 0 else 0.0
+	# Replacements, rollback corrections and unequipping must not retain a stale bar.
+	if not was_equipped or not equipped or _durability > _durability_shown or absf(_durability - _durability_shown) > 0.1:
+		_durability_shown = _durability
+
+
+func durability_warning() -> int:
+	if not equipped or durability_max <= 0:
+		return 0
+	return 2 if _durability < 0.1 else (1 if _durability < 0.2 else 0)
+
+
+func team_color() -> Color:
+	return T.player_color(team - 1) if team > 0 else color
 
 
 ## damage in tenths, stamina 0..1, cd = four values 0..1 (0 = ready)
@@ -89,6 +143,7 @@ func _process(delta: float) -> void:
 	_shake = maxf(0.0, _shake - delta * 3.6)
 	_drop = maxf(0.0, _drop - delta * 1.6)
 	_trail = maxf(_stamina, _trail - delta * 0.6)
+	_durability_shown = lerpf(_durability_shown, _durability, 1.0 - exp(-delta * 24.0))
 	for i in 4:
 		_flash[i] = maxf(0.0, _flash[i] - delta * 2.4)
 	_seed = randf()
@@ -103,6 +158,9 @@ func _outlined(f: Font, at: Vector2, text: String, px: int, col: Color, w := 7) 
 func _draw() -> void:
 	var out := _stocks <= 0
 	modulate.a = 0.45 if out else 1.0
+	if compact:
+		_draw_compact()
+		return
 	# Ink strip with a slanted end. Low, so it stays under the action.
 	var strip := PackedVector2Array([Vector2(56, 34), Vector2(SIZE.x, 34), Vector2(SIZE.x - SLANT, 100), Vector2(56, 100)])
 	draw_colored_polygon(strip, Color(T.INK, 0.72))
@@ -133,20 +191,26 @@ func _draw() -> void:
 	# Give long names priority over the equipment caption. Keep the weapon itself visible.
 	var nf := T.font(&"strong")
 	var name_w := 214.0
+	var title := "P%d %s" % [slot + 1, player_name]
 	if can_pick_up and not weapon_key.is_empty():
 		_pickup_patch()
 	elif equipped:
-		var short_name := nf.get_string_size(player_name, HORIZONTAL_ALIGNMENT_LEFT, -1, 22).x <= 108.0
+		var short_name := nf.get_string_size(title, HORIZONTAL_ALIGNMENT_LEFT, -1, 22).x <= 108.0
 		_weapon_patch(short_name)
 		name_w = 108.0 if short_name else 188.0
-	var npx := Kit.fit_px(nf, player_name, 22, name_w)
-	_outlined(nf, Vector2(122, 27), player_name, npx, T.PAPER, 6)
+	title = _fit_title(nf, title, 20, name_w)
+	var npx := maxi(20, Kit.fit_px(nf, title, 22, name_w))
+	# Player colours fade on bright stages, so the name gets its own dark strip.
+	var title_w := nf.get_string_size(title, HORIZONTAL_ALIGNMENT_LEFT, -1, npx).x
+	draw_colored_polygon(PackedVector2Array([Vector2(112, 5), Vector2(134 + title_w, 5), Vector2(130 + title_w, 34), Vector2(108, 34)]), Color(T.INK, 0.72))
+	_outlined(nf, Vector2(122, 27), title, npx, color.lightened(0.3), 6)
+	if team > 0:
+		_tag(Rect2(4, 86, 96, 20), "TEAM %d" % team, team_color(), 18)
 	if marked:
 		_mark_patch()
-	if speed_pct < 100:
+	if speed_pct < 100 or attack_slow or protected:
 		# The simulation resolves immunity and overlapping slowdown effects.
-		draw_colored_polygon(PackedVector2Array([Vector2(7, 81), Vector2(97, 81), Vector2(94, 104), Vector2(3, 104)]), Color(T.INK, 0.91))
-		Kit.text_c(self, T.font(&"display"), Vector2(50, 92), "SLOW %d%%" % (100 - speed_pct), 18, T.PAPER)
+		_status_patch(Rect2(4, 59, 96, 22))
 	# Percent.
 	var num := T.font(&"display")
 	var whole := str(floori(_shown))
@@ -154,14 +218,14 @@ func _draw() -> void:
 	var j := Vector2.ZERO
 	if _shake > 0.0 and not Kit.reduced_motion():
 		j = Vector2(sin(_clock * 91.0 + _seed), cos(_clock * 77.0)) * _shake * 7.0
-	var px := 66 + roundi(minf(_shake, 1.0) * 10.0)
+	var px := Kit.fit_px(num, whole, 66 + roundi(minf(_shake, 1.0) * 6.0), 95)
 	var base := Vector2(120, 92) + j
 	_outlined(num, base, whole, px, col.lerp(Color.WHITE, minf(_shake, 0.6)), 12)
 	var ww := num.get_string_size(whole, HORIZONTAL_ALIGNMENT_LEFT, -1, px).x
-	_outlined(num, base + Vector2(ww + 4, 0), "%", 32, col, 9)
+	_outlined(num, base + Vector2(ww + 3, 0), "%", 28, col, 7)
 	# Stocks: lengths of belt. The lost one falls away.
 	var sx := SIZE.x - 34.0
-	if start_stocks > 5:
+	if start_stocks > 3:
 		_outlined(num, Vector2(sx - 40, 66), "x%d" % _stocks, 30, T.PAPER, 6)
 	else:
 		for i in start_stocks:
@@ -197,6 +261,116 @@ func _draw() -> void:
 	draw_rect(Rect2(bar.position, Vector2(bar.size.x * _trail, bar.size.y)), Color(T.RED_HOT, 0.8))
 	var low := _stamina < 0.2 and fmod(_clock, 0.4) < 0.2
 	draw_rect(Rect2(bar.position, Vector2(bar.size.x * _stamina, bar.size.y)), T.RED_HOT if low else T.PAPER_DIM)
+	if weapons_enabled and equipped:
+		draw_colored_polygon(PackedVector2Array([Vector2(4, 148), Vector2(340, 148), Vector2(336, 174), Vector2(0, 174)]), Color(T.INK, 0.78))
+		_draw_durability(Rect2(98, 157, 187, 6), Vector2(39, 161), Vector2(314, 161))
+
+
+func _draw_compact() -> void:
+	var w := COMPACT_SIZE.x
+	draw_colored_polygon(PackedVector2Array([Vector2(0, 0), Vector2(w, 0), Vector2(w - 5, 112), Vector2(0, 112)]), Color(T.INK, 0.84))
+	draw_rect(Rect2(0, 0, 5, 112), color)
+	var f := T.font(&"strong")
+	var title := "P%d %s" % [slot + 1, player_name]
+	var name_w := w - (68 if team > 0 else 24)
+	title = _fit_title(f, title, 22, name_w)
+	_outlined(f, Vector2(12, 24), title, 22, color.lightened(0.3), 4)
+	if team > 0:
+		_tag(Rect2(w - 46, 5, 38, 23), "T%d" % team, team_color(), 20)
+	var r := Rect2(10, 34, 60, 68)
+	var tex := T.portrait(char_id, "icon")
+	if tex == null:
+		tex = T.portrait(char_id, "bust")
+	if tex != null:
+		draw_texture_rect(tex, r, false)
+	else:
+		Kit.bust_figure(self, r, T.PAPER_MUTE)
+	draw_rect(r, Rarity.color(rarity, _clock), false, 2.5)
+	if marked:
+		_tag(Rect2(10, 34, 60, 20), "MARK", T.GOLD, 18)
+	if speed_pct < 100 or attack_slow or protected:
+		_status_patch(Rect2(10, 83, 60, 19))
+	var num := T.font(&"display")
+	var text := str(floori(_shown))
+	var px := mini(62, Kit.fit_px(num, text, 62, 115))
+	var col := damage_color(_shown)
+	var base := Vector2(80, 87)
+	var j := Vector2.ZERO if Kit.reduced_motion() else Vector2(sin(_clock * 91), cos(_clock * 77)) * minf(_shake, 1.0) * 3.0
+	_outlined(num, base + j, text, px, col, 8)
+	var dw := num.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, px).x
+	_outlined(num, base + Vector2(dw + 2, -1) + j, "%", 25, col, 5)
+	var stocks := "OUT" if _stocks <= 0 else "x%d" % _stocks
+	Kit.text_c(self, num, Vector2(w - 35, 49), stocks, 30, T.PAPER if last_stock else color.lightened(0.3))
+	for i in 4:
+		var c := Vector2(w - 69 + i * 18, 78)
+		draw_circle(c, 6.5, Color(T.PAPER, 0.16), true, -1, true)
+		if _cd[i] <= 0:
+			draw_circle(c, 6.5, T.PAPER, true, -1, true)
+		else:
+			draw_arc(c, 5.0, -PI * 0.5, -PI * 0.5 + TAU * (1.0 - _cd[i]), 16, T.PAPER_DIM, 2.5, true)
+		var dir: Vector2 = [Vector2.ZERO, Vector2.RIGHT, Vector2.UP, Vector2.DOWN][i]
+		if dir == Vector2.ZERO:
+			draw_circle(c, 2, T.INK if _cd[i] <= 0 else T.PAPER, true, -1, true)
+		else:
+			var o := dir.orthogonal()
+			draw_colored_polygon(PackedVector2Array([c + dir * 4.0, c - dir * 2.0 + o * 3.0, c - dir * 2.0 - o * 3.0]), T.INK if _cd[i] <= 0 else T.PAPER)
+	var bar := Rect2(80, 101, w - 91, 6)
+	draw_rect(bar, Color(T.PAPER, 0.12))
+	draw_rect(Rect2(bar.position, Vector2(bar.size.x * _trail, bar.size.y)), T.RED_HOT)
+	draw_rect(Rect2(bar.position, Vector2(bar.size.x * _stamina, bar.size.y)), T.PAPER_DIM)
+	draw_rect(Rect2(0, 112, w - 5, 28), Color(T.INK, 0.84))
+	if weapons_enabled and equipped:
+		_draw_durability(Rect2(106, 122, 128, 6), Vector2(50, 126), Vector2(263, 126))
+	elif weapons_enabled and can_pick_up and not weapon_key.is_empty():
+		_tag(Rect2(4, 115, w - 8, 22), _fit_title(T.font(&"display"), "%s  PICK UP" % weapon_key, 20, w - 18), Color("60fdd1"), 20)
+	else:
+		Kit.text_c(self, num, Vector2(w * 0.5, 126), "UNARMED", 20, T.PAPER_DIM)
+
+
+func _draw_durability(bar: Rect2, label_at: Vector2, time_at: Vector2) -> void:
+	var f := T.font(&"display")
+	var warn := durability_warning()
+	var ratio := clampf(_durability_shown, 0.0, 1.0)
+	var tint := Color("ef765d").lerp(Color("edbf76"), smoothstep(0.0, 0.2, ratio)).lerp(T.PAPER_DIM, smoothstep(0.2, 0.65, ratio))
+	var label := "BREAK!" if warn == 2 else ("LOW" if warn == 1 else "WEAPON")
+	Kit.text_c(self, f, label_at, label, 20, tint)
+	draw_rect(bar.grow(2), Color(T.INK, 0.9))
+	draw_rect(bar, Color(T.PAPER, 0.16))
+	draw_rect(Rect2(bar.position, Vector2(bar.size.x * ratio, bar.size.y)), tint)
+	if warn == 2:
+		var alpha := 0.85 if T.setting("reduce_flashing", false) or Kit.reduced_motion() else 0.55 + 0.25 * sin(_clock * 6.0)
+		draw_rect(bar.grow(3), Color(tint, alpha), false, 1.5)
+	Kit.text_c(self, f, time_at, "%ds" % ceili(float(durability_ticks) / C.TICK_RATE), 20, tint)
+
+
+func _status_patch(r: Rect2) -> void:
+	var labels: Array[String] = []
+	if attack_slow:
+		labels.append("ATK SLOW" if not compact else "SLOW")
+	if protected:
+		labels.append("GUARD")
+	if speed_pct < 100:
+		labels.append("MOVE -%d%%" % (100 - speed_pct) if not compact else "MOVE -")
+	if labels.is_empty():
+		return
+	# Separate rows ensure concurrent effects never overwrite one another.
+	for i in labels.size():
+		var at := Rect2(r.position - Vector2(0, i * (r.size.y + 1)), r.size)
+		draw_rect(at, Color(T.INK, 0.94))
+		Kit.text_c(self, T.font(&"display"), at.get_center(), labels[i], 17 if compact else 18, T.PAPER)
+
+
+func _tag(r: Rect2, text: String, tint: Color, px: int) -> void:
+	draw_rect(r, tint)
+	Kit.text_c(self, T.font(&"display"), r.get_center(), text, px, T.INK)
+
+
+func _fit_title(f: Font, text: String, px: int, max_w: float) -> String:
+	if f.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, px).x <= max_w:
+		return text
+	while text.length() > 1 and f.get_string_size(text + "…", HORIZONTAL_ALIGNMENT_LEFT, -1, px).x > max_w:
+		text = text.left(text.length() - 1)
+	return text + "…"
 
 
 func _weapon_patch(caption: bool) -> void:
@@ -226,7 +400,7 @@ func _pickup_patch() -> void:
 	var px := Kit.fit_px(f, weapon_key, 18, 74)
 	var key_w := maxf(24, f.get_string_size(weapon_key, HORIZONTAL_ALIGNMENT_LEFT, -1, px).x + 10)
 	var left := 282.0 - key_w
-	var above := T.font(&"strong").get_string_size(player_name, HORIZONTAL_ALIGNMENT_LEFT, -1, 22).x > left - 133.0
+	var above := T.font(&"strong").get_string_size("P%d %s" % [slot + 1, player_name], HORIZONTAL_ALIGNMENT_LEFT, -1, 22).x > left - 133.0
 	if above:
 		draw_set_transform(Vector2(0, -28))
 	draw_colored_polygon(PackedVector2Array([Vector2(left, 5), Vector2(359, 5), Vector2(353, 31), Vector2(left - 6, 31)]), Color("60fdd1"))

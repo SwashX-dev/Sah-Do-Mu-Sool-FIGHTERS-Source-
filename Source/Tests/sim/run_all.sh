@@ -4,7 +4,7 @@
 cd "$(dirname "$0")/../../.." || exit 1
 D="$(mktemp -d)"; pids=()
 job() { local n="$1" s="$2"; shift 2; Tools/gd.sh test "res://Tests/sim/$s.gd" "$@" >"$D/$n.txt" 2>&1 & pids+=($!); }
-job determinism01 test_determinism 0 1; job determinism23 test_determinism 2 3
+job determinism01 test_determinism 0 1; job determinism23 test_determinism 2 3; job determinism456 test_determinism 4 5 6
 job stats test_stats; job moves test_moves; job match_a test_match flow bots_a; job match_b test_match bots_b
 job smoke test_smoke; job expansion test_expansion; job unarmed test_unarmed; job weapons test_weapon_moves
 bad=0; for p in "${pids[@]}"; do wait "$p" || bad=1; done

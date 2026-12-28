@@ -73,7 +73,7 @@ func _entry(text: String, pane: int, action: Callable) -> void:
 func _build_create() -> Control:
 	var v := T.vbox(20)
 	v.add_child(T.label("Create a room", &"h1"))
-	v.add_child(T.paragraph("You get a six-character code. Send it to a friend, and they join you from Windows or macOS.", 640))
+	v.add_child(T.paragraph("Share your six-character code with up to five friends on Windows or Mac. You can fill open slots with CPU fighters.", 640))
 	v.add_child(T.spacer(0, 12))
 	v.add_child(T.label("Rules", &"h3"))
 	v.add_child(T.paragraph(RoomRules.room_summary(Net.DEFAULT_SETTINGS), 640, &"body", T.PAPER_DIM))
@@ -116,7 +116,7 @@ func _build_join() -> Control:
 func _build_private() -> Control:
 	var v := T.vbox(12)
 	v.add_child(T.label("Private match", &"h1"))
-	v.add_child(T.paragraph("Set the rules first, then open the room for one friend.", 640))
+	v.add_child(T.paragraph("Set the rules first, then open the room for up to five friends.", 640))
 	_rules = RoomRules.new()
 	_rules.load_rules({})
 	v.add_child(_rules)
@@ -241,6 +241,12 @@ func _on_state(s: int) -> void:
 	if s == Net.S.WAITING or s == Net.S.LOBBY:
 		if s == Net.S.LOBBY:
 			AudioDirector.play_ui(&"room_joined")
+		if Net.lobby.get("lounge", false):
+			App.goto(&"lounge", {"room": true})
+			return
+		if Net.is_host() and _before_busy == Pane.PRIVATE and _rules.get("requested_slots") == 6:
+			for i in range(Net.lobby.players.size(), 6):
+				Net.add_cpu("random", "normal")
 		App.goto(&"lobby")
 	elif s == Net.S.OFFLINE:
 		_end_busy()

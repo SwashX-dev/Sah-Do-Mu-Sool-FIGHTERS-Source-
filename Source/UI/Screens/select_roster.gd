@@ -4,6 +4,7 @@ extends Control
 
 const T = preload("res://UI/theme/ui_theme.gd")
 const Kit = preload("res://UI/Screens/select_kit.gd")
+const Stars = preload("res://UI/widgets/stars.gd")
 
 signal hovered(index: int)
 signal clicked(index: int)
@@ -175,6 +176,8 @@ func _draw_tile(i: int) -> void:
 			Kit.bust_figure(self, r.grow_individual(-r.size.y * SLANT, 0, -r.size.y * SLANT, -4), Color("30262c") if is_locked else T.PAPER_MUTE)
 		if is_locked:
 			Kit.lock_icon(self, r.get_center(), r.size.y * 0.24, T.PAPER_MUTE)
+		if not Kit.favorite_variants(id).is_empty():
+			Stars.star(self, r.position + Vector2(20, 19), 9.0, T.GOLD)
 		if r.size.y >= 84.0:
 			var f := T.font(&"display")
 			var px := Kit.fit_px(f, Kit.char_name(id), roundi(r.size.y * 0.2), r.size.x * 0.86)

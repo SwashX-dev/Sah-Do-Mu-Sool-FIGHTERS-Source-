@@ -24,13 +24,14 @@ const Overlay = preload("res://Scripts/match/overlay.gd")
 const UltimateFx = preload("res://Scripts/match/ultimate_fx.gd")
 const HUD_SCENE := "res://UI/hud/hud.tscn"
 const AI_BRAIN := "res://Scripts/ai/ai_brain.gd"
-const DEFAULT_COLORS: Array[Color] = [Color("#e8483f"), Color("#3f8ef0"), Color("#f0b83a"), Color("#46b86a")]
+const DEFAULT_COLORS: Array[Color] = [Color("#e8483f"), Color("#3f8ef0"), Color("#f0b83a"), Color("#46b86a"), Color("#b17cf5"), Color("#29cacf")]
 const FREE_STATES: Array[int] = [C.St.IDLE, C.St.WALK, C.St.RUN, C.St.SPRINT, C.St.CROUCH, C.St.AIR, C.St.BLOCK, C.St.JUMPSQUAT]
 
 var cfg: Dictionary = {}
 var sim: Sim
 var session: RefCounted
 var fighters: Array[FighterView] = []
+var gear: Array[Dictionary] = [] ## what each fighter wears and carries in this match
 var fx: Fx
 var cam: Cam
 var arena_view: ArenaView
@@ -67,6 +68,7 @@ var _smoke_t: Array[float] = []
 var _frame_info: Dictionary = {}
 var _adv: Dictionary = {}
 var _last_skid := 0
+var _posed_for := Vector2.ZERO ## view size the fighters and the camera were last placed for
 
 
 class Boxes:
@@ -136,6 +138,10 @@ func _build() -> void:
 		f.slot = i
 		_world.add_child(f)
 		f.setup(str(pl["char"]), str(pl.get("rarity", "standard")))
+		# The compiled gear, so a rule that disables shop weapons also shows the signature weapon.
+		var worn: Variant = loadouts[i].get("gear", pl.get("gear", {})) if i < loadouts.size() else {}
+		f.set_gear(worn if worn is Dictionary else {})
+		gear.append(f.gear)
 		f.set_player_color(_player_color(i))
 		f.enter_match(fx)
 		f.show_marker = true
@@ -144,7 +150,8 @@ func _build() -> void:
 		_smooth.append(Vector2.ZERO)
 		_pos.append(Vector2.ZERO)
 		_smoke_t.append(0.0)
-		if str(pl.get("kind", "human")) == "cpu":
+		# Online, the host's session owns the CPU fighters and shares their inputs.
+		if str(pl.get("kind", "human")) == "cpu" and not online:
 			_make_brain(i)
 	_boxes = Boxes.new()
 	(_boxes as Boxes).view = self
@@ -162,7 +169,12 @@ func _build() -> void:
 	add_child(ol)
 	ultimate_fx = UltimateFx.new()
 	_world.add_child(ultimate_fx)
-	ultimate_fx.setup(fighters, fx, cam, ol, q == "low")
+	ultimate_fx.setup(fighters, fx, cam, ol, q == "low", sim)
+	var shown: Array[Dictionary] = []
+	for worn in gear:
+		shown.append({"gear": worn})
+	ultimate_fx.set_loadouts(shown)
+	ultimate_fx.cue.connect(func(sound: StringName, at: Vector2, volume: float) -> void: _sfx(sound, at.x, volume))
 	overlay = Overlay.new()
 	overlay.fighters = fighters
 	overlay.cam = cam
@@ -183,7 +195,7 @@ func _build() -> void:
 	if _settings and _settings.has_signal(&"changed"):
 		_settings.connect(&"changed", _on_setting_changed)
 	if _audio:
-		_audio.call(&"play_music", StringName(str(arena.get("music", arena_id))))
+		_audio.call(&"play_arena_music", StringName(arena_id), StringName(str(arena.get("music", "dojo"))))
 
 
 func _find_local_slot() -> int:
@@ -231,7 +243,7 @@ func _make_brain(i: int) -> void:
 	if not ResourceLoader.exists(AI_BRAIN):
 		return
 	var b: RefCounted = (load(AI_BRAIN) as GDScript).new()
-	b.call(&"setup", i, str(cfg.get("difficulty", "normal")), int(cfg.get("seed", 1)) + i * 7919)
+	b.call(&"setup", i, str(cfg["players"][i].get("difficulty", cfg.get("difficulty", "normal"))), int(cfg.get("seed", 1)) + i * 7919)
 	_brains[i] = b
 
 
@@ -278,7 +290,8 @@ func _gather_inputs() -> PackedInt32Array:
 			if _brains.has(i):
 				out[i] = int((_brains[i] as RefCounted).call(&"think", sim))
 		elif kind == "human" and _controls:
-			out[i] = int(_controls.call(&"sample", int(players[i].get("local_slot", 0))))
+			var armed: bool = _cur[C.H.SIZE + i * C.F.SIZE + C.F.WEAPON] != 0
+			out[i] = int(_controls.call(&"sample", int(players[i].get("local_slot", 0)), armed))
 	return out
 
 
@@ -320,6 +333,10 @@ func _process(delta: float) -> void:
 	var d := 0.0 if paused and not online else delta
 	var alpha := clampf(Engine.get_physics_interpolation_fraction(), 0.0, 1.0)
 	fx.time_scale = 0.0 if d == 0.0 else 1.0
+	# A match that starts paused, or is resized while paused, still needs one placed picture.
+	var view := get_viewport_rect().size
+	var place := d > 0.0 or view != _posed_for
+	_posed_for = view
 	_update_cinematic(real if d > 0.0 else 0.0)
 	ultimate_fx.sync(_cur, alpha if _cur[C.H.TICK] != _prev[C.H.TICK] and d > 0.0 else 0.0, _done)
 	fx.origins.resize(fighters.size())
@@ -347,7 +364,7 @@ func _process(delta: float) -> void:
 		var light := arena_view.light_at(p + Vector2(0, -f.height * 0.5))
 		ultimate_fx.light_actor(i, light, arena_view.rim, arena_view.key_dir, arena_view.outline)
 		var t := lerpf(float(_prev[b + C.F.MOVE_T]), float(_cur[b + C.F.MOVE_T]), alpha) if _prev[b + C.F.MOVE] == _cur[b + C.F.MOVE] else float(_cur[b + C.F.MOVE_T])
-		if d > 0.0:
+		if place:
 			f.frame(d, p, sim.move_def(i), t)
 			_flight_smoke(i, f, d)
 		f.z_index = 8 + (6 if f.state == C.St.ATTACK or f.state == C.St.THROW or f.state == C.St.GRAB_HOLD or _cur[b + C.F.ULT_STAGE] > 0 else 0) + i
@@ -355,9 +372,13 @@ func _process(delta: float) -> void:
 			pts.append(p)
 			vels.append(f.velocity if f.state != C.St.TUMBLE else f.velocity * 0.5)
 			hs.append(f.height)
-	if d > 0.0:
+	for point in ultimate_fx.camera_points():
+		pts.append(point)
+		vels.append(Vector2.ZERO)
+		hs.append(0.0)
+	if place:
 		cam.update(real, pts, vels, hs)
-		arena_view.update(d * ultimate_fx.ambience_speed(), cam.base_center(), cam.current_zoom(), get_viewport_rect().size)
+		arena_view.update(d * ultimate_fx.ambience_speed(), cam.base_center(), cam.current_zoom(), view)
 		# Heavenfall can rise beyond the painted camera bounds. Stop vertical
 		# parallax at that edge without shifting the stage or collision surfaces.
 		var overscan := cam.view_rect().position.y - cam.bounds.position.y
@@ -427,14 +448,11 @@ func _sfx(sound: StringName, x: float = 0.0, volume: float = 1.0) -> void:
 
 
 func _rumble(i: int, weak: float, strong: float, time: float) -> void:
-	if i < 0 or i >= fighters.size() or not _setting("rumble", true):
+	if i < 0 or i >= fighters.size() or _controls == null:
 		return
 	var pl: Dictionary = cfg["players"][i]
-	if str(pl.get("kind", "")) != "human" or _controls == null:
-		return
-	var dev: Dictionary = _controls.call(&"assigned", int(pl.get("local_slot", 0)))
-	if str(dev.get("type", "")) in ["pad", "joypad", "gamepad"]:
-		Input.start_joy_vibration(int(dev.get("id", dev.get("device", 0))), weak, strong, time)
+	if str(pl.get("kind", "")) == "human":
+		_controls.call(&"rumble", int(pl.get("local_slot", 0)), weak, strong, time)
 
 
 func _on_event(e: Array) -> void:
@@ -442,16 +460,19 @@ func _on_event(e: Array) -> void:
 	var i: int = e[1]
 	var at := Vector2(float(e[2]), float(e[3])) / C.SUB
 	var f: FighterView = fighters[i] if i >= 0 and i < fighters.size() else null
+	# The newer ultimates and a breaking weapon bring their own burst, shake and sound.
+	var cinematic := ultimate_fx.present_event(e, _cur)
 	# Play from confirmed match events so re-simulation never repeats a swing or cue.
 	if type == C.Ev.PICKUP or type == C.Ev.SWING:
 		var swing := type == C.Ev.SWING
 		if not swing or str(sim.loadouts[i].moves[int(e[4])].id).begins_with("weapon_"):
-			_sfx(&"swords" if sim.loadouts[i].id == "kaden" else &"bamboo", at.x, 0.68 if swing else 0.9)
+			var kind := str(sim.loadouts[i].get("weapon", {}).get("kind", "staff"))
+			_sfx(&"swords" if kind == "dual_swords" else &"bamboo", at.x, 0.68 if swing else 0.9)
 	elif type == C.Ev.WEAPON_SPAWN:
 		_sfx(&"ledge", at.x, 0.55)
 	elif type == C.Ev.DISCARD:
 		_sfx(&"whoosh_light", at.x, 0.45)
-	elif type == C.Ev.ULTIMATE and sim.loadouts[i].id != "logan":
+	elif type == C.Ev.ULTIMATE and not cinematic and sim.loadouts[i].id != "logan":
 		_sfx(&"burst", at.x)
 	elif type == C.Ev.MARK_USED:
 		_sfx(&"guard_break", at.x, 0.75)
@@ -463,9 +484,13 @@ func _on_event(e: Array) -> void:
 		C.Ev.MARK, C.Ev.MARK_USED:
 			fx.holy_motes(at - Vector2(0, f.height + 67), type == C.Ev.MARK_USED)
 		C.Ev.ULTIMATE:
-			if f.char_id != "logan":
+			if cinematic:
+				arena_view.stir(0.62)
+			elif f.char_id != "logan":
 				arena_view.stir(0.62)
 				fx.ring_jump(at, UltimateFx.Callout.COLORS.get(f.char_id, Color.WHITE))
+		C.Ev.ULT_IMPACT when cinematic:
+			_ultimate_wind(f, at, int(e[4]))
 		C.Ev.ULT_IMPACT:
 			var tint: Color = UltimateFx.Callout.COLORS.get(f.char_id, Color.WHITE)
 			var victim := int(e[4])
@@ -483,6 +508,9 @@ func _on_event(e: Array) -> void:
 				if f.char_id == "isaiah":
 					cam.shake(0.33, Vector2(f.facing, -0.18))
 			overlay.flash(tint.lightened(0.35), 0.09 if f.char_id == "noel" else 0.16)
+		C.Ev.WEAPON_BREAK:
+			f.belt.add_gust(Vector2(-f.facing * 1800.0, -900.0))
+			_rumble(i, 0.35, 0.5, 0.12)
 		C.Ev.COUNTDOWN:
 			_sfx(&"count_fight" if int(e[4]) == 0 else &"count_tick")
 			if int(e[4]) == 0:
@@ -578,6 +606,23 @@ func _on_event(e: Array) -> void:
 			overlay.flash(Color(0.7, 0.05, 0.06), 0.5)
 
 
+## A football landing or a falling axe kick pushes belts and scenery around its landing point.
+func _ultimate_wind(f: FighterView, at: Vector2, victim: int) -> void:
+	var tint: Color = UltimateFx.Callout.COLORS.get(f.char_id, Color.WHITE)
+	if victim >= 0:
+		overlay.flash(tint.lightened(0.35), 0.1)
+		return
+	if f.char_id == "owen":
+		var b := C.H.SIZE + f.slot * C.F.SIZE
+		at = Vector2(_cur[b + C.F.ULT_X], _cur[b + C.F.ULT_Y]) / C.SUB
+	overlay.flash(tint.lightened(0.35), 0.14)
+	arena_view.stir(1.1)
+	for other in fighters:
+		var push := other.position - at
+		if push.length() < 520.0:
+			other.belt.add_gust(Vector2(signf(push.x + 0.01) * 6000.0, -5200.0) * (1.0 - push.length() / 520.0))
+
+
 func _on_hit(e: Array, i: int, f: FighterView, at: Vector2) -> void:
 	var a := int(e[4])
 	var dmg := int(e[5])
@@ -659,15 +704,21 @@ func _on_ko(e: Array, i: int, f: FighterView, at: Vector2) -> void:
 	_sfx(&"ko", p.x)
 	_rumble(i, 1.0, 1.0, 0.45)
 	if last:
-		var alive := 0
-		for j in fighters.size():
-			if _cur[C.H.SIZE + j * C.F.SIZE + C.F.STOCKS] > 0:
-				alive += 1
-		if alive <= 1:
+		if _sides_left() <= 1:
 			_cine = 3.3
 			_cine_point = p.lerp(vr.get_center(), 0.35)
 			cam.focus(_cine_point, 1.45)
 			overlay.bars(true)
+
+
+## Teams count once, everybody without a team counts alone.
+func _sides_left() -> int:
+	var sides := {}
+	for j in fighters.size():
+		if _cur[C.H.SIZE + j * C.F.SIZE + C.F.STOCKS] > 0:
+			var team := int(_cur[C.H.SIZE + j * C.F.SIZE + C.F.TEAM])
+			sides[team if team > 0 else -j - 1] = true
+	return sides.size()
 
 
 # ---------------------------------------------------------------- flow
@@ -694,7 +745,7 @@ func forfeit(slot: int, reason: String = "forfeit") -> void:
 		return
 	var winner := -1
 	for i in fighters.size():
-		if i != slot and (winner < 0 or _cur[C.H.SIZE + i * C.F.SIZE + C.F.STOCKS] > _cur[C.H.SIZE + winner * C.F.SIZE + C.F.STOCKS]):
+		if sim.are_opponents(slot, i) and (winner < 0 or _cur[C.H.SIZE + i * C.F.SIZE + C.F.STOCKS] > _cur[C.H.SIZE + winner * C.F.SIZE + C.F.STOCKS]):
 			winner = i
 	_finish(reason, winner)
 
@@ -720,8 +771,12 @@ func _make_result(reason: String, winner: int) -> Dictionary:
 		var pl: Dictionary = players[i]
 		list.append({"name": pl.get("name", "P%d" % (i + 1)), "char": pl["char"], "rarity": pl.get("rarity", "standard"), "kos": int(_cur[b + C.F.KOS]),
 			"falls": int(_cur[b + C.F.FALLS]), "damage": roundi(_cur[b + C.F.DMG_DEALT] / 10.0), "hits": int(_cur[b + C.F.HITS]),
-			"max_combo": int(_cur[b + C.F.MAX_COMBO]), "stocks": int(_cur[b + C.F.STOCKS])})
-	return {"mode": str(cfg.get("mode", "local")), "winner": winner, "local_slot": local_slot,
+			"max_combo": int(_cur[b + C.F.MAX_COMBO]), "stocks": int(_cur[b + C.F.STOCKS]),
+			"kind": pl.get("kind", "human"), "team": int(pl.get("team", 0)), "gear": gear[i] if i < gear.size() else {},
+			"damage_taken": roundi(_cur[b + C.F.DMG_TAKEN] / 10.0), "damage_avoided": roundi(_cur[b + C.F.DMG_AVOIDED] / 10.0),
+			"combos": int(_cur[b + C.F.COMBOS]), "ult_uses": int(_cur[b + C.F.ULT_USES]), "pickups": int(_cur[b + C.F.PICKUPS])})
+	var team := int(players[winner].get("team", 0)) if winner >= 0 and winner < players.size() else 0
+	return {"mode": str(cfg.get("mode", "local")), "winner": winner, "winner_team": team, "local_slot": local_slot, "match_id": str(cfg.get("match_id", "")),
 		"duration_ticks": int(_cur[C.H.TICK]), "reason": reason, "difficulty": str(cfg.get("difficulty", "normal")), "players": list}
 
 
@@ -790,10 +845,12 @@ func reset_positions() -> void:
 		for k: int in [C.F.VX, C.F.VY, C.F.KBX, C.F.KBY, C.F.HITLAG, C.F.HITSTUN, C.F.CHARGE, C.F.STATE_T, C.F.STATE_D, C.F.MOVE_T, C.F.COMBO_HITS, C.F.DAMAGE,
 				C.F.CD_N, C.F.CD_S, C.F.CD_U, C.F.CD_D, C.F.BUF_BTN, C.F.BUF_T, C.F.FLAGS, C.F.RECOVERY_USED, C.F.AIRDODGE_USED,
 				C.F.MARK, C.F.ULT_T, C.F.ULT_AGE, C.F.ULT_STAGE, C.F.ULT_AUX, C.F.ULT_AUX2, C.F.RATE_ACCUM, C.F.DRAW_T, C.F.DRAW_X, C.F.DRAW_Y,
-				C.F.INVULN, C.F.GRAB_T, C.F.GRAB_IMM, C.F.HIT_MASK, C.F.LAST_HIT_T, C.F.DROP_T, C.F.FASTFALL]:
+				C.F.INVULN, C.F.GRAB_T, C.F.GRAB_IMM, C.F.HIT_MASK, C.F.LAST_HIT_T, C.F.DROP_T, C.F.FASTFALL,
+				C.F.ULT_X, C.F.ULT_Y, C.F.ULT_MASK, C.F.SLOW_T, C.F.GUARD_T, C.F.WEAPON_DROP_DUR, C.F.WEAPON_DROP_MAX]:
 			s[b + k] = 0
 		s[b + C.F.ULT_METER] = C.ULT_MAX if i == 0 and training["refill_ultimate"] else 0
 		s[b + C.F.LAST_HIT_BY] = -1
+		s[b + C.F.ULT_TARGET] = -1
 		var sp: Array = arena["spawns"][i]
 		s[b + C.F.X] = int(sp[0]) * C.SUB
 		s[b + C.F.Y] = int(sp[1]) * C.SUB

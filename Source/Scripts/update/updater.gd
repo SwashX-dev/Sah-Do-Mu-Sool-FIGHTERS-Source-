@@ -37,6 +37,7 @@ var _base := REPOSITORY
 var _installer: Installer
 var _downloader: Downloader
 var _run := 0
+var _thread_busy := false
 
 
 func _ready() -> void:
@@ -242,12 +243,18 @@ func _finish_previous_update() -> void:
 			return
 
 
+## One job at a time. A skipped update can still be unpacking when the player starts it again.
 func _on_thread(job: Callable) -> Variant:
+	while _thread_busy:
+		await get_tree().process_frame
+	_thread_busy = true
 	var thread := Thread.new()
 	thread.start(job)
 	while thread.is_alive():
 		await get_tree().process_frame
-	return thread.wait_to_finish()
+	var result: Variant = thread.wait_to_finish()
+	_thread_busy = false
+	return result
 
 
 func _free_space(folder: String) -> int:

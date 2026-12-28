@@ -27,6 +27,13 @@ var _card := -1
 var _kick := 0.0
 var _clock := 0.0
 var _glow := 0.0
+var _accent := T.RED_HOT
+var _duration_scale := 1.0
+
+
+func configure(crate: Dictionary) -> void:
+	_accent = Color(str(crate.get("color", "#d01c26")))
+	_duration_scale = clampf(float(crate.get("duration_scale", 1.0)), 0.5, 1.5)
 
 
 func _ready() -> void:
@@ -73,7 +80,7 @@ func _process(delta: float) -> void:
 	_clock += delta
 	_kick = maxf(0.0, _kick - delta * 7.0)
 	if spinning:
-		_t += delta
+		_t += delta / _duration_scale
 		pos = lerpf(_from, _land, curve(_t))
 		var now := floori(pos / PITCH + 0.5)
 		if now != _card:
@@ -117,7 +124,7 @@ func _draw() -> void:
 	for s: float in [-1.0, 1.0]:
 		var y := c.y + s * 172.0
 		var tip := y - s * (34.0 - k)
-		draw_colored_polygon(PackedVector2Array([Vector2(c.x - 26, y + s * 6), Vector2(c.x + 26, y + s * 6), Vector2(c.x, tip)]), T.RED_HOT)
+		draw_colored_polygon(PackedVector2Array([Vector2(c.x - 26, y + s * 6), Vector2(c.x + 26, y + s * 6), Vector2(c.x, tip)]), _accent)
 		draw_polyline(PackedVector2Array([Vector2(c.x - 26, y + s * 6), Vector2(c.x, tip), Vector2(c.x + 26, y + s * 6)]), T.PAPER, 2.5, true)
 
 

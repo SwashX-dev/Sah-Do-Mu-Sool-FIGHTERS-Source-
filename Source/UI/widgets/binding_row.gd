@@ -2,12 +2,16 @@ extends "res://UI/widgets/row.gd"
 ## One action of a control layout with its keys. Accept waits for a new key, menu_alt clears extra keys.
 
 signal rebound(swapped: PackedStringArray)
+signal capture_status(message: String)
 
 var profile := "kb_solo"
 var action := "jump"
 var slot := 0
 var _listening := false
 var _since := 0
+var _pending: InputEvent
+var _pending_entry := {}
+var _released := false
 
 
 static func make(for_profile: String, for_action: String, text: String) -> Control:
@@ -37,7 +41,11 @@ func _step(dir: int) -> void:
 
 func _activate() -> void:
 	_listening = true
+	_pending = null
+	_pending_entry = {}
+	_released = false
 	_since = Time.get_ticks_msec()
+	capture_status.emit("Press a button or move an axis. Esc or a mouse click cancels. Capture times out after 10 seconds.")
 	AudioDirector.play_ui(&"confirm")
 	queue_redraw()
 
@@ -54,12 +62,16 @@ func _mouse(e: InputEventMouse) -> void:
 
 
 func _process(_delta: float) -> void:
-	if _listening and Time.get_ticks_msec() - _since > 6000:
+	if _listening and Time.get_ticks_msec() - _since > 10000:
 		_stop()
+		capture_status.emit("No binding changed. Select the row to try again.")
 
 
 func _stop() -> void:
 	_listening = false
+	_pending = null
+	_pending_entry = {}
+	Controls.release_all()
 	queue_redraw()
 
 
@@ -74,29 +86,55 @@ func _input(e: InputEvent) -> void:
 			get_viewport().set_input_as_handled()
 		return
 	get_viewport().set_input_as_handled()
-	# The press that started listening is still held for a moment.
-	if Time.get_ticks_msec() - _since < 180 or e.is_echo():
+	# The press that started listening is still held for a moment. A quick tap while
+	# confirming a swap must count, so the wait only applies to the first press.
+	if _pending == null and Time.get_ticks_msec() - _since < 180 or e.is_echo():
 		return
 	if e is InputEventKey and (e as InputEventKey).keycode == KEY_ESCAPE and e.is_pressed() and action != "pause":
 		_stop()
 		return
+	if _pending != null:
+		if e is InputEventJoypadMotion and absf((e as InputEventJoypadMotion).axis_value) < 0.25:
+			_released = true
+		elif not e.is_pressed() and not (e is InputEventJoypadMotion):
+			_released = true
 	if not e.is_pressed() and not (e is InputEventJoypadMotion):
 		return
 	var ev: Dictionary = Controls.event_from_input(e)
 	if ev.is_empty():
+		return
+	if (ev.get("t") == "key") == Controls.is_pad_profile(profile):
+		capture_status.emit("This is a controller profile." if Controls.is_pad_profile(profile) else "This is a keyboard profile.")
+		return
+	var taken: PackedStringArray = Controls.conflicts(profile, action, ev)
+	if not taken.is_empty() and not (_pending != null and _released and ev == _pending_entry):
+		_pending = e.duplicate()
+		_pending_entry = ev
+		_released = false
+		_since = Time.get_ticks_msec()
+		var names: PackedStringArray = []
+		for other: String in taken:
+			names.append(str(Controls.ACTION_NAMES.get(other, other)))
+		capture_status.emit("Already used by %s. Release and press the same input again to swap, or Esc/click to cancel." % ", ".join(names))
+		queue_redraw()
 		return
 	var res: Dictionary = Controls.rebind(profile, action, slot, e)
 	if bool(res.get("ok", false)):
 		_stop()
 		AudioDirector.play_ui(&"confirm")
 		rebound.emit(PackedStringArray(res.get("swapped", [])))
+		capture_status.emit("Binding saved.")
+	else:
+		_stop()
+		capture_status.emit("Binding was not changed. Keep a button for every required action; replace an existing binding to swap.")
 
 
 func clear_extra() -> void:
 	var ev: Array = Controls.binding(profile, action)
-	if ev.size() > 1:
+	if ev.size() > 1 or (action == "discard" and not ev.is_empty()):
 		ev.remove_at(mini(slot, ev.size() - 1))
-		Controls.set_binding(profile, action, ev)
+		if not Controls.set_binding(profile, action, ev):
+			capture_status.emit("Could not save the binding. Your previous layout is still active.")
 		slot = 0
 		queue_redraw()
 
@@ -104,23 +142,25 @@ func clear_extra() -> void:
 func _draw_value(_r: Rect2, col: Color) -> void:
 	var events: Array = Controls.binding(profile, action)
 	var family := "generic"
-	if profile == "pad":
-		family = "ps5" if App.gamepad_is_playstation() else "xbox"
+	if Controls.is_pad_profile(profile):
+		family = str(Controls.prompt_device().get("family", "generic"))
 	for i in 3:
 		var c := _cell(i)
 		var here := has_focus() and i == slot
 		# Free places only show on the focused row, so the table stays quiet.
-		if i > events.size() or (i == events.size() and not has_focus()):
+		if i > events.size() or (i == events.size() and not has_focus() and not (i == 0 and action == "discard")):
 			continue
 		draw_rect(c, T.INK if i < events.size() else Color(T.INK, 0.4))
 		draw_rect(c, T.PAPER if here else T.LINE, false, 2.0)
 		var text := ""
 		if here and _listening:
-			text = "Press a button" if profile == "pad" else "Press a key"
+			text = "Confirm swap" if _pending != null else ("Press input" if Controls.is_pad_profile(profile) else "Press a key")
 		elif i < events.size():
 			text = Controls.event_label(events[i], family)
 		elif here:
 			text = "Add"
+		elif i == 0 and action == "discard":
+			text = "Combined"
 		if here and _listening:
 			draw_rect(c, T.RED)
 		draw_text(text, Vector2(c.position.x + 8, 0), c.size.x - 16, HORIZONTAL_ALIGNMENT_CENTER, T.PAPER if here else col, &"body")

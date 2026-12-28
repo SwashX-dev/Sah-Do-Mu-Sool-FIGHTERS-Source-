@@ -1,0 +1,19 @@
+{
+  "cols": 4,
+  "rows": 3,
+  "cells": [
+    "calib",
+    "walk/5",
+    "run/0",
+    "run/1",
+    "run/2",
+    "run/3",
+    "run/4",
+    "run/5",
+    "crouch/0",
+    "jump/0",
+    "jump/1",
+    "jump/2"
+  ],
+  "scale": 1.1476608187134503
+}

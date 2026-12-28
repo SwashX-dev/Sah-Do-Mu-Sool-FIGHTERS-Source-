@@ -58,7 +58,8 @@ func _paint() -> void:
 
 func _draw_tab(b: Button, i: int) -> void:
 	if i == current:
-		b.draw_rect(Rect2(20, b.size.y - 8, b.size.x - 40, 5), T.RED)
+		var side := b.get_theme_stylebox(&"normal").get_margin(SIDE_LEFT)
+		b.draw_rect(Rect2(side, b.size.y - 8, b.size.x - side * 2.0, 5), T.RED)
 
 
 func _unhandled_input(e: InputEvent) -> void:

@@ -10,6 +10,7 @@ const BindingRow := preload("res://UI/widgets/binding_row.gd")
 const Row := preload("res://UI/widgets/row.gd")
 const NamePrompt := preload("res://UI/widgets/name_prompt.gd")
 const UpdatePrompt := preload("res://UI/widgets/update_prompt.gd")
+const ControllerTest := preload("res://UI/widgets/controller_test.gd")
 
 const SECTIONS: Array = [["video", "Video"], ["audio", "Audio"], ["controls", "Controls"], ["buttons", "Buttons"], ["accessibility", "Accessibility"], ["online", "Online"], ["game", "Game"]]
 ## key -> [label, explanation]
@@ -32,6 +33,7 @@ const TEXT: Dictionary = {
 	"tap_sprint": ["Double tap to sprint", "Tap a direction twice and hold it to sprint."],
 	"tap_jump": ["Jump with up", "Pressing up also jumps."],
 	"rumble": ["Vibration", "The controller vibrates on strong hits."],
+	"rumble_strength": ["Vibration strength", "Scales gameplay vibration. Changing this value does not vibrate the controller."],
 	"reduce_flashing": ["Reduce flashing", "Softer hit flashes and knockout effects."],
 	"reduce_motion": ["Reduce motion", "Turns off screen shake, parallax and moving transitions."],
 	"colorblind_colors": ["Color-blind player colors", "Uses player colors that are easier to tell apart."],
@@ -50,10 +52,13 @@ const LAYOUT_HINTS := {
 	"kb_solo": "Use this layout for solo, training and online matches.",
 	"kb1": "Choose Keyboard left and Keyboard right to share a keyboard in local multiplayer.",
 	"kb2": "Keyboard right uses the arrows. The default layout includes alternatives for keyboards without a number pad.",
-	"pad": "All gamepads share this layout. Press the right stick for RS or R3. View is Minus on Switch and Share or Create on PlayStation.",
+	"pad": "Default gamepad layout. Use Controls → Controller test & profiles to give a controller its own saved layout.",
 }
 const ACTION_HINTS := {
 	"weapon": "Press near a pickup to equip your weapon. Press again to discard it.",
+	"discard": "Optional. Leave this empty to use the pickup button for both actions. With a separate binding, pickup works while unarmed and discard works while armed.",
+	"menu_accept": "Confirmation in menus. Menu bindings are separate from combat bindings. Keep at least one confirmation input.",
+	"menu_cancel": "Back in menus. Menu bindings are separate from combat bindings. Keep at least one cancellation input.",
 	"ultimate": "Press on the ground with a full meter. Hold left or right to choose which way to face.",
 }
 
@@ -66,6 +71,10 @@ var _hint_title: Label
 var _hint: Label
 var _profile := "kb_solo"
 var _section := 0
+var _testing := false
+var _test_device := -1
+var _capture_test := false
+var _test_hold := 0.0
 
 
 func _ready() -> void:
@@ -106,6 +115,8 @@ func _ready() -> void:
 	_hint = T.paragraph("", 380)
 	side.add_child(_hint)
 	get_viewport().gui_focus_changed.connect(_on_focus)
+	Controls.pads_changed.connect(_devices_changed)
+	Controls.save_failed.connect(func() -> void: App.toast("Could not save controls. The previous configuration is still active.", &"error"))
 	_show(0)
 
 
@@ -123,6 +134,12 @@ func first_focus() -> Control:
 
 
 func cancel() -> void:
+	if _testing:
+		_capture_test = false
+		_testing = false
+		Controls.release_all()
+		_show(_section)
+		return
 	AudioDirector.play_ui(&"back")
 	answered.emit(false)
 
@@ -136,6 +153,7 @@ func _on_focus(c: Control) -> void:
 
 
 func _show(i: int) -> void:
+	_capture_test = false
 	_section = i
 	var id := String(SECTIONS[i][0])
 	for c in _box.get_children():
@@ -145,6 +163,11 @@ func _show(i: int) -> void:
 	_hint.text = ""
 	match id:
 		"buttons": _build_buttons()
+		"controls":
+			if _testing:
+				_build_test()
+			else:
+				_build_controls()
 		"game": _build_game()
 		_:
 			for key: String in Settings.SPEC:
@@ -155,7 +178,7 @@ func _show(i: int) -> void:
 	var list: Array = [[&"nav", "Move"], [&"nav_h", "Change"], [&"ui_cancel", "Back", App.back]]
 	if id == "buttons":
 		list = [[&"ui_accept", "Set button"], [&"menu_extra", "Remove button", _remove_binding], [&"menu_alt", "Reset layout", _reset], [&"ui_cancel", "Back", App.back]]
-	elif id != "game":
+	elif id != "game" and not (id == "controls" and _testing):
 		list.insert(2, [&"menu_alt", "Reset this tab", _reset])
 	footer(list)
 	if is_inside_tree():
@@ -222,15 +245,15 @@ func _restyle() -> void:
 
 func _build_buttons() -> void:
 	var layouts: Array = []
-	for p: String in Controls.PROFILES:
-		layouts.append([p, Controls.PROFILE_NAMES[p]])
+	for p: String in Controls.profiles():
+		layouts.append([p, Controls.profile_name(p)])
 	var layout := Cycler.make("Layout", layouts, _profile)
 	layout.connect(&"value_changed", func(v: Variant) -> void:
 		_profile = String(v)
-		layout.set_meta(&"hint", LAYOUT_HINTS[_profile])
+		layout.set_meta(&"hint", LAYOUT_HINTS.get(_profile, "Saved gamepad profile. Assign it to a controller from Controls → Controller test & profiles."))
 		_on_focus(layout)
 		_fill_bindings())
-	_add(layout, "Layout", LAYOUT_HINTS[_profile])
+	_add(layout, "Layout", LAYOUT_HINTS.get(_profile, "Saved gamepad profile. Assign it to a controller from Controls → Controller test & profiles."))
 	_fill_bindings()
 
 
@@ -242,6 +265,9 @@ func _fill_bindings() -> void:
 	for a: String in Controls.ACTIONS:
 		var text := String(Controls.ACTION_NAMES.get(a, a.capitalize()))
 		var r := BindingRow.make(_profile, a, text)
+		r.connect(&"capture_status", func(message: String) -> void:
+			_hint_title.text = "Binding"
+			_hint.text = message)
 		r.connect(&"rebound", func(swapped: PackedStringArray) -> void:
 			if not swapped.is_empty():
 				var names: Array = []
@@ -249,7 +275,110 @@ func _fill_bindings() -> void:
 					names.append(String(Controls.ACTION_NAMES.get(s, s)))
 				App.toast("Also changed: " + ", ".join(names))
 			_redraw_rows())
-		_add(r, text, ACTION_HINTS.get(a, "Up to three buttons. A button that is already in use moves here."))
+		_add(r, text, ACTION_HINTS.get(a, "Up to three inputs. If an input is already used, review the warning and press it again to confirm a swap."))
+
+
+func _build_controls() -> void:
+	_button_row("Controller test & profiles", "Open", "See live buttons, sticks, triggers, connection status, and the active mapping. Save a separate layout for each controller.", func() -> void:
+		_testing = true
+		_show(_section))
+	_button_row("Keyboard & controller bindings", "Open", "Remap movement, attacks, weapon actions, pause and menu buttons.", func() -> void: _tabs.select(3))
+	for key: String in Settings.SPEC:
+		if Settings.SPEC[key]["section"] == "controls":
+			_add(_row_for(key), TEXT[key][0], TEXT[key][1])
+
+
+func _devices_changed() -> void:
+	if _testing and String(SECTIONS[_section][0]) == "controls" and not _capture_test:
+		_refresh_test.call_deferred()
+
+
+func _refresh_test() -> void:
+	if is_inside_tree() and _testing and String(SECTIONS[_section][0]) == "controls":
+		_show(_section)
+
+
+func _build_test() -> void:
+	var options: Array = []
+	for device: Dictionary in Controls.devices():
+		if device.get("type") == "pad":
+			options.append([int(device["id"]), "%s · %d" % [str(device["name"]), int(device["id"]) + 1]])
+	if _test_device < 0 and not options.is_empty():
+		_test_device = int(options[0][0])
+	var snapshot: Dictionary = Controls.pad_snapshot(_test_device)
+	if not snapshot.get("connected", false):
+		options.append([_test_device, "Disconnected" if _test_device >= 0 else "No controller connected"])
+	_add(Cycler.make("Controller", options, _test_device, func(v: Variant) -> void:
+		_test_device = int(v)
+		_refresh_test.call_deferred()), "Test your controller", "Press the buttons, move both sticks and squeeze the triggers. The picture shows what the game receives.")
+	var test := ControllerTest.new()
+	test.device_id = _test_device
+	_box.add_child(test)
+	if not snapshot.get("connected", false):
+		return
+	_button_row("Test every button", "Start", "Press any button without moving through the menu. Hold both shoulder buttons for one second, or press Esc on the keyboard, to finish.", func() -> void:
+		_capture_test = true
+		_test_hold = 0.0
+		_hint_title.text = "Testing buttons"
+		_hint.text = "Press buttons, move both sticks and squeeze the triggers. Hold both shoulders for one second, or press Esc, to finish. This test does not vibrate the controller.")
+	var profile := str(snapshot.get("profile", "pad"))
+	var layouts: Array = []
+	for id: String in Controls.profiles():
+		if Controls.is_pad_profile(id):
+			layouts.append([id, Controls.profile_name(id)])
+	_add(Cycler.make("Active profile", layouts, profile, func(v: Variant) -> void:
+		Controls.set_pad_profile(_test_device, str(v))), "Saved controller profile", "The choice returns when this controller model reconnects. Identical models share the saved default; connected controllers can use different profiles.")
+	_button_row("Save as new profile", "Copy", "Copies these buttons and options into a new profile. You can save up to 12.", func() -> void:
+		var id: String = Controls.create_pad_profile("", profile)
+		if id != "":
+			Controls.set_pad_profile(_test_device, id)
+		else:
+			App.toast("Could not create a profile. The limit is 12 saved controller profiles.", &"error"))
+	_button_row("Edit this profile's buttons", "Open", "Set movement, combat and menu bindings for this profile.", func() -> void:
+		_profile = profile
+		_tabs.select(3))
+	var values: Dictionary = Controls.pad_options(profile)
+	for key: String in ["stick_deadzone", "trigger_deadzone", "run_threshold", "rumble_strength"]:
+		var spec: Dictionary = Settings.SPEC[key]
+		_add(SliderRow.make(str(TEXT[key][0]), spec["min"], spec["max"], spec["step"], values[key], "%", func(v: Variant) -> void:
+			Controls.set_pad_option(profile, key, v)), str(TEXT[key][0]), "Saved with this profile. " + str(TEXT[key][1]))
+	_add(ToggleRow.make("Profile vibration", bool(values["rumble"]), func(v: Variant) -> void:
+		Controls.set_pad_option(profile, "rumble", v)), "Profile vibration", "The main Vibration setting must also be on. No vibration is played by this screen.")
+
+
+func _input(event: InputEvent) -> void:
+	if not _capture_test or not is_visible_in_tree():
+		return
+	if event is InputEventJoypadButton or event is InputEventJoypadMotion:
+		get_viewport().set_input_as_handled()
+	elif event is InputEventKey and event.is_pressed() and (event as InputEventKey).keycode == KEY_ESCAPE:
+		get_viewport().set_input_as_handled()
+		_end_test_capture()
+
+
+func _process(delta: float) -> void:
+	if not _capture_test:
+		return
+	var snapshot: Dictionary = Controls.pad_snapshot(_test_device)
+	if not snapshot.get("connected", false):
+		_end_test_capture()
+		_refresh_test.call_deferred()
+		return
+	var buttons: Dictionary = snapshot.get("buttons", {})
+	if buttons.get(JOY_BUTTON_LEFT_SHOULDER, false) and buttons.get(JOY_BUTTON_RIGHT_SHOULDER, false):
+		_test_hold += delta
+		if _test_hold >= 1.0:
+			_end_test_capture()
+	else:
+		_test_hold = 0.0
+
+
+func _end_test_capture() -> void:
+	_capture_test = false
+	_test_hold = 0.0
+	Controls.release_all()
+	_hint_title.text = "Test finished"
+	_hint.text = "Use the menu to choose a profile, adjust thresholds, or edit bindings. The picture keeps showing your input."
 
 
 func _redraw_rows() -> void:
@@ -267,8 +396,8 @@ func _build_game() -> void:
 	_button_row("Username", Save.username(), "Other players see this name in online rooms.", func() -> void:
 		if await NamePrompt.open():
 			_show(_section))
-	_button_row("Updates", _update_text(), "The game also checks for updates when it starts.", _check_updates)
-	if not embedded:
+	if not embedded: # Not from the pause menu: installing restarts the game in the middle of a match.
+		_button_row("Updates", _update_text(), "The game also checks for updates when it starts.", _check_updates)
 		_button_row("Credits and licenses", "Open", "Software and fonts used in this game.", func() -> void: App.goto(&"credits"))
 	_button_row("Reset all settings", "Reset", "Every setting returns to its default. Your profile and buttons stay.", func() -> void:
 		if await App.confirm("Reset all settings?", "Your profile and buttons are not changed.", "Reset"):
@@ -313,7 +442,7 @@ func _reset() -> void:
 	var id := String(SECTIONS[_section][0])
 	if id == "game":
 		return
-	var ask := "Reset the %s layout?" % Controls.PROFILE_NAMES[_profile] if id == "buttons" else "Reset the %s settings?" % String(SECTIONS[_section][1]).to_lower()
+	var ask := "Reset the %s layout?" % Controls.profile_name(_profile) if id == "buttons" else "Reset the %s settings?" % String(SECTIONS[_section][1]).to_lower()
 	if await App.confirm(ask, "They return to their defaults.", "Reset"):
 		if id == "buttons":
 			Controls.reset_bindings(_profile)

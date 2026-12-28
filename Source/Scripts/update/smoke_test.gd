@@ -6,7 +6,11 @@ const C = preload("res://Scripts/sim/sim_const.gd")
 const MATCH_SIM := "res://Scripts/sim/match_sim.gd"
 const MAIN_SCENE_FRAMES := 30
 const SIM_TICKS := 600
-const TIME_LIMIT_MS := 90000
+const TIME_LIMIT_MS := 240000
+const RELEASE_VERSION := "1.1.1"
+const FIGHTERS: PackedStringArray = ["noel", "kyle", "kaden", "gavin", "isaiah", "logan", "nolan", "mason", "owen", "jonathan"]
+const RARITIES: PackedStringArray = ["shattered", "cursed", "weakened", "worn", "standard", "uncommon", "rare", "epic", "legendary", "mythical", "celestial", "transcendent"]
+const ARENA_COUNT := 19
 
 var _failures := PackedStringArray()
 
@@ -27,6 +31,8 @@ func _run() -> void:
 	print("SMOKE start: version %s, %s %s, %s" % [
 		ProjectSettings.get_setting("application/config/version"), OS.get_name(),
 		Engine.get_architecture_name(), "release" if not OS.is_debug_build() else "debug"])
+	_check(ProjectSettings.get_setting("application/config/version") == RELEASE_VERSION, "release version is " + RELEASE_VERSION)
+	_check(ProjectSettings.get_setting("application/config/name") == "Sah Do Mu Sool: FIGHTERS", "game title is correct")
 	for _i in MAIN_SCENE_FRAMES:
 		await get_tree().process_frame
 	_check(get_tree().current_scene != null, "the main scene is running")
@@ -35,6 +41,12 @@ func _run() -> void:
 	if content != null:
 		await _check_content(content)
 	_check_webrtc()
+	for id: String in ["shop", "battle", "lounge", "tutorial"]:
+		_check(ResourceLoader.exists("res://UI/Screens/%s.tscn" % id), id + " screen is packaged")
+	for file: String in ["shop.json", "weapons.json", "crates.json"]:
+		var path := "res://Data/" + file
+		_check(FileAccess.file_exists(path) and JSON.parse_string(FileAccess.get_file_as_string(path)) is Dictionary,
+			file + " configuration is packaged")
 	for name: String in ["game.txt", "godot.txt", "webrtc_libdatachannel.txt"]:
 		_check(FileAccess.file_exists("res://Licenses/" + name), "licence %s is packaged" % name)
 	if _failures.is_empty():
@@ -57,13 +69,16 @@ func _check_content(content: Node) -> void:
 	var characters: PackedStringArray = content.call("character_ids")
 	var arenas: PackedStringArray = content.call("arena_ids")
 	var rarities: PackedStringArray = content.call("rarity_ids")
-	for id: String in ["noel", "kyle", "kaden", "gavin", "isaiah", "logan"]:
-		_check(characters.has(id), id + " in launch roster")
+	for id: String in FIGHTERS:
+		_check(characters.has(id), id + " in release roster")
 	for id: String in ["courtyard", "falls", "summit"]:
 		_check(arenas.has(id), id + " in arena list")
-	_check(not characters.is_empty(), "characters found: %s" % ", ".join(characters))
-	_check(not arenas.is_empty(), "arenas found: %s" % ", ".join(arenas))
-	_check(not rarities.is_empty(), "rarities found: %s" % ", ".join(rarities))
+	_check(characters.size() == FIGHTERS.size(), "10 fighters found: %s" % ", ".join(characters))
+	_check(arenas.size() == ARENA_COUNT, "19 maps found: %s" % ", ".join(arenas))
+	_check(rarities.size() == RARITIES.size(), "12 rarities found: %s" % ", ".join(rarities))
+	for id: String in RARITIES:
+		_check(rarities.has(id), id + " in rarity list")
+	_check(content.get("errors").is_empty(), "content validation succeeds")
 	for id in characters:
 		var data: Dictionary = content.call("character", id)
 		_check(not data.is_empty() and data.has("moves"), "character %s loads" % id)
@@ -71,11 +86,12 @@ func _check_content(content: Node) -> void:
 			var loadout: Dictionary = content.call("loadout", id, rarity, false)
 			if loadout.is_empty():
 				_check(false, "loadout %s/%s compiles" % [id, rarity])
-		_check_art("res://Characters/%s" % str(data.get("name", id)))
+		_check_art(content.call("character_dir", id))
 		await get_tree().process_frame
 	for id in arenas:
 		var data: Dictionary = content.call("arena", id)
 		_check(not data.is_empty() and data.has("solids"), "arena %s loads" % id)
+		_check_arena_art(content.call("arena_dir", id), data)
 		await get_tree().process_frame
 	if characters.is_empty() or arenas.is_empty() or rarities.is_empty():
 		return
@@ -86,10 +102,11 @@ func _check_content(content: Node) -> void:
 		var pair := [characters[i % characters.size()], characters[(i + 1) % characters.size()]]
 		_check_match(content, pair, arenas[i % arenas.size()], rarities[0])
 		await get_tree().process_frame
-	if characters.has("kaden") and characters.has("gavin") and arenas.has("courtyard"):
-		await _check_scene(PackedStringArray(["kaden", "gavin"]), "courtyard")
-	else:
-		await _check_scene(characters, arenas[0])
+	if characters.size() >= 6:
+		var six := Array(characters.slice(characters.size() - 6))
+		_check_match(content, six, arenas[0], "standard")
+		_check_match(content, six, arenas[-1], "standard", false, true)
+	await _check_scene(characters, "courtyard" if arenas.has("courtyard") else arenas[0])
 
 
 ## Exercise the same resource paths and scene transitions the player uses in the exported PCK.
@@ -102,19 +119,36 @@ func _check_scene(characters: PackedStringArray, arena_id: String) -> void:
 		return
 	await app.goto(&"menu")
 	_check(app.current == &"menu", "main menu opens")
-	var players: Array[Dictionary] = []
-	for i in 2:
-		players.append({"name": "CPU %d" % i, "char": characters[i % characters.size()], "rarity": "standard", "kind": "cpu", "local_slot": i})
-	await app.start_match({"seed": 7, "arena": arena_id, "stocks": 3, "time": 420, "balanced": false,
-		"mode": "local", "difficulty": "normal", "players": players})
-	var view: Node = app.match_view
-	if not _check(is_instance_valid(view) and view.hud != null and view.fighters.size() == 2, "two fighters and the HUD appear"):
-		return
-	for i in 200:
-		await get_tree().physics_frame
-	_check(view.sim.S[0] >= 180, "match advances through the countdown")
-	await app.quit_match()
-	_check(app.current == &"menu" and app.match_view == null, "leaving the match restores the menu")
+	for count in [2, 6]:
+		var players: Array[Dictionary] = []
+		for i in count:
+			players.append({"name": "CPU %d" % i, "char": characters[(i + characters.size() - count) % characters.size()],
+				"rarity": "standard", "kind": "cpu", "local_slot": -1, "difficulty": "normal", "team": 0, "gear": {}})
+		await app.start_match({"seed": 7, "arena": arena_id, "stocks": 3, "time": 420, "balanced": false,
+			"mode": "local", "difficulty": "normal", "players": players, "weapons": true, "ultimates": true})
+		var view: Node = app.match_view
+		if not _check(is_instance_valid(view) and view.hud != null and view.fighters.size() == count,
+				"%d fighters and the HUD appear" % count):
+			await app.quit_match()
+			return
+		for _i in 200:
+			await get_tree().physics_frame
+		_check(view.sim.S[0] >= 180, "%d-player match advances through the countdown" % count)
+		await app.quit_match()
+		_check(app.current == &"menu" and app.match_view == null, "leaving the match restores the menu")
+
+
+func _check_arena_art(folder: String, data: Dictionary) -> void:
+	var files := PackedStringArray()
+	if data.has("thumbnail"):
+		files.append(str(data.thumbnail))
+	for list: String in ["layers", "stage_art"]:
+		for layer: Dictionary in data.get(list, []):
+			if layer.has("file") and (not layer.get("optional", false) or ResourceLoader.exists(folder.path_join(str(layer.file)))):
+				files.append(str(layer.file))
+	for file: String in files:
+		var path := folder.path_join(file)
+		_check(ResourceLoader.exists(path) and load(path) is Texture2D, "%s loads" % path)
 
 
 func _check_art(folder: String) -> void:
@@ -139,27 +173,32 @@ func _check_art(folder: String) -> void:
 
 
 ## Plays the same scripted match twice. Both runs must end in the same state.
-func _check_match(content: Node, pair: Array, arena_id: String, rarity: String) -> void:
+func _check_match(content: Node, fighters: Array, arena_id: String, rarity: String, weapons: bool = true, teams: bool = false) -> void:
 	var sums: Array[int] = []
 	for _run_index in 2:
-		var loadouts: Array[Dictionary] = []
 		var players: Array[Dictionary] = []
-		for id: String in pair:
-			loadouts.append(content.call("loadout", id, rarity, false))
-			players.append({"name": id, "char": id, "rarity": rarity, "kind": "cpu", "local_slot": -1})
+		for slot in fighters.size():
+			var id: String = fighters[slot]
+			players.append({"name": id, "char": id, "rarity": rarity, "kind": "cpu", "local_slot": -1,
+				"team": slot % 3 + 1 if teams else 0, "difficulty": "normal", "gear": {}})
+		var cfg := {"seed": 7, "arena": arena_id, "stocks": 3, "time": 420, "balanced": false,
+			"mode": "local", "difficulty": "normal", "players": players, "weapons": weapons,
+			"ultimates": true, "bonuses": true, "friendly_fire": false}
+		var loadouts: Array[Dictionary] = content.call("loadouts_for", cfg)
 		var sim: RefCounted = (load(MATCH_SIM) as GDScript).new()
-		sim.call("setup", {"seed": 7, "arena": arena_id, "stocks": 3, "time": 420, "balanced": false,
-			"mode": "local", "difficulty": "normal", "players": players}, loadouts, content.call("arena", arena_id))
+		sim.call("setup", cfg, loadouts, content.call("arena", arena_id))
 		var random := RandomNumberGenerator.new()
 		random.seed = 7
-		var inputs := PackedInt32Array([0, 0])
+		var inputs := PackedInt32Array()
+		inputs.resize(fighters.size())
 		for tick in SIM_TICKS:
 			if tick % 6 == 0:
-				for slot in 2:
+				for slot in fighters.size():
 					inputs[slot] = random.randi() & C.IN_MASK
 			sim.call("step", inputs)
 		sums.append(int(sim.call("checksum")))
-	_check(sums[0] == sums[1], "%s vs %s in %s: %d ticks, checksum %d" % [pair[0], pair[1], arena_id, SIM_TICKS, sums[0]])
+	_check(sums[0] == sums[1], "%s in %s (weapons %s, teams %s): %d ticks, checksum %d" %
+		[", ".join(fighters), arena_id, weapons, teams, SIM_TICKS, sums[0]])
 
 
 func _check_webrtc() -> void:

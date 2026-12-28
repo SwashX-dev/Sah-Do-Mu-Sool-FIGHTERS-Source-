@@ -1,23 +1,40 @@
 extends "res://UI/widgets/screen.gd"
-## Character crates. Economy.open_crate() rolls, pays and saves first; everything after that is presentation,
-## so skipping, closing the game or a crash never changes the result.
-
+## Seven golden-coin crates. The confirmed odds and saved reward share the same integer tickets.
 const Kit = preload("res://UI/Screens/select_kit.gd")
 const Reel = preload("res://UI/Screens/crates_reel.gd")
 const Burst = preload("res://UI/Screens/crates_burst.gd")
+const CrateArt = preload("res://UI/Screens/crates_art.gd")
 const Rarity = preload("res://UI/widgets/rarity.gd")
 const Stars = preload("res://UI/widgets/stars.gd")
 const Portrait = preload("res://UI/Screens/select_portrait.gd")
-
-enum Phase { IDLE, SPIN, SUSPENSE, REVEAL }
-
+enum Phase { IDLE, CONFIRM, OPENING, SPIN, SUSPENSE, REVEAL }
 var phase: Phase = Phase.IDLE
-var _reel: Reel
-var _fighter_odds: Label
-var _odds: Control
-var _open: Button
-var _note: Label
+var _crate_id := "standard"
+var _options: Dictionary = {}
+var _quote: Dictionary = {}
+var _catalog: Array = []
+var _crate_buttons: Dictionary = {}
 var _idle_box: Control
+var _art: CrateArt
+var _opening_art: CrateArt
+var _intro: Tween
+var _opened: Dictionary = {}
+var _title: Label
+var _description: Label
+var _guarantee: Label
+var _pity: Label
+var _note: Label
+var _effects: Label
+var _open: Button
+var _skip_button: Button
+var _char_token: OptionButton
+var _char_target: OptionButton
+var _rarity_token: OptionButton
+var _rarity_target: OptionButton
+var _odds_box: VBoxContainer
+var _show_characters := false
+var _refreshing := false
+var _reel: Reel
 var _dark: ColorRect
 var _burst: Burst
 var _reveal: Control
@@ -31,41 +48,27 @@ var _equip: Button
 var _again: Button
 var _done: Button
 var _result: Dictionary = {}
-var _table: Array = []
-var _rarity_caption := ""
 var _clock := 0.0
 var _shake := 0.0
 var _header: Array = []
 
-
 func _init() -> void:
 	bg = &"dim"
 
-
-func enter(_args: Dictionary) -> void:
-	_header.append(header("Crates", true))
+func enter(args: Dictionary) -> void:
+	_header.append(header("Character Crates", true))
 	_header.append(get_child(0))
+	_catalog = _economy().call("crate_catalog")
+	_crate_id = str(args.get("crate", "standard"))
+	if not _catalog.any(func(row: Dictionary) -> bool: return str(row["id"]) == _crate_id):
+		_crate_id = "standard"
+	_build_selection()
 	_reel = Reel.new()
 	_reel.stopped.connect(_on_stopped)
 	add_child(_reel)
-	_idle_box = Control.new()
-	T.full(_idle_box)
-	_idle_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(_idle_box)
-	_fighter_odds = T.label("", &"label")
-	_fighter_odds.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_fighter_odds.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	_idle_box.add_child(_fighter_odds)
-	_open = Btn.make("Open crate", &"primary", open_crate)
-	_open.set(&"press_sound", &"")
-	_idle_box.add_child(_open)
-	_note = T.label("", &"body", T.PAPER_DIM)
-	_note.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_idle_box.add_child(_note)
-	_odds = Control.new()
-	_odds.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_odds.draw.connect(_draw_odds)
-	_idle_box.add_child(_odds)
+	_opening_art = CrateArt.new()
+	_opening_art.visible = false
+	add_child(_opening_art)
 	_dark = ColorRect.new()
 	_dark.color = Color(T.INK, 0.0)
 	_dark.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -75,35 +78,238 @@ func enter(_args: Dictionary) -> void:
 	T.full(_burst)
 	add_child(_burst)
 	_build_reveal()
+	_skip_button = Btn.make("Skip animation", &"secondary", _skip)
+	_skip_button.visible = false
+	add_child(_skip_button)
 	resized.connect(_layout)
 	_layout()
 	_go_idle()
 
-
 func first_focus() -> Control:
-	return _equip if phase == Phase.REVEAL and _equip.visible else (_done if phase == Phase.REVEAL else _open)
-
+	return _equip if phase == Phase.REVEAL and _equip.visible else (_done if phase == Phase.REVEAL else _crate_buttons.get(_crate_id, _open))
 
 func handle_back() -> bool:
-	match phase:
-		Phase.SPIN:
-			_reel.skip()
-			return true
-		Phase.SUSPENSE:
-			return true
-		Phase.REVEAL:
-			_go_idle()
-			return true
+	if phase in [Phase.OPENING, Phase.SPIN]:
+		_skip()
+		return true
+	if phase in [Phase.CONFIRM, Phase.SUSPENSE]:
+		return true
+	if phase == Phase.REVEAL:
+		_go_idle()
+		return true
 	return false
-
 
 func leave() -> void:
 	_economy().call("finish_crate")
 
-
 func _economy() -> Node:
 	return Kit.node("Economy")
 
+func _wrapped(text: String, style: StringName = &"body", color: Color = T.PAPER_DIM) -> Label:
+	var label := T.label(text, style, color)
+	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	return label
+
+func _build_selection() -> void:
+	_idle_box = body(0, 166)
+	var columns := T.hbox(28)
+	_idle_box.add_child(columns)
+	var list := T.vbox(8)
+	var list_scroll := T.scroll(list)
+	list_scroll.custom_minimum_size.x = 330
+	list_scroll.size_flags_horizontal = Control.SIZE_FILL
+	columns.add_child(list_scroll)
+	for crate: Dictionary in _catalog:
+		var id := str(crate["id"])
+		var button := Btn.make("%s  /  %s" % [str(crate["name"]).trim_suffix(" Crate"), Kit.comma(int(crate["price"]))], &"secondary", _select_crate.bind(id))
+		button.add_theme_font_size_override(&"font_size", T.scaled(27))
+		button.custom_minimum_size.y = 88
+		button.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		button.tooltip_text = str(crate["description"])
+		list.add_child(button)
+		_crate_buttons[id] = button
+	var middle := T.vbox(12)
+	var middle_scroll := T.scroll(middle)
+	middle_scroll.custom_minimum_size.x = 440
+	middle_scroll.size_flags_stretch_ratio = 0.85
+	columns.add_child(middle_scroll)
+	_art = CrateArt.new()
+	_art.custom_minimum_size = Vector2(200, 285)
+	middle.add_child(_art)
+	_title = _wrapped("", &"h2", T.PAPER)
+	middle.add_child(_title)
+	_description = _wrapped("")
+	middle.add_child(_description)
+	_guarantee = _wrapped("", &"label", T.GOLD)
+	middle.add_child(_guarantee)
+	_pity = _wrapped("", &"small")
+	_pity.focus_mode = Control.FOCUS_ALL
+	middle.add_child(_pity)
+	_open = Btn.make("Review opening", &"primary", open_crate)
+	_open.set(&"press_sound", &"")
+	middle.add_child(_open)
+	_note = _wrapped("", &"small")
+	_note.focus_mode = Control.FOCUS_ALL
+	middle.add_child(_note)
+	var right := T.vbox(12)
+	columns.add_child(T.scroll(right))
+	right.add_child(T.label("SINGLE-USE TOKENS", &"h3"))
+	right.add_child(_wrapped("Optional. Buy tokens in the Shop using golden coins.", &"small"))
+	_char_token = _picker(right, "Character token")
+	_char_target = _picker(right, "Target fighter")
+	_rarity_token = _picker(right, "Rarity token")
+	_rarity_target = _picker(right, "Target rarity")
+	_char_token.item_selected.connect(_token_selected.bind("character"))
+	_rarity_token.item_selected.connect(_token_selected.bind("rarity"))
+	_char_target.item_selected.connect(_target_selected.bind("character"))
+	_rarity_target.item_selected.connect(_target_selected.bind("rarity"))
+	_effects = _wrapped("", &"small", T.PAPER)
+	right.add_child(_effects)
+	var tabs := T.hbox(8)
+	tabs.add_child(Btn.make("Rarity odds", &"secondary", func() -> void: _show_characters = false; _draw_probability_rows()))
+	tabs.add_child(Btn.make("Fighter odds", &"secondary", func() -> void: _show_characters = true; _draw_probability_rows()))
+	for button: Button in tabs.get_children():
+		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		button.add_theme_font_size_override(&"font_size", T.scaled(27))
+	right.add_child(tabs)
+	right.add_child(_wrapped("Fractions are exact. Percentages are rounded to 6 decimals. Fighter and rarity draws are independent; multiply their fractions for any exact pair.", &"small"))
+	_odds_box = T.vbox(8)
+	right.add_child(_odds_box)
+
+func _picker(parent: Control, caption: String) -> OptionButton:
+	var row := T.hbox(10)
+	var label := T.label(caption, &"small")
+	label.custom_minimum_size.x = 150
+	row.add_child(label)
+	var picker := OptionButton.new()
+	picker.theme = T.theme()
+	picker.add_theme_font_size_override(&"font_size", T.scaled(23))
+	picker.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	picker.fit_to_longest_item = false
+	picker.add_theme_constant_override(&"arrow_margin", 16)
+	picker.custom_minimum_size = Vector2(220, 48)
+	row.add_child(picker)
+	parent.add_child(row)
+	return picker
+
+func _select_crate(id: String) -> void:
+	if phase != Phase.IDLE:
+		return
+	_crate_id = id
+	_options.clear()
+	_refresh()
+
+func _populate_targets(picker: OptionButton, rows: Array, axis: String) -> void:
+	picker.clear()
+	for row: Dictionary in rows:
+		var id := str(row["id"])
+		picker.add_item(Kit.char_name(id) if axis == "character" else Rarity.label(id))
+		picker.set_item_metadata(picker.item_count - 1, id)
+		if id == str(_options.get(axis, "")):
+			picker.select(picker.item_count - 1)
+	if picker.item_count > 0:
+		_options[axis] = str(picker.get_item_metadata(picker.selected))
+
+func _populate_tokens(picker: OptionButton, axis: String) -> void:
+	picker.clear()
+	picker.add_item("None")
+	picker.set_item_metadata(0, "")
+	var stock: Dictionary = Kit.node("Save").get("profile").get("tokens", {})
+	var tokens: Dictionary = _economy().call("token_catalog")
+	for id: String in tokens:
+		if str(tokens[id]["axis"]) != axis:
+			continue
+		var n := int(stock.get(id, 0))
+		picker.add_item("%s (%d)" % [str(tokens[id]["name"]).trim_suffix(" Token"), n])
+		var at := picker.item_count - 1
+		picker.set_item_metadata(at, id)
+		var trial := _options.duplicate(true)
+		trial[axis + "_token"] = id
+		var valid: Dictionary = _economy().call("crate_quote", _crate_id, trial)
+		picker.set_item_disabled(at, n <= 0 or not bool(valid.get("ok", false)))
+		if id == str(_options.get(axis + "_token", "")):
+			picker.select(at)
+
+func _token_selected(index: int, axis: String) -> void:
+	if _refreshing:
+		return
+	var picker := _char_token if axis == "character" else _rarity_token
+	_options[axis + "_token"] = str(picker.get_item_metadata(index))
+	_refresh()
+
+func _target_selected(index: int, axis: String) -> void:
+	if _refreshing:
+		return
+	var picker := _char_target if axis == "character" else _rarity_target
+	_options[axis] = str(picker.get_item_metadata(index))
+	_refresh()
+
+func _refresh() -> void:
+	_refreshing = true
+	var base: Dictionary = _economy().call("crate_quote", _crate_id)
+	if not bool(base.get("ok", false)):
+		_open.disabled = true
+		_note.text = "Reward data is unavailable. No coins or tokens will be spent."
+		_refreshing = false
+		return
+	_populate_targets(_char_target, base["characters"], "character")
+	_populate_targets(_rarity_target, base["rarities"], "rarity")
+	_populate_tokens(_char_token, "character")
+	_populate_tokens(_rarity_token, "rarity")
+	_char_target.disabled = not str(_options.get("character_token", "")).begins_with("char_")
+	_rarity_target.disabled = not str(_options.get("rarity_token", "")).begins_with("rarity_")
+	_quote = _economy().call("crate_quote", _crate_id, _options)
+	var valid := bool(_quote.get("ok", false))
+	var view := _quote if valid else base
+	_art.configure(view["crate"])
+	_title.text = str(view["crate"]["name"]).to_upper()
+	_description.text = str(view["crate"]["description"])
+	_guarantee.text = "Guaranteed %s or better" % Rarity.label(str(view["minimum"]))
+	var pity: Dictionary = view["pity"]
+	_pity.text = "Rare pity: %d / %d   |   Epic pity: %d / %d\nAt the limit, the next eligible crate guarantees that tier or better.%s" % [pity["rare"], pity["rare_limit"], pity["epic"], pity["epic_limit"], "\nFirst crate: Standard or better." if bool(view["first"]) else ""]
+	var short := maxi(0, int(view["price"]) - int(view["balance"]))
+	_open.text = "Review opening   %s" % Kit.comma(int(view["price"]))
+	_open.disabled = short > 0 or not valid
+	_note.text = "Duplicate refunds are shown per rarity. Every refund is lower than this crate's price."
+	if short > 0:
+		_note.text = "You need %s more coins. Play solo or online matches to earn coins." % Kit.comma(short)
+	if not valid:
+		_note.text = "That token selection is unavailable. Select None or another compatible token."
+	_effects.text = "No tokens selected." if not valid or (view["token_effects"] as Array).is_empty() else "\n".join(view["token_effects"]) + "\nWeights are not guaranteed probability multipliers."
+	for id: String in _crate_buttons:
+		_crate_buttons[id].call("set_kind", &"primary" if id == _crate_id else &"secondary")
+	_draw_probability_rows()
+	_refreshing = false
+
+func _draw_probability_rows() -> void:
+	for child: Node in _odds_box.get_children():
+		_odds_box.remove_child(child)
+		child.queue_free()
+	if not bool(_quote.get("ok", false)):
+		return
+	var rows: Array = _quote["characters" if _show_characters else "rarities"]
+	var header_text := "ELIGIBLE FIGHTERS" if _show_characters else "ELIGIBLE RARITIES / DUPLICATE REFUND"
+	_odds_box.add_child(T.label(header_text, &"small", T.PAPER_MUTE))
+	for row: Dictionary in rows:
+		var id := str(row["id"])
+		var name_text := Kit.char_name(id) if _show_characters else Rarity.label(id)
+		if _show_characters and bool(row.get("swat", false)):
+			name_text += " [SWAT]"
+		var text := "%s   %.6f%%   (%s)" % [name_text, float(row["chance"]), row["fraction"]]
+		if not _show_characters:
+			text += "   /   %s coins" % Kit.comma(int(row["refund"]))
+		var label := _wrapped(text, &"small", T.PAPER if _show_characters else Rarity.color(id).lightened(0.25))
+		# A controller can focus every row, so the scroll follows even at large text sizes.
+		label.focus_mode = Control.FOCUS_ALL
+		label.focus_entered.connect(label.queue_redraw)
+		label.focus_exited.connect(label.queue_redraw)
+		label.draw.connect(func() -> void:
+			if label.has_focus():
+				T.draw_focus(label, Rect2(Vector2.ZERO, label.size)))
+		label.tooltip_text = "%s: %s of the total probability; %d tickets out of %d." % [name_text, row["fraction"], row["weight"], row["total_weight"]]
+		_odds_box.add_child(label)
+	_odds_box.add_child(T.label("Total: 100% exactly", &"small", T.PAPER))
 
 func _build_reveal() -> void:
 	_reveal = Control.new()
@@ -136,23 +342,18 @@ func _layout() -> void:
 		return
 	var w := size.x
 	var h := size.y
-	var cy := h * 0.415
-	_reel.position = Vector2(0, cy - 200.0)
+	_reel.position = Vector2(0, h * 0.45 - 200)
 	_reel.size = Vector2(w, 400)
-	_fighter_odds.position = Vector2(T.MARGIN_X, cy - 266.0)
-	_fighter_odds.size = Vector2(w - T.MARGIN_X * 2.0, 56)
-	_open.size = Vector2(460, 84)
-	_open.position = Vector2(w * 0.5 - 230.0, cy + 222.0)
-	_note.size = Vector2(w - 200.0, 40)
-	_note.position = Vector2(100, cy + 316.0)
-	_odds.size = Vector2(minf(w - 224.0, 1696.0), 96)
-	_odds.position = Vector2((w - _odds.size.x) * 0.5, h - T.MARGIN_BOTTOM - 112.0)
+	_opening_art.size = Vector2(680, 620)
+	_opening_art.position = (size - _opening_art.size) * 0.5
+	if _skip_button != null:
+		_skip_button.size = Vector2(300, 72)
+		_skip_button.position = Vector2(w * 0.5 - 150, h - T.MARGIN_BOTTOM - 90)
 	var left := maxf(T.MARGIN_X, w * 0.5 - 860.0)
 	_portrait.size = Vector2(700, h - 150.0)
 	_portrait.position = Vector2(left, 60)
 	var x := left + 790.0
 	var cw := minf(w - x - T.MARGIN_X, 760.0)
-	# Let larger text grow into the headroom above the reveal, clear of its refund message.
 	var extra := maxf(0.0, T.text_scale() - 1.0)
 	_word.position = Vector2(x, 120 - 64 * extra)
 	_word.size = Vector2(cw, 100)
@@ -177,92 +378,108 @@ func _layout() -> void:
 			b.size = Vector2(bw, 72)
 			b.position = Vector2(bx, h - T.MARGIN_BOTTOM - 84.0)
 			bx += bw + 18.0
-	_odds.queue_redraw()
-
-
-# ---- Flow ----
 
 func _go_idle() -> void:
 	phase = Phase.IDLE
 	_economy().call("finish_crate")
 	_reveal.visible = false
 	_idle_box.visible = true
+	_opening_art.visible = false
+	_skip_button.visible = false
 	_burst.clear()
 	_dark.color.a = 0.0
-	_reel.visible = true
+	_reel.visible = false
 	_show_header(true)
-	var preview: Dictionary = _economy().call("crate_preview", 24)
-	_table = preview["rarities"]
-	_reel.show_idle(preview["cards"])
-	var available := not _reel.strip.is_empty()
-	var first := bool(_economy().call("is_first_crate"))
-	_rarity_caption = "Rarity odds for each fighter (rounded)" if first else "Rarity odds for each fighter"
-	var fighters := PackedStringArray()
-	for row: Dictionary in preview["characters"]:
-		fighters.append("%s  %s" % [Kit.char_name(row["id"]), _percent(row)])
-	_fighter_odds.text = "Fighter odds      " + "   ·   ".join(fighters)
-	_fighter_odds.visible = available
-	_odds.visible = available
-	var price := int(_economy().call("crate_price"))
-	var short := price - int(_economy().call("coins"))
-	_open.text = "Open crate   %s" % Kit.comma(price)
-	_open.disabled = short > 0 or not available
-	if not available:
-		_note.text = "Crates are unavailable. Reward data is missing."
-	elif first:
-		_note.text = "Your first crate guarantees Standard or better."
-	elif short > 0:
-		_note.text = "Play solo or online matches to earn coins."
-	else:
-		_note.text = "Duplicates of the same fighter and rarity return coins."
-	if short > 0 and available:
-		_note.text = "You need %s more coins. " % Kit.comma(short) + _note.text
-	footer([[&"ui_accept", "Open"], [&"ui_cancel", "Back", func() -> void: App.back()]])
-	_odds.queue_redraw()
-	if is_inside_tree() and not _open.disabled:
-		_open.grab_focus.call_deferred()
-
+	# Spent single-use tokens are cleared; another opening always asks for fresh confirmation.
+	_options.clear()
+	_refresh()
+	footer([[&"ui_accept", "Select"], [&"ui_cancel", "Back", func() -> void: App.back()]])
+	first_focus().grab_focus.call_deferred()
 
 func open_crate() -> void:
-	if phase != Phase.IDLE:
+	if phase != Phase.IDLE or _open.disabled:
 		return
-	var r: Dictionary = _economy().call("open_crate")
+	var quote := _quote.duplicate(true)
+	var options := _options.duplicate(true)
+	phase = Phase.CONFIRM
+	var used := PackedStringArray()
+	var tokens: Dictionary = _economy().call("token_catalog")
+	for axis: String in ["character", "rarity"]:
+		var id := str(options.get(axis + "_token", ""))
+		if id != "":
+			var caption := str(tokens[id]["name"])
+			if str(tokens[id]["effect"]) == "target":
+				caption += " (%s)" % (Kit.char_name(str(options[axis])) if axis == "character" else Rarity.label(str(options[axis])))
+			used.append(caption)
+	var message := "%s: %s golden coins.\nBalance after payment: %s. Minimum: %s.\nTokens: %s.\nProceed with the exact odds and duplicate refunds shown?" % [quote["crate"]["name"], Kit.comma(int(quote["price"])), Kit.comma(int(quote["balance"]) - int(quote["price"])), Rarity.label(str(quote["minimum"])), "none" if used.is_empty() else ", ".join(used)]
+	var accepted: bool = await App.confirm("Open this crate?", message, "Open crate", "Cancel")
+	if not is_inside_tree():
+		return
+	phase = Phase.IDLE
+	if not accepted:
+		_open.grab_focus.call_deferred()
+		return
+	var current: Dictionary = _economy().call("crate_quote", _crate_id, options)
+	if current != quote:
+		_refresh()
+		App.toast("Your balance, tokens or odds changed. Please review the new opening.", &"error")
+		return
+	var r: Dictionary = _economy().call("open_crate", _crate_id, options, str(quote["transaction_id"]))
 	if not bool(r.get("ok", false)):
 		Kit.ui_sound(&"error")
-		match r.get("error"):
-			"coins": App.toast("Not enough coins.", &"error")
-			"content": App.toast("Reward data is missing. No coins were spent.", &"error")
-			_: App.toast("The crate could not be saved. No coins were spent.", &"error")
+		App.toast("The crate could not be opened (%s). No coins or tokens were spent." % str(r.get("error", "save")), &"error")
+		_refresh()
 		return
 	_result = r["result"]
-	phase = Phase.SPIN
+	_opened = r
+	phase = Phase.OPENING
 	_idle_box.visible = false
+	_opening_art.configure(quote["crate"])
+	_opening_art.visible = true
+	_skip_button.visible = true
+	_skip_button.grab_focus()
 	Kit.ui_sound(&"crate_open")
-	var f := get_viewport().gui_get_focus_owner()
-	if f != null:
-		f.release_focus()
-	footer([[&"ui_accept", "Skip", func() -> void: _reel.skip()]])
+	footer([[&"ui_accept", "Skip", _skip]])
 	if Kit.reduced_motion():
-		_on_stopped()
+		_skip()
 	else:
-		_reel.spin(r["strip"], int(r["stop_index"]))
+		_intro = create_tween()
+		_intro.tween_property(_opening_art, "progress", 1.0, 1.05 * float(quote["crate"].get("duration_scale", 1.0)))
+		_intro.tween_callback(_start_reel)
 
-
-func _input(e: InputEvent) -> void:
-	if phase != Phase.SPIN or App.is_blocked():
+func _start_reel() -> void:
+	if phase != Phase.OPENING:
 		return
-	var click := e is InputEventMouseButton and (e as InputEventMouseButton).pressed and (e as InputEventMouseButton).button_index == MOUSE_BUTTON_LEFT
-	if click or e.is_action_pressed(&"ui_accept"):
-		get_viewport().set_input_as_handled()
+	phase = Phase.SPIN
+	_opening_art.visible = false
+	_reel.visible = true
+	_reel.configure(_quote["crate"])
+	_reel.spin(_opened["strip"], int(_opened["stop_index"]))
+
+func _skip() -> void:
+	if phase == Phase.OPENING:
+		if _intro != null and _intro.is_valid():
+			_intro.kill()
+		phase = Phase.SPIN
+		_opening_art.visible = false
+		_on_stopped()
+	elif phase == Phase.SPIN:
 		_reel.skip()
 
+func _input(e: InputEvent) -> void:
+	if phase not in [Phase.OPENING, Phase.SPIN] or App.is_blocked():
+		return
+	if e.is_action_pressed(&"ui_accept"):
+		get_viewport().set_input_as_handled()
+		_skip()
 
 func _on_stopped() -> void:
+	_skip_button.visible = false
 	if phase != Phase.SPIN:
 		return
 	var rar := str(_result["rarity"])
 	var calm := Kit.reduced_motion()
-	if rar == "mythical" and not calm:
+	if rar in ["mythical", "celestial", "transcendent"] and not calm:
 		# The room goes dark and holds its breath before the reveal.
 		phase = Phase.SUSPENSE
 		var tw := create_tween()
@@ -277,7 +494,7 @@ func _on_stopped() -> void:
 
 func _show_reveal(rar: String, calm: bool) -> void:
 	phase = Phase.REVEAL
-	_shake = 1.0 if rar == "mythical" and not calm else 0.0
+	_shake = 1.0 if rar in ["mythical", "celestial", "transcendent"] and not calm else 0.0
 	Kit.ui_sound(Rarity.reveal_sound(rar))
 	_economy().call("finish_crate")
 	var id := str(_result["char"])
@@ -303,14 +520,14 @@ func _show_reveal(rar: String, calm: bool) -> void:
 	_equip.visible = not (str(eq.get("char", "")) == id and str(eq.get("rarity", "")) == rar)
 	_equip.text = "Equip"
 	_equip.disabled = false
-	_again.text = "Open another   %s" % Kit.comma(int(_economy().call("crate_price")))
-	_again.visible = int(_economy().call("coins")) >= int(_economy().call("crate_price"))
+	_again.text = "Open another   %s" % Kit.comma(int(_economy().call("crate_price", _crate_id)))
+	_again.visible = int(_economy().call("coins")) >= int(_economy().call("crate_price", _crate_id))
 	_layout()
 	_burst.fire(rar, _portrait.position + _portrait.size * Vector2(0.5, 0.42), _word.position.x)
 	footer([[&"ui_accept", "Select"], [&"ui_cancel", "Continue", _go_idle]])
 	if not calm:
 		_word.pivot_offset = Vector2(0, 50)
-		_word.scale = Vector2(1.9, 1.9) if Rarity.tier(rar) >= 6 else Vector2(1.25, 1.25)
+		_word.scale = Vector2(1.9, 1.9) if Rarity.tier(rar) >= Rarity.tier("legendary") else Vector2(1.25, 1.25)
 		_word.modulate.a = 0.0
 		var tw := create_tween().set_parallel()
 		tw.tween_property(_word, "scale", Vector2.ONE, 0.34).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_OUT)
@@ -328,6 +545,10 @@ func _show_header(on: bool) -> void:
 
 func _on_equip() -> void:
 	Kit.node("Save").call("equip", _result["char"], _result["rarity"])
+	var equipped: Dictionary = Kit.node("Save").call("equipped")
+	if str(equipped.get("char", "")) != str(_result["char"]) or str(equipped.get("rarity", "")) != str(_result["rarity"]):
+		App.toast("The equipped fighter could not be saved.", &"error")
+		return
 	App.toast("%s %s equipped" % [Rarity.label(_result["rarity"]), Kit.char_name(_result["char"])])
 	_go_idle()
 
@@ -342,33 +563,6 @@ func _process(delta: float) -> void:
 	var s := _shake * _shake * 13.0 * float(T.setting("screen_shake", 1.0))
 	_reveal.position = Vector2(sin(_clock * 71.0), cos(_clock * 83.0)) * s
 	_reel.position.x = sin(_clock * 67.0) * (s if phase == Phase.SUSPENSE else 0.0)
-	if _idle_box.visible and _clock > 0.0:
-		_odds.queue_redraw()
+	
 
 
-static func _percent(row: Dictionary) -> String:
-	return ("%.2f" % (int(row["basis_points"]) / 100.0)).trim_suffix("0").trim_suffix("0").trim_suffix(".") + "%"
-
-
-## The published odds of the next crate.
-func _draw_odds() -> void:
-	if _table.is_empty():
-		return
-	var n := _table.size()
-	var w := _odds.size.x / float(n)
-	var f := T.font(&"display")
-	var nf := T.font(&"num")
-	T.draw_double(_odds, Vector2(0, 0), Vector2(_odds.size.x, 0), Color(T.PAPER_MUTE, 0.45), -6.0)
-	Kit.text_c(_odds, T.style_font(&"small"), Vector2(_odds.size.x * 0.5, -24), _rarity_caption, T.fs(&"small"), T.PAPER_MUTE)
-	for i in n:
-		var row: Dictionary = _table[i]
-		var id := str(row["id"])
-		var col := Rarity.color(id, _clock)
-		var c := Vector2(w * (float(i) + 0.5), 0)
-		var text := str(row.get("name", id))
-		var px := Kit.fit_px(f, text, T.scaled(26), w - 34.0)
-		var tw := f.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, px).x
-		var d := c + Vector2(-tw * 0.5 - 4.0, 36)
-		_odds.draw_colored_polygon(PackedVector2Array([d + Vector2(0, -8), d + Vector2(8, 0), d + Vector2(0, 8), d + Vector2(-8, 0)]), col)
-		Kit.text_c(_odds, f, c + Vector2(12, 36), text, px, T.PAPER)
-		Kit.text_c(_odds, nf, c + Vector2(0, 72), _percent(row), T.scaled(30), T.PAPER_DIM)

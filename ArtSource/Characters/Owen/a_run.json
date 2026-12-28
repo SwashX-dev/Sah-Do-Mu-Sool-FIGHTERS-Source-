@@ -1,0 +1,22 @@
+{
+  "cols": 4,
+  "rows": 4,
+  "cells": [
+    "calib",
+    "run/0",
+    "run/1",
+    "run/2",
+    "run/3",
+    "run/4",
+    "run/5",
+    "jump/0",
+    "jump/1",
+    "jump/2",
+    "jump/3",
+    "fall/0",
+    "fall/1",
+    "land/0",
+    "land/1",
+    "-"
+  ]
+}

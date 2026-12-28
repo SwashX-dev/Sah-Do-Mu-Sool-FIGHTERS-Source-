@@ -28,11 +28,15 @@ func _ready() -> void:
 
 	_list = T.vbox(0)
 	_list.custom_minimum_size.x = 700
-	_entry("Play Online", "Create a room or join a friend with a code.", func() -> void: App.goto(&"online"), true)
+	_entry("Play Online", "Fight with up to six players in a private room.", func() -> void: App.goto(&"online"), true)
 	_entry("Single Player", "Fight the computer on five difficulty levels.", func() -> void: App.goto(&"select", {"mode": "solo", "slots": 1}))
 	_entry("Local Multiplayer", "Two players on this computer.", func() -> void: App.goto(&"select", {"mode": "local", "slots": 2}))
+	_entry("Custom Match", "Set up teams, CPUs and rules for up to six fighters.", func() -> void: App.goto(&"battle", {"mode": "local"}))
 	_entry("Character Collection", "View and equip the characters you own.", func() -> void: App.goto(&"collection"))
 	_entry("Character Crates", "Spend coins on characters and rarities.", func() -> void: App.goto(&"crates"))
+	_entry("Shop", "Try outfits, weapons and styles. Save three sets per fighter.", func() -> void: App.goto(&"shop"))
+	_entry("The Velvet Lounge", "Play blackjack, roulette or high card alone or with friends.", func() -> void: App.goto(&"lounge"))
+	_entry("Tutorial", "Learn the controls through sixteen playable lessons.", func() -> void: App.goto(&"tutorial"))
 	_entry("Training", "Practice against a dummy with your own rules.", func() -> void: App.goto(&"training"))
 	_entry("Statistics", "Your matches, wins and best results.", func() -> void: App.goto(&"stats"))
 	_entry("Settings", "Video, audio, controls and accessibility.", func() -> void: App.goto(&"settings"))
@@ -48,14 +52,16 @@ func _ready() -> void:
 	sc.add_child(pad)
 	sc.offset_left = T.MARGIN_X - 28
 	sc.offset_right = T.MARGIN_X + 760
-	sc.offset_top = 188
-	sc.offset_bottom = -(T.MARGIN_BOTTOM + 64)
+	sc.offset_top = 172
+	sc.offset_bottom = -(T.MARGIN_BOTTOM + (110 if T.text_scale() > 1.1 else 64))
 	add_child(sc)
 
 	_hint = T.label("", &"body", T.PAPER_DIM)
 	_hint.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT)
 	_hint.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	_hint.offset_left = T.MARGIN_X
+	_hint.offset_right = T.MARGIN_X + 1024
+	_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_hint.offset_bottom = -(T.MARGIN_BOTTOM + 10)
 	add_child(_hint)
 
@@ -88,8 +94,7 @@ func _ready() -> void:
 func _entry(text: String, hint_text: String, action: Callable, big: bool = false) -> void:
 	var m := MenuItem.make(text, hint_text, action, big)
 	m.focus_entered.connect(func() -> void: _hint.text = hint_text)
-	if not big:
-		m.custom_minimum_size.y = 70
+	m.set(&"compact", true)
 	_list.add_child(m)
 
 
