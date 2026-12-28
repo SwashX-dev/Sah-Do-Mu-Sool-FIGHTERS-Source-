@@ -697,9 +697,14 @@ func flood() -> void:
 	var before: int = host.create_session().stats.bad_packets
 	for i in 10000:
 		group[1]._link.send_input(junk)
+	# One sender has a bucket of 3,000, refilling at 1,500/s even while
+	# the in-memory link drains. Check that contract on fast and slow hosts.
+	var began := Time.get_ticks_msec()
 	host._process(0.0)
+	var elapsed := Time.get_ticks_msec() - began
+	var allowed := 3000 + floori(1500.0 * elapsed / 1000.0)
 	var taken: int = host.create_session().stats.bad_packets - before
-	check(taken > 0 and taken <= Proto.MAX_PLAYERS * 600, "only part of 10000 junk packets is looked at (%d)" % taken)
+	check(taken > 0 and taken < 10000 and taken <= allowed, "input limit holds (%d accepted, max %d in %d ms)" % [taken, allowed, elapsed])
 	check(await play([host, group[1], group[2]], 90), "the match goes on")
 	check(group.all(func(net: Node) -> bool: return net.create_session().stats.desyncs == 0 and net.create_session().stats.max_rollback <= net.Rollback.MAX_ROLLBACK), "without a desync and within ten ticks of rollback")
 	await close_all()
