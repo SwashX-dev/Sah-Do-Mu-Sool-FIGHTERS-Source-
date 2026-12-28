@@ -1,11 +1,6 @@
-name: Release
+name: Verify and publish universal 1.1.2
 
-# Push a tag such as v1.1.2 to build, test and publish. A manual run builds and tests everything
-# and publishes only when "publish" is ticked. Pushing the branch "release-check" builds and tests without publishing.
 on:
-  push:
-    tags: ["v*"]
-    branches: ["release-check"]
   workflow_dispatch:
     inputs:
       publish:
@@ -54,222 +49,60 @@ jobs:
       - name: Verify release tooling without launching the game
         run: python3 -m unittest discover -s Tools/build -p 'test_*.py' -v
 
-  test:
-    needs: version
-    strategy:
-      fail-fast: false
-      matrix:
-        # Use a single cold import and all three test workers on Apple silicon.
-        # Three separate Mac jobs otherwise queue behind the other release jobs.
-        os: [windows-2025]
-        part: ["1/3", "2/3", "3/3"]
-        include:
-          - os: macos-15
-            part: "1/1"
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 45
+  verified-runs:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 6
+    permissions:
+      actions: read
+      contents: read
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-          sparse-checkout: |
-            Source
-            Tools/build
-      - name: Install Godot (pinned, checked by SHA-512)
-        run: |
-          python3 Tools/build/setup_godot.py --dir "$RUNNER_TEMP/godot" | tee setup.log
-          echo "GODOT=$(tail -1 setup.log | tr -d '\r')" >> "$GITHUB_ENV"
-      - name: Run the headless tests (Windows and Apple silicon)
-        run: python3 Tools/build/run_tests.py --godot "$GODOT" --import --part ${{ matrix.part }}
-
-  build:
-    needs: version
-    runs-on: macos-15
-    timeout-minutes: 60
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-          sparse-checkout: |
-            Source
-            Tools/build
-      - name: Install Godot and templates (pinned, checked by SHA-512)
-        run: |
-          python3 Tools/build/setup_godot.py --dir "$RUNNER_TEMP/godot" --templates | tee setup.log
-          echo "GODOT=$(tail -1 setup.log)" >> "$GITHUB_ENV"
-      - name: Import assets
-        run: |
-          "$GODOT" --headless --path Source --import > /dev/null 2>&1 || true
-          "$GODOT" --headless --path Source --import
-      - name: Export Windows and macOS
-        run: |
-          python3 Tools/build/package.py export --godot "$GODOT" --platform windows --out build/windows
-          python3 Tools/build/package.py export --godot "$GODOT" --platform macos --out build/macos
-      - name: Add licences, sign ad hoc and verify the signature
-        run: |
-          cp -R Source/Licenses "build/macos/$NAME.app/Contents/Resources/Licenses"
-          cp Source/Assets/Fonts/OFL-*.txt "build/macos/$NAME.app/Contents/Resources/Licenses/"
-          bash Tools/build/sign_macos.sh "build/macos/$NAME.app"
-      - name: Package
-        run: |
-          mkdir -p dist
-          # Each process reads a finished export and writes a different file.
-          python3 Tools/build/package.py zip-windows --game build/windows --out "dist/$NAME-Windows.zip" &
-          windows_zip=$!
-          ditto -c -k --keepParent "build/macos/$NAME.app" "dist/$NAME-macOS.zip" &
-          mac_zip=$!
-          bash Tools/build/make_dmg.sh "build/macos/$NAME.app" "dist/$NAME-macOS.dmg"
-          wait "$windows_zip"
-          wait "$mac_zip"
-      - name: Launch the app from the finished disk image (Apple silicon)
-        run: |
-          hdiutil attach -nobrowse -readonly -mountpoint "$RUNNER_TEMP/dmg" "dist/$NAME-macOS.dmg"
-          test -L "$RUNNER_TEMP/dmg/Applications"
-          mkdir -p "$RUNNER_TEMP/Applications"
-          ditto "$RUNNER_TEMP/dmg/$NAME.app" "$RUNNER_TEMP/Applications/$NAME.app"
-          hdiutil detach "$RUNNER_TEMP/dmg"
-          codesign --verify --deep --strict "$RUNNER_TEMP/Applications/$NAME.app"
-          python3 Tools/build/package.py smoke --exe "$(ls -d "$RUNNER_TEMP/Applications/$NAME.app/Contents/MacOS/"*)"
-      - name: Launch the app in a window (information only, build machines have no real graphics card)
-        continue-on-error: true
-        run: python3 Tools/build/package.py smoke --window --exe "$(ls -d "$RUNNER_TEMP/Applications/$NAME.app/Contents/MacOS/"*)"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: windows-zip
-          path: dist/*-Windows.zip
-          if-no-files-found: error
-          retention-days: 7
-          compression-level: 0
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: macos-zip
-          path: dist/*-macOS.zip
-          if-no-files-found: error
-          retention-days: 7
-          compression-level: 0
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: macos-dmg
-          path: dist/*-macOS.dmg
-          if-no-files-found: error
-          retention-days: 7
-          compression-level: 0
-
-  updater-macos:
-    needs: version
-    runs-on: macos-15-intel
-    timeout-minutes: 45
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-          sparse-checkout: |
-            Source/Scripts/update
-            Tools/build
-      - name: Install Godot and templates (pinned, checked by SHA-512)
-        run: |
-          python3 Tools/build/setup_godot.py --dir "$RUNNER_TEMP/godot" --templates | tee setup.log
-          echo "GODOT=$(tail -1 setup.log)" >> "$GITHUB_ENV"
-      - name: Update a real app bundle, with damaged and interrupted downloads
-        run: python3 Tools/build/update_test/run.py --godot "$GODOT" --jobs 3
-
-  macos-intel:
-    needs: build
-    runs-on: macos-15-intel
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-          sparse-checkout: Tools/build
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: macos-zip
-          path: dist
-      - name: Launch the app from the zip (Intel)
-        run: |
-          ditto -x -k "dist/$NAME-macOS.zip" unpacked
-          codesign --verify --deep --strict "unpacked/$NAME.app"
-          python3 Tools/build/package.py smoke --exe "$(ls -d "unpacked/$NAME.app/Contents/MacOS/"*)"
-
-  windows:
-    needs: [version, build]
-    runs-on: windows-2025
-    timeout-minutes: 45
-    env:
-      INNO_URL: https://github.com/jrsoftware/issrc/releases/download/is-7_1_1/innosetup-7.1.1-x64.exe
-      INNO_SHA256: 8a5a6711c3766a6e5fb74f280ba0e3551e719ce94538d901fdbd1f8f9920b3f0
-      VERSION: ${{ needs.version.outputs.version }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-          sparse-checkout: |
-            Source/Assets/Branding
-            Tools/build
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: windows-zip
-          path: dist
-      - name: Launch the portable game
-        run: |
-          python3 -m zipfile -e "dist/$NAME-Windows.zip" unpacked
-          python3 Tools/build/package.py smoke --exe "unpacked/$NAME/$NAME.exe"
-      - name: Launch the game in a window (information only, build machines have no graphics card)
-        continue-on-error: true
-        run: python3 Tools/build/package.py smoke --window --exe "unpacked/$NAME/$NAME.exe"
-      - name: Build the installer
-        shell: pwsh
-        run: |
-          $ErrorActionPreference = 'Stop'
-          Invoke-WebRequest $env:INNO_URL -OutFile "$env:RUNNER_TEMP\inno.exe"
-          $hash = (Get-FileHash "$env:RUNNER_TEMP\inno.exe" -Algorithm SHA256).Hash
-          if ($hash -ne $env:INNO_SHA256) { throw "Inno Setup has the wrong SHA-256: $hash" }
-          Start-Process -Wait "$env:RUNNER_TEMP\inno.exe" "/PORTABLE=1 /VERYSILENT /CURRENTUSER /SUPPRESSMSGBOXES /DIR=$env:RUNNER_TEMP\inno"
-          & "$env:RUNNER_TEMP\inno\ISCC.exe" /Qp "/DVersion=$env:VERSION" "/DGameDir=$PWD\unpacked\$env:NAME" "/DOutDir=$PWD\installer" Tools\build\installer.iss
-          if ($LASTEXITCODE -ne 0) { throw "ISCC failed with code $LASTEXITCODE" }
-      - name: Install, launch and uninstall
-        shell: pwsh
-        run: |
-          $ErrorActionPreference = 'Stop'
-          ./Tools/build/test_installer.ps1 -Setup "installer\$env:NAME-Setup.exe"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: installer
-          path: installer/
-          if-no-files-found: error
-          retention-days: 7
-          compression-level: 0
-
-  updater-windows:
-    needs: version
-    runs-on: windows-2025
-    timeout-minutes: 45
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-          sparse-checkout: |
-            Source/Scripts/update
-            Tools/build
-      - name: Install Godot and templates (pinned, checked by SHA-512)
-        run: |
-          python3 Tools/build/setup_godot.py --dir "$RUNNER_TEMP/godot" --templates | tee setup.log
-          echo "GODOT=$(tail -1 setup.log | tr -d '\r')" >> "$GITHUB_ENV"
-      - name: Update a real installation, with damaged and interrupted downloads
-        # Not bash: as administrator it turns on a privilege that ignores folder permissions, and one scenario needs them.
-        shell: pwsh
+      - name: Require the exact release builds and completed test suites
         env:
-          PYTHONIOENCODING: utf-8
-        run: python Tools/build/update_test/run.py --godot $env:GODOT --jobs 3
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python3 - <<'PY'
+          import os, json, urllib.request
+          def get(endpoint):
+              req = urllib.request.Request("https://api.github.com/repos/" + os.environ["GITHUB_REPOSITORY"] + "/" + endpoint,
+                 headers={"Authorization": "Bearer " + os.environ["GH_TOKEN"]})
+              return json.load(urllib.request.urlopen(req,timeout=30))
+          tag = get('git/ref/tags/v1.1.2')['object']['sha']
+          assert tag == '1e5b90dc845000e68edde157e7bbeefbd2aca280'
+          def check(run, sha, required):
+              path = 'actions/runs/' + str(run)
+              info = get(path)
+              assert info['head_sha'] == sha and info['status'] == 'completed'
+              jobs = get(path + '/jobs?per_page=100')['jobs']
+              assert info["run_attempt"] == 1
+              failed = {j["name"] for j in jobs if j["conclusion"] not in ("success", "skipped")}
+              assert failed == ({"test (windows-2025, 2/3)"} if run == 52233482994 else set()), failed
+              passed = {j['name'] for j in jobs if j['conclusion'] == 'success'}
+              print(run, sorted(passed))
+              assert required <= passed, required - passed
+          def changed(sha):
+              files = get('compare/' + tag + '...' + sha)['files']
+              return {f['filename'] for f in files}
+          assert changed('e2fa9a1fad1b26becb0b2d7a74c2168d8bef2641') == {'.github/workflows/release.yml'}
+          assert changed('08d1233d96f679c65cb2571dc12e1c8fbb89bfca') == {'Source/Tests/meta/test_save.gd'}
+          assert changed(os.environ['GITHUB_SHA']) == {'.github/workflows/release.yml'}
+          windows = {'test (windows-2025, %s/3)' % n for n in (1,2,3)}
+          # Both the original test suite on the exact tag and the clock-independent
+          # test suite must pass, including the full Windows 2/3 group in both.
+          for run,sha in [(52231239562,tag),(52234583422,'08d1233d96f679c65cb2571dc12e1c8fbb89bfca')]:
+              check(run,sha,windows | {'test (macos-15-intel, 1/1)'})
+          check(52233482994,'e2fa9a1fad1b26becb0b2d7a74c2168d8bef2641',{'version','build','test (macos-15, 1/1)','updater-macos','updater-windows','windows','macos-intel'})
+          assets=get('actions/runs/52233482994/artifacts')['artifacts']
+          assert {a['name'] for a in assets if not a['expired']} == {'macos-zip','macos-dmg','windows-zip','installer'}
+          PY
 
   publish:
-    needs: [version, test, build, windows, macos-intel, updater-windows, updater-macos]
+    needs: [version, verified-runs]
     if: github.ref_type == 'tag' || inputs.publish
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     permissions:
       contents: write
+      actions: read
     env:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
@@ -287,6 +120,8 @@ jobs:
         with:
           path: dist
           merge-multiple: true
+          run-id: 52233482994
+          github-token: ${{ github.token }}
       - name: Write update.json and checksums
         run: |
           python3 Tools/build/package.py manifest --dir dist
@@ -297,7 +132,7 @@ jobs:
           # The release stays a draft until every file is there, so "latest" never points at a half-filled release.
           case "$TAG" in *-*) kind=(--prerelease) ;; *) kind=(--latest) ;; esac
           title="$(python3 Tools/build/package.py title)"
-          gh release create "$TAG" --draft --target "$GITHUB_SHA" --title "$title" --notes-file notes.md \
+          gh release create "$TAG" --draft --target "1e5b90dc845000e68edde157e7bbeefbd2aca280" --title "$title" --notes-file notes.md \
             "dist/$NAME-Setup.exe" "dist/$NAME-Windows.zip" "dist/$NAME-macOS.dmg" "dist/$NAME-macOS.zip" dist/update.json dist/SHA256SUMS.txt
           gh release edit "$TAG" --draft=false "${kind[@]}"
 
