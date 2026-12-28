@@ -109,7 +109,10 @@ func advance(local_inputs: PackedInt32Array) -> int:
 		_watch()
 	elif reason == "" and outcome == 0 and sim.S[C.H.PHASE] == C.Ph.GAME_SET and value(0, C.F.STOCKS) <= 0:
 		# The last side standing ends the match inside the simulation, before the referee sees it.
-		reason = "stocks"
+		if _score_reached():
+			outcome = 1
+		else:
+			reason = "stocks"
 	_events.append_array(sim.events)
 	return 1
 
@@ -201,6 +204,13 @@ static func marker_route(arena: Dictionary, count: int) -> Array[Vector2]:
 
 
 # ---------------------------------------------------------------- referee
+## A score attack continues for a personal best, but losing the last stock
+## cannot take away a qualifying score. Other mission types require survival.
+func _score_reached() -> bool:
+	return to_the_bell and goal() > 0 and amount() >= goal()
+
+
+
 func _watch() -> void:
 	_opening = maxi(0, _opening - 1)
 	for e: Array in sim.events:
@@ -218,7 +228,10 @@ func _watch() -> void:
 		return
 	# Out of stocks loses at once. In a team battle the partner may still win it.
 	if value(0, C.F.STOCKS) <= 0 and allies.is_empty() and heroes == 1 or value(0, C.F.STOCKS) <= 0 and protect:
-		_lose("stocks")
+		if _score_reached():
+			_decide(true)
+		else:
+			_lose("stocks")
 		return
 	if protect:
 		for i in allies:

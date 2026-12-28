@@ -10,6 +10,8 @@ const Arrows = preload("res://Scripts/sim/arrows.gd")
 const Brain = preload("res://Scripts/ai/ai_brain.gd")
 const Moves = preload("res://Scripts/ai/ai_moves.gd")
 const Runner = preload("res://Tests/ai/arena_runner.gd")
+const StorySetup = preload("res://Scripts/story/story_setup.gd")
+const Custom = preload("res://Scripts/story/custom_fighter.gd")
 const H: int = C.H.SIZE
 const F: int = C.F.SIZE
 const SUB: int = C.SUB
@@ -33,19 +35,32 @@ func run() -> void:
 	await process_frame
 	content = root.get_node("/root/Content")
 	var all := {"books": _books, "buttons": _buttons, "bow": _bow_flight, "archer": _archer, "arrows": _arrow_defence,
-		"cast": _borrowed_ultimates, "answer": _answers, "pursuit": _pursuit, "rarities": _rarities, "custom": _custom, "matches": _matches}
+		"cast": _borrowed_ultimates, "answer": _answers, "pursuit": _pursuit, "survival": _survival,
+		"rarities": _rarities, "custom": _custom, "matches": _matches}
 	for id: String in NEW:
 		all["style_" + id] = _style.bind(id)
 	var wanted := PackedStringArray(all.keys())
 	for arg: String in OS.get_cmdline_user_args():
 		if arg.begins_with("--part="):
 			wanted = arg.trim_prefix("--part=").split(",")
+	# Custom fighter validation looks up Content through the scene tree.
+	# A mutex protects the loadout cache, but only the main thread can do that lookup.
+	var main := PackedInt32Array()
+	var workers := PackedInt32Array()
 	for name: String in wanted:
+		if name in ["custom", "survival"]:
+			main.append(_sections.size())
+		else:
+			workers.append(_sections.size())
 		_sections.append(all[name])
 		_names.append(name)
 		_reports.append(PackedStringArray())
-	var group := WorkerThreadPool.add_group_task(_run_section, _sections.size(), 2)
-	WorkerThreadPool.wait_for_group_task_completion(group)
+	for i: int in main:
+		_run_section(i)
+	if not workers.is_empty():
+		var work := func(i: int) -> void: _run_section(workers[i])
+		var group := WorkerThreadPool.add_group_task(work, workers.size(), 2)
+		WorkerThreadPool.wait_for_group_task_completion(group)
 	var failed := 0
 	for lines: PackedStringArray in _reports:
 		for line: String in lines:
@@ -497,13 +512,13 @@ func _answers(out: PackedStringArray) -> void:
 func _pursuit(out: PackedStringArray) -> void:
 	for arena: String in ["reeds", "caldera"]:
 		for match_seed: int in [11, 48]:
-			for staged: bool in [false, true]:
-				var sim := make(["noel", "mastergeorge"], [], {"weapons": false, "seed": match_seed, "no_george": 0}, {}, arena)
+			for start: String in ["spawn", "platform", "unarmed"]:
+				var sim := make(["noel", "mastergeorge"], [], {"weapons": start != "unarmed", "seed": match_seed, "no_george": 0}, {}, arena)
 				var cpu := brain(1, "expert", match_seed + 7919) # MatchView's slot seed
-				if staged and arena == "reeds":
+				if start != "spawn" and arena == "reeds":
 					place(sim, 0, -700)
 					place(sim, 1, 455, -260)
-				elif staged:
+				elif start != "spawn":
 					place(sim, 0, 0, -335)
 					place(sim, 1, 302)
 				var first := -1
@@ -516,7 +531,68 @@ func _pursuit(out: PackedStringArray) -> void:
 						if at(sim, 0, C.F.STOCKS) == 2:
 							again = t
 							break
-				check(out, first >= 0 and again > first, "Master George reaches the idle student before and after respawn on %s (%s, seed %d, ticks %d and %d)" % [arena, "platform" if staged else "spawn", match_seed, first, again])
+				check(out, first >= 0 and again > first, "Master George reaches the idle student before and after respawn on %s (%s, seed %d, ticks %d and %d)" % [arena, start, match_seed, first, again])
+
+
+## A student who stays on one rim and blocks at the last moment keeps the trial
+## going long enough to exercise the next weapon spawn and expiring equipment.
+func _survival(out: PackedStringArray) -> void:
+	var stats := {}
+	for i: int in Custom.STATS.size():
+		stats[Custom.STATS[i]] = int("41256555155"[i])
+	var build := Custom.validated({"base": "mason", "name": "Student", "moveset": "kyle", "ultimate": "isaiah",
+		"height_cm": 160, "look": {"build": "lean"}, "gear": {}, "stats": stats})
+	if build.is_empty():
+		check(out, false, "survival student build is valid")
+		return
+	var mission := {"kind": "survive", "opponents": ["mastergeorge"], "arena": "caldera", "goal": 180,
+		"boss": true, "chapter": 3, "weapons": true, "stocks": 3}
+	for match_seed: int in [953397618, 368432424, 1048757557, 1282006081]:
+		var cfg := StorySetup.config(content, mission, [StorySetup.student(build)], "expert", 0, match_seed)
+		var sim := Sim.new()
+		sim.setup(cfg, loads_for(cfg), content.call("arena", "caldera"))
+		var cpu := brain(1, "expert", match_seed + 7919)
+		var student := brain(0, "nightmare", 22 if match_seed == 368432424 else 21)
+		var now := 0
+		var last := 0
+		var longest := 0
+		for tick: int in 180 * C.TICK_RATE + Sim.COUNTDOWN_TICKS:
+			var input := _guard_rim(sim, student.think(sim))
+			sim.step(PackedInt32Array([input, cpu.think(sim)]))
+			if sim.S[C.H.PHASE] != C.Ph.FIGHT:
+				continue
+			now += 1
+			for e: Array in sim.events:
+				if e[1] == 1 and e[0] in [C.Ev.SWING, C.Ev.GRAB, C.Ev.ULTIMATE]:
+					last = now
+			longest = maxi(longest, now - last)
+		check(out, last > 0 and longest < 15 * C.TICK_RATE, "Master George stays engaged on Caldera (seed %d, last attack %d, longest pause %d ticks)" % [match_seed, last, longest])
+
+
+func _guard_rim(sim: Sim, fallback: int) -> int:
+	if sim.S[C.H.PHASE] != C.Ph.FIGHT or not at(sim, 0, C.F.GROUNDED):
+		return fallback
+	var x := at(sim, 0, C.F.X) / SUB
+	var y := at(sim, 0, C.F.Y) / SUB
+	var gap := absi(x - at(sim, 1, C.F.X) / SUB)
+	var enemy := at(sim, 1, C.F.STATE)
+	if at(sim, 0, C.F.STATE) == C.St.BLOCKSTUN:
+		return 0
+	if at(sim, 1, C.F.ULT_STAGE):
+		var age := at(sim, 1, C.F.ULT_AGE) - gap / 64
+		return C.IN_BLOCK if age >= 58 and age <= 64 else 0
+	if enemy == C.St.GRAB_TRY and gap < 175:
+		return C.IN_DODGE if at(sim, 0, C.F.STATE) != C.St.SPOTDODGE else 0
+	if enemy == C.St.ATTACK and gap <= 310 and absi(at(sim, 1, C.F.Y) / SUB - y) < 330 and not at(sim, 1, C.F.HIT_MASK) & 1:
+		var mt := at(sim, 1, C.F.MOVE_T)
+		for h: Dictionary in sim.move_def(1).hits:
+			if h.to >= mt and h.from <= mt + 2:
+				return C.IN_BLOCK
+	if y == 0 and absi(x) > 518:
+		return C.IN_RIGHT if x < 0 else C.IN_LEFT
+	if y == 0 and absi(x) < 310:
+		return C.IN_LEFT if x < 0 else C.IN_RIGHT
+	return 0
 
 
 # ---------------------------------------------------------------- temperament

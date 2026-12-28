@@ -25,6 +25,9 @@ func _initialize() -> void:
 
 
 func _run() -> void:
+	# Drive the capture with the fixture alone. A connected controller must
+	# not activate the focused button while a screenshot is settling.
+	root.set_disable_input(true)
 	await process_frame
 	var text_scale := 1.0
 	var part := Vector2i(1, 1) ## run every nth screen, so several windows can share the work
@@ -141,7 +144,7 @@ func _open(s: String) -> void:
 		"menu":
 			await _app.goto(&"menu")
 			var strip: Control = _app.get("screen").get("_tabs")
-			strip.call("select", ["menu", "menu_collection", "menu_more"].find(s), true)
+			strip.call("select", {"menu": 0, "menu_collection": 2, "menu_more": 3}[s], true)
 		"settings":
 			await _app.goto(&"settings", {"tab": parts[1] if s != "settings_test" else "controls"})
 			if s == "settings_test":
@@ -155,10 +158,14 @@ func _open(s: String) -> void:
 				sel.call("_join", "pad0")
 			elif s != "select_fighters":
 				for i in 2:
+					sel.call("_point", i, sel.get("_roster").ids.find(["kyle", "isaiah"][i]))
 					for step in 2:
 						if int(sel.get("players")[i]["state"]) < 3:
 							sel.call("_command", i, "accept")
 				await create_timer(1.0).timeout
+				if not is_instance_valid(sel) or _app.get("screen") != sel or int(sel.get("step")) != 1:
+					_fail(s, "selection did not reach the arena picker")
+					return
 				if s == "select_arena_page":
 					for i in 2:
 						sel.get("_setup").call("command", "page_next")
@@ -202,6 +209,8 @@ func _open(s: String) -> void:
 		"results":
 			await _app.goto(&"results", {"result": _result(6 if s == "results_six" else 2), "award": {"coins": 300, "base": 100, "daily_bonus": 200, "won": true, "paid": true, "reason": "win", "balance": 1750}, "cfg": {"mode": "solo"}, "online": false})
 			await _settle(2.0)
+			if _app.get("current") != &"results":
+				_fail(s, "left the results screen during capture")
 		"online":
 			await _app.goto(&"online", {"code": "K7M"} if s == "online_join" else {})
 			var scr: Control = _app.get("screen")

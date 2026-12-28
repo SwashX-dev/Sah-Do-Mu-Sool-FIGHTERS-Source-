@@ -96,12 +96,19 @@ func check_modes() -> void:
 		var won: bool = game._outcome.get("won") == true
 		t.check(game._mode == game.Mode.RESULT and not game._unsaved and after["attempts"] == before + 1, "%s: a real fight is played out and saved (%s, %d s, %d%%)" % [id, "won" if won else "lost", seconds, int(game._outcome["dealt"]) / 10])
 		if id == "damage":
-			t.check(won == (int(game._outcome["dealt"]) >= 1500) and seconds >= 90 or game.session.reason == "stocks", "damage: the clock runs on for the record")
+			t.check(won == (int(game._outcome["dealt"]) >= 1500) and (seconds >= 90 or game.session.value(0, C.F.STOCKS) == 0), "damage: the clock runs on for the record")
+			for dealt: int in [1499, 1500, 3340]:
+				game.enter(args)
+				var round_session: RefCounted = game.session
+				round_session.put(0, C.F.STOCKS, 1)
+				round_session.put(0, C.F.DMG_DEALT, dealt)
+				await drive(false, true)
+				t.check(round_session.value(0, C.F.STOCKS) == 0 and game._outcome.won == (dealt >= 1500), "damage: final stock resolves the score at %d tenths" % dealt)
 	t.check(not save.owns(MASTER) and save.owned_rarities(MASTER).is_empty(), "no challenge hands out Master George")
 
 
 ## The student fights like a strong player, or stands still.
-func drive(fights: bool) -> int:
+func drive(fights: bool, last_stock := false) -> int:
 	var view: Node = game.view
 	view.set_physics_process(false)
 	view.set_process(false)
@@ -117,6 +124,10 @@ func drive(fights: bool) -> int:
 		return out
 	var ticks := 0
 	while not view._done and ticks < 60 * 520:
+		if last_stock and view.sim.S[C.H.PHASE] == C.Ph.FIGHT:
+			game.session.put(0, C.F.Y, 4000 * C.SUB)
+			game.session.put(0, C.F.GROUNDED, 0)
+			last_stock = false
 		view._physics_process(1.0 / 60.0)
 		ticks += 1
 	await process_frame

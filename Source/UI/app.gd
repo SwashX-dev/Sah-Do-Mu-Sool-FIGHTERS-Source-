@@ -314,6 +314,9 @@ func _change(id: StringName, args: Dictionary, going_back: bool) -> void:
 	screen_changed.emit(id)
 	await get_tree().process_frame
 	_busy = false
+	# A fighter link from Collection must win over the last focused mastery row.
+	if id == &"mastery" and args.has("char"):
+		_focus_memory.erase(id)
 	_restore_focus()
 	if first:
 		_wipe.visible = false

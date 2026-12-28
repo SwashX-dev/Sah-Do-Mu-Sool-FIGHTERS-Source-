@@ -13,16 +13,16 @@ git tag v1.0.1
 git push origin v1.0.1
 ```
 
-The Release workflow does the rest. You can also run it by hand from the Actions tab. With **publish** unticked it only builds and tests. The default Mac build uses Intel to produce a universal app. The tests and the launch check on Apple silicon still need one, and nothing is published without them.
+The Release workflow does the rest. You can also run it by hand from the Actions tab. With **publish** unticked it only builds and tests. The default Mac build uses Intel to produce a universal app. Choose `macos-26` as **mac_runner** to require Apple silicon for the full suite and DMG launch. On push builds a separate Apple silicon workflow also checks the exact DMG and source revision after a successful Release run. That follow-up depends on runner availability and is outside the publish gate.
 
 ## What the workflow checks before it publishes
 
 - The tag matches the project version and the commit being built, the changelog has a section for it, and the patch notes in the game are published.
 - Godot, its templates and Inno Setup match pinned checksums.
-- The headless tests pass on Windows and macOS, in three parallel Windows jobs and two macOS jobs, except those listed as skipped in `Tools/build/tests.json`. Run those by hand before a release: `python Tools/build/run_tests.py --godot <godot> --all`.
+- The headless tests pass on Windows and macOS, in three parallel Windows jobs and one macOS job, except those listed as skipped in `Tools/build/tests.json`. Run those by hand before a release: `python Tools/build/run_tests.py --godot <godot> --all`.
 - Every file and the game data inside are smaller than 2 GiB, see [Building](BUILDING.md#size-limits).
-- The Mac app has the right name and version, the text for the microphone question and the right to use it.
-- The app is signed ad hoc, passes `codesign --verify --deep --strict`, and passes its self-check when copied out of the finished disk image on Apple silicon, and out of the zip on Intel.
+- Both packaged downloads contain Intel and Apple silicon code in the game executable and WebRTC framework. The Mac app has the right name and version, the text for the microphone question and the right to use it.
+- The app is signed ad hoc, passes `codesign --verify --deep --strict`, and passes its self-check when copied out of the finished disk image on the chosen Mac architecture, and out of the zip on Intel.
 - The portable Windows game and the installed Windows game pass the self-check, and the uninstaller removes the game.
 - The updater updates a real test game on both systems, and keeps the old version after damaged, interrupted and wrong downloads.
 

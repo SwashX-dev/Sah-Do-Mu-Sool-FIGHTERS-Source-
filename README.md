@@ -64,6 +64,11 @@ Switch tabs with **Q / E**, the **left and right arrows**, or the controller **s
 
 [Legacy guide, character stats and verification notes](Documentation/LEGACY.md)
 
+<p align="center">
+  <a href="Documentation/screenshots/legacy_weapons.jpg"><img src="Documentation/screenshots/legacy_weapons.jpg" width="48%" alt="Short staffs, twin fans and paired swords in motion"></a>
+  <a href="Documentation/screenshots/grandmaster.jpg"><img src="Documentation/screenshots/grandmaster.jpg" width="48%" alt="Master George's Grandmaster reveal staged in a test profile"></a>
+</p>
+
 Open **Play → Story Mode** to begin your first day at the dojo. Pick a sparring partner, learn the ropes and fight for a place in the championship. The three chapters include **45 missions**, from team defenses and recovery drills to an instructor gauntlet. Replay missions to improve your stars.
 
 - **Dojo** houses the walkable hall, Grandmaster Trial, tutorial, training and fighter mastery.

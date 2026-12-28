@@ -6,7 +6,16 @@ Choose **Play → Story Mode** to start **The New Student**. Open **My Fighter**
 
 **The Rivalry** and **The Dojo Championship** follow, for 45 missions across three chapters. Read the objective before each encounter. A knock-out alone won't finish a recovery drill. Continue Story finds the first uncleared mission. Clear a mission for one star, keep every stock for a second, and meet the optional condition for the third. Replays keep your best score. Coins pay out on the first clear only.
 
-Visit the walkable dojo for extra challenges. The separate Grandmaster Trial lets you face Master George without owning him.
+Visit the walkable dojo for ten extra challenges. The separate Grandmaster Trial lets you face Master George without owning him.
+
+| Trial | How to win |
+| --- | --- |
+| Hold Your Ground | Survive three minutes on Caldera. |
+| Leave a Mark | Deal at least 150% damage within 90 seconds. A qualifying score counts even if you lose your last stock. Keep fighting to raise your record. |
+| Defeat the Grandmaster | Take all three stocks on Nightmare. |
+| Two Against the Master | Bring a local partner or let the CPU take the second seat. Defeat Master George together. |
+
+The six trial badges pay a total of 20,500 coins once. Winning a trial does not unlock Master George.
 
 ## Fighter attributes
 
@@ -52,11 +61,15 @@ Equipment determines the weapon you draw at a compatible pickup. The table lists
 | Traditional Short Bow | 50 | 100% | 100% |
 | Traditional Longbow | 52 | 100% | 100% |
 
+![Jonathan draws two short staffs, Anne Marie opens her fans and Kaden pulls two short swords from the ground](screenshots/legacy_weapons.jpg)
+
 ## Crates and mastery
 
 [Full odds, prices and equipment](COSMETICS.md) lists the ordinary rarity tables. The seven additional tiers divide the existing probability bands. The untokened Transcendent probability stays the same as in 1.1.2. Master George has an independent **1 in 10,000** chance in each eligible crate, including a guaranteed or pity opening. He is always Grandmaster. The SWAT crate excludes him. Tokens cannot target him.
 
 All 15 fighters have 25 mastery levels and six cosmetic rewards each. Daily Reward grants 1,000 coins once per UTC day according to your device clock.
+
+![Grandmaster reveal staged in an isolated test profile at 150% text size](screenshots/grandmaster.jpg)
 
 ## Voice, messages and online rooms
 
@@ -69,3 +82,15 @@ Choose music under **Settings → Audio**. [The soundtrack guide](../Source/Audi
 ## Verification and saves
 
 The first save migration keeps a copy named `profile.sav.pre-2.0.0`. The test projects use temporary profiles. The [release procedure](RELEASING.md) covers the updater, installers and platform checks. Automated campaign runs use simulated controls and omit reading time. No human playtime estimate has been verified. The isolated voice checks use synthetic input and local WebRTC peers. They do not establish microphone quality or internet performance.
+
+
+### Campaign playthrough
+
+A saved custom fighter cleared all 45 missions in order on Casual in a Windows test project. The controller supplied ordinary game inputs. The 78 rounds included 27 follow-up stages and six extra gauntlet opponents. The run earned 116 of 135 stars and 14,430 coins. The ten dojo challenges paid another 4,350. Separate replays covered both final victories, retrying a stage and restarting a gauntlet.
+
+| Measured in the simulation at 60 ticks per second | Active combat | Including countdowns and finishes |
+| --- | ---: | ---: |
+| Three chapters on Casual | 34m 39s | 41m 48s |
+| Ten dojo challenges on Casual | 6m 05s | 7m 11s |
+
+The automated controller skipped reading and menu time and cleared the campaign on its first attempts. These measurements describe one development run. Timing varies with the fighter, difficulty, tactics and retries. The [playthrough test](../Source/Tests/audit200/test_journey.gd) records the tick counts and checks progress after reloading.

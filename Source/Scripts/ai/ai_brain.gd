@@ -1908,7 +1908,11 @@ func _weapon() -> int:
 		return _mind_edge(_toward(x) | run, x)
 	# Brake before crossing a narrow platform. Only drop through when there
 	# is another surface below and the item is below that first platform.
-	var bits := _safe_drift(_toward(x - _vx * 7 / SUB)) if distance > 16 or absi(_vx) > 2 * SUB else 0
+	var bits := 0
+	if _calm > 0 and py < 0:
+		bits = _safe_drift(_land_at(x))
+	elif distance > 16 or absi(_vx) > 2 * SUB:
+		bits = _safe_drift(_toward(x - _vx * 7 / SUB))
 	if _tick < _hold_jump_until:
 		return bits | JUMP
 	if rise > 100 and distance < 200 and _vy > -2 * SUB and _s[_b + JUMPS] > 0 and _tick >= _next_jump:
@@ -2217,10 +2221,6 @@ func _can_cross(edge: int, dir: int) -> bool:
 ## fell short, and the usual air or recovery play takes over.
 func _leap() -> int:
 	var bits := RIGHT if _cross > 0 else LEFT
-	# A platform over the gap may itself be the destination. Start braking on the way up.
-	if _calm > 0 and _foe_slot >= 0 and _oground and _oy < _cross_y and _d[_ob + PLATFORM] >= 0:
-		_cross = 0
-		return 0
 	if _tick < _hold_jump_until:
 		return bits | JUMP
 	if _y > _cross_y + 30 or (_vy >= 0 and not _is_off()):
@@ -2237,7 +2237,12 @@ func _change_height(target_x: int, rise: int) -> int:
 	if rise > 0:
 		var gap := absi(target_x - _x)
 		if gap > 170:
-			return _mind_edge(_toward(target_x), target_x)
+			var bits := _mind_edge(_toward(target_x), target_x)
+			# When the destination is a platform over the gap, let the normal
+			# air controls aim for it instead of forcing a leap to the far rim.
+			if _calm > 0 and bits & JUMP and _floor_below(target_x, _y - rise) == _y - rise:
+				_cross = 0
+			return bits
 		if _tick < _next_jump or _me.jump_height + _me.djump_height < rise - 40:
 			return 0
 		_next_jump = _tick + 20 + _rand(int(_k["think"]) / 2)
@@ -2295,11 +2300,8 @@ func _in_air(st: int) -> int:
 		_plan()
 	if absi(_ox - _x) > 26:
 		bits = _toward(_ox) if _mode != Mode.RETREAT and not (_mode == Mode.KITE and absi(_ox - _x) < _kit.shot_spot / 2) else (LEFT if _ox > _x else RIGHT)
-	# At high speed a jump can carry us right over a narrow platform. Steer for the
-	# landing point using the distance needed to brake with the fighter's air control.
 	if _calm > 0 and _oground and _d[_ob + PLATFORM] >= 0 and not _chasing and _mode not in [Mode.KITE, Mode.RETREAT]:
-		var stop := _x + _vx * absi(_vx) / (2 * maxi(1, _me.air_accel) * SUB)
-		bits = 0 if absi(stop - _ox) < 12 else (RIGHT if stop < _ox else LEFT)
+		bits = _land_at(_ox)
 	bits = _safe_drift(bits)
 	# A second jump to reach someone higher up.
 	if hold == 0 and _vy > -2 * SUB and _oy < _y - 110 and absi(_ox - _x) < 210 and _s[_b + JUMPS] > 0 and _tick >= _next_jump and not _chasing:
@@ -2315,6 +2317,13 @@ func _in_air(st: int) -> int:
 		if _oy > _y + 90 and land < 9000 and _oy > land + 40 and absi(_ox - _x) < 260 and not _chasing:
 			bits |= DOWN
 	return bits | hold
+
+
+## Steer for a landing using the distance needed to brake. At high speed that
+## can be half a platform, long before the fighter is directly above the goal.
+func _land_at(x: int) -> int:
+	var stop := _x + _vx * absi(_vx) / (2 * maxi(1, _me.air_accel) * SUB)
+	return 0 if absi(stop - x) < 12 else (RIGHT if stop < x else LEFT)
 
 
 ## Stops drifting toward the void.
