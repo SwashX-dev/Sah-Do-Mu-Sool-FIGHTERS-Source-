@@ -5,26 +5,29 @@
       "version": "2.0.0",
       "display_version": "2.0",
       "name": "The Legacy Update",
-      "published": false,
-      "release_date": null,
+      "published": true,
+      "release_date": "2026-12-28",
       "artwork": "res://Arenas/Courtyard/thumbnail.webp",
       "new_characters": [
-        "Five fighters are planned. Natalie carries a spear, Jovanni draws a steel sword and Anne Marie fights with twin fans.",
+        "Natalie carries a spear, Jovanni draws a steel sword and Anne Marie fights with twin fans.",
         "Meet George at two points in his life, as Young George with his training cane and as Master George with his curved cane."
       ],
       "new_features": [
-        "Create a fighter for Story Mode and follow three chapters from your first day at the dojo to the championship.",
-        "Earn stars by completing bonus objectives, then revisit earlier missions to improve your results.",
-        "Browse past updates from the main menu and read saved release announcements offline."
+        "Play 45 missions across three chapters, practice at the dojo and take the Grandmaster Trial. Replay missions for better star ratings.",
+        "Save five fighters with custom looks, a 44-star budget and independent choices for moves and ultimate.",
+        "Collect your daily 1,000 coins under Collection. Earn mastery rewards for each fighter and try seven additional rarity tiers.",
+        "Choose the soundtrack in Audio settings. Find optional text chat and private room voice under More."
       ],
       "balance_changes": [
-        "The planned Competitive rules exclude Master George. His Grandmaster form has seven stars in Power."
+        "Competitive rules exclude Master George. His Grandmaster form has seven stars in Power.",
+        "Jonathan now carries a pair of short staffs. The arsenal adds a steel sword, spear, fans, two canes and two bows."
       ],
       "bug_fixes": [
-        "Confirmed fixes will be listed after testing."
+        "Resetting a training match clears arrows, bow aim and Twin Tempest's wind effect."
       ],
       "known_issues": [
-        "This preview covers work in progress. Features and fighter balance may change before release."
+        "Online players must use the same game version. Voice is off by default and requires microphone access to speak.",
+        "Daily rewards follow the computer's UTC clock."
       ]
     },
     {
@@ -54,6 +57,57 @@
       "known_issues": [
         "Everyone in an online room needs the same game version. If you cannot join, check that all players have updated."
       ]
+    },
+    {
+      "version": "1.1.1",
+      "name": "The Expansion & Customization Update",
+      "published": true,
+      "release_date": "2026-12-27",
+      "artwork": "res://Arenas/Skyline/thumbnail.webp",
+      "new_characters": [
+        "Nolan, Mason, Owen and Jonathan joined the roster."
+      ],
+      "new_features": [
+        "Play with up to six fighters on 19 arenas. Choose teams, invite friends or add CPU opponents.",
+        "Customize equipment at the shop, try seven crates and play through 16 tutorial lessons.",
+        "Visit the Velvet Lounge for blackjack, high card and roulette."
+      ],
+      "balance_changes": [],
+      "bug_fixes": [],
+      "known_issues": []
+    },
+    {
+      "version": "1.1.0",
+      "name": "Character Expansion Pack & Ultimate Update",
+      "published": true,
+      "release_date": "2026-12-27",
+      "artwork": "res://Arenas/Summit/thumbnail.webp",
+      "new_characters": [
+        "Gavin, Isaiah and Logan joined the roster."
+      ],
+      "new_features": [
+        "Pick up a staff or draw Kaden’s paired short swords. Damage charges a unique ultimate for each fighter.",
+        "Fight in Moonlit Courtyard, Temple of the Falls and Golden Summit."
+      ],
+      "balance_changes": [],
+      "bug_fixes": [],
+      "known_issues": []
+    },
+    {
+      "version": "1.0.0",
+      "name": "First Release",
+      "published": true,
+      "release_date": "2026-12-27",
+      "artwork": "res://Arenas/Courtyard/thumbnail.webp",
+      "new_characters": [
+        "Start with Noel and unlock Kyle and Kaden."
+      ],
+      "new_features": [
+        "Four arenas, online room codes, local multiplayer, training and five CPU difficulty levels."
+      ],
+      "balance_changes": [],
+      "bug_fixes": [],
+      "known_issues": []
     }
   ]
 }

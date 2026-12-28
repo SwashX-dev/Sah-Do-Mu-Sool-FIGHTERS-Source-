@@ -4,6 +4,7 @@ extends RefCounted
 
 const Loadout = preload("res://Scripts/sim/loadout.gd")
 const Profile = preload("res://Scripts/meta/save.gd")
+const Look = preload("res://Scripts/story/custom_look.gd")
 const SLOT_COUNT := 5
 const BUDGET := 44 # Jonathan 45, Kaden 43
 const STATS := Loadout.STATS
@@ -32,8 +33,8 @@ static func remaining(stats: Dictionary) -> int:
 	return left
 
 
-static func valid_stats(stats: Dictionary, complete := true) -> bool:
-	if stats.size() != STATS.size():
+static func valid_stats(stats: Variant, complete := true) -> bool:
+	if not stats is Dictionary or stats.size() != STATS.size():
 		return false
 	var sixes := 0
 	for key in STATS:
@@ -60,7 +61,9 @@ static func _state() -> Dictionary:
 
 static func active_slot() -> int:
 	var index: Variant = _state().get("active", 0)
-	return index if index is int and index >= 0 and index < SLOT_COUNT else 0
+	if (index is int or index is float) and index >= 0 and index < SLOT_COUNT and index == int(index):
+		return int(index)
+	return 0
 
 
 static func active() -> Dictionary:
@@ -76,10 +79,12 @@ static func slot(index: int) -> Dictionary:
 	return validated(slots[index])
 
 
-static func validated(data: Dictionary) -> Dictionary:
-	if not data.get("stats") is Dictionary or not valid_stats(data.stats):
+static func validated(data: Variant) -> Dictionary:
+	if not data is Dictionary or not valid_stats(data.get("stats")):
 		return {}
-	if not data.get("name") is String or not data.get("gear") is Dictionary:
+	if not data.get("name") is String or data.name.length() > 128 or not data.get("gear") is Dictionary:
+		return {}
+	if not Look.valid(data.get("look", {})):
 		return {}
 	var clean := Profile.clean_username(data.name)
 	var content := _node("Content")
@@ -87,17 +92,31 @@ static func validated(data: Dictionary) -> Dictionary:
 		return {}
 	var out := {"name": clean, "stats": {}}
 	for key: String in ["base", "moveset", "ultimate"]:
-		if not data.get(key) is String or content.character(data[key]).is_empty():
+		if not data.get(key) is String or data[key].length() > 64 or content.character(data[key]).is_empty():
 			return {}
 		out[key] = data[key]
+	var cm: Variant = data.get("height_cm", content.character(out.base).get("height_cm", 170))
+	if not Look.valid_size(cm):
+		return {}
+	out["height_cm"] = int(cm)
+	out["look"] = {}
+	for raw: Variant in data.get("look", {}):
+		if data.look[raw] != "natural":
+			out.look[String(raw)] = data.look[raw]
+	# Width is derived locally, even if an untrusted peer sends another value.
+	out["width_pct"] = Look.width_pct(out.look)
 	for key in STATS:
 		out.stats[key] = int(data.stats[key])
+	# Keep canonical catalogue IDs only. Unknown categories, bonuses, arbitrary
+	# paths and item IDs from the wrong category cannot reach the compiler.
 	var gear := Loadout.normalize_gear(out.base, data.gear, content.shop)
 	out["gear"] = {}
 	for item: Dictionary in content.shop.get("items", []):
 		var category: String = item.category
 		if gear.get(category) == item.id:
 			out.gear[category] = item.id
+			if category in ["hair", "accessory"]:
+				out.look.erase(category)
 	return out
 
 

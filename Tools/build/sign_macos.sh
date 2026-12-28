@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Signs the app from the inside out and verifies the result. Runs on macOS only.
 # Usage: sign_macos.sh <path to .app> [identity]     The default identity "-" is an ad-hoc signature.
-# The hardened runtime is on, so only the one entitlement that Godot needs to load the WebRTC library is granted.
+# The hardened runtime is on, so only two rights are granted: loading the WebRTC library, and asking the player for the
+# microphone (voice chat, off by default). This signature replaces the one from Godot's export, including its rights.
 set -euo pipefail
 APP="$1"; IDENTITY="${2:--}"
 HERE="$(cd "$(dirname "$0")" && pwd)"
@@ -19,3 +20,4 @@ for binary in "$APP"/Contents/MacOS/*; do
   lipo "$binary" -verify_arch arm64 x86_64
   test -x "$binary"
 done
+python3 "$HERE/package.py" check-macos --app "$APP"

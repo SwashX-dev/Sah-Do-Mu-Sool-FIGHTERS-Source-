@@ -1,11 +1,42 @@
 extends RefCounted
-## Full-pose, offline-tailored atlases. The body shader, original belt and weapon
-## sockets keep working because every replacement retains its source layout.
+## Original full-pose atlases remain the source of both the 1.x costumes and
+## their cloth masks. Extra fabrics reuse those masks in the body shader.
 ## Cache lifetime belongs to the SceneTree; no GPU objects outlive the game.
 
 const Bank = preload("res://Scripts/match/sprite_bank.gd")
+const Catalog = preload("res://Scripts/mastery/mastery_catalog.gd")
 const IDS := ["classic", "tank", "hoodie", "sleeveless", "white", "red", "midnight", "dragon", "tee", "elite"]
-const CACHE_LIMIT := 12
+const CACHE_LIMIT := 16
+static var _sockets: Dictionary = {}
+# Base tailoring, jacket, trousers, trim, weave. Each base retains its own
+# seams, underlayer, printed patches and collar on every atlas.
+const FABRICS := {
+	"traditional_white": ["sleeveless", "fff6df", "21202b", "32283b", 1],
+	"crimson_instructor": ["dragon", "bc1835", "291d2a", "ffbc68", 2],
+	"midnight_competition": ["midnight", "283865", "1a203b", "91c3ff", 3],
+	"royal_blue": ["sleeveless", "345bd1", "243370", "e5e8fc", 1],
+	"ceremonial_gold": ["dragon", "edbd55", "6b2931", "ffe99a", 2],
+	"long_sleeve": ["tee", "438681", "2d323d", "9aded0", 4],
+	"hooded_vest": ["hoodie", "b24742", "262633", "ede4ce", 5],
+	"sweatshirt": ["tank", "1e1e28", "343746", "848b97", 4],
+	"demonstration": ["sleeveless", "e1e0dc", "9d1a34", "d33348", 1],
+	"winter_jacket": ["elite", "6589ac", "263041", "ddeafa", 6],
+	"lightweight": ["midnight", "5dbcb3", "193651", "d7f5e9", 3],
+	"embroidered": ["dragon", "7e396c", "321e40", "f8c65e", 7],
+}
+# Original collection on the Legacy cast. The standard jacket is always
+# the fighter's own unmodified drawing.
+const LEGACY := {
+	"tank": ["tank", "303342", "242730", "737989", 5],
+	"hoodie": ["hoodie", "505461", "393d46", "dad9d2", 8],
+	"sleeveless": ["sleeveless", "333544", "232431", "9c9eac", 5],
+	"white": ["white", "eeeae1", "e3ded7", "c82637", 1],
+	"red": ["red", "9d2033", "761829", "211f29", 1],
+	"midnight": ["midnight", "252e48", "1e2437", "788fb7", 3],
+	"dragon": ["dragon", "312c32", "272531", "e7b447", 7],
+	"tee": ["tee", "454856", "262631", "647daa", 9],
+	"elite": ["elite", "283449", "202532", "d6ac6c", 10],
+}
 
 
 static func normalized_id(character_id: String, gear: Dictionary) -> String:
@@ -14,7 +45,9 @@ static func normalized_id(character_id: String, gear: Dictionary) -> String:
 		return "quarter_zip" if character_id == "kyle" else "classic"
 	if id == "quarter_zip" and character_id == "kyle":
 		return id
-	return id if id in IDS else ("quarter_zip" if character_id == "kyle" else "classic")
+	if id in IDS or FABRICS.has(id) or (id.begins_with("mastery_") and not character_id.is_empty() and Catalog.char_of(id) == character_id):
+		return id
+	return "quarter_zip" if character_id == "kyle" else "classic"
 
 
 static func _store() -> Dictionary:
@@ -38,36 +71,114 @@ static func manifest(character_id: String) -> Dictionary:
 	return manifests[character_id]
 
 
-static func apply(character_id: String, gear: Dictionary, frame: Dictionary) -> Dictionary:
-	var id := normalized_id(character_id, gear)
-	if id == "quarter_zip" or (id == "classic" and character_id != "kyle"):
-		return frame
-	var source := str(frame.get("source_path", ""))
-	if source.is_empty():
-		return frame
-	var outfits: Dictionary = manifest(character_id).get("outfits", {})
-	var sheets: Dictionary = outfits.get(id, {})
-	var relative := str(sheets.get(source.get_file(), ""))
-	if relative.is_empty():
-		return frame
-	var path := "res://Assets/Outfits/%s/%s" % [character_id, relative]
+static func _atlas(path: String, size: Vector2) -> Texture2D:
 	var store := _store()
 	var textures: Dictionary = store.textures
 	var order: Array = store.order
 	if not textures.has(path):
 		var tex := Bank.load_texture(path)
-		if tex == null or tex.get_size() != (frame.tex as Texture2D).get_size():
-			return frame
+		if tex == null or tex.get_size() != size:
+			return null
 		textures[path] = tex
 	order.erase(path)
 	order.append(path)
 	while order.size() > CACHE_LIMIT:
 		textures.erase(order.pop_front())
+	return textures[path]
+
+
+static func _fabric(character_id: String, id: String) -> Array:
+	if id == "mastery_" + character_id:
+		var colors := Catalog.outfit_colors(id)
+		if colors.is_empty():
+			return []
+		return ["dragon", colors.primary, colors.secondary, colors.trim, 7]
+	return FABRICS.get(id, LEGACY.get(id, []))
+
+
+static func _socket(character_id: String, frame: Dictionary) -> Array:
+	if _sockets.is_empty():
+		var data: Variant = JSON.parse_string(FileAccess.get_file_as_string("res://Data/custom_sockets.json"))
+		if data is Dictionary:
+			_sockets = data
+	var poses: Array = _sockets.get(character_id, {}).get(frame.get("pose_id", ""), [])
+	var index := int(frame.get("pose_index", -1))
+	return poses[index] if index >= 0 and index < poses.size() else []
+
+
+static func apply(character_id: String, gear: Dictionary, frame: Dictionary) -> Dictionary:
+	var id := normalized_id(character_id, gear)
+	if id == "quarter_zip" or (id == "classic" and character_id != "kyle"):
+		return frame
+	var sheet := str(frame.get("source_path", "")).get_file()
+	if sheet.is_empty() or not frame.get("tex") is Texture2D:
+		return frame
+	var sets: Dictionary = manifest(character_id).get("outfits", {})
+	var fabric := _fabric(character_id, id)
+	var tailored := sets.has(id)
+	var cut := id if tailored or fabric.is_empty() else str(fabric[0])
+	var relative := str(sets.get(cut, {}).get(sheet, ""))
 	var result := frame.duplicate()
-	result["tex"] = textures[path]
-	result["outfit_id"] = id
-	result["outfit_path"] = path
+	if not relative.is_empty():
+		var path := "res://Assets/Outfits/%s/%s" % [character_id, relative]
+		var size := (frame.tex as Texture2D).get_size()
+		var tex := _atlas(path, size)
+		if tex == null:
+			return frame
+		result.tex = tex
+		result.outfit_path = path
+		if not tailored:
+			var white := str(sets.get("white", {}).get(sheet, ""))
+			var reference := _atlas("res://Assets/Outfits/%s/%s" % [character_id, white], size) if white != "" else null
+			if reference:
+				result.cloth_mask = reference
+				result.cloth_cut = tex
+	if not tailored:
+		if fabric.is_empty():
+			return frame
+		result.fabric = fabric
+		result.cloth_socket = _socket(character_id, frame)
+	result.outfit_id = id
 	return result
+
+
+## The shader runs on the same UVs as all body meshes, including twisted
+## recovery poses and mirrored throws. Never tint the separate belt or weapon.
+static func bind(material: ShaderMaterial, frame: Dictionary) -> void:
+	var fabric: Array = frame.get("fabric", [])
+	var id := str(frame.get("outfit_id", "")) if not fabric.is_empty() else ""
+	if material.get_meta(&"fabric_id", "") != id:
+		material.set_meta(&"fabric_id", id)
+		material.set_shader_parameter(&"cloth_style", int(fabric[4]) if not fabric.is_empty() else 0)
+		if fabric.is_empty():
+			material.set_shader_parameter(&"cloth_mask", null)
+			material.set_shader_parameter(&"cloth_cut", null)
+		else:
+			for i in 3:
+				var dye: Color = fabric[i + 1] if fabric[i + 1] is Color else Color(str(fabric[i + 1]))
+				material.set_shader_parameter([&"cloth_top", &"cloth_legs", &"cloth_edge"][i], Vector3(dye.r, dye.g, dye.b))
+	if fabric.is_empty():
+		return
+	material.set_shader_parameter(&"cloth_paired", frame.has("cloth_mask"))
+	material.set_shader_parameter(&"cloth_mask", frame.get("cloth_mask"))
+	material.set_shader_parameter(&"cloth_cut", frame.get("cloth_cut"))
+	var r: Rect2 = frame.rect
+	var belt: Vector2 = frame.belt
+	var a := float(frame.get("belt_rot", 0.0))
+	var span := clampf((frame.pivot as Vector2).distance_to(belt), 100, 260)
+	var axis := Vector2.from_angle(a) / span
+	var head := Vector3.ZERO
+	var socket: Array = frame.get("cloth_socket", [])
+	if socket.size() >= 6:
+		var spine := belt - Vector2(socket[4], socket[5])
+		if spine.length() > 30:
+			axis = spine.orthogonal().normalized() / clampf(spine.length() * 2.26, 100, 260)
+		if socket.size() == 7:
+			head = Vector3(r.position.x + float(socket[0]), r.position.y + float(socket[1]), absf(float(socket[3])))
+	material.set_shader_parameter(&"cloth_origin", r.position + belt)
+	material.set_shader_parameter(&"cloth_axis", axis)
+	material.set_shader_parameter(&"cloth_head", head)
+	material.set_shader_parameter(&"cloth_back", bool(frame.get("back", false)))
 
 
 static func clear() -> void:

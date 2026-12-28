@@ -152,7 +152,7 @@ static func draw_card(ci: CanvasItem, r: Rect2, id: String, rar: String, clock: 
 	var big := r.size.y > 200.0
 	var foot := 56.0 if big else 0.0
 	var art := Rect2(r.position, Vector2(r.size.x, r.size.y - foot))
-	var tex := T.portrait(id, "bust")
+	var tex := Kit.portrait(id)
 	if tex != null:
 		var ts := tex.get_size()
 		var k := maxf(art.size.x / ts.x, art.size.y / ts.y)

@@ -48,12 +48,16 @@ func _ladder(low: String, high: String, first_seed: int) -> int:
 	var blocked := 0
 	var games := 0
 	var game_seed := first_seed * 1000
-	for game: Array in runner.schedule(first_seed):
+	var schedule := runner.schedule(first_seed)
+	var calls: Array[Array] = []
+	for game: Array in schedule:
 		game_seed += 1
-		var a: String = game[0]
-		var b: String = game[1]
-		var swap: bool = game[3]
-		var r := runner.play([b, a] if swap else [a, b], [low, high] if swap else [high, low], game[2], game_seed, 2, 120)
+		calls.append([[game[1], game[0]] if game[3] else [game[0], game[1]], [low, high] if game[3] else [high, low], game[2], game_seed, 2, 120])
+	var results := runner.play_all(calls)
+	for g: int in schedule.size():
+		var a: String = schedule[g][0]
+		var swap: bool = schedule[g][3]
+		var r := results[g]
 		var high_slot := 1 if swap else 0
 		games += 1
 		if r["winner"] == high_slot:

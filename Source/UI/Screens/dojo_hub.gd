@@ -8,6 +8,11 @@ const Kit := preload("res://UI/Screens/select_kit.gd")
 const STOPS := [245.0, 595.0, 960.0, 1325.0, 1675.0]
 const SIGNS := ["MY FIGHTER", "TRAINING", "MISSIONS", "CHALLENGE", "WEAPON RACK"]
 const ROUTE := [1, 4, 2, 0]
+const HUB_DATA := "res://Data/Story/hub.json"
+## Visitors stand between the stations. Their stop index follows the five stations.
+const SPOTS := [420.0, 778.0, 1142.0, 1500.0]
+const STATION_REACH := 112.0
+const VISITOR_REACH := 62.0
 const SPEED := Vector2(475, 215)
 const MIN_POS := Vector2(148, 770)
 const MAX_POS := Vector2(1772, 906)
@@ -17,6 +22,9 @@ var _layers: Array[Texture2D] = []
 var _player: Fighter
 var _coach: Fighter
 var _rival: Fighter
+var _visitors: Array[Dictionary] = [] ## {data, view, x}
+var _talk: Dictionary = {}
+var _talk_line := 0
 var _foot := Vector2(960, 864)
 var _target := Vector2.ZERO
 var _auto_use := false
@@ -56,7 +64,7 @@ func _layout() -> void:
 
 
 func enter(args: Dictionary = {}) -> void:
-	AudioDirector.play_music(&"dojo")
+	AudioDirector.play_music(&"evening_practice" if ResourceLoader.exists("res://Audio/Music/evening_practice.ogg") else &"dojo")
 	_reduced = T.reduced_motion()
 	var next := Progress.next_id()
 	for mission: Dictionary in Progress.missions():
@@ -76,6 +84,9 @@ func enter(args: Dictionary = {}) -> void:
 	_rival = _fighter(partner, Vector2(STOPS[3] + 66, 761), -1.13)
 	_player = _fighter(base, _foot, 1.32, str(equipped.get("rarity", "standard")) if custom.is_empty() else "standard")
 	_player.set_gear(Kit.gear_for(base) if custom.is_empty() else custom.gear)
+	if not custom.is_empty() and _player.has_method(&"set_custom"):
+		_player.call(&"set_custom", custom)
+	_invite([base, trainer, partner])
 	_player.set_player_color(T.player_color(0))
 	_player.z_index = 12
 	_foot.x = STOPS[clampi(int(args.get("station", 2)), 0, 4)]
@@ -83,6 +94,22 @@ func enter(args: Dictionary = {}) -> void:
 	_place()
 	_controls()
 	set_process(true)
+
+
+## The cast changes with the campaign. Nobody appears twice in the same hall.
+func _invite(present: Array) -> void:
+	var taken := {}
+	for data: Dictionary in Content.read_json(HUB_DATA).get("visitors", []):
+		var spot := int(data.spot)
+		if taken.has(spot) or present.has(data.char) or _cleared < int(data.get("from", 0)) or _cleared >= int(data.get("until", 999)):
+			continue
+		taken[spot] = true
+		present.append(data.char)
+		var x: float = SPOTS[spot]
+		var tier := "grandmaster" if data.char == "mastergeorge" else "standard"
+		var view := _fighter(data.char, Vector2(x, 770), 1.08 if x < 960.0 else -1.08, tier)
+		view.play("idle")
+		_visitors.append({"data": data, "view": view, "x": x})
 
 
 func _fighter(id: String, at: Vector2, zoom: float, rarity := "standard") -> Fighter:
@@ -115,9 +142,14 @@ func _controls() -> void:
 		footer([[&"ui_accept", "Strike", _strike], [&"ui_cancel", "End practice", App.back]])
 	elif _drill == "shuttle":
 		footer([[&"nav", "Run to the marked station"], [&"ui_cancel", "Stop drill", App.back]])
+	elif not _talk.is_empty():
+		var last: bool = _talk_line + 1 >= _talk.lines.size()
+		footer([[&"ui_accept", "Finish" if last else "Next", _use], [&"ui_cancel", "Stop talking", App.back]])
 	else:
 		var action := "Interact"
-		if _near >= 0:
+		if _near >= STOPS.size():
+			action = "Talk to " + Kit.char_name(_visitors[_near - STOPS.size()].data.char)
+		elif _near >= 0:
 			action = ["Edit fighter", "Talk to " + Kit.char_name(_coach.char_id), "Open missions",
 				"Talk to " + Kit.char_name(_rival.char_id), "Practice strikes"][_near]
 		var keys := [[&"nav", "Walk"], [&"ui_accept", action, _use]]
@@ -129,8 +161,11 @@ func _controls() -> void:
 
 
 func _nearest(x: float) -> int:
+	for i in _visitors.size():
+		if absf(x - _visitors[i].x) <= VISITOR_REACH:
+			return STOPS.size() + i
 	for i in STOPS.size():
-		if absf(x - STOPS[i]) <= 143.0:
+		if absf(x - STOPS[i]) <= STATION_REACH:
 			return i
 	return -1
 
@@ -151,6 +186,14 @@ func _process(delta: float) -> void:
 			_coach.play("light1", false)
 		if int(before / 5.3) != int(_elapsed / 5.3):
 			_rival.play("light_side", false)
+		# Background practice, one visitor at a time.
+		if int(before / 6.7) != int(_elapsed / 6.7) and not _visitors.is_empty():
+			var busy: Dictionary = _visitors[int(_elapsed / 6.7) % _visitors.size()]
+			if busy.data.char != "mastergeorge":
+				busy.view.play("light1", false)
+	if not _talk.is_empty():
+		queue_redraw()
+		return
 	if _drill == "weapon":
 		if _swing > 0.0:
 			_swing -= delta
@@ -224,12 +267,26 @@ func _gui_input(event: InputEvent) -> void:
 	if _drill == "weapon":
 		_strike()
 		return
+	if not _talk.is_empty():
+		_use()
+		return
 	var station := _nearest(point.x)
 	_auto_use = point.y >= 414 and point.y < MIN_POS.y and station >= 0 and _drill.is_empty()
-	_target = Vector2(STOPS[station], 856) if _auto_use else point.clamp(MIN_POS, MAX_POS)
+	_target = Vector2(_stop_x(station), 856) if _auto_use else point.clamp(MIN_POS, MAX_POS)
+
+
+func _stop_x(index: int) -> float:
+	if index < 0:
+		return 0.0
+	return STOPS[index] if index < STOPS.size() else float(_visitors[index - STOPS.size()].x)
 
 
 func handle_back() -> bool:
+	if not _talk.is_empty():
+		_talk = {}
+		_controls()
+		queue_redraw()
+		return true
 	if _drill.is_empty():
 		return false
 	_end_drill("")
@@ -237,7 +294,7 @@ func handle_back() -> bool:
 
 
 func _review() -> void:
-	if not App.is_blocked() and _drill.is_empty() and not _last.is_empty():
+	if not App.is_blocked() and _drill.is_empty() and _talk.is_empty() and not _last.is_empty():
 		App.goto(&"story", {"id": _last})
 
 
@@ -252,8 +309,17 @@ func _use() -> void:
 	_target = Vector2.ZERO
 	_auto_use = false
 	_walking = false
+	if not _talk.is_empty():
+		_next_line()
+		return
 	_player.play("idle")
 	AudioDirector.play_ui(&"confirm")
+	if _near >= STOPS.size():
+		_talk = _visitors[_near - STOPS.size()].data
+		_talk_line = 0
+		_controls()
+		queue_redraw()
+		return
 	match _near:
 		0:
 			App.goto(&"creator")
@@ -284,6 +350,28 @@ func _use() -> void:
 			_controls()
 		_:
 			App.toast("Walk closer to a station or click its sign.")
+
+
+## After the last line a visitor may offer an optional challenge.
+func _next_line() -> void:
+	AudioDirector.play_ui(&"move")
+	_talk_line += 1
+	if _talk_line < _talk.lines.size():
+		_controls()
+		queue_redraw()
+		return
+	var id := str(_talk.get("challenge", ""))
+	var who := Kit.char_name(_talk.char)
+	_talk = {}
+	_controls()
+	queue_redraw()
+	var challenge := Progress.mission(id)
+	if challenge.is_empty() or not Progress.unlocked(id):
+		return
+	var best := Progress.stars(id)
+	var reward := "Best: %d of 3 stars." % best if best > 0 else "First clear pays %d coins." % int(challenge.reward)
+	if await App.confirm(str(challenge.title), "%s\n%s %s" % [challenge.objective, "Challenge from %s." % who, reward], "Accept", "Maybe later"):
+		App.goto(&"story_match", {"mission": challenge})
 
 
 func _marker() -> float:
@@ -345,6 +433,8 @@ func _draw() -> void:
 	_rack()
 	for i in STOPS.size():
 		_sign(i, STOPS[i], t)
+	for i in _visitors.size():
+		_nameplate(i)
 	# This marker remains visible underneath the player even when passing another fighter.
 	var player_color := T.player_color(0)
 	draw_set_transform(_room.position + _foot * _room.scale, 0, _room.scale * Vector2(1, 0.23))
@@ -354,6 +444,36 @@ func _draw() -> void:
 	draw_rect(Rect2(_foot.x - 36, _foot.y + 21, 72, 28), T.INK_3)
 	_text("YOU", _foot.x, _foot.y + 42, 70, 21, T.PAPER)
 	_status()
+	if not _talk.is_empty():
+		_bubble()
+
+
+func _nameplate(i: int) -> void:
+	var near := _near == STOPS.size() + i
+	var id := str(_visitors[i].data.char)
+	var x: float = _visitors[i].x
+	var plate := Rect2(x - 68, 776, 136, 30)
+	draw_rect(plate, T.RED if near else Color(T.INK_3, 0.86))
+	_text(Kit.char_name(id), x, 799, 126, 21, T.PAPER if near else T.PAPER_DIM, &"strong")
+	var offer := str(_visitors[i].data.get("challenge", ""))
+	if offer != "" and Progress.stars(offer) == 0:
+		draw_circle(Vector2(x + 78, 791), 13, T.GOLD)
+		_text("!", x + 78, 799, 20, 24, T.INK)
+
+
+func _bubble() -> void:
+	var line: Array = _talk.lines[_talk_line]
+	var panel := Rect2(300, 150, 1320, 216)
+	draw_rect(panel.grow(4), Color(T.INK, 0.7))
+	draw_rect(panel, Color(T.INK_2, 0.97))
+	draw_rect(Rect2(panel.position, Vector2(8, panel.size.y)), T.RED)
+	var id := str(_talk.char) if line[0] != "You" else _player.char_id
+	var bust := T.portrait(id)
+	if bust:
+		draw_texture_rect(bust, Rect2(328, 160, 196, 196), false)
+	var who := _student if line[0] == "You" else str(line[0])
+	draw_string(T.font(&"display"), Vector2(556, 206), who.to_upper(), HORIZONTAL_ALIGNMENT_LEFT, 1030, T.scaled(34), T.GOLD)
+	draw_multiline_string(T.font(&"strong"), Vector2(556, 252), str(line[1]), HORIZONTAL_ALIGNMENT_LEFT, 1030, mini(T.scaled(29), 36), 3, T.PAPER)
 
 
 func _text(value: String, x: float, baseline: float, width: float, px: int, color: Color, font_id := &"display") -> void:

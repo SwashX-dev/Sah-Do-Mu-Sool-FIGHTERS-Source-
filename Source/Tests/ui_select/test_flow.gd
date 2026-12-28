@@ -5,7 +5,10 @@ const RANKS := {
 	"noel": "Default", "kyle": "SWAT INSTRUCTOR", "kaden": "SWAT INSTRUCTOR",
 	"gavin": "Donbow Nim", "isaiah": "Donbow Nim", "logan": "Black Belt",
 	"nolan": "Black Belt", "mason": "SWAT INSTRUCTOR", "owen": "SWAT INSTRUCTOR", "jonathan": "SWAT INSTRUCTOR",
+	"jovanni": "SWAT INSTRUCTOR", "natalie": "HIGH HONOR SWAT INSTRUCTOR", "annemarie": "SWAT INSTRUCTOR",
+	"younggeorge": "SWAT INSTRUCTOR", "mastergeorge": "Grandmaster",
 }
+const NAMES := {"annemarie": "Anne Marie", "younggeorge": "Young George", "mastergeorge": "Master George"}
 const RATINGS := {
 	"noel": [2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2],
 	"kyle": [4, 3, 4, 5, 2, 3, 6, 4, 3, 4, 2],
@@ -17,6 +20,11 @@ const RATINGS := {
 	"mason": [4, 3, 3, 4, 2, 4, 4, 4, 3, 5, 2],
 	"owen": [4, 5, 3, 3, 5, 4, 3, 3, 5, 4, 3],
 	"jonathan": [4, 4, 5, 4, 3, 3, 4, 4, 4, 4, 6],
+	"jovanni": [5, 4, 5, 6, 3, 4, 4, 5, 4, 4, 5],
+	"natalie": [5, 5, 4, 5, 4, 5, 5, 5, 4, 5, 5],
+	"annemarie": [4, 4, 4, 5, 4, 5, 5, 4, 4, 5, 5],
+	"younggeorge": [5, 6, 5, 5, 5, 5, 5, 5, 5, 5, 5],
+	"mastergeorge": [6, 7, 6, 6, 6, 6, 6, 6, 6, 6, 6],
 }
 const NEW_ARENAS := ["blossoms", "caldera", "glacier", "reeds", "tide", "aurora", "mist", "canyon", "bridge", "citadel", "harbor", "palace", "market", "observatory", "skyline"]
 
@@ -102,7 +110,7 @@ func _run() -> void:
 	await process_frame
 	root.size = Vector2i(1920, 1080)
 	var ids: PackedStringArray = n("Content").call("character_ids")
-	ok(ids.size() == RANKS.size() and RANKS.keys().all(func(id: String) -> bool: return ids.has(id)), "all ten fighters are installed without fixtures")
+	ok(ids.size() == RANKS.size() and RANKS.keys().all(func(id: String) -> bool: return ids.has(id)), "all fifteen fighters are installed without fixtures")
 	if fails:
 		quit(1)
 		return
@@ -153,7 +161,7 @@ func _roster(ids: PackedStringArray) -> void:
 	var belt: Control = s.get("_roster")
 	var side: Control = s.get("_sides")[0]
 	var sheet: Control = side.get("stars")
-	ok(belt.get("ids").size() == 11 and belt.get("ids")[10] == "?", "select: ten fighters and Random")
+	ok(belt.get("ids").size() == 21 and belt.get("ids")[15] == "?", "select: fifteen fighters, Random and five creator slots")
 	for id in ids:
 		var i := ids.find(id)
 		var tile: Rect2 = belt.call("rect_of", i)
@@ -179,7 +187,7 @@ func _solo(ids: PackedStringArray) -> void:
 	var p: Array = s.get("players")
 	var from := int(p[0]["index"])
 	await key(KEY_RIGHT)
-	ok(int(p[0]["index"]) == (from + 1) % (ids.size() + 1), "solo: right arrow moves the cursor")
+	ok(int(p[0]["index"]) == (from + 1) % (ids.size() + 6), "solo: right arrow moves the cursor")
 	while p[0]["char"] != "kyle":
 		await key(KEY_RIGHT)
 	await key(KEY_ENTER)
@@ -264,9 +272,9 @@ func _local(ids: PackedStringArray) -> void:
 	ok(int(p[0]["index"]) != a and int(p[1]["index"]) == b, "local: D moves only player 1")
 	await pad(3, JOY_BUTTON_DPAD_LEFT)
 	await pad(3, JOY_BUTTON_DPAD_LEFT)
-	ok(int(p[1]["index"]) == posmod(b - 2, ids.size() + 1), "local: gamepad moves only player 2")
+	ok(int(p[1]["index"]) == posmod(b - 2, ids.size() + 6), "local: gamepad moves only player 2")
 	await key(KEY_LEFT)
-	ok(int(p[1]["index"]) == posmod(b - 2, ids.size() + 1), "local: an unjoined keyboard half does nothing")
+	ok(int(p[1]["index"]) == posmod(b - 2, ids.size() + 6), "local: an unjoined keyboard half does nothing")
 	await close(s)
 
 
@@ -356,7 +364,7 @@ func _stats() -> void:
 	var labels := PackedStringArray()
 	for l: Label in s.find_children("*", "Label", true, false):
 		labels.append(l.text)
-	ok(RANKS.keys().all(func(id: String) -> bool: return labels.has(id.capitalize())), "stats: all fighters appear, including unplayed ones")
+	ok(RANKS.keys().all(func(id: String) -> bool: return labels.has(NAMES.get(id, id.capitalize()))), "stats: all fighters appear, including unplayed ones")
 	ok(before == n("Save").call("stats"), "stats: browsing does not change saved results")
 	await close(s)
 

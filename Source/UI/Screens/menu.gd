@@ -5,20 +5,22 @@ const Lockup := preload("res://UI/widgets/title_lockup.gd")
 const Badge := preload("res://UI/widgets/player_badge.gd")
 const Art := preload("res://UI/widgets/character_art.gd")
 const UpdatePrompt := preload("res://UI/widgets/update_prompt.gd")
+const Daily := preload("res://Scripts/story/daily.gd")
 
 const Tabs := preload("res://UI/widgets/tabs.gd")
-const SECTIONS := ["Fight", "Collection", "More"]
+const SECTIONS := ["Play", "Dojo", "Collection", "More"]
 
 # Keep the last destination on each tab for the lifetime of this session.
 static var _page := 0
-static var _selected := [0, 0, 0]
+static var _selected := [0, 0, 0, 0]
 var _tabs: Tabs
-var _groups: Array[Array] = [[], [], []]
+var _groups: Array[Array] = [[], [], [], []]
 var _list: VBoxContainer
 var _hint: Label
 var _badge: Badge
 var _art: Art
 var _update: Button
+var _reward: Button
 
 
 func _ready() -> void:
@@ -46,18 +48,23 @@ func _ready() -> void:
 	_entry(0, "Single Player", "Fight the computer on five difficulty levels.", func() -> void: App.goto(&"select", {"mode": "solo", "slots": 1}))
 	_entry(0, "Local Multiplayer", "Two players on this computer.", func() -> void: App.goto(&"select", {"mode": "local", "slots": 2}))
 	_entry(0, "Custom Match", "Set up teams, CPUs and rules for up to six fighters.", func() -> void: App.goto(&"battle", {"mode": "local"}))
-	_entry(0, "Tutorial", "Learn the controls through sixteen playable lessons.", func() -> void: App.goto(&"tutorial"))
-	_entry(0, "Training", "Practice against a dummy with your own rules.", func() -> void: App.goto(&"training"))
-	_entry(1, "My Fighters", "View and equip the characters you own.", func() -> void: App.goto(&"collection"))
-	_entry(1, "Create Fighter", "Build a fighter for Story Mode.", func() -> void: App.goto(&"creator"))
-	_entry(1, "Daily Reward", "Collect 1,000 coins once per day.", func() -> void: App.goto(&"daily"))
-	_entry(1, "Open Crates", "Spend coins on characters and rarities.", func() -> void: App.goto(&"crates"))
-	_entry(1, "Shop", "Try outfits, weapons and styles. Save three sets per fighter.", func() -> void: App.goto(&"shop"))
+	_entry(1, "Dojo Hall", "Visit the dojo, meet a training partner or practice a drill.", func() -> void: App.goto(&"dojo_hub"))
+	_entry(1, "Grandmaster Trial", "Face Master George in a survival, damage or knockout challenge.", func() -> void: App.goto(&"boss"))
+	_entry(1, "Mastery", "Follow fighter milestones and unlock rewards.", func() -> void: App.goto(&"mastery"))
+	_entry(1, "Tutorial", "Learn the controls through sixteen playable lessons.", func() -> void: App.goto(&"tutorial"))
+	_entry(1, "Training", "Practice against a dummy with your own rules.", func() -> void: App.goto(&"training"))
 	_entry(1, "Statistics", "Your matches, wins and best results.", func() -> void: App.goto(&"stats"))
-	_entry(2, "The Velvet Lounge", "Play blackjack, roulette or high card alone or with friends.", func() -> void: App.goto(&"lounge"))
-	_entry(2, "Patch Notes", "Read the changes in each release.", func() -> void: App.goto(&"patch_notes"))
-	_entry(2, "Settings", "Video, audio, controls and accessibility.", func() -> void: App.goto(&"settings"))
-	_entry(2, "Exit Game", "Close the game.", _exit)
+	_entry(2, "My Fighters", "View and equip the characters you own.", func() -> void: App.goto(&"collection"))
+	_entry(2, "Create Fighter", "Choose an appearance, moveset, ultimate and stats.", func() -> void: App.goto(&"creator"))
+	_entry(2, "Daily Reward", "Collect 1,000 coins once per day.", func() -> void: App.goto(&"daily"))
+	_entry(2, "Open Crates", "Spend coins on characters and rarities.", func() -> void: App.goto(&"crates"))
+	_entry(2, "Shop", "Try outfits, weapons and styles. Save three sets per fighter.", func() -> void: App.goto(&"shop"))
+	_entry(3, "The Velvet Lounge", "Play blackjack, roulette or high card alone or with friends.", func() -> void: App.goto(&"lounge"))
+	_entry(3, "Text Chat", "Join the global channel or talk to your room.", func() -> void: App.goto(&"social"))
+	_entry(3, "Voice Chat", "Set up optional voice chat for private rooms.", func() -> void: App.goto(&"voice"))
+	_entry(3, "Patch Notes", "Read the changes in each release.", func() -> void: App.goto(&"patch_notes"))
+	_entry(3, "Settings", "Video, audio, controls and accessibility.", func() -> void: App.goto(&"settings"))
+	_entry(3, "Exit Game", "Close the game.", _exit)
 	var sc := T.scroll(_list)
 	sc.set_anchors_and_offsets_preset(Control.PRESET_LEFT_WIDE)
 	# The brush stroke starts left of the text, so the scroll area does too.
@@ -91,6 +98,9 @@ func _ready() -> void:
 	_update = Btn.make("Update available", &"primary", func() -> void: UpdatePrompt.open())
 	_update.visible = false
 	top.add_child(_update)
+	_reward = Btn.make("Claim 1,000", &"secondary", func() -> void: App.goto(&"daily"))
+	_reward.tooltip_text = "Daily reward available. Resets at midnight UTC."
+	top.add_child(_reward)
 	top.add_child(Coins.make())
 	add_child(top)
 
@@ -145,7 +155,9 @@ func _plate_box() -> StyleBoxFlat:
 
 func enter(_args: Dictionary) -> void:
 	App.clear_history()
-	AudioDirector.play_music(&"menu")
+	if OS.has_feature("template") and DisplayServer.get_name() != "headless" and not OS.get_cmdline_user_args().has("--smoke-test"):
+		preload("res://UI/Screens/patch_notes.gd").show_if_needed()
+	AudioDirector.play_music(&"legacy")
 	_refresh()
 	_refresh_update()
 	if not T.reduced_motion():
@@ -161,6 +173,7 @@ func first_focus() -> Control:
 
 
 func _refresh() -> void:
+	_reward.visible = Daily.available() and not _update.visible
 	var eq := Save.equipped()
 	var id := String(eq.get("char", ""))
 	_badge.show_player(Save.username(), id, String(eq.get("rarity", "standard")))
@@ -170,6 +183,7 @@ func _refresh() -> void:
 
 func _refresh_update() -> void:
 	_update.visible = Updater.state in [Updater.S.AVAILABLE, Updater.S.DOWNLOADING, Updater.S.READY]
+	_reward.visible = Daily.available() and not _update.visible
 	_update.text = {Updater.S.DOWNLOADING: "Downloading update", Updater.S.READY: "Install update"}.get(Updater.state, "Update available")
 
 

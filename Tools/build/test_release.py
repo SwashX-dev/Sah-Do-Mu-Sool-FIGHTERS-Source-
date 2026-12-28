@@ -6,10 +6,12 @@ import io
 import json
 import os
 from pathlib import Path
+import plistlib
 import tempfile
 import types
 import unittest
 from unittest import mock
+import urllib.request
 
 
 HERE = Path(__file__).resolve().parent
@@ -24,7 +26,8 @@ def module(name, path):
 
 package = module("release_package", HERE / "package.py")
 previous = module("previous_client", HERE / "previous_client/run.py")
-TITLE = "Sah Do Mu Sool: FIGHTERS — Completion & Stability Update"
+textures = module("textures", HERE / "textures.py")
+TITLE = "Sah Do Mu Sool: FIGHTERS — The Legacy Update"
 
 
 class ManifestTests(unittest.TestCase):
@@ -34,8 +37,8 @@ class ManifestTests(unittest.TestCase):
         self.root = Path(self.temporary.name)
         self.source = self.root / "Source"
         self.source.mkdir()
-        (self.source / "project.godot").write_text('config/version="1.1.2"\n', encoding="utf-8")
-        (self.root / "CHANGELOG.md").write_text("## 1.1.2\n\nStability release notes.\n\n## 1.1.1\nOld notes.\n", encoding="utf-8")
+        (self.source / "project.godot").write_text('config/version="2.0.0"\n', encoding="utf-8")
+        (self.root / "CHANGELOG.md").write_text("## 2.0.0\n\nStability release notes.\n\n## 1.1.2\nOld notes.\n", encoding="utf-8")
         self.dist = self.root / "dist"
         self.dist.mkdir()
         for name in package.PUBLISHED:
@@ -47,12 +50,12 @@ class ManifestTests(unittest.TestCase):
 
     def manifest(self):
         with contextlib.redirect_stdout(io.StringIO()):
-            package.cmd_manifest(types.SimpleNamespace(dir=self.dist))
+            package.cmd_manifest(types.SimpleNamespace(dir=self.dist, only=None))
         return json.loads((self.dist / "update.json").read_text(encoding="utf-8"))
 
     def test_title_minimum_and_independent_package_digests(self):
         data = self.manifest()
-        self.assertEqual((data["schema"], data["version"], data["minimum_version"]), (1, "1.1.2", "1.1.2"))
+        self.assertEqual((data["schema"], data["version"], data["minimum_version"]), (1, "2.0.0", "2.0.0"))
         self.assertEqual(data["title"], TITLE)
         self.assertEqual(data["notes"], TITLE + "\n\nStability release notes.")
         self.assertLessEqual(len(data["notes"].splitlines()[0]), 64)
@@ -70,14 +73,14 @@ class ManifestTests(unittest.TestCase):
             self.assertEqual(digest, hashlib.sha256((self.dist / name).read_bytes()).hexdigest())
 
     def test_existing_notes_title_is_not_duplicated(self):
-        (self.root / "CHANGELOG.md").write_text(f"## 1.1.2\n\n{TITLE}\n\nDetails.\n", encoding="utf-8")
+        (self.root / "CHANGELOG.md").write_text(f"## 2.0.0\n\n{TITLE}\n\nDetails.\n", encoding="utf-8")
         self.assertEqual(self.manifest()["notes"].count(TITLE), 1)
 
     def test_previous_prompt_limits_include_the_auto_added_heading(self):
         with mock.patch.object(package, "release_title", return_value="X" * 65):
             with self.assertRaisesRegex(SystemExit, "64 characters"):
                 self.manifest()
-        (self.root / "CHANGELOG.md").write_text("## 1.1.2\n\n" + "X" * 4000, encoding="utf-8")
+        (self.root / "CHANGELOG.md").write_text("## 2.0.0\n\n" + "X" * 4000, encoding="utf-8")
         with self.assertRaisesRegex(SystemExit, "4000-character"):
             self.manifest()
         self.assertFalse((self.dist / "update.json").exists())
@@ -110,13 +113,129 @@ class ManifestTests(unittest.TestCase):
             with self.assertRaisesRegex(SystemExit, "2 GiB"):
                 self.manifest()
 
+    def test_two_gib_is_the_first_size_that_is_refused(self):
+        # GitHub wants files under 2 GiB, and Godot's zip reader on Windows gives up from 2 GiB on.
+        with contextlib.redirect_stdout(io.StringIO()):
+            package.check_size("just fits", 2 ** 31 - 1)
+            for size in (2 ** 31, 2 ** 31 + 1):
+                with self.assertRaisesRegex(SystemExit, "less than 2 GiB"):
+                    package.check_size("too large", size)
+
+    def test_oversize_disk_image_and_game_data_are_refused_too(self):
+        (self.dist / "SahDoMuSoolFighters-macOS.dmg").write_bytes(b"x" * 200)
+        with mock.patch.object(package, "MAX_PACKAGE_BYTES", 150):
+            with self.assertRaisesRegex(SystemExit, "dmg.* 2 GiB"):
+                self.manifest()
+            game = self.root / "game"
+            game.mkdir()
+            (game / "SahDoMuSoolFighters.pck").write_bytes(b"x" * 150)
+            with self.assertRaisesRegex(SystemExit, "pck.* 2 GiB"):
+                package.cmd_zip_windows(types.SimpleNamespace(game=game, out=self.root / "game.zip"))
+
+    def test_candidate_manifest_equals_the_published_one_for_its_platform(self):
+        full = self.manifest()
+        (self.dist / "SHA256SUMS.txt").unlink()
+        for name in package.PUBLISHED:
+            if name != "SahDoMuSoolFighters-Windows.zip":
+                (self.dist / name).unlink()
+        with contextlib.redirect_stdout(io.StringIO()):
+            package.cmd_manifest(types.SimpleNamespace(dir=self.dist, only="windows"))
+        single = json.loads((self.dist / "update.json").read_text(encoding="utf-8"))
+        self.assertEqual(single, {**full, "files": {"windows": full["files"]["windows"]}})
+        self.assertFalse((self.dist / "SHA256SUMS.txt").exists(), "a partial checksum file could be published by mistake")
+
+    def test_upload_is_compared_with_the_local_files(self):
+        self.manifest()
+        def uploaded():
+            return [{"name": f.name, "size": f.stat().st_size, "state": "uploaded", "digest": "sha256:" + package.sha256(f)}
+                    for f in sorted(self.dist.iterdir())]
+        self.assertEqual(package.upload_problems(self.dist, uploaded()), [])
+        self.assertEqual(len(uploaded()), 6)
+        for change in ({"size": 1}, {"state": "starter"}, {"digest": "sha256:" + "0" * 64}):
+            assets = uploaded()
+            assets[0].update(change)
+            self.assertEqual(len(package.upload_problems(self.dist, assets)), 1, change)
+        self.assertIn("not uploaded", package.upload_problems(self.dist, uploaded()[1:])[0])
+        self.assertIn("does not belong", package.upload_problems(self.dist, uploaded() + [{"name": "extra.zip"}])[0])
+
+    def test_tag_needs_finished_patch_notes(self):
+        data = self.source / "Data"
+        data.mkdir()
+        entry = {"version": "2.0.0", "published": True, "release_date": "2026-12-28"}
+        def tagged(releases):
+            (data / "patch_notes.json").write_text(json.dumps({"releases": releases}), encoding="utf-8")
+            with contextlib.redirect_stdout(io.StringIO()):
+                package.cmd_version(types.SimpleNamespace(tag="v2.0.0"))
+        tagged([entry])
+        for broken in ([], [{**entry, "published": False}], [{**entry, "release_date": None}]):
+            with self.assertRaisesRegex(SystemExit, "patch_notes.json"):
+                tagged(broken)
+
     def test_mismatched_tag_is_rejected(self):
         with self.assertRaisesRegex(SystemExit, "tag is v1.1.0"):
             package.cmd_version(types.SimpleNamespace(tag="v1.1.0"))
 
 
+class MacAppTests(unittest.TestCase):
+    INFO = {"CFBundleIdentifier": "com.swashx.sahdomusoolfighters", "CFBundleShortVersionString": "2.0.0", "CFBundleVersion": "2.0.0",
+            "NSMicrophoneUsageDescription": "Optional private room voice and local microphone test."}
+
+    def test_signing_rights_and_export_settings_agree(self):
+        rights = plistlib.loads((HERE / "entitlements.plist").read_bytes())
+        self.assertEqual(package.macos_problems(self.INFO, rights, "2.0.0"), [])
+        preset = (package.SOURCE / "export_presets.cfg").read_text(encoding="utf-8")
+        self.assertIn("codesign/entitlements/audio_input=true", preset)
+        self.assertRegex(preset, r'privacy/microphone_usage_description="[^"]{10,}"')
+        self.assertIn(f'application/bundle_identifier="{package.BUNDLE_ID}"', preset)
+
+    def test_unusable_microphone_and_foreign_identity_are_found(self):
+        rights = plistlib.loads((HERE / "entitlements.plist").read_bytes())
+        for key in rights:
+            self.assertEqual(len(package.macos_problems(self.INFO, {k: v for k, v in rights.items() if k != key}, "2.0.0")), 1, key)
+        self.assertEqual(len(package.macos_problems(self.INFO, {**rights, "com.apple.security.device.camera": True}, "2.0.0")), 1)
+        for key in self.INFO:
+            self.assertEqual(len(package.macos_problems({**self.INFO, key: ""}, rights, "2.0.0")), 1, key)
+
+
+class TextureTests(unittest.TestCase):
+    SETTINGS = b'[remap]\n\npath="res://.godot/imported/a.ctex"\n\n[params]\n\ncompress/mode=0\ncompress/lossy_quality=0.7\nmipmaps/generate=true\n'
+
+    def test_only_the_two_values_change_and_undo_restores_the_mode(self):
+        with tempfile.TemporaryDirectory(prefix="sdms-release-unit-") as folder:
+            root = Path(folder)
+            files = [root / f for f in ("Assets/Outfits/kyle/tank/atlas_0.webp", "Characters/Kyle/sprites/atlas_0.webp",
+                                        "Characters/Kyle/portraits/icon.webp", "Assets/UI/menu.webp")]
+            for f in files:
+                f.parent.mkdir(parents=True, exist_ok=True)
+                f.write_bytes(b"picture")
+                f.with_name(f.name + ".import").write_bytes(self.SETTINGS)
+            outfit = files[0].with_name("atlas_0.webp.import")
+            self.assertEqual(textures.sheets(root), sorted(files[:2]))
+            self.assertEqual(textures.sheets(root, textures.OUTFITS), files[:1])
+            self.assertTrue(textures.set_mode(outfit, textures.LOSSY))
+            self.assertEqual(outfit.read_bytes(), self.SETTINGS.replace(b"mode=0", b"mode=1").replace(b"quality=0.7", b"quality=0.95"))
+            self.assertFalse(textures.set_mode(outfit, textures.LOSSY), "a second run changes nothing")
+            self.assertTrue(textures.set_mode(outfit, textures.LOSSLESS))
+            self.assertIn(b"compress/mode=0\n", outfit.read_bytes())
+
+
+class ImportTests(unittest.TestCase):
+    def test_missing_results_are_found_and_ignored_folders_are_not(self):
+        with tempfile.TemporaryDirectory(prefix="sdms-release-unit-") as folder, mock.patch.object(package, "SOURCE", Path(folder)):
+            root = Path(folder)
+            for name in ("Art/a.webp.import", "Notes/b.webp.import"):
+                (root / name).parent.mkdir()
+                (root / name).write_text('dest_files=["res://.godot/imported/x.ctex"]\n', encoding="utf-8")
+            (root / "Notes/.gdignore").touch()
+            self.assertEqual(package.missing_imports(), ["Art/a.webp.import"])
+            (root / ".godot/imported").mkdir(parents=True)
+            (root / ".godot/imported/x.ctex").touch()
+            self.assertEqual(package.missing_imports(), [])
+
+
 class PreviousClientTests(unittest.TestCase):
     def test_only_supported_forward_upgrade_paths(self):
+        self.assertEqual(previous.UPGRADES["2.0.0"], ("1.1.2", "1.1.1", "1.1.0", "1.0.0"))
         self.assertEqual(previous.UPGRADES["1.1.2"], ("1.1.1", "1.1.0", "1.0.0"))
         self.assertEqual(set(previous.UPGRADES["1.1.1"]), {"1.0.0", "1.1.0"})
         self.assertEqual(previous.UPGRADES["1.1.0"], ("1.0.0",))
@@ -126,6 +245,41 @@ class PreviousClientTests(unittest.TestCase):
                 self.assertEqual(set(previous.PREVIOUS[version]), {"Windows", "macOS"})
                 for digest in previous.PREVIOUS[version].values():
                     self.assertRegex(digest, r"^[a-f0-9]{64}$")
+
+    def test_every_published_version_updates_straight_to_this_one(self):
+        version = package.project_version()
+        self.assertEqual(set(previous.UPGRADES[version]), set(previous.PREVIOUS))
+        plan = previous.plan(version)
+        self.assertEqual(plan["previous"], list(previous.UPGRADES[version]))
+        self.assertEqual({r["os"] for r in plan["rehearsal"] if r["previous"] == plan["previous"][0]}, {"windows-2025", "macos-15-intel"})
+        self.assertEqual({r["previous"] for r in plan["rehearsal"]}, set(previous.PREVIOUS))
+        with self.assertRaisesRegex(SystemExit, "UPGRADES"):
+            previous.plan("9.9.9")
+
+    def test_candidate_server_answers_like_a_release(self):
+        with tempfile.TemporaryDirectory(prefix="sdms-release-unit-") as directory:
+            folder = Path(directory)
+            blob = bytes(range(256)) * 20
+            (folder / previous.ARCHIVE).write_bytes(blob)
+            entry = {"name": previous.ARCHIVE, "size": len(blob), "sha256": hashlib.sha256(blob).hexdigest()}
+            files = {"macos" if previous.MAC else "windows": entry}
+            (folder / "update.json").write_text(json.dumps({"version": "2.0.0", "files": files}), encoding="utf-8")
+            server = previous.Candidate(folder, "2.0.0")
+            try:
+                with urllib.request.urlopen(server.base + "/releases/latest/download/update.json", timeout=10) as r:
+                    self.assertEqual(json.load(r)["version"], "2.0.0")
+                url = f"{server.base}/releases/download/v2.0.0/{previous.ARCHIVE}"
+                with urllib.request.urlopen(url, timeout=10) as r:
+                    self.assertEqual(r.read(), blob)
+                with urllib.request.urlopen(urllib.request.Request(url, headers={"Range": "bytes=1000-"}), timeout=10) as r:
+                    self.assertEqual((r.status, r.headers["Content-Range"]), (206, f"bytes 1000-{len(blob) - 1}/{len(blob)}"))
+                    self.assertEqual(r.read(), blob[1000:])
+                self.assertEqual(server.downloads, 2)
+            finally:
+                server.close()
+            (folder / previous.ARCHIVE).write_bytes(blob[:-1])
+            with self.assertRaisesRegex(SystemExit, "does not hold"):
+                previous.Candidate(folder, "2.0.0")
 
     def test_release_and_observer_agree(self):
         observer = (HERE / "previous_client/driver.gd").read_text(encoding="utf-8")
@@ -147,7 +301,7 @@ class PreviousClientTests(unittest.TestCase):
                     mock.patch.object(previous.zipfile, "ZipFile") as unzip, \
                     contextlib.redirect_stdout(io.StringIO()):
                 with self.assertRaisesRegex(SystemExit, "unexpected SHA-256"):
-                    previous.fetch_previous(Path(directory), "1.1.1")
+                    previous.fetch_previous(Path(directory), "1.1.2")
                 unzip.assert_not_called()
                 launch.assert_not_called()
 

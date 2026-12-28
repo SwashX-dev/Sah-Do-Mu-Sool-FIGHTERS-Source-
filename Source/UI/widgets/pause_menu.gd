@@ -54,6 +54,9 @@ func setup(cfg: Dictionary, online: bool, view: Node) -> void:
 					App.close_pause())
 	if not online:
 		_add("Restart", App.restart_match)
+	if online:
+		_add("Room Chat", func() -> void: get_node("/root/Social").call(&"open_room"))
+		_add("Voice Chat", func() -> void: get_node("/root/Voice").call(&"open_room"))
 	_add("Settings", _open_settings)
 	_add("Leave Match", _leave)
 	var p := Prompts.new()

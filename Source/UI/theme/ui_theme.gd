@@ -252,7 +252,13 @@ static func ui_art(file: String) -> Texture2D:
 
 ## Character directories are named after the character ("kyle" -> "Kyle"). kind: select, bust, icon.
 static func portrait(char_id: String, kind: String = "bust") -> Texture2D:
-	return art("res://Characters/%s/portraits/%s.webp" % [char_id.capitalize().replace(" ", ""), kind])
+	# The packed filesystem is case-sensitive, including multi-word fighter names.
+	var tree := Engine.get_main_loop() as SceneTree
+	var content := tree.root.get_node_or_null("Content") if tree else null
+	var dir := str(content.call(&"character_dir", char_id)) if content else ""
+	if dir.is_empty():
+		return null
+	return art(dir.path_join("portraits").path_join(kind + ".webp"))
 
 
 static func logo() -> Texture2D:

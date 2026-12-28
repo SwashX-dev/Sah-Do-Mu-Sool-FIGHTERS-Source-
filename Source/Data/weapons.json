@@ -1,15 +1,44 @@
 {
-  "schema": 1,
-  "_doc": "Durability is active equipped seconds at 60 Hz. Modifiers are percentages of authored weapon attacks, applied once after choosing the complete kit. Shop gear is disabled by cfg.bonuses=false; signature weapon balance always applies.",
-  "defaults": {"default": "bamboo_staff", "kyle": "extended_bamboo", "noel": "training_staff", "kaden": "dual_swords"},
+  "schema": 2,
+  "_doc": "Durability is active equipped seconds at 60 Hz. Modifiers are percentages of authored weapon attacks, applied once after choosing the complete kit. Shop gear is disabled by cfg.bonuses=false; signature weapon balance always applies. 'guest' replaces fields when anyone but the weapon's signature owner carries it.",
+  "defaults": {"default": "bamboo_staff", "kyle": "extended_bamboo", "noel": "training_staff", "kaden": "dual_swords", "jonathan": "batons", "jovanni": "steel_sword", "natalie": "spear", "annemarie": "fans", "younggeorge": "training_cane", "mastergeorge": "cane"},
   "weapons": [
-    {"id": "bamboo_staff", "name": "Bamboo Staff", "kind": "staff", "kit": "signature", "duration_seconds": 55, "damage_pct": 100, "launch_pct": 100, "rate_pct": 100, "reach_pct": 100},
-    {"id": "extended_bamboo", "name": "Extended Bamboo Staff", "kind": "staff", "kit": "signature", "duration_seconds": 45, "damage_pct": 108, "launch_pct": 110, "rate_pct": 100, "reach_pct": 100},
-    {"id": "training_staff", "name": "Training Staff", "kind": "staff", "kit": "signature", "duration_seconds": 55, "damage_pct": 100, "launch_pct": 100, "rate_pct": 100, "reach_pct": 100},
-    {"id": "dual_swords", "name": "Dual Short Swords", "kind": "dual_swords", "kit": "signature", "duration_seconds": 60, "damage_pct": 100, "launch_pct": 100, "rate_pct": 100, "reach_pct": 100},
+    {"id": "bamboo_staff", "name": "Traditional Bamboo Staff", "kind": "staff", "kit": "bamboo", "shop": true, "duration_seconds": 55, "damage_pct": 100, "launch_pct": 100, "rate_pct": 100, "reach_pct": 100},
+    {"id": "extended_bamboo", "name": "Extended Bamboo Staff", "kind": "staff", "kit": "extended", "shop": true, "duration_seconds": 45, "damage_pct": 108, "launch_pct": 110, "rate_pct": 100, "reach_pct": 100, "guest": {"duration_seconds": 48, "damage_pct": 95, "launch_pct": 96, "rate_pct": 93}},
+    {"id": "training_staff", "name": "Training Staff", "kind": "staff", "kit": "training", "shop": true, "duration_seconds": 55, "damage_pct": 100, "launch_pct": 100, "rate_pct": 100, "reach_pct": 100},
+    {"id": "dual_swords", "name": "Dual Short Swords", "kind": "dual_swords", "kit": "dual_swords", "shop": true, "duration_seconds": 60, "damage_pct": 100, "launch_pct": 100, "rate_pct": 100, "reach_pct": 100, "guest": {"duration_seconds": 56, "damage_pct": 96, "launch_pct": 96}},
     {"id": "wood_staff", "name": "Wooden Training Staff", "kind": "staff", "kit": "wood_staff", "shop": true, "duration_seconds": 54, "damage_pct": 104, "launch_pct": 102, "rate_pct": 97, "reach_pct": 100},
-    {"id": "batons", "name": "Short Practice Batons", "kind": "batons", "kit": "batons", "shop": true, "duration_seconds": 50, "damage_pct": 94, "launch_pct": 92, "rate_pct": 108, "reach_pct": 100},
+    {"id": "batons", "name": "Dual Short Staffs", "kind": "batons", "kit": "batons", "shop": true, "duration_seconds": 50, "damage_pct": 94, "launch_pct": 92, "rate_pct": 108, "reach_pct": 100},
     {"id": "reinforced", "name": "Reinforced Bamboo Staff", "kind": "staff", "kit": "reinforced", "shop": true, "duration_seconds": 58, "damage_pct": 107, "launch_pct": 106, "rate_pct": 94, "reach_pct": 100},
-    {"id": "practice_sword", "name": "Wooden Practice Sword", "kind": "sword", "kit": "practice_sword", "shop": true, "duration_seconds": 52, "damage_pct": 103, "launch_pct": 104, "rate_pct": 101, "reach_pct": 100}
-  ]
+    {"id": "practice_sword", "name": "Wooden Practice Sword", "kind": "sword", "kit": "practice_sword", "shop": true, "duration_seconds": 52, "damage_pct": 103, "launch_pct": 104, "rate_pct": 101, "reach_pct": 100},
+    {"id": "steel_sword", "name": "Korean Steel Sword", "kind": "steel_sword", "kit": "steel_sword", "shop": true, "duration_seconds": 54, "damage_pct": 102, "launch_pct": 100, "rate_pct": 100, "reach_pct": 100},
+    {"id": "spear", "name": "Traditional Spear", "kind": "spear", "kit": "spear", "shop": true, "duration_seconds": 53, "damage_pct": 100, "launch_pct": 100, "rate_pct": 100, "reach_pct": 100},
+    {"id": "fans", "name": "Dual Martial Arts Fans", "kind": "fans", "kit": "fans", "shop": true, "duration_seconds": 50, "damage_pct": 97, "launch_pct": 96, "rate_pct": 104, "reach_pct": 100},
+    {"id": "training_cane", "name": "Traditional Training Cane", "kind": "training_cane", "kit": "training_cane", "shop": true, "duration_seconds": 56, "damage_pct": 100, "launch_pct": 100, "rate_pct": 100, "reach_pct": 100},
+    {"id": "cane", "name": "Curved-Handle Cane", "kind": "cane", "kit": "cane", "shop": true, "duration_seconds": 55, "damage_pct": 100, "launch_pct": 100, "rate_pct": 100, "reach_pct": 100},
+    {"id": "short_bow", "name": "Traditional Short Bow", "kind": "short_bow", "kit": "short_bow", "shop": true, "duration_seconds": 50, "damage_pct": 100, "launch_pct": 100, "rate_pct": 100, "reach_pct": 100},
+    {"id": "longbow", "name": "Traditional Longbow", "kind": "longbow", "kit": "longbow", "shop": true, "duration_seconds": 52, "damage_pct": 100, "launch_pct": 100, "rate_pct": 100, "reach_pct": 100}
+  ],
+  "specialties": {
+    "_doc": "Percentages while a fighter carries one of their listed weapons; '*' means every weapon. duration_pct is limited to 100-110 and rate_pct to 100-106. 'unarmed' applies rate_pct to bare-handed attacks instead. Kyle keeps his 45 second staff: short durability is his trade for speed and reach.",
+    "duration_pct": 105,
+    "rate_pct": 103,
+    "fighters": {
+      "kyle": {"id": "extended_staffs", "name": "Extended Staffs", "weapons": ["extended_bamboo"], "duration_pct": 100},
+      "kaden": {"id": "dual_swords", "name": "Dual Short Swords", "weapons": ["dual_swords"]},
+      "gavin": {"id": "bamboo_staffs", "name": "Bamboo Staffs", "weapons": ["bamboo_staff", "reinforced"]},
+      "isaiah": {"id": "unarmed", "name": "Unarmed Combat", "weapons": [], "unarmed": true},
+      "logan": {"id": "traditional_staffs", "name": "Traditional Staffs", "weapons": ["bamboo_staff", "wood_staff"]},
+      "noel": {"id": "training_weapons", "name": "Training Weapons", "weapons": ["training_staff", "wood_staff", "practice_sword", "training_cane"]},
+      "nolan": {"id": "short_staffs", "name": "Short Staffs", "weapons": ["bamboo_staff", "batons"]},
+      "mason": {"id": "defensive_staffs", "name": "Defensive Staff Techniques", "weapons": ["bamboo_staff", "wood_staff", "reinforced"]},
+      "owen": {"id": "reinforced_staffs", "name": "Reinforced Staffs", "weapons": ["bamboo_staff", "reinforced"]},
+      "jonathan": {"id": "dual_short_staffs", "name": "Dual Short Staffs", "weapons": ["batons"]},
+      "jovanni": {"id": "korean_swords", "name": "Korean Swords", "weapons": ["steel_sword"]},
+      "natalie": {"id": "spears", "name": "Spears", "weapons": ["spear"]},
+      "annemarie": {"id": "dual_fans", "name": "Dual Fans", "weapons": ["fans"]},
+      "younggeorge": {"id": "training_canes", "name": "Training Canes", "weapons": ["training_cane"]},
+      "mastergeorge": {"id": "all_weapons", "name": "All Weapon Classes", "weapons": ["*"]}
+    }
+  }
 }

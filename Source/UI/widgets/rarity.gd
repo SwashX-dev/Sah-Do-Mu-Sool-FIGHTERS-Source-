@@ -2,7 +2,7 @@ extends RefCounted
 ## Rarity lookups shared by every screen. Numbers and names come from Content (Data/rarities.json);
 ## the values here only cover a missing or partial definition.
 
-const ORDER: PackedStringArray = ["shattered", "cursed", "weakened", "worn", "standard", "uncommon", "rare", "epic", "legendary", "mythical", "celestial", "transcendent"]
+const ORDER: PackedStringArray = ["shattered", "cursed", "weakened", "worn", "standard", "refined", "uncommon", "enhanced", "rare", "elite", "epic", "exalted", "legendary", "ascendant", "mythical", "divine", "celestial", "ethereal", "transcendent"]
 const COLORS := {
 	"shattered": Color("85898e"), "worn": Color("9a7960"),
 	"cursed": Color("8f1720"), "weakened": Color("77736f"), "standard": Color("f1e9dc"), "uncommon": Color("4fa463"),
@@ -39,11 +39,11 @@ static func label(id: String) -> String:
 
 
 static func tier(id: String) -> int:
-	return maxi(0, ids().find(id))
+	return ids().size() if id == "grandmaster" else maxi(0, ids().find(id))
 
 
 static func animated(id: String) -> bool:
-	return id in ["legendary", "mythical", "celestial", "transcendent"]
+	return id in ["exalted", "ascendant", "legendary", "mythical", "celestial", "transcendent", "divine", "ethereal", "grandmaster"]
 
 
 static func accent(id: String) -> Color:
@@ -54,8 +54,8 @@ static func accent(id: String) -> Color:
 ## The rarity colour. Mythical moves between lacquer red and gold when a clock is given.
 static func color(id: String, clock := -1.0) -> Color:
 	var base := Color.from_string(str(info(id).get("color", "")), COLORS.get(id, COLORS["standard"]))
-	if id in ["mythical", "celestial", "transcendent"] and clock >= 0.0:
-		var other: Color = {"mythical": GOLD, "celestial": Color("45d9f4"), "transcendent": Color("b586ff")}[id]
+	if id in ["exalted", "ascendant", "mythical", "celestial", "transcendent", "divine", "ethereal", "grandmaster"] and clock >= 0.0:
+		var other: Color = {"mythical": GOLD, "celestial": Color("45d9f4"), "transcendent": Color("b586ff")}.get(id, GOLD)
 		other = Color.from_string(str(info(id).get("color2", "")), other)
 		return base.lerp(other, 0.5 + 0.5 * sin(clock * 1.6))
 	return base
@@ -69,8 +69,8 @@ static func text_color(id: String, clock := -1.0) -> Color:
 
 static func reveal_sound(id: String) -> StringName:
 	match id:
-		"mythical", "celestial", "transcendent": return &"reveal_mythical"
-		"legendary": return &"reveal_legendary"
-		"epic": return &"reveal_epic"
-		"rare", "uncommon": return &"reveal_rare"
+		"mythical", "celestial", "transcendent", "divine", "ethereal", "grandmaster": return &"reveal_mythical"
+		"legendary", "ascendant": return &"reveal_legendary"
+		"epic", "exalted": return &"reveal_epic"
+		"rare", "uncommon", "enhanced", "elite": return &"reveal_rare"
 	return &"reveal_common"

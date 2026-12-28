@@ -15,9 +15,9 @@ dest_files=["res://.godot/imported/atlas_1.webp-44897793a1daea98f658f2452e3b7b8b
 
 [params]
 
-compress/mode=0
+compress/mode=1
 compress/high_quality=false
-compress/lossy_quality=0.7
+compress/lossy_quality=0.95
 compress/uastc_level=0
 compress/rdo_quality_loss=0.0
 compress/hdr_compression=1

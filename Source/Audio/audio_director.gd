@@ -1,16 +1,19 @@
 extends Node
-## Sound effects and adaptive music. Original assets: Tools/audio/. Expansion provenance: Audio/README111.md.
+## Sound effects and adaptive music. See Audio/README111.md and Audio/README200.md.
 ##
 ## play_sfx("hit_heavy", {"pan": -0.4, "gain": -3.0, "pitch": 1.05})   every option is optional
 ## play_sfx("land", {"x": 320.0, "volume": 0.5})   "x" is a world position, panned through the camera. "volume" is linear
 ## play_ui("confirm")
 ## play_music("dojo")            crossfades. Calling it again with the same track does nothing
-## play_arena_music("courtyard", "dojo")   once per match; rotates the original and new mood-matched cue
+## play_match_music(cfg, "dojo")   once per match, followed by play_final_stock() at the first last-life KO
 ## play_sfx("nolan_censor", {"x": 320.0})   beep only, at Nolan's shout/shockwave
 ## set_intensity(1.0)            fades in the second stem of a stage track (last stock)
 ##
 ## A missing asset is a silent no-op with one warning per name. Variations are files name_1, name_2, ...
 
+signal music_changed
+
+const Catalog := preload("res://Audio/music_catalog.gd")
 const SFX_DIR := "res://Audio/SFX/"
 const MUSIC_DIR := "res://Audio/Music/"
 const SFX_VOICES := 24
@@ -44,7 +47,8 @@ const DUCKS: Dictionary = {
 	&"nolan_censor": [-5.0, 0.75, 0.8],
 	&"ko": [-9.0, 0.8, 1.2], &"game_set": [-14.0, 2.2, 2.0], &"reveal_legendary": [-8.0, 2.0, 1.2], &"reveal_mythical": [-10.0, 3.0, 1.5],
 }
-const TRACKS: Array[StringName] = [&"menu", &"select", &"dojo", &"rooftop", &"temple", &"forest", &"results", &"ember_court", &"neon_current", &"cloud_temple", &"jade_wind"]
+const PLAYLIST_FADE := 1.1
+const MUSIC_MODES: Array[StringName] = [&"auto", &"repeat", &"playlist", &"shuffle"]
 ## Families follow each arena's existing music metadata, including the expansion arenas.
 ## No arena list or simulation RNG is involved. Original tracks and stems remain available.
 const ARENA_PLAYLISTS: Dictionary = {
@@ -58,7 +62,7 @@ const EXPANSION_TRACKS: Array[StringName] = [&"ember_court", &"neon_current", &"
 const EXPANSION_INTENSITY_DB := 1.5
 
 
-class Voice:
+class SfxVoice:
 	var player: AudioStreamPlayer
 	var sound: StringName = &""
 	var started: int = 0
@@ -78,8 +82,8 @@ var _banks: Dictionary = {}
 var _last_variation: Dictionary = {}
 var _last_time: Dictionary = {}
 var _warned: Dictionary = {}
-var _sfx_voices: Array[Voice] = []
-var _ui_voices: Array[Voice] = []
+var _sfx_voices: Array[SfxVoice] = []
+var _ui_voices: Array[SfxVoice] = []
 var _decks: Array[Deck] = []
 var _deck: int = 0
 var _wanted: StringName = &""
@@ -93,6 +97,13 @@ var _duck_hold: float = 0.0
 var _duck_release: float = 1.0
 var _rng := RandomNumberGenerator.new()
 var _arena_music_cursor: Dictionary = {}
+var music_mode: StringName = &"auto"
+var music_paused := false
+var _automatic_track: StringName = &""
+var _can_final_stock := false
+var _bag: Array[StringName] = []
+var _history: Array[StringName] = []
+var _ahead: Array[StringName] = []
 
 
 func _init() -> void:
@@ -119,7 +130,8 @@ func _ready() -> void:
 
 
 func _exit_tree() -> void:
-	for voice: Voice in _sfx_voices + _ui_voices:
+	_drop_loading()
+	for voice: SfxVoice in _sfx_voices + _ui_voices:
 		voice.player.stop()
 	for deck: Deck in _decks:
 		deck.player.stop()
@@ -139,6 +151,24 @@ func play_sfx(sound: StringName, opts: Dictionary = {}) -> void:
 
 func play_ui(sound: StringName) -> void:
 	_play(sound, _ui_voices, &"UI", 0.0, 1.0)
+
+
+func play_chapter_music(number: int) -> void:
+	play_music(Catalog.chapter(number))
+
+
+func play_match_music(cfg: Dictionary, family: StringName = &"dojo", fade: float = 0.8) -> void:
+	var theme := Catalog.match_theme(cfg)
+	if theme == &"" or not ResourceLoader.exists(MUSIC_DIR + theme + ".ogg"):
+		theme = _next_arena_track(StringName(str(cfg.get("arena", "dojo"))), family)
+	play_music(theme, fade)
+	_can_final_stock = not Catalog.is_campaign(cfg) and not Catalog.is_boss(cfg) and theme not in [
+		&"midnight_training", &"crimson_authority", &"final_stock"]
+
+
+func play_final_stock() -> void:
+	if _can_final_stock and ResourceLoader.exists(MUSIC_DIR + "final_stock.ogg"):
+		play_music(&"final_stock", 1.2)
 
 
 ## Call once when a match is built, passing the arena's music field as fallback_track.
@@ -172,10 +202,117 @@ func _next_arena_track(arena_id: StringName, fallback_track: StringName) -> Stri
 	return choices[index]
 
 
+## Screen requests still update the return point while a manual playlist is active.
 func play_music(track: StringName, fade: float = 0.8) -> void:
+	_can_final_stock = false
 	if track == &"":
 		stop_music(fade)
 		return
+	_automatic_track = track
+	if music_mode == &"auto":
+		_request_track(track, fade)
+
+
+func music_tracks() -> Array[StringName]:
+	var tracks: Array[StringName] = []
+	for id: StringName in Catalog.TITLES:
+		if ResourceLoader.exists(MUSIC_DIR + id + ".ogg"):
+			tracks.append(id)
+	return tracks
+
+
+func current_music() -> StringName:
+	return _wanted
+
+
+func music_title() -> String:
+	return str(Catalog.TITLES.get(_wanted, String(_wanted).capitalize()))
+
+
+func _reset_order() -> void:
+	_bag.clear()
+	_history.clear()
+	_ahead.clear()
+
+
+func set_music_mode(mode: StringName) -> void:
+	if mode not in MUSIC_MODES:
+		return
+	if mode != music_mode:
+		_reset_order()
+	music_mode = mode
+	_pause_music(false)
+	var before := _wanted
+	if mode == &"auto" and _automatic_track != &"":
+		_request_track(_automatic_track, 0.8)
+	elif _wanted == &"":
+		var tracks := music_tracks()
+		if not tracks.is_empty():
+			_request_track(tracks[0], 0.8)
+	if before == _wanted:
+		music_changed.emit()
+
+
+func select_music(track: StringName) -> void:
+	if track not in music_tracks():
+		return
+	if music_mode == &"auto":
+		music_mode = &"repeat"
+	_reset_order()
+	_pause_music(false)
+	if track == _wanted:
+		music_changed.emit()
+	else:
+		_request_track(track, 0.55)
+
+
+## Draw every cue once per shuffle cycle. Previous retraces the actual listening
+## history and Next replays those steps before drawing a new track.
+func _shuffle_track(tracks: Array[StringName], step: int) -> StringName:
+	if step < 0 and not _history.is_empty():
+		_ahead.append(_wanted)
+		return _history.pop_back()
+	if not _ahead.is_empty():
+		_history.append(_wanted)
+		return _ahead.pop_back()
+	if _bag.is_empty():
+		_bag.assign(tracks)
+		if _history.is_empty():
+			_bag.erase(_wanted)
+	var index := _rng.randi_range(0, _bag.size() - 1)
+	if _bag[index] == _wanted and _bag.size() > 1:
+		index = (index + 1) % _bag.size()
+	_history.append(_wanted)
+	if _history.size() > tracks.size():
+		_history.pop_front()
+	return _bag.pop_at(index)
+
+
+func skip_music(step: int = 1) -> void:
+	var tracks := music_tracks()
+	if tracks.size() < 2 or step == 0:
+		return
+	if music_mode == &"auto":
+		music_mode = &"playlist"
+	_pause_music(false)
+	var next := tracks[posmod(tracks.find(_wanted) + signi(step), tracks.size())]
+	if music_mode == &"shuffle":
+		next = _shuffle_track(tracks, step)
+	_request_track(next, PLAYLIST_FADE)
+
+
+func toggle_music_pause() -> void:
+	_pause_music(not music_paused)
+	music_changed.emit()
+
+
+func _pause_music(value: bool) -> void:
+	music_paused = value
+	for deck: Deck in _decks:
+		deck.player.stream_paused = value
+
+
+func _request_track(track: StringName, fade: float) -> void:
 	if track == _wanted:
 		return
 	var path := MUSIC_DIR + track + ".ogg"
@@ -183,12 +320,30 @@ func play_music(track: StringName, fade: float = 0.8) -> void:
 		_warn_once(track, "music")
 		stop_music(fade)
 		return
-	_drop_loading()
 	_wanted = track
 	_wanted_fade = maxf(fade, 0.01)
 	_intensity_target = 0.0
+	music_changed.emit()
+	# During rapid changes the previous request is collected asynchronously.
+	# Only the most recently selected track gets a deck.
+	if _loading.is_empty():
+		_load_wanted()
+
+
+func _load_wanted() -> void:
+	# Stepping back during a crossfade can reuse the fading player and its
+	# position. A fresh request for the active player needs no reload either.
+	for i in _decks.size():
+		if _decks[i].track == _wanted and _decks[i].player.playing:
+			_deck = i
+			_decks[i].target = 1.0
+			_decks[1 - i].target = 0.0
+			for deck: Deck in _decks:
+				deck.rate = 1.0 / _wanted_fade
+			return
+	var path := MUSIC_DIR + _wanted + ".ogg"
 	_loading.append(path)
-	var layer := MUSIC_DIR + track + "_intensity.ogg"
+	var layer := MUSIC_DIR + _wanted + "_intensity.ogg"
 	if ResourceLoader.exists(layer):
 		_loading.append(layer)
 	for p: String in _loading:
@@ -197,7 +352,13 @@ func play_music(track: StringName, fade: float = 0.8) -> void:
 
 func stop_music(fade: float = 0.8) -> void:
 	_drop_loading()
+	_automatic_track = &""
+	_can_final_stock = false
+	music_mode = &"auto"
+	_reset_order()
+	_pause_music(false)
 	_wanted = &""
+	music_changed.emit()
 	for deck: Deck in _decks:
 		deck.target = 0.0
 		deck.rate = 1.0 / maxf(fade, 0.01)
@@ -217,7 +378,7 @@ func duck(level_db: float, hold: float, release: float) -> void:
 
 # ---- one-shots ----
 
-func _play(sound: StringName, voices: Array[Voice], bus: StringName, gain: float, pitch: float) -> void:
+func _play(sound: StringName, voices: Array[SfxVoice], bus: StringName, gain: float, pitch: float) -> void:
 	if voices.is_empty():
 		return
 	var bank: Array = _bank(sound)
@@ -252,12 +413,12 @@ func _play(sound: StringName, voices: Array[Voice], bus: StringName, gain: float
 
 
 ## The oldest voice of the same sound when its limit is reached, else a free one, else the oldest that is not more important.
-func _pick_voice(voices: Array[Voice], sound: StringName, limit: int, priority: int) -> Voice:
-	var free: Voice = null
-	var oldest_same: Voice = null
-	var victim: Voice = null
+func _pick_voice(voices: Array[SfxVoice], sound: StringName, limit: int, priority: int) -> SfxVoice:
+	var free: SfxVoice = null
+	var oldest_same: SfxVoice = null
+	var victim: SfxVoice = null
 	var same := 0
-	for voice: Voice in voices:
+	for voice: SfxVoice in voices:
 		if not voice.player.playing:
 			if free == null:
 				free = voice
@@ -293,8 +454,8 @@ func _bank(sound: StringName) -> Array:
 	return bank
 
 
-func _make_voice(bus: StringName) -> Voice:
-	var voice := Voice.new()
+func _make_voice(bus: StringName) -> SfxVoice:
+	var voice := SfxVoice.new()
 	voice.player = AudioStreamPlayer.new()
 	voice.player.bus = bus
 	add_child(voice.player)
@@ -306,6 +467,8 @@ func _make_voice(bus: StringName) -> Voice:
 func _process(delta: float) -> void:
 	if not _loading.is_empty():
 		_poll_loading()
+	elif not music_paused and music_mode in [&"playlist", &"shuffle"]:
+		_advance_playlist()
 	_intensity = move_toward(_intensity, _intensity_target, delta / INTENSITY_TIME)
 	if _duck_hold > 0.0:
 		_duck_hold -= delta
@@ -325,6 +488,15 @@ func _process(delta: float) -> void:
 		_apply_deck(deck)
 
 
+func _advance_playlist() -> void:
+	var deck := _decks[_deck]
+	if deck.track == &"" or deck.track != _wanted or not deck.player.playing:
+		return
+	var base := deck.layered.get_sync_stream(0) if deck.layered != null else deck.player.stream
+	if base.get_length() - deck.player.get_playback_position() <= PLAYLIST_FADE:
+		skip_music()
+
+
 func _apply_deck(deck: Deck) -> void:
 	var lift := _intensity * EXPANSION_INTENSITY_DB if deck.track in EXPANSION_TRACKS else 0.0
 	deck.player.volume_db = maxf(linear_to_db(maxf(sin(deck.level * PI * 0.5), 0.0001)) + _duck_db + lift, SILENT_DB)
@@ -337,6 +509,18 @@ func _poll_loading() -> void:
 		var status := ResourceLoader.load_threaded_get_status(p)
 		if status == ResourceLoader.THREAD_LOAD_IN_PROGRESS:
 			return
+	if _loading[0] != MUSIC_DIR + _wanted + ".ogg":
+		_drop_loading()
+		_load_wanted()
+		return
+	# Both players can still be audible when the user scrolls a track list.
+	# Release the quieter one quickly before replacing its stream.
+	var retiring := _decks[1 - _deck]
+	if retiring.track != &"" and retiring.level > 0.0:
+		# Complete the interrupted fade in tandem to avoid a dip in loudness.
+		for deck: Deck in _decks:
+			deck.rate = maxf(deck.rate, 16.0)
+		return
 	var streams: Array[AudioStream] = []
 	for p: String in _loading:
 		var stream := ResourceLoader.load_threaded_get(p) as AudioStream
@@ -346,6 +530,7 @@ func _poll_loading() -> void:
 	if streams.is_empty():
 		_warn_once(_wanted, "music")
 		_wanted = &""
+		music_changed.emit()
 		return
 	_start_deck(streams)
 
@@ -368,12 +553,13 @@ func _start_deck(streams: Array[AudioStream]) -> void:
 		deck.player.stream = sync
 	else:
 		deck.player.stream = streams[0]
-	# The new track comes in faster than the old one leaves, so its opening strike is heard.
+	# Matched sine ramps give a constant-power crossfade.
 	deck.level = 0.0 if old.track != &"" else 1.0
 	deck.target = 1.0
-	deck.rate = 1.0 / maxf(_wanted_fade * 0.35, 0.01)
+	deck.rate = 1.0 / _wanted_fade
 	_apply_deck(deck)
 	deck.player.play()
+	deck.player.stream_paused = music_paused
 
 
 ## A threaded request has to be collected, or the engine reports a leak.

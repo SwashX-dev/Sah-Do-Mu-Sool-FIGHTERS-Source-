@@ -24,6 +24,8 @@ static func draw(ci: CanvasItem, rect: Rect2, item: Dictionary) -> void:
 		"crimson": ground = accent.darkened(0.4)
 		"midnight": ground = accent.darkened(0.51)
 		"dragon": ground = Color("201919")
+		"sunrise": ground = Color("61312e")
+		"pine": ground = Color("103d34")
 	ci.draw_rect(rect, ground)
 	ci.draw_rect(Rect2(rect.position, Vector2(3, rect.size.y)), accent)
 	var start := rect.position + Vector2(6, 2)

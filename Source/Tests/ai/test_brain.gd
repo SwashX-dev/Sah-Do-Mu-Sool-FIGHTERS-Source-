@@ -10,7 +10,8 @@ const Runner = preload("res://Tests/ai/arena_runner.gd")
 const FS: int = C.F.SIZE
 const HS: int = C.H.SIZE
 const FOE := HS + FS
-const ROSTER := ["noel", "kyle", "kaden", "gavin", "isaiah", "logan", "nolan", "mason", "owen", "jonathan"]
+const ROSTER := ["noel", "kyle", "kaden", "gavin", "isaiah", "logan", "nolan", "mason", "owen", "jonathan",
+	"jovanni", "natalie", "annemarie", "younggeorge", "mastergeorge"]
 const STAGES := ["dojo", "rooftop", "temple", "forest", "courtyard", "falls", "summit"]
 
 var content: Node
@@ -47,7 +48,7 @@ func run() -> void:
 	runner.content = content
 	var ids: PackedStringArray = content.call("character_ids")
 	var arenas: PackedStringArray = content.call("arena_ids")
-	check(ROSTER.all(func(id: String) -> bool: return ids.has(id)), "all ten fighters are available")
+	check(ROSTER.all(func(id: String) -> bool: return ids.has(id)), "all fifteen fighters are available")
 	check(STAGES.all(func(id: String) -> bool: return arenas.has(id)), "the original seven arenas are among the %d installed" % arenas.size())
 	if failed:
 		quit(1)
@@ -91,11 +92,18 @@ func run() -> void:
 	var order := Array(ids)
 	if order.size() % 2:
 		order.append(ids[0])
+	var calls: Array[Array] = []
 	for k: int in arenas.size():
 		for i: int in range(order.size() >> 1):
-			var a: String = order[i]
-			var b: String = order[-i - 1]
-			var r := runner.play([a, b], ["nightmare", "nightmare"], arenas[k], 300 + i * 10 + k, 2, 120)
+			calls.append([[order[i], order[-i - 1]], ["nightmare", "nightmare"], arenas[k], 300 + i * 10 + k, 2, 120])
+		order.insert(1, order.pop_back())
+	var results := runner.play_all(calls)
+	for k: int in arenas.size():
+		for i: int in range(order.size() >> 1):
+			var game := k * (order.size() >> 1) + i
+			var a: String = calls[game][0][0]
+			var b: String = calls[game][0][1]
+			var r := results[game]
 			think += r["think_us"]
 			pickups += r["pickups"]
 			ultimates += r["ultimates"]
@@ -109,7 +117,6 @@ func run() -> void:
 				print("  Quick finish %s vs %s on %s, hits %s, return leg %s" % [a, b, arenas[k], r["hits"], back["hits"]])
 			if not played:
 				bad.append("%s vs %s on %s" % [a, b, arenas[k]])
-		order.insert(1, order.pop_back())
 	check(bad.is_empty(), "every character plays a full match on every arena %s" % [bad])
 	check(pickups > 0 and ultimates > 0, "ordinary matches produced %d pickups and %d ultimates" % [pickups, ultimates])
 	print("  average think %.0f us over %d Nightmare matches" % [think / games, games])
@@ -299,7 +306,7 @@ func _ultimates(arenas: PackedStringArray) -> void:
 	logan.setup(0, "nightmare", 12)
 	if logan.think(fields) & C.IN_ULTIMATE:
 		early.append("Logan against immune Gavin")
-	check(missed.is_empty(), "all ten ultimates connect or provide their buff on every stage, missed %s" % [missed])
+	check(missed.is_empty(), "all fifteen ultimates connect or provide their buff on every stage, missed %s" % [missed])
 	check(early.is_empty(), "respects disabled weapons, range and animation locks, violations %s" % [early])
 
 

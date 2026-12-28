@@ -3,7 +3,11 @@ extends RefCounted
 ## Never writes a preview to the profile. Every successful mutation is on disk before it returns.
 
 const PATH := "res://Data/shop.json"
-const GEAR_KEYS: PackedStringArray = ["outfit", "weapon", "skin", "attribute", "animation", "style", "effect", "victory", "banner"]
+const Custom := preload("res://Scripts/story/custom_fighter.gd")
+const GEAR_KEYS: PackedStringArray = [
+	"outfit", "weapon", "skin", "attribute", "animation", "style", "effect", "victory", "banner",
+	"intro", "defeat", "trail", "knockout", "frame", "title", "hair", "accessory", "icon",
+]
 const STATS: PackedStringArray = ["", "stamina", "defense", "attack_speed", "power", "agility", "move_speed", "recovery", "knockback"]
 const COIN_LIMIT := 999_999_999
 const TOKEN_LIMIT := 999_999
@@ -15,6 +19,7 @@ var content: Node
 var errors: PackedStringArray = []
 var _items: Dictionary = {}
 var _categories: Array[Dictionary] = []
+var _weapons: Dictionary = {}
 
 
 func _init() -> void:
@@ -29,6 +34,8 @@ func reload_catalog() -> void:
 	_items.clear()
 	_categories.clear()
 	errors.clear()
+	var weapons: Variant = JSON.parse_string(FileAccess.get_file_as_string("res://Data/weapons.json"))
+	_weapons = _dict(_dict(weapons).get("defaults"))
 	var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string(PATH)) if FileAccess.file_exists(PATH) else null
 	if not parsed is Dictionary or not parsed.get("items") is Array or not parsed.get("categories") is Array:
 		errors.append("Shop catalog is unavailable.")
@@ -44,14 +51,14 @@ func reload_catalog() -> void:
 			continue
 		seen[id] = true
 		_categories.append(row.duplicate(true))
-	if seen.size() != 10:
-		errors.append("The catalog must contain all ten categories.")
+	if seen.size() != GEAR_KEYS.size() + 1:
+		errors.append("A shop category is missing.")
 	for row: Variant in parsed.items:
 		if not row is Dictionary or not row.get("id") is String or not row.get("category") is String:
 			errors.append("Invalid item.")
 			continue
 		var key := "%s:%s" % [row.category, row.id]
-		if str(row.id).is_empty() or ":" in str(row.id) or _items.has(key) or not seen.has(row.category):
+		if not str(row.id).is_valid_identifier() or str(row.id).length() > 40 or _items.has(key) or not seen.has(row.category):
 			errors.append("Unknown or repeated item: " + key)
 			continue
 		if not row.get("name") is String or not row.get("description") is String or not _whole(row.get("price"), COIN_LIMIT):
@@ -63,6 +70,9 @@ func reload_catalog() -> void:
 		if row.has("eligible") and not row.eligible is Array:
 			errors.append("Invalid eligibility: " + key)
 			continue
+		if row.has("mastery") and (int(row.price) != 0 or row.get("eligible", []).size() != 1 or row.id != "mastery_" + str(row.eligible[0])):
+			errors.append("Invalid mastery reward: " + key)
+			continue
 		_items[key] = row.duplicate(true)
 	# Partial catalogs must not sell something the rest of the game cannot describe.
 	if not errors.is_empty():
@@ -73,10 +83,10 @@ func categories() -> Array[Dictionary]:
 	return _categories.duplicate(true)
 
 
-func items(category: String) -> Array[Dictionary]:
+func items(category: String, char_id: String = "") -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
 	for row: Dictionary in _items.values():
-		if row.category == category:
+		if row.category == category and (char_id.is_empty() or not row.has("mastery") or char_id in row.eligible):
 			out.append(row.duplicate(true))
 	return out
 
@@ -93,6 +103,8 @@ func eligible(category: String, id: String, char_id: String) -> bool:
 func _included(row: Dictionary, char_id: String) -> bool:
 	if char_id.is_empty():
 		return false
+	if row.category == "weapon":
+		return row.id == _weapons.get(char_id, _weapons.get("default", ""))
 	var rule := str(row.get("default_for", ""))
 	return rule == char_id or (rule == "except_kyle" and char_id != "kyle")
 
@@ -199,9 +211,11 @@ func effective_id(char_id: String, category: String, gear: Dictionary) -> String
 	var selected := str(gear.get(category, ""))
 	if not selected.is_empty():
 		return selected
-	for row: Dictionary in items(category):
-		if _included(row, char_id):
-			return str(row.id)
+	if not char_id.is_empty():
+		if category == "weapon":
+			return str(_weapons.get(char_id, _weapons.get("default", "")))
+		if category == "outfit":
+			return "quarter_zip" if char_id == "kyle" else "classic"
 	return ""
 
 
@@ -218,6 +232,33 @@ func equip(char_id: String, category: String, id: String) -> Dictionary:
 	else:
 		gear[category] = id
 	return _write_gear(char_id, gear)
+
+
+## Applying a purchase to a saved creation must not change the active
+## story slot, another fighter's gear, or the equipped roster character.
+func equip_custom(slot: int, category: String, id: String) -> Dictionary:
+	var state := _dict(_profile().get("custom_fighters"))
+	var slots: Variant = state.get("slots")
+	if slot < 0 or slot >= Custom.SLOT_COUNT or not slots is Array or slot >= slots.size():
+		return _error("slot")
+	var fighter := Custom.validated(slots[slot])
+	if fighter.is_empty() or category not in GEAR_KEYS:
+		return _error("category")
+	var owner := str(fighter.moveset if category == "weapon" else fighter.base)
+	if not id.is_empty() and (not eligible(category, id, owner) or not owns(category, id, owner)):
+		return _error("owned")
+	if id.is_empty():
+		fighter.gear.erase(category)
+	else:
+		fighter.gear[category] = id
+	fighter = Custom.validated(fighter)
+	if fighter.is_empty() or str(fighter.gear.get(category, "")) != id:
+		return _error("eligible")
+	if not _begin():
+		return _error("busy")
+	var next := _profile().duplicate(true)
+	next.custom_fighters.slots[slot] = fighter
+	return _commit(next, {"ok": true, "gear": fighter.gear.duplicate(true)})
 
 
 func loadouts_for(char_id: String) -> Array[Dictionary]:

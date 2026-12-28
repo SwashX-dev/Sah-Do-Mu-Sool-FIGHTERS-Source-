@@ -1,22 +1,28 @@
 #!/usr/bin/env python3
 """Exports and packages the game. Used by the release workflow and by package_local.ps1. Standard library only.
 
-  package.py version [--tag v1.2.3]                       print the project version, fail if the tag differs
+  package.py version [--tag v1.2.3]                       print the project version, fail if the tag differs or the notes are a draft
   package.py title                                       print the release title used by GitHub and update.json
+  package.py import --godot G                             import all assets and check that none is missing
   package.py export --godot G --platform windows --out D  export to D (the game folder, or D/<name>.app)
   package.py zip-windows --game D --out F.zip             portable package
-  package.py smoke --exe E                                start a build with --smoke-test and check the result
-  package.py manifest --dir D                             write update.json and SHA256SUMS.txt for the files in D
+  package.py check-size F.zip F.dmg                       stop at 2 GiB, the limit of GitHub and of the updater
+  package.py check-macos --app A.app                      identity, version, microphone text and rights of a signed app
+  package.py smoke --exe E [--arch arm64]                 start a build with --smoke-test and check the result
+  package.py manifest --dir D [--only windows]            write update.json and SHA256SUMS.txt for the files in D
+  package.py verify-upload --dir D --assets A.json        compare what GitHub received with SHA256SUMS.txt
 """
 import argparse
 import hashlib
 import json
 import os
+import plistlib
 import re
 import shutil
 import subprocess
 import sys
 import tempfile
+import time
 import zipfile
 from pathlib import Path
 
@@ -24,7 +30,12 @@ REPO = Path(__file__).resolve().parents[2]
 SOURCE = REPO / "Source"
 NAME = "SahDoMuSoolFighters"
 TITLE = "Sah Do Mu Sool: FIGHTERS"
-MAX_PACKAGE_BYTES = 2147483648  # The existing clients' update manifest limit.
+BUNDLE_ID = "com.swashx.sahdomusoolfighters"  # Must never change, macOS ties the player's permissions to it.
+MICROPHONE = "com.apple.security.device.audio-input"
+# GitHub takes only files under 2 GiB, and no published game accepts a larger package. The Windows games also unpack
+# each file in one piece, which Godot refuses from 2 GiB on. So this limits every download and every file inside the zip.
+MAX_PACKAGE_BYTES = 2147483648
+WARN_BYTES = 2000000000
 ASSETS = {"windows": f"{NAME}-Windows.zip", "macos": f"{NAME}-macOS.zip"}
 PUBLISHED = [f"{NAME}-Setup.exe", f"{NAME}-Windows.zip", f"{NAME}-macOS.dmg", f"{NAME}-macOS.zip"]
 README = """Sah Do Mu Sool: FIGHTERS
@@ -57,7 +68,84 @@ def cmd_version(args) -> None:
         sys.exit(f"The tag is {args.tag} but project.godot says {version}. Change one of them.")
     if f"## {version}" not in (REPO / "CHANGELOG.md").read_text(encoding="utf-8"):
         sys.exit(f"CHANGELOG.md has no section for {version}")
+    if args.tag:
+        problem = draft_notes(version)
+        if problem:
+            sys.exit(problem)
     print(version)
+
+
+def draft_notes(version: str) -> str:
+    """The game shows its bundled patch notes after an update only when they are marked as published."""
+    file = SOURCE / "Data" / "patch_notes.json"
+    releases = json.loads(file.read_text(encoding="utf-8")).get("releases", []) if file.exists() else []
+    entry = next((r for r in releases if r.get("version") == version), None)
+    if entry is None:
+        return f"patch_notes.json has no entry for {version}"
+    if entry.get("published") is not True or not re.fullmatch(r"\d{4}-\d\d-\d\d", str(entry.get("release_date"))):
+        return f"patch_notes.json still marks {version} as a draft. Set published and release_date."
+    return ""
+
+
+def check_size(label: str, size: int) -> None:
+    """Stops before anything is uploaded that GitHub or an installed game would refuse."""
+    if size >= MAX_PACKAGE_BYTES:
+        fail(f"{label} has {size} bytes. GitHub, the updater and the Windows unpacker need less than 2 GiB "
+             f"({MAX_PACKAGE_BYTES} bytes). See Tools/build/textures.py.")
+    if size >= WARN_BYTES:
+        print(f"::warning::{label} has {size} bytes, close to the 2 GiB limit", flush=True)
+
+
+def import_targets() -> dict:
+    """Every .import file of the project and the files that Godot must have made from it."""
+    found = {}
+    for folder, folders, files in os.walk(SOURCE):
+        if ".gdignore" in files:
+            folders.clear()
+            continue
+        folders[:] = [f for f in folders if not f.startswith(".")]
+        for name in files:
+            if name.endswith(".import"):
+                path = Path(folder) / name
+                listed = re.search(r"^dest_files=\[(.*?)\]", path.read_text(encoding="utf-8"), re.M | re.S)
+                found[path] = [SOURCE / t for t in re.findall(r'"res://([^"]+)"', listed[1])] if listed else []
+    return found
+
+
+def missing_imports() -> list:
+    return [path.relative_to(SOURCE).as_posix() for path, made in import_targets().items() if not all(m.exists() for m in made)]
+
+
+def import_project(godot: str, strict: bool = True) -> None:
+    """Imports the assets. With a complete .godot folder from an earlier run this takes seconds instead of minutes,
+    because Godot compares the checksum of every source file and repeats only what changed."""
+    began = time.time()
+    # The first import of a clean checkout can end with an error code even though everything was imported.
+    passes = 1 if (SOURCE / ".godot" / "imported").is_dir() and not missing_imports() else 2
+    for number in range(passes):
+        p = subprocess.run([godot, "--headless", "--path", str(SOURCE), "--import"], timeout=1500, stdout=subprocess.PIPE,
+                           stderr=subprocess.STDOUT, text=True, encoding="utf-8", errors="replace")
+        print(f"import pass {number + 1} of {passes}: code {p.returncode}, {time.time() - began:.0f} s", flush=True)
+    detail = "\n".join([l for l in p.stdout.splitlines() if "ERROR" in l or l.lstrip().startswith("at:")][-20:])
+    missing = missing_imports()
+    if missing:
+        fail(f"{len(missing)} files were not imported: " + ", ".join(missing[:8]), detail)
+    if p.returncode != 0:
+        if strict:
+            fail(f"the import ended with code {p.returncode}", detail)
+        print(f"warning: the import ended with code {p.returncode}, but every file is there\n{detail}", flush=True)
+    made = {m for files in import_targets().values() for m in files}
+    print(f"imported files: {len(made)}, {sum(m.stat().st_size for m in made) / 1e6:.0f} MB", flush=True)
+
+
+def cmd_import(args) -> None:
+    import_project(args.godot, strict=not args.keep_going)
+
+
+def cmd_check_size(args) -> None:
+    for name in args.files:
+        check_size(Path(name).name, Path(name).stat().st_size)
+        print(name, Path(name).stat().st_size, "bytes")
 
 
 def release_config() -> dict:
@@ -95,6 +183,7 @@ def cmd_export(args) -> None:
         for needed in (f"{NAME}.pck", "libwebrtc_native.windows.template_release.x86_64.dll"):
             if not (out / needed).exists():
                 sys.exit(f"the export has no {needed}")
+        check_size(f"{NAME}.pck", (out / f"{NAME}.pck").stat().st_size)
         shutil.copytree(SOURCE / "Licenses", out / "Licenses")
         for text in (SOURCE / "Assets" / "Fonts").glob("OFL-*.txt"):
             shutil.copy(text, out / "Licenses")
@@ -127,8 +216,39 @@ def cmd_zip_windows(args) -> None:
     with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED, compresslevel=6) as z:
         for f in sorted(game.rglob("*")):
             if f.is_file():
-                z.write(f, f"{NAME}/{f.relative_to(game).as_posix()}")
+                check_size(f.name, f.stat().st_size)
+                # The game data is compressed already. A higher level only costs minutes.
+                z.write(f, f"{NAME}/{f.relative_to(game).as_posix()}", compresslevel=1 if f.suffix == ".pck" else 6)
     print(out, out.stat().st_size, "bytes")
+    check_size(out.name, out.stat().st_size)
+
+
+def macos_problems(info: dict, rights: dict, version: str) -> list:
+    """What would keep a finished app from being the same app for macOS, or from asking for the microphone."""
+    problems = []
+    for key, expected in (("CFBundleIdentifier", BUNDLE_ID), ("CFBundleShortVersionString", version), ("CFBundleVersion", version)):
+        if info.get(key) != expected:
+            problems.append(f"{key} is {info.get(key)!r}, expected {expected!r}")
+    if not str(info.get("NSMicrophoneUsageDescription", "")).strip():
+        problems.append("Info.plist does not say why the game asks for the microphone, macOS would close the game")
+    if rights.get(MICROPHONE) is not True:
+        problems.append(f"the signature lacks {MICROPHONE}, macOS would silently refuse the microphone")
+    if rights.get("com.apple.security.cs.disable-library-validation") is not True:
+        problems.append("the signature lacks disable-library-validation, the WebRTC library would not load")
+    extra = set(rights) - {MICROPHONE, "com.apple.security.cs.disable-library-validation"}
+    if extra:
+        problems.append("the signature grants more than the game needs: " + ", ".join(sorted(extra)))
+    return problems
+
+
+def cmd_check_macos(args) -> None:
+    app = Path(args.app)
+    info = plistlib.loads((app / "Contents" / "Info.plist").read_bytes())
+    signed = subprocess.run(["codesign", "--display", "--entitlements", "-", "--xml", str(app)], stdout=subprocess.PIPE, check=True)
+    problems = macos_problems(info, plistlib.loads(signed.stdout) if signed.stdout.strip() else {}, project_version())
+    if problems:
+        fail("the macOS app is not ready", "\n".join(problems))
+    print(f"PASS {app.name}: {info['CFBundleIdentifier']} {info['CFBundleShortVersionString']}, microphone text and rights")
 
 
 def cmd_smoke(args) -> None:
@@ -147,6 +267,8 @@ def cmd_smoke(args) -> None:
     print(text)
     if code != 0 or "SMOKE PASS" not in text or "SCRIPT ERROR" in text:
         fail(f"smoke test failed, exit code {code}", text)
+    if args.arch and not re.search(rf"^SMOKE start: version \S+, \S+ {re.escape(args.arch)}, ", text, re.M):
+        fail(f"the game did not run as {args.arch}", text)
 
 
 def sha256(path: Path) -> str:
@@ -164,15 +286,18 @@ def changelog_section(version: str) -> str:
 
 
 def cmd_manifest(args) -> None:
+    """--only describes a single update package, for trying the update out before the other files exist."""
     folder, version = Path(args.dir), project_version()
-    missing = [n for n in PUBLISHED if not (folder / n).is_file()]
+    assets = {args.only: ASSETS[args.only]} if args.only else ASSETS
+    names = list(assets.values()) if args.only else PUBLISHED
+    missing = [n for n in names if not (folder / n).is_file()]
     if missing:
         sys.exit("missing files: " + ", ".join(missing))
-    empty = [n for n in PUBLISHED if (folder / n).stat().st_size == 0]
+    empty = [n for n in names if (folder / n).stat().st_size == 0]
     if empty:
         sys.exit("empty files: " + ", ".join(empty))
-    if any((folder / name).stat().st_size > MAX_PACKAGE_BYTES for name in ASSETS.values()):
-        sys.exit("an update package exceeds the existing clients' 2 GiB limit")
+    for name in names:
+        check_size(name, (folder / name).stat().st_size)
     minimum = release_config()["minimum_version"]
     if minimum == "same":
         minimum = version
@@ -190,14 +315,42 @@ def cmd_manifest(args) -> None:
         sys.exit("the update notes exceed the existing clients' 4000-character limit")
     # Hash each large archive once. The workflow independently verifies the
     # resulting checksum file against the assets immediately before publishing.
-    digests = {name: sha256(folder / name) for name in PUBLISHED}
-    files = {key: {"name": name, "size": (folder / name).stat().st_size, "sha256": digests[name]} for key, name in ASSETS.items()}
+    digests = {name: sha256(folder / name) for name in names}
+    files = {key: {"name": name, "size": (folder / name).stat().st_size, "sha256": digests[name]} for key, name in assets.items()}
     manifest = {"schema": 1, "version": version, "minimum_version": minimum, "title": title, "notes": notes, "files": files}
     (folder / "update.json").write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8", newline="\n")
-    digests["update.json"] = sha256(folder / "update.json")
-    (folder / "SHA256SUMS.txt").write_text(
-        "".join(f"{digest}  {name}\n" for name, digest in digests.items()), encoding="utf-8", newline="\n")
+    if not args.only:
+        digests["update.json"] = sha256(folder / "update.json")
+        (folder / "SHA256SUMS.txt").write_text(
+            "".join(f"{digest}  {name}\n" for name, digest in digests.items()), encoding="utf-8", newline="\n")
     print((folder / "update.json").read_text(encoding="utf-8"))
+
+
+def upload_problems(folder: Path, assets: list) -> list:
+    """Compares GitHub's list of uploaded files with the local ones, so a draft with a broken upload stays a draft."""
+    expected = {n: d for d, n in (line.split("  ") for line in (folder / "SHA256SUMS.txt").read_text(encoding="utf-8").splitlines())}
+    expected["SHA256SUMS.txt"] = sha256(folder / "SHA256SUMS.txt")
+    found = {a["name"]: a for a in assets}
+    problems = [f"{n} was not uploaded" for n in sorted(set(expected) - set(found))]
+    problems += [f"{n} does not belong in the release" for n in sorted(set(found) - set(expected))]
+    for name in sorted(set(expected) & set(found)):
+        size = (folder / name).stat().st_size
+        if found[name].get("state") != "uploaded" or found[name].get("size") != size:
+            problems.append(f"{name}: GitHub has {found[name].get('size')} bytes ({found[name].get('state')}), expected {size}")
+        digest = found[name].get("digest")
+        if digest and digest != "sha256:" + expected[name]:
+            problems.append(f"{name}: GitHub has {digest}, expected sha256:{expected[name]}")
+        elif not digest:
+            print(f"::warning::GitHub gave no checksum for {name}, only its size was compared", flush=True)
+    return problems
+
+
+def cmd_verify_upload(args) -> None:
+    assets = json.loads(Path(args.assets).read_text(encoding="utf-8"))
+    problems = upload_problems(Path(args.dir), assets["assets"])
+    if problems:
+        fail("the upload is not complete, the release stays a draft", "\n".join(problems))
+    print(f"PASS all {len(assets['assets'])} uploaded files match")
 
 
 def main() -> None:
@@ -209,6 +362,20 @@ def main() -> None:
     p.set_defaults(run=cmd_version)
     p = sub.add_parser("title")
     p.set_defaults(run=cmd_title)
+    p = sub.add_parser("import")
+    p.add_argument("--godot", required=True)
+    p.add_argument("--keep-going", action="store_true", help="only warn about an error code when every file was imported")
+    p.set_defaults(run=cmd_import)
+    p = sub.add_parser("check-size")
+    p.add_argument("files", nargs="+")
+    p.set_defaults(run=cmd_check_size)
+    p = sub.add_parser("check-macos")
+    p.add_argument("--app", required=True)
+    p.set_defaults(run=cmd_check_macos)
+    p = sub.add_parser("verify-upload")
+    p.add_argument("--dir", required=True)
+    p.add_argument("--assets", required=True)
+    p.set_defaults(run=cmd_verify_upload)
     p = sub.add_parser("export")
     p.add_argument("--godot", required=True)
     p.add_argument("--platform", choices=["windows", "macos"], required=True)
@@ -222,9 +389,11 @@ def main() -> None:
     p = sub.add_parser("smoke")
     p.add_argument("--exe", required=True)
     p.add_argument("--window", action="store_true")
+    p.add_argument("--arch", default="", help="the processor the game has to run on, arm64 or x86_64")
     p.set_defaults(run=cmd_smoke)
     p = sub.add_parser("manifest")
     p.add_argument("--dir", required=True)
+    p.add_argument("--only", choices=list(ASSETS))
     p.set_defaults(run=cmd_manifest)
     args = parser.parse_args()
     args.run(args)

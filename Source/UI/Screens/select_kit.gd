@@ -5,6 +5,16 @@ const T = preload("res://UI/theme/ui_theme.gd")
 const Rarity = preload("res://UI/widgets/rarity.gd")
 const Loadout = preload("res://Scripts/sim/loadout.gd")
 const Shop = preload("res://Scripts/meta/shop_service.gd")
+const Custom = preload("res://Scripts/story/custom_fighter.gd")
+const Proto = preload("res://Networking/protocol.gd")
+
+const MASTER := "mastergeorge"
+const GRANDMASTER := "grandmaster"
+## A roster key is a character id or one of the creator slots, "custom:0" to "custom:4".
+## Keys stay inside the menus. Match configs and rooms carry `char` and `custom`.
+const CUSTOM_KEY := "custom:"
+## no_george: 0 allows everybody, 1 excludes Master George, 2 excludes both.
+const GEORGE_RULES: Array = [[0, "Off - all fighters"], [1, "On - no Master George"], [2, "On - no Georges"]]
 
 ## Stat order and labels, the same on every sheet.
 const STATS: Array = [
@@ -21,6 +31,8 @@ const MOVE_LABELS := {
 	"grab": "Grab", "throw_f": "Forward throw", "throw_b": "Back throw", "throw_u": "Up throw", "throw_d": "Down throw",
 }
 static var _shop: Shop
+static var _sheets: Dictionary = {}
+static var _builds: Dictionary = {}
 
 
 static func node(n: String) -> Node:
@@ -31,12 +43,166 @@ static func content() -> Node:
 	return node("Content")
 
 
+## The sheet of a character or of a saved custom fighter.
 static func character(id: String) -> Dictionary:
-	return content().call("character", id) if id != "" else {}
+	if id == "":
+		return {}
+	return custom_sheet(custom_data(id)) if custom_slot(id) >= 0 else content().call("character", id)
 
 
 static func char_name(id: String) -> String:
 	return str(character(id).get("name", id.capitalize()))
+
+
+# ---- Custom fighters ----
+
+static func custom_key(slot: int) -> String:
+	return CUSTOM_KEY + str(slot)
+
+
+## -1 for an ordinary character id.
+static func custom_slot(key: String) -> int:
+	var n := key.trim_prefix(CUSTOM_KEY)
+	if n == key or not n.is_valid_int() or int(n) < 0 or int(n) >= Custom.SLOT_COUNT:
+		return -1
+	return int(n)
+
+
+## The checked build in a creator slot, or {}. Shared: treat it as read-only.
+static func custom_data(key: String) -> Dictionary:
+	var slot := custom_slot(key)
+	if slot < 0:
+		return {}
+	var save := node("Save")
+	var state: Variant = (save.get("profile") as Dictionary).get("custom_fighters") if save != null else null
+	var slots: Variant = (state as Dictionary).get("slots") if state is Dictionary else null
+	var raw: Variant = (slots as Array)[slot] if slots is Array and slot < (slots as Array).size() else null
+	if not raw is Dictionary:
+		return {}
+	# Checking a build walks the whole shop catalog, and the roster asks on every frame it animates.
+	var known: Dictionary = _builds.get(slot, {})
+	if known.is_empty() or known["raw"] != raw:
+		known = {"raw": (raw as Dictionary).duplicate(true), "data": Custom.slot(slot)}
+		_builds[slot] = known
+	return known["data"]
+
+
+## Reads like any character: the custom name and stars, the moves of the chosen moveset and the chosen ultimate.
+static func custom_sheet(data: Dictionary) -> Dictionary:
+	if data.is_empty():
+		return {}
+	var id := hash(data)
+	var known: Dictionary = _sheets.get(id, {})
+	if not known.is_empty() and known["custom"] == data:
+		return known
+	var moveset: Dictionary = content().call("character", str(data.get("moveset", "")))
+	var caster: Dictionary = content().call("character", str(data.get("ultimate", "")))
+	var out: Dictionary = (content().call("character", str(data.get("base", ""))) as Dictionary).duplicate()
+	if out.is_empty() or moveset.is_empty() or caster.is_empty():
+		return {}
+	var cm := int(data.get("height_cm", out.get("height_cm", 170)))
+	if data.has("height_cm"):
+		out["height_label"] = height_label(cm)
+	out.merge({
+		"name": str(data.get("name", "Custom")), "height_cm": cm, "stats": data.get("stats", {}), "rank": "Custom",
+		"moves": moveset.get("moves", {}), "combo": moveset.get("combo", []),
+		"style": "%s moveset" % str(moveset.get("name", "")),
+		"description": "Your own fighter. %d stars, shared out by hand." % Custom.BUDGET,
+		"ultimate": str(caster.get("ultimate", "")), "ultimate_description": str(caster.get("ultimate_description", "")),
+		"custom": data.duplicate(true),
+	}, true)
+	if moveset.has("ability_preview"):
+		out["ability_preview"] = moveset["ability_preview"]
+	else:
+		out.erase("ability_preview")
+	if _sheets.size() > 24:
+		_sheets.clear()
+	_sheets[id] = out
+	return out
+
+
+static func height_label(cm: int) -> String:
+	var inches := roundi(float(cm) / 2.54)
+	return "%d'%d\" / %d cm" % [inches / 12, inches % 12, cm]
+
+
+## The character whose artwork stands for a roster key.
+static func art_id(key: String) -> String:
+	return str(custom_data(key).get("base", "")) if custom_slot(key) >= 0 else key
+
+
+## Character folders are not always the capitalized id, for example "younggeorge" lives in YoungGeorge.
+static func portrait(key: String, kind := "bust") -> Texture2D:
+	var id := art_id(key)
+	var dir := str(content().call("character_dir", id)) if id != "" else ""
+	return T.art("%s/portraits/%s.webp" % [dir, kind]) if dir != "" else null
+
+
+# ---- Roster rules ----
+
+## Every rarity a fighter can have. Master George exists in one form, and custom fighters have none.
+static func variants(id: String) -> PackedStringArray:
+	if custom_slot(id) >= 0:
+		return PackedStringArray(["standard"])
+	return PackedStringArray([GRANDMASTER]) if id == MASTER else Rarity.ids()
+
+
+static func default_rarity(id: String) -> String:
+	return GRANDMASTER if id == MASTER else "standard"
+
+
+static func clean_no_george(v: Variant) -> int:
+	return clampi(int(v), 0, 2) if v is int or v is float else 1
+
+
+static func no_george_text(rule: int) -> String:
+	return str(GEORGE_RULES[clean_no_george(rule)][1])
+
+
+## "" when the fighter may be used, else one sentence that says why not. `custom` is a remote player's build.
+## A custom fighter with a George's body counts as that George, so a host can check `char` alone.
+static func blocked(key: String, no_george: int, customs := true, custom: Dictionary = {}) -> String:
+	var own := custom_slot(key) >= 0
+	if (own or not custom.is_empty()) and not customs:
+		return "Custom fighters are off in this match."
+	var id := str(custom.get("base", key)) if not custom.is_empty() else art_id(key)
+	# The same check the host of a room uses.
+	if not Proto.character_allowed(id, no_george):
+		var who := str((content().call("character", id) as Dictionary).get("name", id.capitalize()))
+		return "No George Mode excludes %s." % who if not own and custom.is_empty() else "No George Mode excludes fighters with %s's body." % who
+	return ""
+
+
+## What a match config or a room needs to know about a choice.
+static func player_fields(key: String, rarity := "", human := true) -> Dictionary:
+	var custom := custom_data(key)
+	if not custom.is_empty():
+		return {"char": custom["base"], "rarity": "standard", "gear": (custom.get("gear", {}) as Dictionary).duplicate(true), "custom": custom.duplicate(true)}
+	var fixed := key == MASTER or rarity == "" or rarity == GRANDMASTER
+	return {"char": key, "rarity": default_rarity(key) if fixed else rarity, "gear": gear_for(key) if human else {}}
+
+
+## Allowed choices for lists and random picks: fighters in roster order, then the saved custom fighters.
+static func choices(no_george: int, customs := true, owned_only := false) -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	var save := node("Save")
+	for id in roster_ids():
+		if blocked(id, no_george) == "" and (not owned_only or bool(save.call("owns", id))):
+			out.append({"key": id, "name": char_name(id), "char": id, "custom": false})
+	if customs:
+		for i in Custom.SLOT_COUNT:
+			var data := custom_data(custom_key(i))
+			if not data.is_empty() and blocked(custom_key(i), no_george) == "":
+				out.append({"key": custom_key(i), "name": str(data["name"]), "char": str(data["base"]), "custom": true})
+	return out
+
+
+## The slot that holds this build, or "" when it is not one of ours.
+static func key_for_custom(data: Dictionary) -> String:
+	for i in Custom.SLOT_COUNT:
+		if not data.is_empty() and custom_data(custom_key(i)) == data:
+			return custom_key(i)
+	return ""
 
 
 static func _catalog() -> Shop:
@@ -46,6 +212,8 @@ static func _catalog() -> Shop:
 
 
 static func gear_for(id: String) -> Dictionary:
+	if custom_slot(id) >= 0:
+		return (custom_data(id).get("gear", {}) as Dictionary).duplicate(true)
 	# Match the fitting room's ownership and character eligibility checks.
 	return _catalog().gear_for(id)
 
@@ -58,7 +226,7 @@ static func is_favorite(id: String, rarity: String) -> bool:
 static func favorite_variants(id: String) -> PackedStringArray:
 	var out: PackedStringArray = []
 	var save := node("Save")
-	if save == null:
+	if save == null or custom_slot(id) >= 0:
 		return out
 	for rarity: String in save.call("owned_rarities", id):
 		if is_favorite(id, rarity):
@@ -80,6 +248,8 @@ static func roster_ids() -> PackedStringArray:
 
 
 static func preferred_rarity(id: String) -> String:
+	if id == MASTER or custom_slot(id) >= 0:
+		return default_rarity(id)
 	var save := node("Save")
 	var have: PackedStringArray = save.call("owned_rarities", id)
 	var eq: Dictionary = save.call("equipped")
@@ -97,7 +267,27 @@ static func gear_item(category: String, id: String) -> Dictionary:
 
 
 static func weapon_info(fighter: String, gear: Dictionary) -> Dictionary:
-	return Loadout.weapon_for(fighter, gear, true, content().get("weapons"))
+	return Loadout.weapon_for(art_id(fighter), gear, true, content().get("weapons"))
+
+
+## What the shop sells for fighters, in its own order and words: [[id, name], ...]. Tokens are not worn.
+static func gear_categories() -> Array:
+	var out: Array = []
+	for row in _catalog().categories():
+		if str(row.get("id", "")) != "token":
+			out.append([str(row["id"]), str(row.get("name", row["id"]))])
+	return out
+
+
+## How a missing fighter can be found. Master George's exact chance stands wherever he can be won.
+static func odds_text(id: String) -> String:
+	if id != MASTER:
+		return "Not owned · found in crates"
+	var quote: Dictionary = node("Economy").call("crate_quote", "standard")
+	var special: Dictionary = quote.get("exclusive", {})
+	if special.is_empty():
+		return "Not owned"
+	return "Not owned · %s%% per crate (%s)" % [String.num(float(special.get("chance", 0.0)), 6), str(special.get("fraction", ""))]
 
 
 static func gear_name(category: String, id: String, fighter := "") -> String:
@@ -114,17 +304,18 @@ static func gear_name(category: String, id: String, fighter := "") -> String:
 ## This insignia belongs to the fighter. Its color never follows the equipped rarity.
 static func set_rank(l: Label, c: Dictionary) -> void:
 	var rank := str(c.get("rank", ""))
-	var instructor := rank.to_lower() == "swat instructor"
+	var instructor := rank.to_lower().ends_with("swat instructor")
+	var grand := rank.to_lower() == GRANDMASTER
 	l.text = rank.to_upper() if instructor else rank
 	l.visible = rank != ""
 	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	var f := T.font(&"num")
 	l.add_theme_font_override(&"font", f)
-	l.add_theme_font_size_override(&"font_size", fit_px(f, l.text, mini(T.scaled(24), 28), 166.0))
-	l.add_theme_color_override(&"font_color", T.GOLD.lightened(0.25) if instructor else T.PAPER)
-	var plate := T.flat(Color(T.GOLD_DEEP, 0.22) if instructor else T.INK_4, 10, 1)
-	plate.border_color = T.GOLD if instructor else T.PAPER_MUTE
+	l.add_theme_font_size_override(&"font_size", fit_px(f, l.text, mini(T.scaled(24), 28), 188.0 if l.text.length() > 16 else 166.0))
+	l.add_theme_color_override(&"font_color", T.GOLD.lightened(0.25) if instructor or grand else T.PAPER)
+	var plate := T.flat(Color(T.RED_DEEP, 0.75) if grand else (Color(T.GOLD_DEEP, 0.22) if instructor else T.INK_4), 10, 1)
+	plate.border_color = T.GOLD if instructor or grand else T.PAPER_MUTE
 	plate.border_width_left = 3
 	plate.border_width_right = 3
 	l.add_theme_stylebox_override(&"normal", plate)
@@ -167,6 +358,16 @@ static func star_rows(c: Dictionary, compare_rarity := "") -> Array:
 	return out
 
 
+## Lettering for any rarity. Grandmaster moves between crimson and gold like its star.
+static func rarity_text(rarity: String, clock := -1.0) -> Color:
+	if rarity != GRANDMASTER:
+		return Rarity.text_color(rarity, clock)
+	var info := Rarity.info(rarity)
+	var a := Color.from_string(str(info.get("color", "")), Color("ef2648")).lightened(0.2)
+	var b := Color.from_string(str(info.get("color2", "")), Color("ffd873"))
+	return a.lerp(b, 0.5 + 0.5 * sin(clock * 1.6)) if clock >= 0.0 and not reduced_motion() else a
+
+
 static func multiplier(rarity: String) -> float:
 	return float(Rarity.info(rarity).get("multiplier", 1.0))
 
@@ -177,11 +378,16 @@ static func stat_delta(stat: String, rarity: String) -> float:
 	return (multiplier(rarity) - 1.0) * float(damping.get(stat, 100))
 
 
+## "1.35x", with a third digit only for the steps that need it, like 1.025x.
+static func multiplier_text(rarity: String) -> String:
+	return ("%.3f" % multiplier(rarity)).trim_suffix("0") + "x"
+
+
 static func rarity_effect(rarity: String, balanced := false) -> String:
 	if balanced:
 		return "Base stats (balanced)"
 	var m := multiplier(rarity)
-	return "Base stats" if is_equal_approx(m, 1.0) else "%.2fx rarity" % m
+	return "Base stats" if is_equal_approx(m, 1.0) else multiplier_text(rarity) + " rarity"
 
 
 ## Shrinks a label's font until the text fits the width. Never clips, never wraps.

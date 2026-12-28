@@ -10,7 +10,7 @@ Copy `Source/Characters/Noel/` to `Source/Characters/<Name>/` and change these f
 - `name`: the same as the folder name.
 - `order`: position on the selection screen.
 - `height_cm`, `height_label`, `description`, `style`, `signature`, `theme`.
-- `stats`: whole stars from 1 to 6. `Source/Data/stat_curves.json` turns them into numbers.
+- `stats`: whole stars from 1 to 6. Only Master George has seven, in power. `Source/Data/stat_curves.json` turns them into numbers.
 
 ## 2. Draw the sprites
 

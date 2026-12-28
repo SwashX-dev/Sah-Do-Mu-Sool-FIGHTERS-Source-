@@ -19,6 +19,8 @@ const REMEMBER := 512
 const MAX_CLOCK_SKEW_S := 86400
 
 var turn: Array = []
+## Message types that are let through. The global chat brings its own.
+var schema: Dictionary = Proto.SIGNAL_SCHEMA
 var _box: RefCounted
 var _topic := ""
 var _listen := PackedStringArray()
@@ -138,7 +140,7 @@ func _on_received(topic: String, payload: PackedByteArray) -> void:
 	if not Proto.is_int(raw.get("ts"), 0, 1 << 40) or absi(int(raw.ts) - int(Time.get_unix_time_from_system())) > MAX_CLOCK_SKEW_S:
 		return
 	_remember(id)
-	var msg := Proto.validate(raw, Proto.SIGNAL_SCHEMA)
+	var msg := Proto.validate(raw, schema)
 	if not msg.is_empty():
 		message.emit(msg)
 

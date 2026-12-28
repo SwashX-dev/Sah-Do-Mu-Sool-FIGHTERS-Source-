@@ -1,0 +1,137 @@
+extends RefCounted
+## Turns a mission from the chapter files into the cast, the objective steps and the match config.
+## Static and free of nodes, so the campaign screen, the boss challenge and the tests share one builder.
+
+const C := preload("res://Scripts/sim/sim_const.gd")
+
+const LEVELS: Array[String] = ["easy", "normal", "hard", "expert", "nightmare"]
+const LEVEL_NAMES := {"easy": "Casual", "normal": "Normal", "hard": "Advanced", "expert": "Instructor", "nightmare": "Grandmaster"}
+## Decided by the match itself.
+const MATCH_KINDS: Array[String] = ["duel", "sudden", "team", "ffa", "weapon", "unarmed", "gauntlet"]
+## Decided by one step: kind -> what the hero must do.
+const STEP_KINDS := {
+	"hits": "hit", "damage": "damage", "combo": "combo", "survive": "survive", "protect": "survive", "recovery": "recover",
+	"traverse": "marker", "counter": "counter", "aerial": "air", "precision": "heavy", "armed": "armed", "launch": "launch",
+}
+## Decided by the mission's own list of steps.
+const LISTED_KINDS: Array[String] = ["technique", "evaluation"]
+const STEP_TEXT := {
+	"hit": "Land hits", "damage": "Deal damage", "combo": "Combo hits", "survive": "Hold on", "recover": "Return to the stage",
+	"marker": "Reach the marker", "counter": "Counter after a block or dodge", "air": "Land jumping attacks", "heavy": "Land heavy attacks",
+	"light": "Land light attacks", "special": "Land special attacks", "armed": "Hit with your weapon", "launch": "Launch your opponent",
+	"throw": "Throw your opponent", "block": "Block attacks", "dodge": "Dodge attacks", "ultimate": "Use your ultimate",
+}
+const ALLY_KINDS: Array[String] = ["team", "protect"]
+const ARMED_KINDS: Array[String] = ["duel", "team", "ffa", "weapon", "gauntlet", "armed"]
+const OBJECTIVE_SECONDS := 180
+const MATCH_SECONDS := 300
+
+
+static func known(kind: String) -> bool:
+	return MATCH_KINDS.has(kind) or STEP_KINDS.has(kind) or LISTED_KINDS.has(kind)
+
+
+static func steps(mission: Dictionary) -> Array:
+	var kind := str(mission.get("kind", "duel"))
+	var list: Array = []
+	if STEP_KINDS.has(kind):
+		list = [{"do": STEP_KINDS[kind], "count": int(mission.get("goal", 1))}]
+	elif LISTED_KINDS.has(kind):
+		list = mission.get("steps", [])
+	var out: Array = []
+	for s: Dictionary in list:
+		out.append({"do": str(s["do"]), "count": maxi(1, int(s.get("count", 1))), "text": str(s.get("text", STEP_TEXT[s["do"]]))})
+	return out
+
+
+static func rounds(mission: Dictionary) -> int:
+	return (mission.get("opponents", []) as Array).size() if mission.get("kind") == "gauntlet" else 1
+
+
+## Opponents of one round.
+static func foes(mission: Dictionary, round_index: int) -> Array:
+	var list: Array = mission.get("opponents", [])
+	return [list[round_index % list.size()]] if mission.get("kind") == "gauntlet" else list
+
+
+static func level(chosen: String, shift: int) -> String:
+	return LEVELS[clampi(maxi(0, LEVELS.find(chosen)) + shift, 0, LEVELS.size() - 1)]
+
+
+## A roster fighter. Master George only exists in his own rarity.
+static func fighter(content: Node, id: String) -> Dictionary:
+	var data: Dictionary = content.call("character", id)
+	return {"char": id, "rarity": "grandmaster" if id == "mastergeorge" else "standard", "name": str(data.get("name", id.capitalize())), "gear": {}}
+
+
+## The student. `custom` stays the untouched validated build, the match compiles it.
+static func student(custom: Dictionary) -> Dictionary:
+	return {"char": custom["base"], "rarity": "standard", "name": custom["name"], "gear": (custom["gear"] as Dictionary).duplicate(true), "custom": custom}
+
+
+## heroes: one or two human (or cpu partner) player rows, already dressed.
+static func config(content: Node, mission: Dictionary, heroes: Array, chosen: String, round_index: int, seed_value: int) -> Dictionary:
+	var kind := str(mission.get("kind", "duel"))
+	var sided := kind != "ffa"
+	var shift := int(mission.get("skill", 0))
+	var players: Array = []
+	for i in heroes.size():
+		var row: Dictionary = (heroes[i] as Dictionary).duplicate(true)
+		row["team"] = 1 if sided else 0
+		if not row.has("kind"):
+			row["kind"] = "human"
+		row["local_slot"] = i if row["kind"] == "human" else -1
+		players.append(row)
+	if ALLY_KINDS.has(kind) and heroes.size() == 1:
+		var ally := fighter(content, str(mission["ally"]))
+		# A partner on Casual would only get in the way.
+		ally.merge({"kind": "cpu", "team": 1, "difficulty": "normal" if chosen == "easy" else chosen})
+		players.append(ally)
+	for id: String in foes(mission, round_index):
+		var foe := fighter(content, id)
+		foe.merge({"kind": "dummy" if mission.get("passive") == true else "cpu", "team": 2 if sided else 0, "difficulty": level(chosen, shift)})
+		players.append(foe)
+	var list := steps(mission)
+	var objective := not list.is_empty()
+	var armed := ARMED_KINDS.has(kind) or list.any(func(s: Dictionary) -> bool: return s["do"] == "armed")
+	var stocks := int(mission.get("stocks", 3 if objective or kind == "gauntlet" else (1 if kind == "sudden" else 2)))
+	var seconds := int(mission.get("seconds", OBJECTIVE_SECONDS if objective else MATCH_SECONDS))
+	if kind == "survive" or kind == "protect":
+		seconds = int(mission.get("goal", 60))
+	var arena := str(mission.get("arena", "dojo"))
+	if (content.call("arena", arena) as Dictionary).is_empty():
+		arena = "dojo"
+	var cfg := {"mode": "solo", "story": true, "campaign": true, "no_george": 0, "custom_fighters": true,
+		"chapter": int(mission.get("chapter", 1)), "boss": mission.get("boss") == true, "arena": arena, "seed": seed_value,
+		"stocks": stocks, "time": seconds, "balanced": false, "bonuses": true,
+		"weapons": bool(mission.get("weapons", armed)), "weapon_interval": 8 if kind == "weapon" or armed and objective else 20,
+		"ultimates": bool(mission.get("ultimates", true)), "friendly_fire": false, "difficulty": level(chosen, shift),
+		"local_slot": 0, "players": players}
+	if mission.has("music"):
+		cfg["story_music"] = str(mission["music"])
+	return cfg
+
+
+## Hands the mission's rules to a session. Call before the match view starts it.
+static func referee(session: RefCounted, mission: Dictionary, cfg: Dictionary) -> void:
+	var kind := str(mission.get("kind", "duel"))
+	session.kind = kind
+	session.steps = steps(mission)
+	session.refill = not session.steps.is_empty()
+	session.full_stocks = maxi(3, int(cfg["stocks"]))
+	session.start_damage = int(mission.get("start_damage", 120 if kind == "sudden" else 0))
+	session.limit = int(mission.get("limit", 0))
+	session.to_the_bell = mission.get("to_the_bell") == true
+	session.protect = kind == "protect"
+	session.secret_falls = int(mission.get("secret_falls", 0))
+	session.phases = mission.get("phases", [])
+	session.enemy_stocks = 1 if kind == "gauntlet" else 0
+	session.heroes = 0
+	for i in (cfg["players"] as Array).size():
+		var row: Dictionary = cfg["players"][i]
+		if row["kind"] == "human":
+			session.heroes += 1
+		elif int(row["team"]) == 1:
+			session.allies.append(i)
+		else:
+			session.enemies.append(i)

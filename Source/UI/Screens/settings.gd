@@ -35,6 +35,7 @@ const TEXT: Dictionary = {
 	"rumble": ["Vibration", "The controller vibrates on strong hits."],
 	"rumble_strength": ["Vibration strength", "Scales gameplay vibration. Changing this value does not vibrate the controller."],
 	"reduce_flashing": ["Reduce flashing", "Softer hit flashes and knockout effects."],
+	"reduce_aura": ["Reduce aura", "Dim the Grandmaster’s glow and limit energy trails."],
 	"reduce_motion": ["Reduce motion", "Turns off screen shake, parallax and moving transitions."],
 	"colorblind_colors": ["Color-blind player colors", "Uses player colors that are easier to tell apart."],
 	"ui_text_scale": ["Text size", "The size of text in menus."],
@@ -180,6 +181,8 @@ func _show(i: int) -> void:
 			for key: String in Settings.SPEC:
 				if Settings.SPEC[key]["section"] == id:
 					_add(_row_for(key), TEXT.get(key, [key.capitalize(), ""])[0], TEXT.get(key, ["", ""])[1])
+	if id == "audio":
+		load("res://Audio/music_controls.gd").populate(_box)
 	if id == "online":
 		_sync_delay()
 	var list: Array = [[&"nav", "Move"], [&"nav_h", "Change"], [&"ui_cancel", "Back", App.back]]
@@ -477,6 +480,8 @@ func _reset() -> void:
 			_fill_bindings()
 		else:
 			Settings.reset_defaults(id)
+			if id == "audio":
+				AudioDirector.call("set_music_mode", &"auto")
 			_show(_section)
 			if id == "accessibility":
 				_restyle()

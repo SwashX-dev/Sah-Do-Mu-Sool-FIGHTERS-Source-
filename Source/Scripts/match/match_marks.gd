@@ -15,13 +15,22 @@ static func weapon(ci: Node2D, at: Vector2, left: int, t: float, density: float,
 		owner_id: String = "", gear: Dictionary = {}) -> void:
 	var pulse := 0.5 + 0.5 * sin(t * 0.105)
 	var swords := kind == "dual_swords"
-	var width: float = {"dual_swords": 86.0, "batons": 96.0, "sword": 112.0}.get(kind, 204.0)
+	var width: float = {"dual_swords": 86.0, "batons": 96.0, "sword": 112.0,
+		"steel_sword": 118.0, "spear": 233.0, "fans": 101.0, "cane": 120.0,
+		"training_cane": 116.0, "short_bow": 125.0, "longbow": 179.0}.get(kind, 204.0)
+	var piece_id := "practice_sword" if kind == "sword" else kind
+	var pieces: Array = Weapon.FLOOR.get(piece_id, [])
+	var finish := {"weapon": piece_id, "skin": gear.get("skin","")}
 	# Shared spawns are neutral. A discarded item keeps the owner's finish and length.
 	var staff_length := Weapon.BAMBOO_LENGTH
 	if kind == "staff":
 		staff_length = float(Weapon.WEAPON_LENGTHS.get(gear.get("weapon", ""), Weapon.LENGTH.get(owner_id, Weapon.BAMBOO_LENGTH)))
 		width = staff_length + 19.0
-	var tint := Color("a4eaff") if swords else GOLD
+	var tint := Color("a4eaff") if kind in ["dual_swords","steel_sword","spear"] else GOLD
+	if kind == "fans":
+		tint = Color("ff98bc")
+	elif kind in ["short_bow","longbow"]:
+		tint = JADE
 	if left > 0:
 		# A narrowing patch of light anticipates the landing. Nothing
 		# resembling an interactable item is drawn until it can be picked up.
@@ -38,25 +47,24 @@ static func weapon(ci: Node2D, at: Vector2, left: int, t: float, density: float,
 		for side: float in [-1.0, 1.0]:
 			var grip := at + Vector2(19 * side, -48)
 			ci.draw_set_transform(grip, PI * 0.5 + side * 0.17)
-			Weapon.draw_piece(ci, "kaden", -1.0, true, gear)
+			Weapon.draw_piece(ci, owner_id, -1.0, true, finish)
 			ci.draw_set_transform(Vector2.ZERO)
 			var base := at + Vector2(side * 11, 0)
 			# Cover the buried tips with a narrow lip of the contact shadow.
 			Atlas.draw(ci, "shadow", base + Vector2(0, 4), Vector2(31, 15), Color(T.INK, 0.98))
 			ci.draw_line(base + Vector2(-8, 0), base + Vector2(8, 0), T.INK, 2.5, true)
 			Atlas.draw(ci, "glint", grip + Vector2(-2, 14), Vector2.ONE * (13 + 19 * pulse), PAPER)
-	elif kind == "batons":
-		# Two short sticks, laid crosswise so the pair reads at a glance.
-		for piece: Array in [[Vector2(-8, -5), -0.08], [Vector2(8, -10), 0.08]]:
-			ci.draw_set_transform(at + piece[0], piece[1])
-			Weapon.draw_piece(ci, "gavin", -1.0, false, {"weapon": "batons", "skin": gear.get("skin", "")})
+	elif not pieces.is_empty():
+		# Every piece has exactly the same transform at pickup tick zero.
+		for i in range(pieces.size()-1,-1,-1):
+			var piece: Vector3 = pieces[i]
+			ci.draw_set_transform(at + Vector2(piece.x,piece.y),piece.z)
+			Weapon.draw_piece(ci, owner_id, -1.0, false, finish, i)
 		ci.draw_set_transform(Vector2.ZERO)
-		Atlas.draw(ci, "glint", at + Vector2(38, -9), Vector2.ONE * (13 + 16 * pulse), PAPER)
-	elif kind == "sword":
-		ci.draw_set_transform(at + Vector2(-27, -5))
-		Weapon.draw_piece(ci, "gavin", -1.0, false, {"weapon": "practice_sword", "skin": gear.get("skin", "")})
-		ci.draw_set_transform(Vector2.ZERO)
-		Atlas.draw(ci, "glint", at + Vector2(40, -8), Vector2.ONE * (13 + 16 * pulse), PAPER)
+		var shine := Vector2(width*0.39,-8)
+		if kind in ["cane","training_cane"]:
+			shine = Vector2(-45,-21)
+		Atlas.draw(ci, "glint", at + shine, Vector2.ONE * (13 + 16 * pulse), PAPER)
 	else:
 		ci.draw_set_transform(at - Vector2(0, 4))
 		Weapon.draw_piece(ci, "gavin" if owner_id.is_empty() else owner_id, -1.0, false, gear)

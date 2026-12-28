@@ -129,13 +129,33 @@ func _run() -> void:
 	sim.S[C.H.PHASE] = C.Ph.FIGHT
 	hud.bind(sim, cfg)
 	check(hud._set_t < 0 and hud._count == -1, "rebinding for rematch clears previous end and countdown presentation")
-	for row: Array in [["nolan", "Slur", 510, 2], ["mason", "The Holy Rosary", 900, 0], ["owen", "Touchdown", 150, 4], ["jonathan", "Judgment Axe", 100, 4]]:
+	for row: Array in [["nolan", "Slur", 510, 2], ["mason", "The Holy Rosary", 900, 0], ["owen", "Touchdown", 150, 4], ["jonathan", "Judgment Axe", 100, 4],
+			["jovanni", "Flashstep", 132, 2], ["natalie", "High Honor", 480, 4], ["annemarie", "Twin Tempest", 168, 3],
+			["younggeorge", "Rising Master", 150, 4], ["mastergeorge", "Absolute Authority", 150, 3]]:
 		var ability := Ability.new()
 		root.add_child(ability)
 		ability.setup(row[0], row[1])
 		ability.set_state(0, row[2] - 1, 1, row[3])
 		check(ability.ACCENTS.has(row[0]) and ability._duration == row[2] and not ability.active_title().is_empty(), "%s has a distinct icon/accent and exact duration" % row[0])
 		ability.free()
+	sim.loadouts[0].ultimate_id = "natalie"
+	sim.S[b + C.F.ULT_T] = 440
+	sim.S[b + C.F.ULT_AGE] = 40
+	sim.S[b + C.F.ULT_STAGE] = 2
+	sim.S[b + C.F.WIND_T] = 12
+	sim.S[b + C.F.GUARD_T] = 0
+	hud.bind(sim, cfg)
+	hud._read(sim.S)
+	plate = hud._plates[0]
+	check(plate.protected and plate.counter_ready and plate.wind and plate.ability._id == "natalie",
+		"borrowed High Honor uses the chosen technique and shows counter plus simultaneous wind")
+	sim.S[b + C.F.ULT_AUX] = 1
+	sim.S[b + C.F.WIND_T] = 0
+	hud._read(sim.S)
+	check(plate.protected and not plate.counter_ready and not plate.wind, "counter expenditure and wind expiry leave the remaining guard visible")
+	sim.S[b + C.F.ULT_T] = 0
+	hud._read(sim.S)
+	check(not plate.protected, "High Honor protection clears on cast cancellation")
 	var overlay := Overlay.new()
 	root.add_child(overlay)
 	overlay.configure(cfg)

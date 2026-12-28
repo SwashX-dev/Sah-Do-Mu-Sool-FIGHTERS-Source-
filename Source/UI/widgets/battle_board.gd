@@ -10,6 +10,7 @@ const Cycler := preload("res://UI/widgets/cycler.gd")
 signal slot_pressed(slot: int)
 
 var cards: Array[Card] = []
+var online := false
 var _heading: Label
 var _summary: Label
 var _grid: GridContainer
@@ -69,5 +70,6 @@ func show_roster(players: Array, settings: Dictionary, local_slot: int = 0, host
 			if int(p.get("slot", j)) == i:
 				info = p
 		cards[i].empty_hint = empty_text
-		cards[i].show_player(info, i == local_slot, i == host_slot)
-	_summary.text = Rules.summary(settings)
+		var problem := "" if info.is_empty() else Model.fighter_error(info, Model.normalize(settings, online))
+		cards[i].show_player(info, i == local_slot, i == host_slot, problem)
+	_summary.text = Rules.summary(settings, online)

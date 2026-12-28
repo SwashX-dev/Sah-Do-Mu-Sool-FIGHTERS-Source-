@@ -9,6 +9,7 @@ const Preview = preload("res://UI/Screens/select_preview.gd")
 const Portrait = preload("res://UI/Screens/select_portrait.gd")
 const Tile = preload("res://UI/Screens/collection_tile.gd")
 const Tabs = preload("res://UI/widgets/tabs.gd")
+const MasteryStrip = preload("res://UI/widgets/mastery_strip.gd")
 const GEAR_MODES := ["stance", "weapon", "ultimate", "victory"]
 const WEAPON_TIPS := {
 	"noel": "Start with a light jab. Use a low sweep when opponents rush in.",
@@ -20,7 +21,12 @@ const WEAPON_TIPS := {
 	"nolan": "Use quick staff taps to hold space, then return to compact unarmed combinations.",
 	"mason": "Keep your guard, check an approach with the staff, and punish a missed attack.",
 	"owen": "Control the ground with planted staff strikes before advancing.",
-	"jonathan": "Combine your natural reach with rising staff strikes to cover opponents above you.",
+	"jonathan": "Lead with one short staff and follow with the other. Your reach keeps both of them safe.",
+	"jovanni": "Draw a long, clean cut as you slip past. Leave before the answer comes.",
+	"natalie": "Hold opponents at the tip of the spear. Thrust when they step in, sweep when they wait.",
+	"annemarie": "Open the fans to turn an attack aside, then close them to strike. Never stop moving.",
+	"younggeorge": "Catch with the crook, then strike with the shaft. The cane rewards a steady rhythm.",
+	"mastergeorge": "One measured strike is enough. The crook controls distance, so let opponents come to you.",
 }
 
 var char_id := ""
@@ -28,7 +34,9 @@ var rarity := "standard"
 
 var _list: VBoxContainer
 var _scroll: ScrollContainer
+## The cards this fighter can have, a part of _tiles. Master George has one.
 var _variants: Array[Tile] = []
+var _tiles: Dictionary = {}
 var _chars: Array[Tile] = []
 var _stage: Control
 var _portrait: Portrait
@@ -42,6 +50,8 @@ var _shade: ColorRect
 var _stars: Stars
 var _stat_note: Label
 var _text: Label
+var _mastery: MasteryStrip
+var _rewards: Button
 var _moves_scroll: ScrollContainer
 var _moves: VBoxContainer
 var _skills_scroll: ScrollContainer
@@ -103,12 +113,12 @@ func enter(args: Dictionary) -> void:
 		_stage.add_child(l)
 	_preview.move_shown.connect(func(s: String) -> void:
 		Kit.fit(_move, s, &"small", _move.size.x, 14))
-	for id in Rarity.ids():
+	for id: String in Array(Rarity.ids()) + [Kit.GRANDMASTER]:
 		var t := Tile.new()
 		t.rarity = id
 		t.pressed.connect(_pick_variant.bind(id, true))
 		add_child(t)
-		_variants.append(t)
+		_tiles[id] = t
 	_page_prev = _small_button("< Previous", _turn_page.bind(-1))
 	_page_next = _small_button("Next >", _turn_page.bind(1))
 	_page_label = T.label("", &"small", T.PAPER_DIM)
@@ -143,6 +153,11 @@ func enter(args: Dictionary) -> void:
 	_text = T.label("", &"small", T.PAPER_DIM)
 	_text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_stats_box.add_child(_text)
+	_mastery = MasteryStrip.new()
+	_mastery.custom_minimum_size.x = 0.0
+	_stats_box.add_child(_mastery)
+	_rewards = _small_button("Mastery rewards", func() -> void: App.goto(&"mastery", {"char": char_id}))
+	_stats_box.add_child(_rewards)
 	_moves = T.vbox(4)
 	_moves_scroll = T.scroll(_moves)
 	add_child(_moves_scroll)
@@ -177,7 +192,7 @@ func enter(args: Dictionary) -> void:
 		c.owned_list = save.call("owned_rarities", id)
 		c.custom_minimum_size = Vector2(0, 82)
 		c.favorite = not Kit.favorite_variants(id).is_empty()
-		c.tooltip_text = "%s · %d / %d variants owned" % [Kit.char_name(id), c.owned_list.size(), Rarity.ids().size()]
+		c.tooltip_text = "%s · %d / %d variants owned" % [Kit.char_name(id), c.owned_list.size(), Kit.variants(id).size()]
 		c.pressed.connect(_pick.bind(id))
 		c.focus_entered.connect(_pick.bind(id))
 		_list.add_child(c)
@@ -226,7 +241,12 @@ func _pick(id: String) -> void:
 	char_id = id
 	rarity = Kit.preferred_rarity(id)
 	_gear = Kit.gear_for(id)
-	_page = maxi(0, Rarity.ids().find(rarity)) / _per_page
+	_variants.clear()
+	for key: String in _tiles:
+		_tiles[key].hide()
+	for key in Kit.variants(id):
+		_variants.append(_tiles[key])
+	_page = maxi(0, Kit.variants(id).find(rarity)) / _per_page
 	_status.text = ""
 	for t in _chars:
 		t.selected = t.char_id == id
@@ -247,17 +267,24 @@ func _pick(id: String) -> void:
 			details += "\nDurability · %d s" % int(weapon.duration_seconds)
 			if _gear.has("skin"):
 				details += "   /   " + Kit.gear_name("skin", _gear.skin)
+			var skill := Kit.Loadout.specialty_for(id, str(weapon.id), Content.weapons)
+			if str(skill.get("name", "")) != "":
+				var idle: bool = not skill.get("proficient", false) and not skill.get("unarmed", false)
+				details += "\nSpecialty · %s%s" % [skill["name"], " (not with this weapon)" if idle else ""]
 		title.add_theme_font_size_override(&"font_size", Kit.fit_px(T.style_font(&"h3"), title.text, mini(T.fs(&"h3"), 38), 490.0))
 		_skill_details[action].text = details
 	_skills_scroll.scroll_vertical = 0
 	_moves_scroll.scroll_vertical = 0
 	_build_moves(c)
 	_build_gear()
+	_mastery.show_fighter(id)
 	_refresh(true)
 	_layout()
 
 
 func _pick_variant(id: String, sound := false) -> void:
+	if not Kit.variants(char_id).has(id):
+		return
 	if rarity == id:
 		if bool(Kit.node("Save").call("owns", char_id, id)):
 			_on_equip()
@@ -279,17 +306,19 @@ func _refresh(restart: bool) -> void:
 		t.selected = t.rarity == rarity
 		t.equipped = str(eq.get("char", "")) == char_id and str(eq.get("rarity", "")) == t.rarity
 		t.favorite = Kit.is_favorite(char_id, t.rarity)
-		t.tooltip_text = "%s · %s · %.2fx%s" % [Kit.char_name(char_id), Rarity.label(t.rarity), Kit.multiplier(t.rarity), " · Favorite" if t.favorite else ""]
+		t.tooltip_text = "%s · %s · %s%s" % [Kit.char_name(char_id), Rarity.label(t.rarity), Kit.multiplier_text(t.rarity), " · Favorite" if t.favorite else ""]
 		t.queue_redraw()
-	_portrait.visible = T.portrait(char_id, "select") != null
+	_portrait.visible = Kit.portrait(char_id, "select") != null
 	_portrait.show_character(char_id, is_locked)
 	_preview.show_fighter(char_id, rarity, is_locked, T.PAPER, _gear)
 	_stars.set_fighter(Kit.character(char_id), "" if rarity == "standard" else rarity, restart)
 	var owned := have.has(rarity)
 	var equipped: bool = str(eq.get("char", "")) == char_id and str(eq.get("rarity", "")) == rarity
-	_stat_note.text = "%s · %.2fx\nBase stars; rarity changes compared with Standard." % [Rarity.label(rarity), Kit.multiplier(rarity)]
+	_stat_note.text = "%s · %s\nBase stars; rarity changes compared with Standard." % [Rarity.label(rarity), Kit.multiplier_text(rarity)]
+	if rarity == Kit.GRANDMASTER:
+		_stat_note.text = "%s · %s, his only form\nThe seventh star exists once in the game. Changes compared with Standard." % [Rarity.label(rarity), Kit.multiplier_text(rarity)]
 	_equip.disabled = not owned or equipped
-	var unavailable := "Not owned · found in crates"
+	var unavailable := Kit.odds_text(char_id)
 	_equip.text = "Equipped" if equipped else ("Equip %s" % Rarity.label(rarity) if owned else unavailable)
 	_equip.queue_redraw()
 	_favorite.disabled = not owned
@@ -509,7 +538,7 @@ func _build_gear() -> void:
 			modes.add_child(button)
 		_gear_box.add_child(modes)
 	_gear_box.add_child(_small_button("Customize / saved loadouts", func() -> void: App.goto(&"shop", {"char": char_id, "rarity": rarity})))
-	for entry: Array in [["outfit", "Outfit"], ["weapon", "Pickup weapon"], ["skin", "Weapon skin"], ["animation", "Stance"], ["style", "Fighting style"], ["attribute", "Attribute"], ["effect", "Ultimate effect"], ["victory", "Victory pose"], ["banner", "Player banner"]]:
+	for entry: Array in Kit.gear_categories():
 		var key := str(entry[0])
 		var id := str(_gear.get(key, ""))
 		var label := T.label(str(entry[1]).to_upper(), &"small", T.PAPER_MUTE)
@@ -553,10 +582,10 @@ func _layout() -> void:
 	_filter.size = Vector2(lw, 48)
 	_scroll.position = Vector2(margin, top + 60)
 	_scroll.size = Vector2(lw, bottom - top - 60.0)
-	var new_per_page := 4 if sw >= 620.0 else (3 if sw >= 420.0 else 2)
+	var new_per_page := 5 if sw >= 780.0 else (4 if sw >= 620.0 else (3 if sw >= 420.0 else 2))
 	if new_per_page != _per_page:
 		_per_page = new_per_page
-		_page = maxi(0, Rarity.ids().find(rarity)) / _per_page
+		_page = maxi(0, Kit.variants(char_id).find(rarity)) / _per_page
 	_page = clampi(_page, 0, page_count() - 1)
 	var th := clampf((bottom - top) * 0.24, 140.0, 196.0)
 	var tw := (sw - 12.0 * float(_per_page - 1)) / float(_per_page)
@@ -567,7 +596,15 @@ func _layout() -> void:
 		tile.visible = i / _per_page == _page
 		tile.size = Vector2(tw, th)
 		tile.position = Vector2(sx + (tw + 12.0) * float(i % _per_page), bottom - 60.0 - th)
+		if _variants.size() == 1:
+			tile.position.x = sx + (sw - tw) * 0.5
 		if tile.visible:
+			if _variants.size() <= _per_page:
+				# No pages to turn, so the arrows leave the cards as usual.
+				tile.focus_neighbor_left = NodePath()
+				tile.focus_neighbor_right = NodePath()
+				tile.focus_neighbor_bottom = NodePath()
+				continue
 			tile.focus_neighbor_left = _page_prev.get_path() if i % _per_page == 0 else _variants[i - 1].get_path()
 			tile.focus_neighbor_right = _page_next.get_path() if i % _per_page == _per_page - 1 or i == _variants.size() - 1 else _variants[i + 1].get_path()
 			tile.focus_neighbor_bottom = _page_next.get_path()
@@ -578,7 +615,9 @@ func _layout() -> void:
 	_page_next.size = Vector2(bw, 48)
 	_page_label.position = Vector2(sx + bw, bottom - 48)
 	_page_label.size = Vector2(sw - bw * 2.0, 48)
-	_page_label.text = "%d / %d" % [_page + 1, page_count()]
+	_page_label.text = "%d / %d" % [_page + 1, page_count()] if page_count() > 1 else "The only form"
+	_page_prev.visible = page_count() > 1
+	_page_next.visible = page_count() > 1
 	_page_prev.tooltip_text = "Previous rarity page · Page Up"
 	_page_next.tooltip_text = "Next rarity page · Page Down"
 	_portrait.position = Vector2(sw * 0.15, 70)
@@ -637,6 +676,6 @@ func _draw_stage() -> void:
 	_stage.draw_line(Vector2(0, fy), Vector2(s.x, fy), Color("4a2a22"), 2.0)
 	var f := T.font(&"display")
 	var col := Rarity.color(rarity)
-	_stage.draw_string(f, Vector2(20, s.y - 14), Rarity.label(rarity), HORIZONTAL_ALIGNMENT_LEFT, -1, 30, Rarity.text_color(rarity))
-	_stage.draw_string(T.font(&"num"), Vector2(32.0 + f.get_string_size(Rarity.label(rarity), HORIZONTAL_ALIGNMENT_LEFT, -1, 30).x, s.y - 14), "%.2fx" % Kit.multiplier(rarity), HORIZONTAL_ALIGNMENT_LEFT, -1, 26, T.PAPER_DIM)
+	_stage.draw_string(f, Vector2(20, s.y - 14), Rarity.label(rarity), HORIZONTAL_ALIGNMENT_LEFT, -1, 30, Kit.rarity_text(rarity))
+	_stage.draw_string(T.font(&"num"), Vector2(32.0 + f.get_string_size(Rarity.label(rarity), HORIZONTAL_ALIGNMENT_LEFT, -1, 30).x, s.y - 14), Kit.multiplier_text(rarity), HORIZONTAL_ALIGNMENT_LEFT, -1, 26, T.PAPER_DIM)
 	T.draw_double(_stage, Vector2(0, 0), Vector2(s.x, 0), Color(T.PAPER, 0.25), -7.0)

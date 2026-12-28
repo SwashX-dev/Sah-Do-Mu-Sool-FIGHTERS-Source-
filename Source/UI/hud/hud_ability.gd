@@ -10,6 +10,16 @@ const ACCENTS := {
 	"gavin": Color("51ffad"), "isaiah": Color("ff784d"), "logan": Color("daa6ff"),
 	"nolan": Color("ef9bff"), "mason": Color("ffe0a1"),
 	"owen": Color("ffad68"), "jonathan": Color("a4dfff"),
+	"jovanni": Color("80cbff"), "natalie": Color("d7abff"), "annemarie": Color("81edfc"),
+	"younggeorge": Color("ff996c"), "mastergeorge": Color("ff5466"),
+}
+
+const PHASES := {
+	"jovanni": ["FLASHSTEP", "DASH", "GATHER", "SPINNING CUT", "RECOVER"],
+	"natalie": ["COUNTER", "SWEEP", "HIGH HONOR", "RADIAL STRIKE", "GUARD"],
+	"annemarie": ["OPEN FANS", "TWIN TEMPEST", "VORTEX", "BURST", "RECOVER"],
+	"younggeorge": ["RISING MASTER", "PALMS", "KICKS", "CANE STRIKE", "RECOVER"],
+	"mastergeorge": ["PLANT CANE", "FORMATION", "SHOCKWAVE", "SHOCKWAVE", "RECOVER"],
 }
 
 var button := ""
@@ -54,6 +64,10 @@ func set_state(meter: int, ticks: int, age: int, stage := 0) -> void:
 
 
 func active_title() -> String:
+	if _id == "natalie" and _stage == 0 and _left > 0:
+		return "GUARD"
+	if PHASES.has(_id) and _stage >= 1 and _stage <= 5:
+		return PHASES[_id][_stage - 1]
 	if _id == "owen":
 		return {1: "SET", 2: "TACKLE", 3: "THROW", 4: "FOOTBALL", 5: "TOUCHDOWN"}.get(_stage, _title)
 	if _id == "jonathan":
@@ -189,6 +203,29 @@ func _icon(ink: Color) -> void:
 			draw_line(Vector2(0, -12), Vector2(0, 5), ink, 3.5, true)
 			draw_polyline(PackedVector2Array([Vector2(-6, -1), Vector2(0, 6), Vector2(6, -1)]), ink, 3.0, true)
 			draw_arc(Vector2(0, 4), 9, 0.2, PI - 0.2, 16, ink, 2, true)
+		"jovanni": # A broken cut with three speed lines.
+			draw_colored_polygon(PackedVector2Array([Vector2(-11, 11), Vector2(0, -2), Vector2(-4, -2), Vector2(13, -11), Vector2(3, 1), Vector2(8, 1)]), ink)
+			for j in 3:
+				draw_line(Vector2(-13, -8 + j * 5), Vector2(-4 - 3 * j, -8 + j * 5), ink, 1.8, true)
+		"natalie": # Spearhead and broken guard circle.
+			draw_arc(Vector2.ZERO, 10, -1.05, PI + 1.05, 26, ink, 2.0, true)
+			draw_colored_polygon(PackedVector2Array([Vector2(0, -12), Vector2(4, -2), Vector2(0, 2), Vector2(-4, -2)]), ink)
+			draw_line(Vector2.ZERO, Vector2(0, 8), ink, 2.4, true)
+		"annemarie":
+			for side: float in [-1, 1]:
+				var pivot := Vector2(2.5 * side, 9)
+				var start := -PI * 0.5 + side * 0.43
+				draw_arc(pivot, 17, start - 0.48, start + 0.48, 12, ink, 3, true)
+				for j in 3:
+					draw_line(pivot, pivot + Vector2.from_angle(start + (j - 1) * 0.46) * 17, ink, 1.85, true)
+		"younggeorge": # Rising double chevron.
+			for y in [-3, 6]:
+				draw_polyline(PackedVector2Array([Vector2(-11, y + 4), Vector2(0, y - 6), Vector2(11, y + 4)]), ink, 3.2, true)
+		"mastergeorge": # Crook planted at the centre of a concentric wave.
+			draw_arc(Vector2(-3, -7), 4, -PI, 0, 14, ink, 2.6, true)
+			draw_line(Vector2(1, -7), Vector2(1, 8), ink, 2.6, true)
+			draw_set_transform(Vector2(16, 22), 0, Vector2(1, 0.36))
+			draw_arc(Vector2.ZERO, 12, -PI, PI, 24, ink, 4.5, true)
 		_: # Noel's clenched fist.
 			for i in 4:
 				draw_rect(Rect2(-9 + 5 * i, -10 + absi(i - 1), 3.5, 9), ink)

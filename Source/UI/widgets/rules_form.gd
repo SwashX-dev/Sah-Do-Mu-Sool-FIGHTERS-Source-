@@ -4,12 +4,13 @@ extends VBoxContainer
 const T := preload("res://UI/theme/ui_theme.gd")
 const Cycler := preload("res://UI/widgets/cycler.gd")
 const Model := preload("res://Scripts/meta/match_rules.gd")
-const DEFAULTS := Model.DEFAULTS
 
 signal rules_changed(settings: Dictionary)
 signal preset_applied(id: String)
 
-var rules: Dictionary = DEFAULTS.duplicate()
+var rules: Dictionary = Model.DEFAULTS.duplicate()
+## A room starts with custom fighters switched off, an offline match with them allowed.
+var online := false
 var requested_slots := 0
 var viewport_height := 356.0
 var _rows: Dictionary = {}
@@ -32,16 +33,21 @@ static func time_text(seconds: int) -> String:
 	return "No limit" if seconds <= 0 else "%d:%02d" % [seconds / 60, seconds % 60]
 
 
-static func summary(settings: Dictionary) -> String:
-	var r := Model.normalize(settings)
+static func george_text(mode: int) -> String:
+	return str({0: "off", 1: "ON (no Master George)", 2: "ON (no Georges)"}[clampi(mode, 0, 2)])
+
+
+static func summary(settings: Dictionary, room: bool = false) -> String:
+	var r := Model.normalize(settings, room)
 	var arena := str(r.arena)
 	for o: Array in arena_options():
 		if o[0] == arena:
 			arena = o[1]
-	return "%d %s  /  %s  /  %s\nWeapons %s  /  Ultimates %s  /  Rarity %s  /  Gear bonuses %s  /  Friendly fire %s" % [
+	return "%d %s  /  %s  /  %s\nWeapons %s  /  Ultimates %s  /  Rarity %s  /  Gear bonuses %s  /  Friendly fire %s\nNo George Mode %s  /  Custom fighters %s" % [
 		r.stocks, "stock" if r.stocks == 1 else "stocks", time_text(r.time), arena,
 		"on" if r.weapons else "OFF", "on" if r.ultimates else "off", "off" if r.balanced else "on",
-		"on" if r.bonuses else "off", "on" if r.friendly_fire else "off"]
+		"on" if r.bonuses else "off", "on" if r.friendly_fire else "off",
+		george_text(r.no_george), "allowed" if r.custom_fighters else "not allowed"]
 
 
 func _init() -> void:
@@ -49,7 +55,7 @@ func _init() -> void:
 
 
 func load_rules(settings: Dictionary, editable: bool = true) -> void:
-	rules = Model.normalize(settings)
+	rules = Model.normalize(settings, online)
 	_editable = editable
 	if _rows.is_empty():
 		_list = T.vbox(0)
@@ -65,6 +71,8 @@ func load_rules(settings: Dictionary, editable: bool = true) -> void:
 			["competitive", "Competitive"], ["chaos", "Chaos - six fighters"]], _preset, _apply_preset) as Cycler
 		_rows.preset = presets
 		_list.add_child(presets)
+		_row("no_george", "No George Mode", Model.GEORGE_MODES)
+		_row("custom_fighters", "Custom fighters", Model.CUSTOM_MODES)
 		_row("ultimates", "Ultimates", [[true, "On"], [false, "Off"]])
 		_row("balanced", "Rarity bonuses", [[false, "On"], [true, "Off - equal stats"]])
 		_row("bonuses", "Gear bonuses", [[true, "On"], [false, "Off - cosmetics only"]])
@@ -116,7 +124,7 @@ func _apply_preset(id: String) -> void:
 		_preset = id
 		_refresh()
 		return
-	rules = Model.preset(id, rules)
+	rules = Model.preset(id, rules, online)
 	_preset = id
 	requested_slots = 6 if id == "chaos" else 0
 	_refresh()

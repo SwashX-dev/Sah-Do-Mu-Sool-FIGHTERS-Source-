@@ -6,6 +6,7 @@ const Kit = preload("res://UI/Screens/select_kit.gd")
 const Rarity = preload("res://UI/widgets/rarity.gd")
 const Ability = preload("res://UI/hud/hud_ability.gd")
 const Banner = preload("res://UI/hud/player_banner.gd")
+const Badge = preload("res://Scripts/meta/shop_badge.gd")
 const C = preload("res://Scripts/sim/sim_const.gd")
 
 const SIZE := Vector2(352, 178)
@@ -21,6 +22,11 @@ var marked := false
 var speed_pct := 100
 var player_name := ""
 var char_id := ""
+var ultimate_id := ""
+var wind := false
+var counter_ready := false
+var proficient := false
+var _gear: Dictionary = {}
 var rarity := "standard"
 var color := T.RED
 var start_stocks := 3
@@ -72,16 +78,26 @@ func setup(p: Dictionary, col: Color, stocks: int, player_slot := 0, rules: Dict
 	weapons_enabled = bool(rules.get("weapons", true))
 	ability.enabled = bool(rules.get("ultimates", true))
 	var data := Kit.character(char_id) if Kit.content() != null else {}
-	ability.setup(char_id, str(data.get("ultimate", "Ultimate")))
+	var custom: Dictionary = p.get("custom", {}) if p.get("custom") is Dictionary else {}
+	ultimate_id = str(kit.get("ultimate_id", custom.get("ultimate", kit.get("id", char_id))))
+	var signature := Kit.character(ultimate_id) if Kit.content() != null else {}
+	ability.setup(ultimate_id, str(signature.get("ultimate", "Ultimate")))
+	if not custom.is_empty():
+		player_name = str(custom.get("name", player_name))
+		rarity = "standard"
 	var weapon: Dictionary = kit.get("weapon", {})
+	proficient = bool(weapon.get("proficient", false))
 	_weapon_label = str(weapon.get("name", data.get("weapon", "Staff"))).to_upper().trim_prefix("TRADITIONAL ").trim_prefix("BASIC ")
 	_weapon_label = _weapon_label.replace("EXTENDED BAMBOO", "LONG").replace("DUAL SHORT", "DUAL")
 	var worn: Variant = kit.get("gear", p.get("gear", {}))
 	var gear: Dictionary = worn if worn is Dictionary else {}
+	_gear = gear.duplicate(true)
 	_banner = Banner.item_for(gear)
 	_weapon_kind = str(weapon.get("kind", "dual_swords" if char_id == "kaden" else "staff"))
-	var weapon_names := {"wood_staff": "WOOD STAFF", "batons": "BATONS", "reinforced": "REINFORCED", "practice_sword": "PRACTICE SWORD"}
-	_weapon_label = weapon_names.get(str(gear.get("weapon", "")), _weapon_label)
+	var weapon_names := {"wood_staff": "WOOD STAFF", "batons": "BATONS", "reinforced": "REINFORCED",
+		"practice_sword": "PRACTICE SWORD", "steel_sword": "STEEL SWORD", "spear": "SPEAR", "fans": "FANS",
+		"training_cane": "TRAINING CANE", "cane": "CANE", "short_bow": "SHORT BOW", "longbow": "LONGBOW"}
+	_weapon_label = weapon_names.get(str(weapon.get("id", gear.get("weapon", ""))), _weapon_label)
 	if player_name.strip_edges().is_empty():
 		player_name = str(data.get("name", char_id.capitalize()))
 	set_compact(compact)
@@ -190,6 +206,7 @@ func _draw() -> void:
 	var ring := a.duplicate()
 	ring.append(a[0])
 	draw_polyline(ring, Rarity.color(rarity, _clock), 4.0, true)
+	Badge.draw(self, Rect2(10, 7, 92, 98), _gear, T.font(&"display"))
 	if rarity != "standard":
 		var d := Vector2(104 + SLANT * 0.5, 6)
 		var s := 9.0
@@ -218,7 +235,7 @@ func _draw() -> void:
 		_tag(Rect2(4, 86, 96, 20), "TEAM %d" % team, team_color(), 18)
 	if marked:
 		_mark_patch()
-	if speed_pct < 100 or attack_slow or protected:
+	if speed_pct < 100 or attack_slow or protected or wind:
 		# The simulation resolves immunity and overlapping slowdown effects.
 		_status_patch(Rect2(4, 59, 96, 22))
 	# Percent.
@@ -298,9 +315,10 @@ func _draw_compact() -> void:
 	else:
 		Kit.bust_figure(self, r, T.PAPER_MUTE)
 	draw_rect(r, Rarity.color(rarity, _clock), false, 2.5)
+	Badge.draw(self, r, _gear, T.font(&"display"))
 	if marked:
 		_tag(Rect2(10, 34, 60, 20), "MARK", T.GOLD, 18)
-	if speed_pct < 100 or attack_slow or protected:
+	if speed_pct < 100 or attack_slow or protected or wind:
 		_status_patch(Rect2(10, 83, 60, 19))
 	var num := T.font(&"display")
 	var text := str(floori(_shown))
@@ -344,8 +362,10 @@ func _draw_durability(bar: Rect2, label_at: Vector2, time_at: Vector2) -> void:
 	var warn := durability_warning()
 	var ratio := clampf(_durability_shown, 0.0, 1.0)
 	var tint := Color("ef765d").lerp(Color("edbf76"), smoothstep(0.0, 0.2, ratio)).lerp(T.PAPER_DIM, smoothstep(0.2, 0.65, ratio))
-	var label := "BREAK!" if warn == 2 else ("LOW" if warn == 1 else "WEAPON")
-	Kit.text_c(self, f, label_at, label, 20, tint)
+	var label := "BREAK!" if warn == 2 else ("LOW" if warn == 1 else ("SPECIALTY" if proficient else "WEAPON"))
+	if proficient and warn == 0:
+		tint = T.GOLD
+	Kit.text_c(self, f, label_at, label, Kit.fit_px(f, label, 20, label_at.x * 2.0 - 6.0), tint)
 	draw_rect(bar.grow(2), Color(T.INK, 0.9))
 	draw_rect(bar, Color(T.PAPER, 0.16))
 	draw_rect(Rect2(bar.position, Vector2(bar.size.x * ratio, bar.size.y)), tint)
@@ -360,12 +380,18 @@ func _status_patch(r: Rect2) -> void:
 	if attack_slow:
 		labels.append("ATK SLOW" if not compact else "SLOW")
 	if protected:
-		labels.append("GUARD")
+		labels.append("COUNTER" if counter_ready else "GUARD")
+	if wind:
+		labels.append("WIND")
 	if speed_pct < 100:
 		labels.append("MOVE -%d%%" % (100 - speed_pct) if not compact else "MOVE -")
 	if labels.is_empty():
 		return
 	# Separate rows ensure concurrent effects never overwrite one another.
+	# With three simultaneous debuffs, rotate the final row so badges never
+	# cover another player's HUD. Keep the first warning stationary.
+	if labels.size() > 2:
+		labels = [labels[0], labels[1 + int(_clock * 1.1) % (labels.size() - 1)]]
 	for i in labels.size():
 		var at := Rect2(r.position - Vector2(0, i * (r.size.y + 1)), r.size)
 		draw_rect(at, Color(T.INK, 0.94))
@@ -389,6 +415,7 @@ func _weapon_patch(caption: bool) -> void:
 	var left := 239.0 if caption else 320.0
 	draw_colored_polygon(PackedVector2Array([Vector2(left, 5), Vector2(359, 5), Vector2(353, 31), Vector2(left - 6, 31)]), Color(T.INK, 0.9))
 	var c := Vector2(left + 14, 18)
+	var item_ink := T.GOLD if proficient else T.PAPER
 	if _weapon_kind == "dual_swords":
 		for side: float in [-1.0, 1.0]:
 			var d := Vector2(side, -1.0)
@@ -399,7 +426,22 @@ func _weapon_patch(caption: bool) -> void:
 		for x: int in [-5, 5]:
 			var grip := c + Vector2(x, 0)
 			draw_line(grip + Vector2(-4, 8), grip + Vector2(4, -8), T.PAPER, 3.5, true)
-	elif _weapon_kind == "sword":
+	elif _weapon_kind in ["short_bow", "longbow"]:
+		draw_arc(c - Vector2(8, 0), 13, -1.05, 1.05, 16, item_ink, 2.3, true)
+		draw_line(c - Vector2(2, 11), c + Vector2(-2, 11), item_ink, 1.2, true)
+		draw_line(c - Vector2(9, 0), c + Vector2(10, 0), item_ink, 1.6, true)
+	elif _weapon_kind in ["cane", "training_cane"]:
+		draw_arc(c + Vector2(-3, -5), 4, PI, TAU, 12, item_ink, 2.5, true)
+		draw_line(c + Vector2(1, -5), c + Vector2(1, 10), item_ink, 2.5, true)
+	elif _weapon_kind == "spear":
+		draw_line(c + Vector2(-9, 9), c + Vector2(6, -6), item_ink, 2.2, true)
+		draw_colored_polygon(PackedVector2Array([c + Vector2(10, -10), c + Vector2(6, -1), c + Vector2(1, -6)]), item_ink)
+	elif _weapon_kind == "fans":
+		var pivot := c + Vector2(0, 8)
+		draw_arc(pivot, 16, -2.24, -0.9, 14, item_ink, 3.8, true)
+		for j in 5:
+			draw_line(pivot, pivot + Vector2.from_angle(-2.24 + j * 0.335) * 16, item_ink, 1.4, true)
+	elif _weapon_kind in ["sword", "steel_sword"]:
 		draw_line(c + Vector2(-9, 9), c + Vector2(9, -9), T.PAPER, 3.5, true)
 		draw_line(c + Vector2(-9, 1), c + Vector2(-1, 9), T.PAPER, 2.5, true)
 	else:
@@ -411,7 +453,7 @@ func _weapon_patch(caption: bool) -> void:
 			draw_line(p - d.orthogonal() * 1.5, p + d.orthogonal() * 1.5, T.INK, 1.7, true)
 	if caption:
 		var f := T.font(&"display")
-		Kit.text_c(self, f, c + Vector2(55, 0), _weapon_label, Kit.fit_px(f, _weapon_label, 18, 82), T.PAPER)
+		Kit.text_c(self, f, c + Vector2(55, 0), _weapon_label, Kit.fit_px(f, _weapon_label, 18, 82), item_ink)
 
 
 func _pickup_patch() -> void:

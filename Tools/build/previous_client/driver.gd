@@ -1,14 +1,20 @@
 extends Node
 ## Temporary autoload in a disposable copy of each release. The real boot scene
-## discovers the update and opens its own prompt. No feed or updater is mocked.
+## discovers the update and opens its own prompt. No updater is mocked. Before a
+## release, SDMS_CANDIDATE points it at the unpublished files on this machine.
 
 const TITLES := {
 	"1.1.0": "Character Expansion Pack & Ultimate Update",
 	"1.1.1": "Sah Do Mu Sool: FIGHTERS — The Expansion & Customization Update",
 	"1.1.2": "Sah Do Mu Sool: FIGHTERS — Completion & Stability Update",
+	"2.0.0": "Sah Do Mu Sool: FIGHTERS — The Legacy Update",
 }
-const SAVE_SCHEMAS := {"1.0.0": 2, "1.1.0": 2, "1.1.1": 3, "1.1.2": 3}
-const MIGRATION_BACKUP := "profile.sav.pre-1.1.1"
+const SAVE_SCHEMAS := {"1.0.0": 2, "1.1.0": 2, "1.1.1": 3, "1.1.2": 3, "2.0.0": 4}
+## The copy of the old profile that the first save of each version keeps.
+const MIGRATION_BACKUPS := {"1.1.1": "profile.sav.pre-1.1.1", "1.1.2": "profile.sav.pre-1.1.1", "2.0.0": "profile.sav.pre-2.0.0"}
+const FIRST_FIGHTERS: Array[String] = ["noel", "kyle", "kaden", "gavin", "isaiah", "logan"]
+const EXPANSION_FIGHTERS: Array[String] = ["nolan", "mason", "owen", "jonathan"]
+const LEGACY_FIGHTERS: Array[String] = ["jovanni", "natalie", "annemarie", "younggeorge", "mastergeorge"]
 
 var _events := OS.get_environment("SDMS_EVENTS")
 var _install := OS.get_environment("SDMS_INSTALL")
@@ -66,11 +72,11 @@ func _ready() -> void:
 	save.profile.coins = 12345
 	save.grant("kyle", "rare")
 	save.grant("kaden", "legendary")
-	if _previous in ["1.1.0", "1.1.1"]:
+	if _previous != "1.0.0":
 		save.grant("gavin", "uncommon")
 		save.grant("isaiah", "epic")
 		save.grant("logan", "mythical")
-	if _previous == "1.1.1" and not _seed_expansion(save, controls):
+	if _has_shop(_previous) and not _seed_expansion(save, controls):
 		_fail("Could not seed the shipped shop, collection and controller profile")
 		return
 	save.record_match({"mode": "solo", "winner": 0, "players": [{"char": "kaden", "kos": 3}]})
@@ -88,21 +94,34 @@ func _ready() -> void:
 		_fail("Could not seed profile, settings and bindings")
 		return
 	_write("Seeded v%s profile" % version)
+	var candidate := OS.get_environment("SDMS_CANDIDATE")
+	if not candidate.is_empty():
+		# The shipped client's own switch for a feed on this computer. The boot screen has not asked for updates yet.
+		if not candidate.begins_with("http://127.0.0.1:") or updater.state != updater.S.IDLE:
+			_fail("Unexpected candidate feed or updater state")
+			return
+		updater.set("_test_mode", true)
+		updater.set("_base", candidate)
+		_write("Candidate feed " + candidate)
 	updater.state_changed.connect(func(state: int) -> void:
 		var label: String = updater.S.find_key(state)
 		_states.append(label)
 		_write(label)
-		if _states == ["CHECKING", "UP_TO_DATE"] or _states == ["CHECKING", "FAILED"]:
+		if candidate.is_empty() and (_states == ["CHECKING", "UP_TO_DATE"] or _states == ["CHECKING", "FAILED"]):
 			_write("RETRY live feed check: " + str(updater.latest.get("version", updater.error)))
 			get_tree().quit(2)
-		elif state == updater.S.FAILED:
-			_fail(updater.error)
+		elif state == updater.S.FAILED or state == updater.S.UP_TO_DATE:
+			_fail("%s: %s" % [label, updater.error])
 	)
 	updater.progress.connect(func(done: int, _total: int) -> void: _progress = maxi(_progress, done))
 	_follow_prompt.call_deferred(updater)
 
 
-## Use the shipped 1.1.1 service, including its real purchase receipts. Older PCKs
+func _has_shop(version: String) -> bool:
+	return version in ["1.1.1", "1.1.2"]
+
+
+## Use the shipped shop service, including its real purchase receipts. Older PCKs
 ## have no shop, so this script must be loaded only on clients that include it.
 func _seed_expansion(save: Node, controls: Node) -> bool:
 	var shop: RefCounted = (load("res://Scripts/meta/shop_service.gd") as GDScript).new()
@@ -209,7 +228,7 @@ func _relaunched(token: String, version: String, save: Node, settings: Node, con
 
 
 func _seed_snapshot(save: Node, settings: Node, controls: Node) -> bool:
-	if save.profile.schema != SAVE_SCHEMAS[_previous] or FileAccess.file_exists(save.dir + MIGRATION_BACKUP):
+	if save.profile.schema != SAVE_SCHEMAS[_previous] or FileAccess.file_exists(save.dir + MIGRATION_BACKUPS[_expected]):
 		return false
 	var original := FileAccess.get_sha256(save.dir + "profile.sav")
 	if original.length() != 64:
@@ -282,37 +301,52 @@ func _verify_profile(save: Node, settings: Node, controls: Node) -> bool:
 		_fail("Unexpected upgraded save schema")
 		return false
 	if SAVE_SCHEMAS[_previous] < SAVE_SCHEMAS[_expected]:
-		if FileAccess.get_sha256(save.dir + MIGRATION_BACKUP) != snapshot.original_sha256:
+		if FileAccess.get_sha256(save.dir + MIGRATION_BACKUPS[_expected]) != snapshot.original_sha256:
 			_fail("The original profile was not backed up before migration")
 			return false
-	elif _previous == "1.1.1":
-		if FileAccess.file_exists(save.dir + MIGRATION_BACKUP) or FileAccess.get_sha256(save.dir + "profile.sav") != snapshot.original_sha256:
-			_fail("The schema 3 profile was unnecessarily migrated or rewritten")
-			return false
+	elif FileAccess.file_exists(save.dir + MIGRATION_BACKUPS[_expected]) or FileAccess.get_sha256(save.dir + "profile.sav") != snapshot.original_sha256:
+		_fail("A profile with the current schema was unnecessarily migrated or rewritten")
+		return false
+	if _has_shop(_previous):
 		if not _verify_expansion(save, controls):
 			_fail("Purchased gear, preset, token, favorite or controller options were lost")
 			return false
-		_write("Schema 3 unchanged, purchases, preset, token, favorite and controller profile verified")
+		_write("Schema %d to %d, purchases, preset, token, favorite and controller profile verified" % [
+			SAVE_SCHEMAS[_previous], SAVE_SCHEMAS[_expected]])
 	return true
 
 
 func _verify_content() -> bool:
 	var content := get_node("/root/Content")
-	var fighters := ["noel", "kyle", "kaden", "gavin", "isaiah", "logan"]
-	if _expected in ["1.1.1", "1.1.2"]:
-		fighters.append_array(["nolan", "mason", "owen", "jonathan"])
-		var arenas := 22 if _expected == "1.1.2" else 19
-		if content.character_ids().size() != 10 or content.arena_ids().size() != arenas or content.rarity_ids().size() != 12:
-			_fail("Expected 10 fighters, %d maps and 12 rarities" % arenas)
+	var fighters := FIRST_FIGHTERS.duplicate()
+	var arenas := 0
+	var rarities := 0
+	var screens: Array[String] = []
+	if _expected != "1.1.0":
+		fighters += EXPANSION_FIGHTERS
+		arenas = 19 if _expected == "1.1.1" else 22
+		rarities = 12
+		screens = ["shop", "battle", "lounge", "tutorial"]
+	if _expected == "2.0.0":
+		fighters += LEGACY_FIGHTERS
+		rarities = 19
+		screens += ["story", "dojo_hub", "creator", "mastery", "social", "voice", "daily", "patch_notes"] as Array[String]
+	if arenas > 0 and (content.character_ids().size() != fighters.size() or content.arena_ids().size() != arenas
+			or content.rarity_ids().size() != rarities):
+		_fail("Expected %d fighters, %d maps and %d rarities, found %d, %d and %d" % [fighters.size(), arenas, rarities,
+			content.character_ids().size(), content.arena_ids().size(), content.rarity_ids().size()])
+		return false
+	for id: String in screens:
+		if not ResourceLoader.exists("res://UI/Screens/%s.tscn" % id):
+			_fail("Missing screen " + id)
 			return false
-		for id: String in ["shop", "battle", "lounge", "tutorial"]:
-			if not ResourceLoader.exists("res://UI/Screens/%s.tscn" % id):
-				_fail("Missing expansion screen " + id)
-				return false
 	for id: String in fighters:
 		if content.character(id).is_empty():
 			_fail("Missing fighter " + id)
 			return false
+	if _expected == "2.0.0" and (content.rarity_ids().has("grandmaster") or content.rarity("grandmaster").is_empty()):
+		_fail("Grandmaster must exist outside the ordinary rarities")
+		return false
 	return true
 
 

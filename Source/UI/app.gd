@@ -20,7 +20,8 @@ const MATCH_SCENE := "res://Scripts/match/match_view.tscn"
 const LOCAL_SESSION := "res://Scripts/match/local_session.gd"
 ## Fallback targets when there is no history.
 const PARENT: Dictionary = {
-	&"story": &"menu", &"creator": &"story", &"dojo_hub": &"story", &"story_match": &"story",
+	&"boss": &"menu", &"mastery": &"menu", &"social": &"menu", &"voice": &"menu",
+	&"story": &"menu", &"creator": &"story", &"dojo_hub": &"menu", &"story_match": &"story",
 	&"daily": &"menu", &"patch_notes": &"menu",
 	&"menu": &"title", &"online": &"menu", &"lobby": &"online", &"select": &"menu", &"results": &"menu",
 	&"collection": &"menu", &"crates": &"menu", &"training": &"menu", &"stats": &"menu", &"settings": &"menu",
@@ -71,6 +72,7 @@ func _ready() -> void:
 	Net.match_aborted.connect(_on_match_aborted)
 	Net.peer_left.connect(_on_peer_left)
 	Net.room_error.connect(_on_room_error)
+	Net.loadout_rejected.connect(func(_kind: String, message: String) -> void: toast(message, &"error"))
 	Net.returned_to_lobby.connect(_on_returned_to_lobby)
 	Settings.changed.connect(_on_setting_changed)
 	if Controls.has_signal(&"pause_pressed"):
@@ -530,6 +532,9 @@ func open_pause() -> void:
 	T.full(_pause)
 	_modal_layer.add_child(_pause)
 	_pause.call(&"setup", match_cfg, _match_online, match_view)
+	if _match_online:
+		Controls.release_all()
+		match_view.set(&"menu_has_input", true)
 	# An online match keeps running for both players. The menu owns Esc and Start while it is open.
 	_pause_match(true)
 	match_view.set_process_unhandled_input(false)
@@ -560,6 +565,9 @@ func _on_pause_pressed(_slot: int) -> void:
 
 func _give_input_back() -> void:
 	if match_view != null and _pause == null:
+		if _match_online:
+			Controls.release_all()
+			match_view.set(&"menu_has_input", false)
 		match_view.set_process_unhandled_input(true)
 
 
@@ -671,6 +679,7 @@ func _on_match_finished(result: Dictionary) -> void:
 	var award: Dictionary = {}
 	if String(match_cfg.get("mode", "")) != "training":
 		award = Economy.award_match(result)
+		award["mastery"] = load("res://Scripts/mastery/mastery.gd").award_match(result, award)
 	if _match_online:
 		Net.report_result(result)
 	await goto(&"results", {"result": result, "award": award, "cfg": match_cfg, "online": _match_online})

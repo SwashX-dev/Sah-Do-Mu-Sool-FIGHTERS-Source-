@@ -36,7 +36,20 @@ func _run() -> void:
 		for tick in 220:
 			game.session.advance(inputs)
 		var player = sim.loadouts[0]
-		var verified: bool = player.stars.jump == 6 and player.id == "owen" and game.view.cfg.players[0].char == "gavin" and game.session.fight_ticks > 0
+		var cfg: Dictionary = game.view.cfg
+		var verified: bool = game.session.fight_ticks > 0
+		if mission.has("hero"):
+			verified = verified and player.id == mission.hero and not player.has("custom")
+		else:
+			# The body and the chosen ultimate are separate parts of the student.
+			verified = verified and player.stars.jump == 6 and player.id == "gavin" and player.ultimate_id == "owen" and cfg.players[0].char == "gavin" and player.has("custom")
+		# Every opponent is the fighter the mission names, never a stand-in.
+		var foes: Array = game.session.enemies
+		var named: Array = game.mission.opponents.slice(0, 1) if mission.kind == "gauntlet" else game.mission.opponents
+		verified = verified and foes.size() == named.size()
+		for i in foes.size():
+			var foe: Dictionary = cfg.players[foes[i]]
+			verified = verified and foe.char == named[i] and sim.loadouts[foes[i]].id == named[i] and foe.rarity == ("grandmaster" if named[i] == "mastergeorge" else "standard")
 		print("Mission ",mission.id," seats ",inputs.size()," started ",verified)
 		count += int(verified)
 		game.leave()

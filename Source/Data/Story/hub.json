@@ -1,0 +1,64 @@
+{
+  "visitors": [
+    {"id": "george_start", "char": "mastergeorge", "spot": 1, "from": 0, "until": 15, "lines": [
+      ["Master George", "The hall is quiet in the evening. It is a good time to practice what went wrong in the morning."],
+      ["Master George", "Pick one thing. Not ten."]]},
+    {"id": "logan_light", "char": "logan", "spot": 0, "from": 2, "until": 15, "lines": [
+      ["Logan", "Did Jonathan tell you about the ceiling light?"],
+      ["You", "He said to ask you."],
+      ["Logan", "It was loose. Everyone agrees it was loose. Do you want to race?"]], "challenge": "h01"},
+    {"id": "gavin_bench", "char": "gavin", "spot": 3, "from": 5, "until": 18, "lines": [
+      ["Gavin", "I'm resting. This is what resting looks like."],
+      ["You", "You're doing knee strikes."],
+      ["Gavin", "Slowly. If you're bored, I need somebody to hit back."]], "challenge": "h02"},
+    {"id": "nolan_notes", "char": "nolan", "spot": 2, "from": 8, "until": 22, "lines": [
+      ["Nolan", "I'm keeping notes on everybody's habits. You drop your left hand when you're pleased with yourself."],
+      ["You", "I do not."],
+      ["Nolan", "You just did it."]]},
+    {"id": "natalie_clipboard", "char": "natalie", "spot": 1, "from": 15, "until": 30, "lines": [
+      ["Natalie", "Floor schedule. Fast team until six, basics team until seven, arguing from seven to eight."],
+      ["You", "You scheduled the arguing?"],
+      ["Natalie", "It was happening anyway. This way it ends on time."]]},
+    {"id": "annemarie_fans", "char": "annemarie", "spot": 0, "from": 23, "until": 45, "lines": [
+      ["Anne Marie", "Hold a fan open and you hide your hand. Close it and you have a stick. Two lessons for one price."],
+      ["Anne Marie", "Try to catch me between the two."]], "challenge": "h03"},
+    {"id": "jovanni_feet", "char": "jovanni", "spot": 3, "from": 24, "until": 45, "lines": [
+      ["Jovanni", "People ask about the sword. Nobody asks about the shoes."],
+      ["You", "What about the shoes?"],
+      ["Jovanni", "I don't wear any. That's the secret. Feel the floor."]]},
+    {"id": "mason_chart", "char": "mason", "spot": 2, "from": 31, "until": 45, "lines": [
+      ["Mason", "I made a chart of the whole bracket. This line is you."],
+      ["You", "Why does it have a question mark?"],
+      ["Mason", "I'm an honest man. Want to earn an exclamation point?"]], "challenge": "h04"},
+    {"id": "george_bracket", "char": "mastergeorge", "spot": 1, "from": 30, "until": 45, "lines": [
+      ["Master George", "They argue less now that there is a bracket. They stretch more. I should have done this in the winter."],
+      ["Master George", "Do not fight the name on the board. Fight the person in front of you."]]},
+    {"id": "owen_after", "char": "owen", "spot": 0, "from": 45, "lines": [
+      ["Owen", "Champion! You still have to help carry the mats, though. I checked."],
+      ["Owen", "The other dojo has a guy who does stairs for fun. I respect it. Endurance round?"]], "challenge": "h05"},
+    {"id": "george_after", "char": "mastergeorge", "spot": 1, "from": 45, "lines": [
+      ["Master George", "The dojo across the river sent another letter. Their handwriting is getting nervous."],
+      ["Master George", "There is a door marked Grandmaster Trial on the main menu. It is there when you want it. It will wait."]]},
+    {"id": "younggeorge_photo", "char": "younggeorge", "spot": 3, "from": 43, "lines": [
+      ["Young George", "I'm only a demonstration, but I still say one more round."],
+      ["Young George", "He tells people he was in a hurry. I was on time."]], "challenge": "h06"},
+    {"id": "kaden_after", "char": "kaden", "spot": 2, "from": 45, "lines": [
+      ["Kaden", "The spring event has an aerial round. I may have suggested it."],
+      ["You", "Did you suggest it more than once?"],
+      ["Kaden", "I sent a drawing."]]}
+  ],
+  "challenges": [
+    {"id": "h01", "from": 2, "title": "Logan's Rooftop Race", "kind": "traverse", "goal": 10, "seconds": 70, "opponents": ["logan"], "passive": true, "arena": "rooftop",
+      "objective": "Reach 10 markers in 70 seconds.", "bonus": "Finish in 45 seconds", "bonus_rule": "time", "bonus_goal": 45, "reward": 250},
+    {"id": "h02", "from": 5, "title": "Gavin's Trade", "kind": "counter", "goal": 3, "opponents": ["gavin"], "arena": "temple",
+      "objective": "Block or dodge Gavin and hit back right away, 3 times.", "bonus": "Finish with under 40% damage", "bonus_rule": "taken", "bonus_goal": 40, "reward": 300},
+    {"id": "h03", "from": 23, "title": "Between Two Fans", "kind": "combo", "goal": 4, "opponents": ["annemarie"], "arena": "blossoms",
+      "objective": "Land a 4-hit combo on Anne Marie.", "bonus": "Finish in 60 seconds", "bonus_rule": "time", "bonus_goal": 60, "reward": 400},
+    {"id": "h04", "from": 31, "title": "Mason's Exclamation Point", "kind": "launch", "goal": 5, "opponents": ["mason"], "arena": "citadel",
+      "objective": "Launch Mason 5 times.", "bonus": "Finish in 90 seconds", "bonus_rule": "time", "bonus_goal": 90, "reward": 450},
+    {"id": "h05", "from": 45, "title": "Endurance Round", "kind": "survive", "goal": 90, "skill": 1, "opponents": ["owen", "isaiah"], "arena": "glacier",
+      "objective": "Last 90 seconds against Owen and Isaiah.", "bonus": "Dodge 5 attacks", "bonus_rule": "dodge", "bonus_goal": 5, "reward": 600},
+    {"id": "h06", "from": 43, "title": "One More Round", "kind": "duel", "goal": 1, "stocks": 2, "music": "rising_master", "opponents": ["younggeorge"], "arena": "temple",
+      "objective": "Win a match against Young George.", "bonus": "Land a 3-hit combo", "bonus_rule": "combo", "bonus_goal": 3, "reward": 700}
+  ]
+}

@@ -93,9 +93,9 @@ MOVE:
 
 Attack speed is already designed into each character's frames. The attack-speed star only scales the part of a move outside its key contact pose, so Kyle's strikes stay readable.
 
-`Data/stat_curves.json` maps 1 to 6 stars to numbers. `Scripts/sim/loadout.gd` compiles `character.json + rarity + balanced` into the integer dictionary the simulation reads. `Content.loadout()` is the only entry point. `Content.loadouts_for(cfg)` compiles all players of a match, with gear.
+`Data/stat_curves.json` maps 1 to 6 stars to numbers. Power has a seventh value for Master George. `Scripts/sim/loadout.gd` compiles `character.json + rarity + balanced` into the integer dictionary the simulation reads. `Content.loadout()` is the only entry point. `Content.loadouts_for(cfg)` compiles all players of a match, with gear.
 
-`Data/weapons.json` holds how long each weapon lasts and its damage, knockback and speed. `Data/shop.json` holds every item and price, `Data/crates.json` the crates, tokens, guarantees and refunds, and `Data/rarities.json` the twelve rarities. [COSMETICS.md](COSMETICS.md) is written from these files.
+`Data/weapons.json` holds how long each weapon lasts, its damage, knockback and speed, and the weapon specialties. `Data/shop.json` holds every item and price, `Data/crates.json` the crates, tokens, guarantees and refunds, and `Data/rarities.json` the twelve rarities. [COSMETICS.md](COSMETICS.md) is written from these files.
 
 ## 3. Sprites (`Characters/<Name>/sprites/`)
 

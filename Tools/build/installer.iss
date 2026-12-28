@@ -28,6 +28,8 @@ UninstallDisplayIcon={app}\SahDoMuSoolFighters.exe
 UninstallDisplayName=Sah Do Mu Sool: FIGHTERS
 Compression=lzma2/max
 SolidCompression=yes
+; Two blocks at once, each uses two processor cores
+LZMANumBlockThreads=2
 WizardStyle=modern
 CloseApplications=yes
 

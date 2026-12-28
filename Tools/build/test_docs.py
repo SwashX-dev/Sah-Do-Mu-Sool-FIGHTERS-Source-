@@ -3,6 +3,7 @@ import json
 import re
 import unittest
 import urllib.parse
+from fractions import Fraction
 from pathlib import Path
 
 import make_cosmetics
@@ -77,10 +78,45 @@ class Project(unittest.TestCase):
         project = (SOURCE / "project.godot").read_text(encoding="utf-8")
         self.assertIn('config/custom_user_dir_name="SahDoMuSoolFighters"', project)
 
+    def test_published_odds_add_up(self):
+        crates, rarities = make_cosmetics.load("crates.json"), make_cosmetics.load("rarities.json")
+        rule, order = crates["exclusive"], sorted(rarities["rarities"], key=lambda r: r["order"])
+        self.assertEqual((rule["tickets"], rule["out_of"]), (1, 10000))
+        self.assertNotIn(rule["rarity"], [r["id"] for r in order])
+        for crate in crates["crates"]:
+            chances = [Fraction(*v) for v in make_cosmetics.rarity_odds(crate, order, rule).values()]
+            total = sum(chances) + (Fraction(rule["tickets"], rule["out_of"]) if crate.get("exclusive") else 0)
+            self.assertEqual(total, 1, crate["id"])
+            self.assertGreater(min(chances), 0, crate["id"])
+
+    def test_nothing_is_published_before_every_check(self):
+        workflow = (REPO / ".github/workflows/release.yml").read_text(encoding="utf-8")
+        jobs = {m[1]: m[2] for m in re.finditer(r"^  ([a-z-]+):\n((?:(?:    .*)?\n)+)", workflow.split("\njobs:\n")[1], re.M)}
+        publish = jobs["publish"]
+        needed = {n.strip() for n in re.search(r"^    needs: \[(.*)\]$", publish, re.M)[1].split(",")}
+        after, information = {"publish", "previous-client"}, {"window"}
+        self.assertEqual(needed, set(jobs) - after - information)
+        condition = re.search(r"^    if: (.*)$", publish, re.M)[1]
+        self.assertEqual(condition, "(github.event_name == 'push' && github.ref_type == 'tag') || inputs.publish")
+        for word in ("always()", "cancelled()", "failure()"):
+            self.assertNotIn(word, condition)
+        self.assertLess(publish.index("verify-upload"), publish.index("--draft=false"))
+        self.assertEqual([name for name, job in jobs.items() if "contents: write" in job], ["publish"])
+
+    def test_self_check_expects_the_content_of_this_project(self):
+        smoke = (SOURCE / "Scripts/update/smoke_test.gd").read_text(encoding="utf-8")
+        def listed(name):
+            return re.findall(r'"([a-z]+)"', re.search(rf"^const {name}: PackedStringArray = \[(.*?)\]", smoke, re.M | re.S)[1])
+        self.assertEqual(set(listed("FIGHTERS")), set(make_cosmetics.fighters()))
+        self.assertEqual(listed("RARITIES"), [r["id"] for r in sorted(make_cosmetics.load("rarities.json")["rarities"], key=lambda r: r["order"])])
+        arenas = len(list((SOURCE / "Arenas").glob("*/arena.json")))
+        self.assertIn(f"const ARENA_COUNT := {arenas}\n", smoke)
+
     def test_crates_know_every_fighter_and_token(self):
         crates = json.loads((SOURCE / "Data/crates.json").read_text(encoding="utf-8"))
         shop = json.loads((SOURCE / "Data/shop.json").read_text(encoding="utf-8"))
-        self.assertEqual({c["id"] for c in crates["characters"]}, set(make_cosmetics.fighters()) - {"noel"})
+        apart = {"noel", crates["exclusive"]["character"]}  # the free starter, and the one with a fixed chance of his own
+        self.assertEqual({c["id"] for c in crates["characters"]}, set(make_cosmetics.fighters()) - apart)
         self.assertEqual(set(crates["tokens"]), {i["id"] for i in shop["items"] if i["category"] == "token"})
 
 

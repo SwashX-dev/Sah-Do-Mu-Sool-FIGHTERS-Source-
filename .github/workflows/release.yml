@@ -1,6 +1,6 @@
 name: Release
 
-# Push a tag such as v1.1.2 to build, test and publish. A manual run builds and tests everything
+# Push a tag such as v2.0.0 to build, test and publish. A manual run builds and tests everything
 # and publishes only when "publish" is ticked. Pushing the branch "release-check" builds and tests without publishing.
 on:
   push:
@@ -12,6 +12,11 @@ on:
         description: Publish a release for the version in project.godot
         type: boolean
         default: false
+      mac_runner:
+        description: Machine that builds the macOS app. The tests on Apple silicon always need an Apple silicon machine
+        type: choice
+        options: [macos-15, macos-15-intel]
+        default: macos-15
 
 permissions:
   contents: read
@@ -34,6 +39,7 @@ jobs:
     outputs:
       version: ${{ steps.version.outputs.version }}
       previous: ${{ steps.version.outputs.previous }}
+      rehearsal: ${{ steps.version.outputs.rehearsal }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -45,11 +51,12 @@ jobs:
         run: |
           version="$(python3 Tools/build/package.py version --tag "$TAG")"
           echo "version=$version" >> "$GITHUB_OUTPUT"
-          # The previous-client command and CI must cover exactly the same upgrades.
+          # The previous-client command and CI must cover exactly the same upgrades. A version without any is refused.
           python3 - "$version" >> "$GITHUB_OUTPUT" <<'PY'
           import json, sys
-          from Tools.build.previous_client.run import UPGRADES
-          print("previous=" + json.dumps(UPGRADES.get(sys.argv[1], [])))
+          from Tools.build.previous_client.run import plan
+          for name, value in plan(sys.argv[1]).items():
+              print(name + "=" + json.dumps(value))
           PY
       - name: Verify release tooling without launching the game
         run: python3 -m unittest discover -s Tools/build -p 'test_*.py' -v
@@ -59,7 +66,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # Use a single cold import and all three test workers on Apple silicon.
+        # One Mac job runs the complete suite with all three test workers on Apple silicon.
         # Three separate Mac jobs otherwise queue behind the other release jobs.
         os: [windows-2025]
         part: ["1/3", "2/3", "3/3"]
@@ -79,13 +86,35 @@ jobs:
         run: |
           python3 Tools/build/setup_godot.py --dir "$RUNNER_TEMP/godot" | tee setup.log
           echo "GODOT=$(tail -1 setup.log | tr -d '\r')" >> "$GITHUB_ENV"
+      - name: Reuse the imported assets of an earlier run
+        id: assets
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: Source/.godot
+          key: godot-4.7.2-${{ runner.os }}-${{ hashFiles('Tools/build/setup_godot.py', 'Source/project.godot', 'Source/**/*.import', 'Source/**/*.webp', 'Source/**/*.png', 'Source/**/*.ogg', 'Source/**/*.wav', 'Source/**/*.mp3', 'Source/**/*.ttf', 'Source/**/*.otf', 'Source/**/*.svg') }}
+          restore-keys: godot-4.7.2-${{ runner.os }}-
+      - name: Import the assets (only what the cache does not hold, by checksum)
+        run: python3 Tools/build/package.py import --godot "$GODOT" --keep-going
+      - name: Keep the imported assets for later runs
+        if: steps.assets.outputs.cache-hit != 'true' && startsWith(matrix.part, '1/')
+        continue-on-error: true
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: Source/.godot
+          key: ${{ steps.assets.outputs.cache-primary-key }}
       - name: Run the headless tests (Windows and Apple silicon)
-        run: python3 Tools/build/run_tests.py --godot "$GODOT" --import --part ${{ matrix.part }}
+        run: python3 Tools/build/run_tests.py --godot "$GODOT" --part ${{ matrix.part }}
 
-  build:
+  # Each system exports, packages and checks its own download at the same time.
+  # The builds use a cache only when every asset is identical, never a partial one.
+  windows:
     needs: version
-    runs-on: macos-15
+    runs-on: windows-2025
     timeout-minutes: 60
+    env:
+      INNO_URL: https://github.com/jrsoftware/issrc/releases/download/is-7_1_1/innosetup-7.1.1-x64.exe
+      INNO_SHA256: 8a5a6711c3766a6e5fb74f280ba0e3551e719ce94538d901fdbd1f8f9920b3f0
+      VERSION: ${{ needs.version.outputs.version }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -96,128 +125,30 @@ jobs:
       - name: Install Godot and templates (pinned, checked by SHA-512)
         run: |
           python3 Tools/build/setup_godot.py --dir "$RUNNER_TEMP/godot" --templates | tee setup.log
-          echo "GODOT=$(tail -1 setup.log)" >> "$GITHUB_ENV"
+          echo "GODOT=$(tail -1 setup.log | tr -d '\r')" >> "$GITHUB_ENV"
+      - name: Reuse the imported assets of an earlier run
+        id: assets
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: Source/.godot
+          key: godot-4.7.2-${{ runner.os }}-${{ hashFiles('Tools/build/setup_godot.py', 'Source/project.godot', 'Source/**/*.import', 'Source/**/*.webp', 'Source/**/*.png', 'Source/**/*.ogg', 'Source/**/*.wav', 'Source/**/*.mp3', 'Source/**/*.ttf', 'Source/**/*.otf', 'Source/**/*.svg') }}
       - name: Import assets
-        run: |
-          "$GODOT" --headless --path Source --import > /dev/null 2>&1 || true
-          "$GODOT" --headless --path Source --import
-      - name: Export Windows and macOS
+        run: python3 Tools/build/package.py import --godot "$GODOT"
+      - name: Export and package the portable game
         run: |
           python3 Tools/build/package.py export --godot "$GODOT" --platform windows --out build/windows
-          python3 Tools/build/package.py export --godot "$GODOT" --platform macos --out build/macos
-      - name: Add licences, sign ad hoc and verify the signature
+          python3 Tools/build/package.py zip-windows --game build/windows --out "dist/$NAME-Windows.zip"
+      - name: Launch the portable game from the finished zip
         run: |
-          cp -R Source/Licenses "build/macos/$NAME.app/Contents/Resources/Licenses"
-          cp Source/Assets/Fonts/OFL-*.txt "build/macos/$NAME.app/Contents/Resources/Licenses/"
-          bash Tools/build/sign_macos.sh "build/macos/$NAME.app"
-      - name: Package
-        run: |
-          mkdir -p dist
-          # Each process reads a finished export and writes a different file.
-          python3 Tools/build/package.py zip-windows --game build/windows --out "dist/$NAME-Windows.zip" &
-          windows_zip=$!
-          ditto -c -k --keepParent "build/macos/$NAME.app" "dist/$NAME-macOS.zip" &
-          mac_zip=$!
-          bash Tools/build/make_dmg.sh "build/macos/$NAME.app" "dist/$NAME-macOS.dmg"
-          wait "$windows_zip"
-          wait "$mac_zip"
-      - name: Launch the app from the finished disk image (Apple silicon)
-        run: |
-          hdiutil attach -nobrowse -readonly -mountpoint "$RUNNER_TEMP/dmg" "dist/$NAME-macOS.dmg"
-          test -L "$RUNNER_TEMP/dmg/Applications"
-          mkdir -p "$RUNNER_TEMP/Applications"
-          ditto "$RUNNER_TEMP/dmg/$NAME.app" "$RUNNER_TEMP/Applications/$NAME.app"
-          hdiutil detach "$RUNNER_TEMP/dmg"
-          codesign --verify --deep --strict "$RUNNER_TEMP/Applications/$NAME.app"
-          python3 Tools/build/package.py smoke --exe "$(ls -d "$RUNNER_TEMP/Applications/$NAME.app/Contents/MacOS/"*)"
-      - name: Launch the app in a window (information only, build machines have no real graphics card)
-        continue-on-error: true
-        run: python3 Tools/build/package.py smoke --window --exe "$(ls -d "$RUNNER_TEMP/Applications/$NAME.app/Contents/MacOS/"*)"
+          python3 -m zipfile -e "dist/$NAME-Windows.zip" unpacked
+          python3 Tools/build/package.py smoke --exe "unpacked/$NAME/$NAME.exe" --arch x86_64
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: windows-zip
+          name: dist-windows-zip
           path: dist/*-Windows.zip
           if-no-files-found: error
           retention-days: 7
           compression-level: 0
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: macos-zip
-          path: dist/*-macOS.zip
-          if-no-files-found: error
-          retention-days: 7
-          compression-level: 0
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: macos-dmg
-          path: dist/*-macOS.dmg
-          if-no-files-found: error
-          retention-days: 7
-          compression-level: 0
-
-  updater-macos:
-    needs: version
-    runs-on: macos-15-intel
-    timeout-minutes: 45
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-          sparse-checkout: |
-            Source/Scripts/update
-            Tools/build
-      - name: Install Godot and templates (pinned, checked by SHA-512)
-        run: |
-          python3 Tools/build/setup_godot.py --dir "$RUNNER_TEMP/godot" --templates | tee setup.log
-          echo "GODOT=$(tail -1 setup.log)" >> "$GITHUB_ENV"
-      - name: Update a real app bundle, with damaged and interrupted downloads
-        run: python3 Tools/build/update_test/run.py --godot "$GODOT" --jobs 3
-
-  macos-intel:
-    needs: build
-    runs-on: macos-15-intel
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-          sparse-checkout: Tools/build
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: macos-zip
-          path: dist
-      - name: Launch the app from the zip (Intel)
-        run: |
-          ditto -x -k "dist/$NAME-macOS.zip" unpacked
-          codesign --verify --deep --strict "unpacked/$NAME.app"
-          python3 Tools/build/package.py smoke --exe "$(ls -d "unpacked/$NAME.app/Contents/MacOS/"*)"
-
-  windows:
-    needs: [version, build]
-    runs-on: windows-2025
-    timeout-minutes: 45
-    env:
-      INNO_URL: https://github.com/jrsoftware/issrc/releases/download/is-7_1_1/innosetup-7.1.1-x64.exe
-      INNO_SHA256: 8a5a6711c3766a6e5fb74f280ba0e3551e719ce94538d901fdbd1f8f9920b3f0
-      VERSION: ${{ needs.version.outputs.version }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-          sparse-checkout: |
-            Source/Assets/Branding
-            Tools/build
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: windows-zip
-          path: dist
-      - name: Launch the portable game
-        run: |
-          python3 -m zipfile -e "dist/$NAME-Windows.zip" unpacked
-          python3 Tools/build/package.py smoke --exe "unpacked/$NAME/$NAME.exe"
-      - name: Launch the game in a window (information only, build machines have no graphics card)
-        continue-on-error: true
-        run: python3 Tools/build/package.py smoke --window --exe "unpacked/$NAME/$NAME.exe"
       - name: Build the installer
         shell: pwsh
         run: |
@@ -235,15 +166,152 @@ jobs:
           ./Tools/build/test_installer.ps1 -Setup "installer\$env:NAME-Setup.exe"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: installer
+          name: dist-installer
           path: installer/
           if-no-files-found: error
           retention-days: 7
           compression-level: 0
 
-  updater-windows:
+  macos:
     needs: version
-    runs-on: windows-2025
+    runs-on: ${{ inputs.mac_runner || 'macos-15' }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            Source
+            Tools/build
+      - name: Install Godot and templates (pinned, checked by SHA-512)
+        run: |
+          python3 Tools/build/setup_godot.py --dir "$RUNNER_TEMP/godot" --templates | tee setup.log
+          echo "GODOT=$(tail -1 setup.log | tr -d '\r')" >> "$GITHUB_ENV"
+      - name: Reuse the imported assets of an earlier run
+        id: assets
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: Source/.godot
+          key: godot-4.7.2-${{ runner.os }}-${{ hashFiles('Tools/build/setup_godot.py', 'Source/project.godot', 'Source/**/*.import', 'Source/**/*.webp', 'Source/**/*.png', 'Source/**/*.ogg', 'Source/**/*.wav', 'Source/**/*.mp3', 'Source/**/*.ttf', 'Source/**/*.otf', 'Source/**/*.svg') }}
+      - name: Import assets
+        run: python3 Tools/build/package.py import --godot "$GODOT"
+      - name: Export
+        run: python3 Tools/build/package.py export --godot "$GODOT" --platform macos --out build/macos
+      - name: Add licences, sign ad hoc, verify the signature and the microphone rights
+        run: |
+          cp -R Source/Licenses "build/macos/$NAME.app/Contents/Resources/Licenses"
+          cp Source/Assets/Fonts/OFL-*.txt "build/macos/$NAME.app/Contents/Resources/Licenses/"
+          bash Tools/build/sign_macos.sh "build/macos/$NAME.app"
+      - name: Package
+        run: |
+          mkdir -p dist
+          # Each process reads the finished app and writes a different file.
+          ditto -c -k --keepParent "build/macos/$NAME.app" "dist/$NAME-macOS.zip" &
+          mac_zip=$!
+          bash Tools/build/make_dmg.sh "build/macos/$NAME.app" "dist/$NAME-macOS.dmg"
+          wait "$mac_zip"
+          python3 Tools/build/package.py check-size "dist/$NAME-macOS.zip" "dist/$NAME-macOS.dmg"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: dist-macos-zip
+          path: dist/*-macOS.zip
+          if-no-files-found: error
+          retention-days: 7
+          compression-level: 0
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: dist-macos-dmg
+          path: dist/*-macOS.dmg
+          if-no-files-found: error
+          retention-days: 7
+          compression-level: 0
+
+  # Each download on a machine that did not build it. The disk image runs on Apple silicon, the zip on Intel.
+  macos-launch:
+    needs: macos
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-15
+            file: dist-macos-dmg
+            arch: arm64
+          - os: macos-15-intel
+            file: dist-macos-zip
+            arch: x86_64
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /Source/project.godot
+            /Tools/build/
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ${{ matrix.file }}
+          path: dist
+      - name: Install from the disk image
+        if: matrix.file == 'dist-macos-dmg'
+        run: |
+          hdiutil attach -nobrowse -readonly -mountpoint "$RUNNER_TEMP/dmg" "dist/$NAME-macOS.dmg"
+          test -L "$RUNNER_TEMP/dmg/Applications"
+          mkdir -p "$RUNNER_TEMP/Applications"
+          ditto "$RUNNER_TEMP/dmg/$NAME.app" "$RUNNER_TEMP/Applications/$NAME.app"
+          hdiutil detach "$RUNNER_TEMP/dmg"
+      - name: Unpack the zip
+        if: matrix.file == 'dist-macos-zip'
+        run: ditto -x -k "dist/$NAME-macOS.zip" "$RUNNER_TEMP/Applications"
+      - name: Verify and launch the app (${{ matrix.arch }})
+        run: |
+          app="$RUNNER_TEMP/Applications/$NAME.app"
+          codesign --verify --deep --strict "$app"
+          python3 Tools/build/package.py check-macos --app "$app"
+          python3 Tools/build/package.py smoke --arch ${{ matrix.arch }} --exe "$(ls -d "$app/Contents/MacOS/"*)"
+
+  # Information only. Build machines have no real graphics card, and nothing waits for this job.
+  window:
+    needs: [windows, macos]
+    continue-on-error: true
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-2025
+            file: dist-windows-zip
+          - os: macos-15
+            file: dist-macos-zip
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: Tools/build
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ${{ matrix.file }}
+          path: dist
+      - name: Launch the game in a window (Windows)
+        if: runner.os == 'Windows'
+        run: |
+          python3 -m zipfile -e "dist/$NAME-Windows.zip" unpacked
+          python3 Tools/build/package.py smoke --window --exe "unpacked/$NAME/$NAME.exe"
+      - name: Launch the app in a window (macOS)
+        if: runner.os == 'macOS'
+        run: |
+          ditto -x -k "dist/$NAME-macOS.zip" unpacked
+          python3 Tools/build/package.py smoke --window --exe "$(ls -d "unpacked/$NAME.app/Contents/MacOS/"*)"
+
+  updater:
+    needs: version
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2025, macos-15-intel]
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -256,18 +324,63 @@ jobs:
         run: |
           python3 Tools/build/setup_godot.py --dir "$RUNNER_TEMP/godot" --templates | tee setup.log
           echo "GODOT=$(tail -1 setup.log | tr -d '\r')" >> "$GITHUB_ENV"
-      - name: Update a real installation, with damaged and interrupted downloads
+      - name: Update a real app bundle, with damaged and interrupted downloads (macOS)
+        if: runner.os == 'macOS'
+        run: python3 Tools/build/update_test/run.py --godot "$GODOT" --jobs 3
+      - name: Update a real installation, with damaged and interrupted downloads (Windows)
+        if: runner.os == 'Windows'
         # Not bash: as administrator it turns on a privilege that ignores folder permissions, and one scenario needs them.
         shell: pwsh
         env:
           PYTHONIOENCODING: utf-8
         run: python Tools/build/update_test/run.py --godot $env:GODOT --jobs 3
 
+  # The published games update themselves to the files that are about to be published. Only the address differs from the real update.
+  rehearsal:
+    name: rehearsal (${{ matrix.os }}, ${{ matrix.previous }})
+    needs: [version, windows, macos]
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.version.outputs.rehearsal) }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    env:
+      EXPECTED: ${{ needs.version.outputs.version }}
+      PREVIOUS: ${{ matrix.previous }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /CHANGELOG.md
+            /Source/project.godot
+            /Tools/build/
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ${{ runner.os == 'macOS' && 'dist-macos-zip' || 'dist-windows-zip' }}
+          path: dist
+      - name: Update a published game to the unpublished build with a disposable profile
+        run: |
+          python3 Tools/build/package.py manifest --dir dist --only ${{ runner.os == 'macOS' && 'macos' || 'windows' }}
+          python3 Tools/build/previous_client/run.py --previous "$PREVIOUS" --expected "$EXPECTED" --candidate dist --logs "$RUNNER_TEMP/rehearsal-logs"
+      - name: Keep the updater evidence
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: rehearsal-${{ matrix.os }}-${{ matrix.previous }}
+          path: ${{ runner.temp }}/rehearsal-logs/
+          if-no-files-found: warn
+          retention-days: 14
+
   publish:
-    needs: [version, test, build, windows, macos-intel, updater-windows, updater-macos]
-    if: github.ref_type == 'tag' || inputs.publish
+    # Every job in this list has to succeed. A skipped or cancelled one blocks the release as well.
+    needs: [version, test, windows, macos, macos-launch, updater, rehearsal]
+    # A manual run on a tag publishes only when "publish" is ticked, like every other manual run.
+    if: (github.event_name == 'push' && github.ref_type == 'tag') || inputs.publish
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 30
     permissions:
       contents: write
     env:
@@ -281,10 +394,20 @@ jobs:
           sparse-checkout-cone-mode: false
           sparse-checkout: |
             /CHANGELOG.md
+            /Source/Data/patch_notes.json
             /Source/project.godot
             /Tools/build/
+      - name: Check that the tag belongs to this build
+        run: |
+          python3 Tools/build/package.py version --tag "$TAG"
+          tagged="$(git ls-remote "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" "refs/tags/$TAG" "refs/tags/$TAG^{}" | tail -1 | cut -f1)"
+          if [ -n "$tagged" ] && [ "$tagged" != "$GITHUB_SHA" ]; then
+            echo "::error::$TAG is commit $tagged, but these files were built from $GITHUB_SHA"
+            exit 1
+          fi
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
+          pattern: dist-*
           path: dist
           merge-multiple: true
       - name: Write update.json and checksums
@@ -294,16 +417,26 @@ jobs:
           python3 -c "import json; print(json.load(open('dist/update.json'))['notes'])" > notes.md
       - name: Publish
         run: |
-          # The release stays a draft until every file is there, so "latest" never points at a half-filled release.
+          # The release stays a draft until every file is there and matches, so "latest" never points at a half-filled release.
           case "$TAG" in *-*) kind=(--prerelease) ;; *) kind=(--latest) ;; esac
           title="$(python3 Tools/build/package.py title)"
-          gh release create "$TAG" --draft --target "$GITHUB_SHA" --title "$title" --notes-file notes.md \
-            "dist/$NAME-Setup.exe" "dist/$NAME-Windows.zip" "dist/$NAME-macOS.dmg" "dist/$NAME-macOS.zip" dist/update.json dist/SHA256SUMS.txt
+          files=("dist/$NAME-Setup.exe" "dist/$NAME-Windows.zip" "dist/$NAME-macOS.dmg" "dist/$NAME-macOS.zip" dist/update.json dist/SHA256SUMS.txt)
+          draft="$(gh release list --limit 100 --json tagName,isDraft --jq "map(select(.tagName == \"$TAG\")) | first | .isDraft")"
+          case "$draft" in
+            false) echo "::error::$TAG is published already"; exit 1 ;;
+            true) # left over from an earlier attempt of this job
+              gh release upload "$TAG" --clobber "${files[@]}"
+              gh release edit "$TAG" --target "$GITHUB_SHA" --title "$title" --notes-file notes.md ;;
+            *) gh release create "$TAG" --draft --target "$GITHUB_SHA" --title "$title" --notes-file notes.md "${files[@]}" ;;
+          esac
+          gh release view "$TAG" --json assets > assets.json
+          python3 Tools/build/package.py verify-upload --dir dist --assets assets.json
           gh release edit "$TAG" --draft=false "${kind[@]}"
 
   previous-client:
     needs: [version, publish]
-    if: needs.version.outputs.previous != '[]'
+    # Games never find a pre-release by themselves.
+    if: ${{ !contains(needs.version.outputs.version, '-') }}
     strategy:
       fail-fast: false
       matrix:

@@ -3,6 +3,12 @@ extends RefCounted
 ## animation players or side effects: prediction can revisit any point safely.
 
 const NEW_FIGHTERS := ["nolan", "mason", "owen", "jonathan"]
+const LEGACY := ["jovanni", "natalie", "annemarie", "younggeorge", "mastergeorge"]
+# End of the locked portion. For sustained fields the preview cycles only
+# the opening and a short sample of the unlocked state.
+const SHOWCASE := {"kyle": 44, "kaden": 80, "isaiah": 60, "noel": 47, "gavin": 68, "logan": 66,
+	"nolan": 56, "mason": 62, "owen": 150, "jonathan": 100, "jovanni": 132,
+	"natalie": 168, "annemarie": 168, "younggeorge": 150, "mastergeorge": 150}
 const NOLAN_PULSE := 30
 const MASON_RELEASE := 30
 const OWEN_THROW := 66
@@ -25,6 +31,94 @@ static func hero_pose(id: String, age: float, stage: int) -> Dictionary:
 	var lean := 0.0
 	var shift := Vector2.ZERO
 	match id:
+		"jovanni":
+			if age < 18:
+				anim = "crouch" if age >= 11 else "idle"
+				lean = 0.07 * smoothstep(2, 17, age)
+			elif age < 78:
+				var beat := fmod(age - 18, 12.0)
+				anim = "light1" if int((age - 18) / 12) % 2 == 0 else "light2"
+				frame = 0 if beat < 6 else (1 if beat <= 9 else 2)
+				lean = 0.13 * (1.0 - smoothstep(4, 10, beat))
+				shift.x = 6 * sin(PI * beat / 12)
+			elif age < 112:
+				anim = "light3"
+				frame = 0 if age < 84 else (1 if age < 90 else mini(5, 2 + floori((age - 90) / 6)))
+				lean = -0.075 + 0.145 * smoothstep(84, 91, age)
+			else:
+				anim = "land" if age < 120 else "idle"
+				frame = 1
+		"natalie":
+			if age < 30 or age >= 146:
+				anim = "block"
+				frame = 1 if age >= 9 and age < 158 else 0
+			elif age < 96:
+				var beat := fmod(age - 30, 22.0)
+				anim = "light2" if age >= 52 and age < 74 else "light1"
+				frame = 0 if beat < 5 else (1 if beat < 11 else 2)
+				shift.x = sin(beat / 22.0 * PI) * 5
+				lean = 0.045 * sin(beat / 11.0 * PI)
+			else:
+				anim = "heavy_side"
+				frame = 0 if age < 112 else (1 if age < 120 else mini(4, 2 + floori((age - 120) / 8)))
+				# Natalie's own centreline palm extends both arms into the shaft.
+				preferred = "special_n"
+				custom_frame = frame
+				lean = 0.075 * sin(PI * clampf((age - 112) / 24, 0, 1))
+		"annemarie":
+			if age < 24 or age >= 137:
+				anim = "block"
+				frame = 1 if age >= 10 and age < 149 else 0
+			elif age < 106:
+				var beat := fposmod(age - 30, 14.0)
+				anim = "light1" if floori((age - 30) / 14) % 2 == 0 else "light2"
+				frame = 1 if beat < 5 else (2 if beat < 10 else 0)
+				lean = 0.055 * cos((age - 30) * PI / 14)
+				shift.x = 3.5 * sin((age - 30) * PI / 14)
+			else:
+				anim = "light_up"
+				frame = 0 if age < 114 else mini(3, 1 + int((age - 114) / 7))
+				shift.y = -3.0 * sin((age - 106) * PI / 31)
+		"younggeorge":
+			if age < 16:
+				anim = "block"
+				frame = int(age >= 6)
+			elif age < 52:
+				var beat := fmod(age - 16, 8.0)
+				anim = "light1" if floori((age - 16) / 8) % 2 == 0 else "light2"
+				frame = 0 if beat < 3 else (1 if beat <= 5 else 2)
+				shift.x = 5.5 * sin(PI * beat / 8)
+			elif age < 90:
+				var beat := fmod(age - 52, 12.0)
+				anim = "light_side" if age < 76 else "light3"
+				frame = (0 if beat < 5 else (1 if beat < 9 else 2)) if age < 76 else mini(5, int((age - 76) / 2.8))
+				lean = -0.076 * sin(beat * PI / 12)
+			elif age < 120:
+				anim = "heavy_side"
+				frame = 0 if age < 93 else (1 if age < 96 else mini(4, 2 + floori((age - 96) / 7)))
+				# The counter drawing has the wrist and shoulder on the cane's arc.
+				preferred = "special_d"
+				custom_frame = 0 if age < 92 else (2 if age < 96 else mini(5, 3 + floori((age - 96) / 7)))
+				shift.x = 7 * smoothstep(90, 96, age) * (1.0 - smoothstep(101, 115, age))
+				lean = shift.x * 0.013
+			else:
+				frame = 1
+		"mastergeorge":
+			# Keep the feet quiet through the plant and through the wave.
+			# The only attack is the open-hand extension on tick 60.
+			if age < 54:
+				frame = 1 if age < 15 else 0
+				var plant := smoothstep(13, 22, age) * (1.0 - smoothstep(23, 36, age))
+				shift.y = 2.2 * plant
+				lean = 0.023 * plant
+			elif age < 92:
+				anim = "light1"
+				frame = 0 if age < 60 else (1 if age < 76 else 2)
+				preferred = "special_n"
+				custom_frame = 1 if age < 60 else (2 if age < 72 else (3 if age < 76 else 4))
+				lean = 0.026 * smoothstep(55, 60, age) * (1.0 - smoothstep(76, 90, age))
+			else:
+				frame = 1 if age < 112 else 0
 		"nolan":
 			if age < 18:
 				anim = "block"

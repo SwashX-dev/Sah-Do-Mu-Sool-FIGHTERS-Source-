@@ -53,7 +53,7 @@ static func draw_frame(ci: CanvasItem, r: Rect2, id: String, w: float, clock: fl
 	var tier := Rarity.tier(id)
 	var inner := r.grow(-w * 0.5)
 	match id:
-		"mythical", "celestial", "transcendent":
+		"mythical", "celestial", "transcendent", "divine", "ethereal", "grandmaster":
 			var second := Rarity.accent(id)
 			_moving_border(ci, inner, w * 1.35, clock, col, second)
 			ci.draw_rect(r.grow(-w * 2.1), Color(second, 0.9), false, 1.5)
@@ -62,6 +62,8 @@ static func draw_frame(ci: CanvasItem, r: Rect2, id: String, w: float, clock: fl
 				for side: float in [-1.0, 1.0]:
 					var at := r.get_center() + Vector2(side * (r.size.x * 0.5 - w * 2.5), 0)
 					ci.draw_line(at - Vector2(0, w * 3), at + Vector2(0, w * 3), col, 1.5, true)
+			elif id == "grandmaster":
+				_corners(ci, r.grow(-w * 3.4), w * 2.1, col, second)
 			elif id == "transcendent":
 				_dashed(ci, r.grow(-w * 3.0), Color(col, 0.6), 1.0, w * 2.0, w * 2.0)
 			if clock > 0.0:
@@ -88,7 +90,7 @@ static func draw_frame(ci: CanvasItem, r: Rect2, id: String, w: float, clock: fl
 		_corners(ci, r.grow(-w * 2.0), w * (2.2 + 0.3 * float(tier - Rarity.tier("rare"))), col, Color("0b090c"))
 	if tier >= Rarity.tier("epic"):
 		ci.draw_rect(r.grow(-w * 0.9), Color(col, 0.55), false, maxf(1.0, w * 0.35))
-	if id == "legendary":
+	if id in ["legendary", "ascendant", "exalted"]:
 		var p := fmod(clock * 0.22, 1.0)
 		var at := _on_edge(inner, p)
 		for i in 5:

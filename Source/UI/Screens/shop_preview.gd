@@ -5,7 +5,12 @@ const T := preload("res://UI/theme/ui_theme.gd")
 const Fighter := preload("res://Scripts/match/fighter_view.gd")
 const Kit := preload("res://UI/Screens/select_kit.gd")
 const Rarity := preload("res://UI/widgets/rarity.gd")
-const Cast := preload("res://UI/Screens/cast_preview.gd")
+const C := preload("res://Scripts/sim/sim_const.gd")
+const Badge := preload("res://Scripts/meta/shop_badge.gd")
+const Legacy := preload("res://Scripts/match/ultimate_legacy.gd")
+const Atlas := preload("res://Scripts/match/fx_atlas.gd")
+const CARD := ["banner", "icon", "frame", "title"]
+const ARMED := ["weapon", "skin", "trail"]
 
 var fighter: Fighter
 var character_id := ""
@@ -19,7 +24,12 @@ var _accent := T.PAPER_MUTE
 var _title := ""
 var _token := false
 var _multiplier := 0
-var _cast := Cast.new()
+var _custom := {}
+var _kit := {}
+var _move := {}
+var _sample := PackedInt64Array()
+var _attack_age := 0.0
+var _arrow := Node2D.new()
 
 
 func _init() -> void:
@@ -30,12 +40,23 @@ func _init() -> void:
 	fighter.preview_effects = false
 	fighter.show_marker = false
 	add_child(fighter)
-	fighter.add_child(_cast)
+	fighter.add_child(_arrow)
+	_arrow.z_index = 6
+	_arrow.draw.connect(_draw_arrow)
+	_sample.resize(C.H.SIZE + C.F.SIZE)
+	_sample[C.H.PHASE] = C.Ph.FIGHT
+	_sample[C.H.SIZE + C.F.GROUNDED] = 1
+	_sample[C.H.SIZE + C.F.FACING] = 1
+	_sample[C.H.SIZE + C.F.STAMINA] = 1000
+	_sample[C.H.SIZE + C.F.WEAPON] = 1
 	resized.connect(_layout)
 
 
-func show_item(char_id: String, rarity: String, equipment: Dictionary, row: Dictionary, show_current: bool) -> void:
-	_cast.stop()
+func show_item(char_id: String, rarity: String, equipment: Dictionary, row: Dictionary, show_current: bool, custom: Dictionary = {}) -> void:
+	var reset := not _custom.is_empty() or not custom.is_empty()
+	_custom = custom.duplicate(true)
+	if not _custom.is_empty():
+		_custom.gear = equipment.duplicate(true)
 	character_id = char_id
 	rarity_id = rarity
 	gear = equipment.duplicate(true)
@@ -49,9 +70,12 @@ func show_item(char_id: String, rarity: String, equipment: Dictionary, row: Dict
 	fighter.set_process(false)
 	if fighter.visible:
 		# Token browsing can change the selection without setting up a fighter.
-		if fighter.char_id != char_id or fighter.rarity_id != rarity:
+		if reset or fighter.char_id != char_id or fighter.rarity_id != rarity:
 			fighter.setup(char_id, rarity)
 		fighter.set_gear(gear)
+		if not _custom.is_empty():
+			fighter.set_custom(_custom)
+			fighter.weapon.set_loadout(str(Kit.weapon_info(_custom.moveset, gear).id))
 		play_mode(mode)
 	_layout()
 	queue_redraw()
@@ -59,30 +83,79 @@ func show_item(char_id: String, rarity: String, equipment: Dictionary, row: Dict
 
 func play_mode(next: String) -> void:
 	mode = next
+	_move = {}
+	_kit = {}
+	_arrow.hide()
+	_time = 0.0
 	if character_id.is_empty() or _token:
 		return
-	_cast.stop()
 	_layout()
+	fighter.state = C.St.IDLE
+	if mode == "weapon_attack" or (category in ARMED and mode == "attack"):
+		# Sample a read-only compiled move through the real gameplay draw path.
+		# It includes both weapon grip anchors, draw timing and any equipped trail.
+		var content := get_node("/root/Content")
+		_kit = content.loadout(character_id, rarity_id, false, gear) if _custom.is_empty() else content.custom_loadout(_custom)
+		var idx := int(_kit.get("move_index", {}).get("weapon_light1", -1))
+		if idx >= 0:
+			_move = _kit.moves[idx]
+			fighter.set_process(false)
+			fighter.play("idle")
+			_attack_age = float(_move.get("extra", {}).get("bow", {}).get("full", int(_move.total) * 0.4)) if T.reduced_motion() else 0.0
+			_sample_attack(0.0)
+			return
 	if mode == "ultimate":
-		_cast.start()
-		return
-	if mode == "weapon" or (category in ["weapon", "skin"] and mode in ["idle", "walk", "run", "jump", "fall"]):
+		fighter.preview_ultimate()
+	elif mode == "weapon" or (category in ARMED and mode in ["idle", "walk", "run", "jump", "fall"]):
 		fighter.preview_weapon("idle" if mode == "weapon" else mode)
+	elif mode == "knockout":
+		fighter.play("light3")
 	else:
 		fighter.play("light3" if mode == "attack" else mode)
-	# An accessibility setting also pauses catalog loops, not just background motion.
 	fighter.set_process(not T.reduced_motion())
-	fighter.call("_process", 0.0)
+	fighter.call("_process", 0.48 if mode == "ultimate" and T.reduced_motion() else 0.0)
+
+
+func _sample_attack(delta: float) -> void:
+	if _move.is_empty():
+		return
+	_attack_age = fmod(_attack_age + delta * 44.0, float(_move.total) + 23.0)
+	var striking := _attack_age < float(_move.total)
+	var move := _move if striking else {}
+	_sample[C.H.SIZE + C.F.STATE] = C.St.ATTACK if striking else C.St.IDLE
+	_sample[C.H.SIZE + C.F.STATE_T] = int(_attack_age)
+	_sample[C.H.SIZE + C.F.MOVE_T] = int(_attack_age)
+	fighter.tick(_sample, C.H.SIZE, move, _kit)
+	fighter.frame(delta, fighter.position, move, _attack_age)
+	var shot: Dictionary = _move.get("extra", {}).get("projectile", {})
+	_arrow.visible = not shot.is_empty() and _attack_age >= float(shot.at) and striking
+	if _arrow.visible:
+		_arrow.queue_redraw()
+
+
+func _draw_arrow() -> void:
+	if not _arrow.visible or _move.is_empty():
+		return
+	var data: Dictionary = _move.extra.projectile
+	var age := _attack_age - float(data.at)
+	var seconds := age / float(C.TICK_RATE)
+	var gravity := float(data.gravity)
+	var shot := {"kind":_kit.weapon.id, "age":age, "vx":float(data.vx) * C.SUB, "vy":(float(data.vy) + gravity * seconds) * C.SUB,
+		"x":(float(data.x) + float(data.vx) * seconds) * C.SUB,
+		"y":(float(data.y) + float(data.vy) * seconds + 0.5 * gravity * seconds * seconds) * C.SUB}
+	Legacy.arrow(_arrow, shot, Color("fee1a1"), 1.0, not T.reduced_motion())
 
 
 func _layout() -> void:
 	if fighter == null:
 		return
 	var height := maxf(150.0, fighter.height + 28.0)
-	var wide := mode in ["weapon", "attack", "ultimate"] or category in ["weapon", "skin"]
-	var factor := minf(maxf(100.0, size.y - 86.0) / height, maxf(100.0, size.x - 54.0) / (310.0 if wide else 230.0))
+	var wide := mode in ["weapon", "attack", "weapon_attack", "ultimate"] or category in ARMED
+	var attack := mode == "weapon_attack" or (category in ARMED and mode == "attack")
+	var width := 392.0 if attack else (332.0 if wide else 215.0)
+	var factor := minf(maxf(100.0, size.y - (120.0 if category in CARD else 86.0)) / height, maxf(100.0, size.x - 34.0) / width)
 	fighter.scale = Vector2.ONE * factor
-	fighter.position = Vector2(size.x * 0.48, size.y - 46.0)
+	fighter.position = Vector2(size.x * (0.34 if attack else 0.48), size.y - (74.0 if category in CARD else 46.0))
 	fighter.floor_y = INF
 	queue_redraw()
 
@@ -91,7 +164,9 @@ func _process(delta: float) -> void:
 	if not is_visible_in_tree() or T.reduced_motion():
 		return
 	_time += delta
-	if _token:
+	if not _token and not _move.is_empty():
+		_sample_attack(delta)
+	if _token or mode == "knockout" or category in CARD:
 		queue_redraw()
 
 
@@ -116,15 +191,44 @@ func _draw() -> void:
 		Kit.text_c(self, T.font(&"display"), c, stamp, int(r * 0.55), T.PAPER)
 		Kit.text_c(self, T.font(&"body"), Vector2(size.x * 0.5, size.y - 67), "ONE USE  /  SELECT IN CRATES", px, T.PAPER_DIM)
 	else:
-		if category == "banner" and gear.has("banner"):
-			var banner := Rect2(size.x * 0.08, size.y * 0.35, size.x * 0.84, 84)
-			draw_rect(banner, _accent.darkened(0.72) if gear.banner in ["crimson", "midnight"] else T.INK_3)
-			T.draw_stitched_rect(self, banner, Color(_accent, 0.6), 4)
-			draw_rect(Rect2(banner.position, Vector2(3, banner.size.y)), _accent)
-			if gear.banner == "dragon":
-				draw_line(banner.position + Vector2(7, banner.size.y - 4), banner.end - Vector2(7, 4), Color(_accent, 0.7), 2)
-		var name := Kit.char_name(character_id) if not character_id.is_empty() else ""
-		draw_string(T.font(&"strong"), Vector2(20, size.y - 27), name.to_upper(), HORIZONTAL_ALIGNMENT_LEFT, size.x * 0.48, px, T.PAPER)
+		if category in CARD:
+			var banner := Rect2(16, 41, size.x - 32, size.y - 92)
+			var accent := Badge.banner(str(gear.get("banner", "")))
+			draw_rect(banner, accent.darkened(0.69) if accent.a > 0.0 else T.INK_3)
+			T.draw_stitched_rect(self, banner, Color(accent, 0.6) if accent.a > 0 else T.LINE, 4)
+			draw_rect(Rect2(banner.position, Vector2(3, banner.size.y)), accent)
+			if gear.get("banner") == "dragon":
+				draw_line(banner.position + Vector2(7, banner.size.y - 4), banner.end - Vector2(7, 4), Color(accent, 0.7), 2)
+			Badge.draw(self, banner, gear, T.font(&"strong"))
+		if mode == "knockout" and gear.has("knockout"):
+			_draw_ko()
+		var name := str(_custom.get("name", Kit.char_name(character_id))) if not character_id.is_empty() else ""
 		var rarity_name := Rarity.label(rarity_id)
 		var width := T.font(&"body").get_string_size(rarity_name, HORIZONTAL_ALIGNMENT_LEFT, -1, px).x
+		while width > size.x * 0.46 and px > 13:
+			px -= 1
+			width = T.font(&"body").get_string_size(rarity_name, HORIZONTAL_ALIGNMENT_LEFT, -1, px).x
+		draw_string(T.font(&"strong"), Vector2(20, size.y - 27), name.to_upper(), HORIZONTAL_ALIGNMENT_LEFT, size.x - width - 49, px, T.PAPER)
 		draw_string(T.font(&"body"), Vector2(size.x - width - 20, size.y - 27), rarity_name, HORIZONTAL_ALIGNMENT_LEFT, -1, px, Rarity.text_color(rarity_id))
+
+
+func _draw_ko() -> void:
+	var kind := str(gear.knockout)
+	var c := Color({"nova":"ffcb70", "petals":"ffa5c9", "frostburst":"8ce5ff"}.get(kind, "f5ecd7"))
+	var origin := Vector2(size.x * 0.64, size.y * 0.5)
+	var t := 0.26 if T.reduced_motion() else fmod(_time, 1.35)
+	var scale := minf(size.x, size.y) / 392.0
+	for i in ceili(22 * Kit.particles()):
+		var life := 0.42 + (i % 6) * 0.064
+		if t >= life:
+			continue
+		var angle := i * 2.39996
+		var v := Vector2.from_angle(angle) * (135 + i % 5 * 58)
+		v.y -= 67
+		var delta := v * t / (1.0 + 0.6 * t)
+		delta.y += (155.0 if kind == "petals" else -35.0) * t * t
+		var art := "petal_%d" % (i % 3) if kind == "petals" else "glint"
+		var span := Vector2(19, 15) if kind == "petals" else Vector2.ONE * (16 + i % 5 * 4)
+		draw_set_transform(origin + delta * scale, angle + (1.2 if i % 2 else -1.2) * t)
+		Atlas.draw(self, art, Vector2.ZERO, span * scale, Color(c, 1.0 - smoothstep(0.45, 1.0, t / life)))
+	draw_set_transform(Vector2.ZERO)

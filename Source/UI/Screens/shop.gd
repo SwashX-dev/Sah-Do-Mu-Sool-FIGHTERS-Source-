@@ -2,15 +2,19 @@ extends "res://UI/widgets/screen.gd"
 ## Golden coin shop: preview freely, confirm once, persist before granting, equip separately.
 
 const Shop := preload("res://Scripts/meta/shop_service.gd")
+const Custom := preload("res://Scripts/story/custom_fighter.gd")
+const Loadout := preload("res://Scripts/sim/loadout.gd")
 const Preview := preload("res://UI/Screens/shop_preview.gd")
 const ItemRow := preload("res://UI/Screens/shop_item.gd")
 const Kit := preload("res://UI/Screens/select_kit.gd")
 const Modal := preload("res://UI/widgets/modal.gd")
-const MODES := {"idle":"Stance", "run":"Running", "jump":"Jumping", "attack":"Attack", "weapon":"Weapon", "victory":"Victory", "ultimate":"Ultimate cast", "walk":"Walking", "fall":"Falling", "land":"Landing", "spotdodge":"Dodge", "block":"Block", "launch":"Knockback", "defeat":"Defeat"}
+const MODES := {"idle":"Stance", "run":"Running", "jump":"Jumping", "attack":"Attack", "weapon":"Weapon", "weapon_attack":"Weapon attack", "intro":"Introduction", "victory":"Victory", "ultimate":"Ultimate cast", "walk":"Walking", "fall":"Falling", "land":"Landing", "spotdodge":"Dodge", "block":"Block", "launch":"Knockback", "defeat":"Defeat", "knockout":"Knockout"}
 const STAT_NAMES := {"stamina":"Stamina", "defense":"Defense", "attack_speed":"Attack speed", "power":"Power", "agility":"Agility", "move_speed":"Movement speed", "recovery":"Recovery", "knockback":"Knockback"}
 
 var shop: Shop
 var character_id := "noel"
+var _custom_slot := -1
+var _custom := {}
 var category := "outfit"
 var selected: Dictionary = {}
 var _rarity := "standard"
@@ -52,6 +56,12 @@ func _init() -> void:
 func enter(args: Dictionary) -> void:
 	shop = Shop.new()
 	character_id = str(args.get("char", Save.equipped().get("char", "noel")))
+	_custom_slot = int(character_id.get_slice(":", 1)) if character_id.begins_with("custom:") else -1
+	_custom = Custom.slot(_custom_slot)
+	if not _custom.is_empty():
+		character_id = _custom.base
+	else:
+		_custom_slot = -1
 	if Content.character(character_id).is_empty():
 		character_id = "noel"
 	category = str(args.get("category", "outfit"))
@@ -219,7 +229,7 @@ func _layout() -> void:
 	if not _built:
 		return
 	_rail_scroll.visible = size.x >= 1600
-	_rail_scroll.custom_minimum_size.x = 240
+	_rail_scroll.custom_minimum_size.x = 258
 	_category.visible = not _rail_scroll.visible
 	_catalog.custom_minimum_size.x = 360 if size.x >= 1600 else 290
 	# Preview beside the text on a wide screen, above it on a narrow one.
@@ -227,8 +237,23 @@ func _layout() -> void:
 	_preview.custom_minimum_size.y = 260.0 if _split.vertical else clampf(_detail_scroll.size.y - 76.0, 260.0, 520.0)
 
 
+func _gear() -> Dictionary:
+	return shop.gear_for(character_id) if _custom.is_empty() else _custom.gear.duplicate(true)
+
+
+func _owner() -> String:
+	return str(_custom.moveset) if category == "weapon" and not _custom.is_empty() else character_id
+
+
+func _can_equip() -> bool:
+	return not _custom.is_empty() or Save.owns(character_id)
+
+
 func _refresh_characters() -> void:
 	_character.clear()
+	_custom = Custom.slot(_custom_slot)
+	if _custom.is_empty():
+		_custom_slot = -1
 	for id: String in Content.character_ids():
 		var label := Kit.char_name(id) + ("" if Save.owns(id) else " · Preview")
 		_character.add_item(label)
@@ -236,19 +261,27 @@ func _refresh_characters() -> void:
 		_character.set_item_metadata(index, id)
 		if id == character_id:
 			_character.select(index)
+	for slot in Custom.SLOT_COUNT:
+		var fighter := Custom.slot(slot)
+		if not fighter.is_empty():
+			_character.add_item("%s · Custom %d" % [fighter.name, slot + 1])
+			var index := _character.item_count - 1
+			_character.set_item_metadata(index, "custom:%d" % slot)
+			if _custom_slot == slot:
+				_character.select(index)
 
 
 func _refresh_variants(preferred := "") -> void:
 	_variants.clear()
 	var variants := Save.owned_rarities(character_id)
 	var available: Array[String] = []
-	for id: String in Content.rarity_ids():
-		if id in variants:
+	for id: String in Content.rarities_for(character_id):
+		if _custom.is_empty() and (id in variants or character_id == "mastergeorge"):
 			available.append(id)
 	if available.is_empty():
 		available.append("standard")
 	if preferred not in available:
-		preferred = Kit.preferred_rarity(character_id)
+		preferred = Kit.preferred_rarity(character_id) if _custom.is_empty() else "standard"
 	_rarity = preferred if preferred in available else available[0]
 	for id: String in available:
 		_variants.add_item(str(Content.rarity(id).get("name", id.capitalize())))
@@ -261,12 +294,16 @@ func _change_character(index: int) -> void:
 	var follow_equipped := _preview.current
 	_character.select(index)
 	character_id = str(_character.get_item_metadata(index))
+	_custom_slot = int(character_id.get_slice(":", 1)) if character_id.begins_with("custom:") else -1
+	_custom = Custom.slot(_custom_slot)
+	if not _custom.is_empty():
+		character_id = _custom.base
 	_refresh_variants()
-	if category != "token" and (follow_equipped or not shop.eligible(category, str(selected.get("id", "")), character_id)):
-		_show_category(category)
-		return
-	_refresh_rows()
-	_refresh_detail()
+	var previous := str(selected.get("id", ""))
+	_show_category(category)
+	if not follow_equipped and _item_buttons.has(previous) and shop.eligible(category, previous, character_id):
+		_select_item(previous)
+		_list_scroll.ensure_control_visible.call_deferred(_item_buttons[previous])
 
 
 func _show_category(id: String) -> void:
@@ -280,10 +317,10 @@ func _show_category(id: String) -> void:
 		_list.remove_child(child)
 		child.queue_free()
 	_item_buttons.clear()
-	var rows := shop.items(category)
+	var rows := shop.items(category, character_id)
 	var caption := _category.get_item_text(_category.selected) if _category.selected >= 0 else id
 	_count.text = "%02d ITEMS  /  %s" % [rows.size(), caption.to_upper()]
-	var equipped_id := shop.effective_id(character_id, category, shop.gear_for(character_id))
+	var equipped_id := shop.effective_id(_owner(), category, _gear())
 	selected = shop.item(category, equipped_id)
 	if not selected.is_empty():
 		# Put the equipped row in view before layout, including with large text.
@@ -322,9 +359,12 @@ func _select_item(id: String) -> void:
 func _set_default_animation() -> void:
 	var mode := "idle"
 	if category in ["weapon", "skin"]:
-		mode = "weapon"
-	elif category == "victory":
-		mode = "victory"
+		var active := str(selected.get("id", "")) if category == "weapon" else shop.effective_id(str(_custom.get("moveset", character_id)), "weapon", _gear())
+		mode = "weapon_attack" if active in ["short_bow", "longbow", "fans"] else "weapon"
+	elif category == "trail":
+		mode = "weapon_attack"
+	elif category in ["intro", "victory", "defeat", "knockout"]:
+		mode = category
 	elif category == "effect":
 		mode = "ultimate"
 	_animation.select(MODES.keys().find(mode))
@@ -337,15 +377,17 @@ func _status(row: Dictionary) -> String:
 		return "KYLE EXCLUSIVE"
 	if category == "token":
 		return "%s coins  ·  %d owned" % [Kit.comma(int(row.price)), shop.token_count(id)]
-	if shop.effective_id(character_id, category, shop.gear_for(character_id)) == id:
-		return "EQUIPPED" if Save.owns(character_id) else "CHARACTER DEFAULT"
-	if shop.owns(category, id, character_id):
-		return "OWNED" if not Save.owns(character_id) else "OWNED  ·  FREE TO EQUIP"
+	if shop.effective_id(_owner(), category, _gear()) == id:
+		return "EQUIPPED" if _can_equip() else "CHARACTER DEFAULT"
+	if shop.owns(category, id, _owner()):
+		return "OWNED" if not _can_equip() else "OWNED  ·  FREE TO EQUIP"
+	if row.has("mastery"):
+		return "MASTERY LEVEL %d" % int(row.mastery)
 	return "%s coins" % Kit.comma(int(row.price))
 
 
 func _refresh_rows() -> void:
-	for row: Dictionary in shop.items(category):
+	for row: Dictionary in shop.items(category, character_id):
 		if _item_buttons.has(row.id):
 			_item_buttons[row.id].configure(row, _status(row), row.id == selected.get("id"))
 
@@ -356,11 +398,13 @@ func _refresh_detail() -> void:
 		_default.disabled = true
 		return
 	var id := str(selected.id)
-	var owned := shop.owns(category, id, character_id)
+	var owned := shop.owns(category, id, _owner())
 	var eligible := shop.eligible(category, id, character_id)
-	var current_gear := shop.gear_for(character_id)
-	var next := shop.preview_gear(character_id, category, id)
-	var current_id := shop.effective_id(character_id, category, current_gear)
+	var current_gear := _gear()
+	var next := current_gear.duplicate(true)
+	if eligible and category in Shop.GEAR_KEYS:
+		next[category] = id
+	var current_id := shop.effective_id(_owner(), category, current_gear)
 	var equipped_row := shop.item(category, current_id)
 	var equipped := current_id == id
 	_name.text = str(selected.name)
@@ -379,26 +423,31 @@ func _refresh_detail() -> void:
 	var preview_row := selected
 	if showing_current:
 		preview_row = equipped_row if not equipped_row.is_empty() else {"category": category}
-	_preview.show_item(character_id, _rarity, current_gear if showing_current else next, preview_row, showing_current)
+	_preview.show_item(character_id, _rarity, current_gear if showing_current else next, preview_row, showing_current, _custom)
 	_default.visible = category != "token"
-	_default.disabled = _busy or not current_gear.has(category) or not Save.owns(character_id)
-	_loadouts.disabled = _busy or not Save.owns(character_id)
+	_default.disabled = _busy or not current_gear.has(category) or not _can_equip()
+	_loadouts.disabled = _busy or not Save.owns(character_id) or not _custom.is_empty()
 	_buy.disabled = _busy or not eligible
 	if category == "token":
 		_buy.text = "Buy one · %s coins" % Kit.comma(int(selected.price))
 		_buy.disabled = _buy.disabled or shop.coins() < int(selected.price)
 	elif owned:
-		_buy.text = ("Equipped" if equipped else "Equip for free") if Save.owns(character_id) else "Fighter locked"
-		_buy.disabled = _buy.disabled or equipped or not Save.owns(character_id)
+		_buy.text = ("Equipped" if equipped else "Equip for free") if _can_equip() else "Fighter locked"
+		_buy.disabled = _buy.disabled or equipped or not _can_equip()
+	elif selected.has("mastery"):
+		_buy.text = "Mastery level %d" % int(selected.mastery)
+		_buy.disabled = true
 	else:
 		_buy.text = "Buy · %s coins" % Kit.comma(int(selected.price))
 		_buy.disabled = _buy.disabled or shop.coins() < int(selected.price)
 	if not eligible:
 		_buy.text = "Kyle exclusive"
 		_availability.text = "Kyle's quarter-zip is exclusive to Kyle."
+	elif selected.has("mastery"):
+		_availability.text = "Earned with %s at mastery level %d. Exclusive to this fighter." % [Kit.char_name(character_id), int(selected.mastery)]
 	elif not owned and shop.coins() < int(selected.price):
 		_availability.text = "Need %s more coins. Earn coins in solo and online matches." % Kit.comma(int(selected.price) - shop.coins())
-	elif not Save.owns(character_id) and category != "token":
+	elif not _can_equip() and category != "token":
 		_availability.text = "Locked fighter. Purchases are shared with all eligible fighters. Unlock this fighter to equip."
 	elif category == "token":
 		_availability.text = "Choose tokens and review exact final probabilities in Character Crates."
@@ -410,11 +459,12 @@ func _comparison_text(before: Dictionary, after: Dictionary) -> String:
 	if category == "token":
 		return "Use up to one character token and one rarity token per compatible opening. Tokens are consumed only after a saved crate transaction."
 	if category == "weapon":
-		var old := Kit.weapon_info(character_id, before)
-		var next := Kit.weapon_info(character_id, after)
+		var old := Loadout.weapon_for(character_id, before, true, Content.weapons, _owner(), not _custom.is_empty())
+		var next := Loadout.weapon_for(character_id, after, true, Content.weapons, _owner(), not _custom.is_empty())
 		if old.is_empty() or next.is_empty():
 			return "Collect a weapon pickup in the match to use this selection."
-		return "CURRENT → PREVIEW\nDurability  %ds → %ds\nKit damage  %d%% → %d%%   /   Knockback  %d%% → %d%%\nKit attack rate  %d%% → %d%%   /   Reach  %d%% → %d%%\nPercentages are relative to each weapon's authored kit." % [int(old.duration_seconds), int(next.duration_seconds), int(old.damage_pct), int(next.damage_pct), int(old.launch_pct), int(next.launch_pct), int(old.rate_pct), int(next.rate_pct), int(old.reach_pct), int(next.reach_pct)]
+		var specialty := " · Specialty" if next.get("proficient", false) else ""
+		return "CURRENT → PREVIEW%s\nDurability  %s → %s\nHandling  %d%% → %d%%\nKit damage  %d%% → %d%%   /   Knockback  %d%% → %d%%\nAttack rate  %d%% → %d%%   /   Reach  %d%% → %d%%\nPercentages are relative to each weapon's authored kit." % [specialty, _seconds(old), _seconds(next), int(old.handling_pct), int(next.handling_pct), int(old.damage_pct), int(next.damage_pct), int(old.launch_pct), int(next.launch_pct), int(old.rate_pct), int(next.rate_pct), int(old.reach_pct), int(next.reach_pct)]
 	var old := shop.bonus_summary(before)
 	var next := shop.bonus_summary(after)
 	var lines := PackedStringArray()
@@ -426,22 +476,27 @@ func _comparison_text(before: Dictionary, after: Dictionary) -> String:
 	return "TOTAL EQUIPMENT BONUSES\n" + "\n".join(lines) + "\nOne outfit, one style and one attribute active at a time."
 
 
+func _seconds(weapon: Dictionary) -> String:
+	return String.num(float(weapon.duration) / 60.0, 2) + "s"
+
+
 func _toggle_compare() -> void:
 	_refresh_detail()
 
 
 func _activate() -> void:
-	if _busy or selected.is_empty():
+	if _busy or selected.is_empty() or _buy.disabled:
 		return
 	_busy = true
 	var row := selected.duplicate(true)
-	var char_id := character_id
+	var char_id := _owner()
 	var cat := category
 	var id := str(row.id)
 	_refresh_detail()
 	var result: Dictionary
 	if cat != "token" and shop.owns(cat, id, char_id):
-		result = shop.equip(char_id, cat, id)
+		result = shop.equip_custom(_custom_slot, cat, id) if not _custom.is_empty() else shop.equip(char_id, cat, id)
+		_custom = Custom.slot(_custom_slot)
 	else:
 		var tx := shop.new_transaction_id()
 		var details := "%s\n\n%s golden coins\nBalance after purchase: %s\n\n%s" % [row.name, Kit.comma(int(row.price)), Kit.comma(shop.coins() - int(row.price)), "One single-use token will be added to your inventory." if cat == "token" else "Purchased once for all eligible fighters. Equipping is free."]
@@ -462,7 +517,8 @@ func _activate() -> void:
 
 
 func _restore_default() -> void:
-	var result := shop.equip(character_id, category, "")
+	var result := shop.equip_custom(_custom_slot, category, "") if not _custom.is_empty() else shop.equip(character_id, category, "")
+	_custom = Custom.slot(_custom_slot)
 	if not result.get("ok", false):
 		_show_error(result)
 	else:

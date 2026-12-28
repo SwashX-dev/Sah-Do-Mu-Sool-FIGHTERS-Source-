@@ -2,11 +2,48 @@ extends RefCounted
 ## Cosmetic pose selection. Does not write simulation animation/ticks, move data,
 ## hitboxes, input or fighter state. Each pose uses this fighter's own paintings.
 
+const Catalog = preload("res://Scripts/mastery/mastery_catalog.gd")
+
+
+static func _clip(clips: Dictionary, name: String, progress: float, angle := 0.0) -> Dictionary:
+	var anim := name if clips.has(name) else "idle"
+	var count := maxi(1, (clips.get(anim, []) as Array).size())
+	return {"anim": anim, "index": clampi(floori(progress * count), 0, count - 1), "angle": angle, "shift": Vector2.ZERO}
+
+
 static func select(bank: Dictionary, gear: Dictionary, animation: String, index: int, seconds: float, reduce_motion: bool = false) -> Dictionary:
 	var result := {"anim": animation, "index": index, "angle": 0.0, "shift": Vector2.ZERO}
 	var clips: Dictionary = bank.get("anims", {})
 	var breath := 0.0 if reduce_motion else sin(seconds * 2.0)
-	if animation == "idle":
+	if animation == "intro":
+		var t := 0.65 if reduce_motion else fmod(seconds, 3.0)
+		match str(gear.get("intro", "")):
+			"salute":
+				if t < 1.8:
+					return _clip(clips, "victory", minf(t * 0.7, 0.46), 0.10 * sin(PI * t / 1.8))
+			"ready":
+				if t < 2.0:
+					return _clip(clips, "block", smoothstep(0.1, 0.7, t), -0.013)
+			"flourish":
+				if t < 0.38:
+					return _clip(clips, "block", t)
+				if t < 1.05:
+					return _clip(clips, "light1", (t - 0.38) / 0.67)
+				if t < 1.85:
+					return _clip(clips, "light2", (t - 1.05) / 0.80)
+		return _clip(clips, "idle", 0.0)
+	elif animation == "defeat":
+		var t := 2.0 if reduce_motion else seconds
+		match str(gear.get("defeat", "")):
+			"kneel":
+				return _clip(clips, "crouch", smoothstep(0.0, 0.65, t), 0.065)
+			"recover":
+				if t < 0.52:
+					return _clip(clips, "down", t * 1.9)
+				if t < 1.5:
+					return _clip(clips, "getup", (t - 0.52) / 0.98)
+				return _clip(clips, "idle", 0.0)
+	elif animation == "idle":
 		match str(gear.get("animation", "")):
 			"relaxed":
 				result.index = maxi(0, (clips.get("idle", []) as Array).size() - 1)
@@ -28,7 +65,18 @@ static func select(bank: Dictionary, gear: Dictionary, animation: String, index:
 				result.shift = Vector2(-0.6, 0.8 + breath * 0.3)
 	elif animation == "victory" and clips.has("victory"):
 		var count := (clips.victory as Array).size()
+		var winner := Catalog.char_of(str(gear.get("victory", "")))
+		if not winner.is_empty():
+			var mastery := Catalog.victory_pose(winner, seconds, reduce_motion)
+			if not mastery.is_empty():
+				return mastery
 		match str(gear.get("victory", "")):
+			"steady":
+				return _clip(clips, "idle", 0.0) if reduce_motion or seconds > 1.4 else _clip(clips, "block", 1.0 - seconds / 1.4)
+			"encore":
+				if not reduce_motion and seconds < 1.1:
+					return _clip(clips, "light1" if seconds < 0.55 else "light2", fmod(seconds, 0.55) / 0.55)
+				return _clip(clips, "victory", 0.46)
 			"confident":
 				# The opening salute is held, with a breathing settle. Never run
 				# through the final bow that belongs to the other purchased pose.

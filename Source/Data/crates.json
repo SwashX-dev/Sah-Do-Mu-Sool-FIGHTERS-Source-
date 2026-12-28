@@ -1,53 +1,80 @@
 {
-  "schema": 1,
-  "_doc": "Integer tickets are the source of truth; rarity weights are hundredths of a percent. Tokens multiply relative weights, never absolute probabilities. Instructor status is independent of rarity.",
+  "schema": 2,
+  "_doc": "Integer tickets are the source of truth; rarity weights are hundredths of a percent. Tokens multiply relative weights, never absolute probabilities. Instructor status is independent of rarity. exclusive is one fixed chance per eligible opening, taken from the lowest eligible rarity. Tokens and guarantees never change it.",
   "characters": [
     {
       "id": "gavin",
-      "weight": 2,
+      "weight": 10,
       "swat": false
     },
     {
       "id": "isaiah",
-      "weight": 2,
+      "weight": 10,
       "swat": false
     },
     {
       "id": "logan",
-      "weight": 2,
+      "weight": 10,
       "swat": false
     },
     {
       "id": "nolan",
-      "weight": 2,
+      "weight": 10,
       "swat": false
     },
     {
       "id": "kyle",
-      "weight": 1,
+      "weight": 5,
       "swat": true
     },
     {
       "id": "kaden",
-      "weight": 1,
+      "weight": 5,
       "swat": true
     },
     {
       "id": "mason",
-      "weight": 1,
+      "weight": 5,
       "swat": true
     },
     {
       "id": "owen",
-      "weight": 1,
+      "weight": 5,
       "swat": true
     },
     {
       "id": "jonathan",
-      "weight": 1,
+      "weight": 5,
+      "swat": true
+    },
+    {
+      "id": "jovanni",
+      "weight": 5,
+      "swat": true
+    },
+    {
+      "id": "natalie",
+      "weight": 5,
+      "swat": true
+    },
+    {
+      "id": "annemarie",
+      "weight": 5,
+      "swat": true
+    },
+    {
+      "id": "younggeorge",
+      "weight": 4,
       "swat": true
     }
   ],
+  "exclusive": {
+    "character": "mastergeorge",
+    "rarity": "grandmaster",
+    "tickets": 1,
+    "out_of": 10000,
+    "duplicate_percent": 85
+  },
   "pity": {
     "rare": 10,
     "epic": 25
@@ -58,12 +85,19 @@
     "weakened": 20,
     "worn": 25,
     "standard": 30,
+    "refined": 35,
     "uncommon": 40,
+    "enhanced": 45,
     "rare": 50,
+    "elite": 55,
     "epic": 60,
+    "exalted": 65,
     "legendary": 70,
+    "ascendant": 72,
     "mythical": 75,
+    "divine": 78,
     "celestial": 80,
+    "ethereal": 82,
     "transcendent": 85
   },
   "tokens": {
@@ -134,20 +168,28 @@
         "cursed": 300,
         "weakened": 600,
         "worn": 1000,
-        "standard": 5200,
-        "uncommon": 1800,
-        "rare": 700,
-        "epic": 200,
-        "legendary": 80,
-        "mythical": 15,
-        "celestial": 4,
+        "standard": 3200,
+        "refined": 2000,
+        "uncommon": 1000,
+        "enhanced": 800,
+        "rare": 400,
+        "elite": 300,
+        "epic": 120,
+        "exalted": 80,
+        "legendary": 45,
+        "ascendant": 35,
+        "mythical": 9,
+        "divine": 6,
+        "celestial": 3,
+        "ethereal": 1,
         "transcendent": 1
       },
       "color": "#bf9469",
-      "description": "Affordable practice rewards. Mostly Standard fighters.",
+      "description": "Affordable practice rewards. Mostly Standard and Refined fighters.",
       "art": "res://Assets/UI/Crates111/training.png",
       "animation": "wood",
-      "duration_scale": 0.65
+      "duration_scale": 0.65,
+      "exclusive": true
     },
     {
       "id": "standard",
@@ -160,20 +202,28 @@
         "cursed": 150,
         "weakened": 300,
         "worn": 500,
-        "standard": 3000,
-        "uncommon": 2500,
-        "rare": 1800,
-        "epic": 1000,
-        "legendary": 500,
-        "mythical": 150,
-        "celestial": 40,
+        "standard": 1650,
+        "refined": 1350,
+        "uncommon": 1300,
+        "enhanced": 1200,
+        "rare": 1000,
+        "elite": 800,
+        "epic": 550,
+        "exalted": 450,
+        "legendary": 300,
+        "ascendant": 200,
+        "mythical": 90,
+        "divine": 60,
+        "celestial": 25,
+        "ethereal": 15,
         "transcendent": 10
       },
       "color": "#bd2630",
-      "description": "The signature crate, with improved useful-variant odds.",
+      "description": "The signature crate. Every rarity from Shattered to Transcendent.",
       "art": "res://Assets/UI/crate_closed.webp",
       "animation": "signature",
-      "duration_scale": 1
+      "duration_scale": 1,
+      "exclusive": true
     },
     {
       "id": "emerald",
@@ -182,20 +232,28 @@
       "minimum": "standard",
       "character_pool": "all",
       "rarity_weights": {
-        "standard": 1800,
-        "uncommon": 4000,
-        "rare": 2800,
-        "epic": 1000,
-        "legendary": 300,
-        "mythical": 80,
-        "celestial": 16,
+        "standard": 1000,
+        "refined": 800,
+        "uncommon": 2200,
+        "enhanced": 1800,
+        "rare": 1600,
+        "elite": 1200,
+        "epic": 600,
+        "exalted": 400,
+        "legendary": 180,
+        "ascendant": 120,
+        "mythical": 50,
+        "divine": 30,
+        "celestial": 10,
+        "ethereal": 6,
         "transcendent": 4
       },
       "color": "#4dcd87",
-      "description": "Green crystal detailing. More Uncommon and Rare variants.",
+      "description": "Green crystal detailing. More Uncommon, Enhanced and Rare variants.",
       "art": "res://Assets/UI/Crates111/emerald.png",
       "animation": "crystal",
-      "duration_scale": 0.85
+      "duration_scale": 0.85,
+      "exclusive": true
     },
     {
       "id": "sapphire",
@@ -204,19 +262,26 @@
       "minimum": "uncommon",
       "character_pool": "all",
       "rarity_weights": {
-        "uncommon": 2000,
-        "rare": 4400,
-        "epic": 2700,
-        "legendary": 700,
-        "mythical": 150,
-        "celestial": 40,
+        "uncommon": 1100,
+        "enhanced": 900,
+        "rare": 2400,
+        "elite": 2000,
+        "epic": 1500,
+        "exalted": 1200,
+        "legendary": 400,
+        "ascendant": 300,
+        "mythical": 90,
+        "divine": 60,
+        "celestial": 25,
+        "ethereal": 15,
         "transcendent": 10
       },
       "color": "#529bff",
-      "description": "Blue steel and flowing light. More Rare and Epic variants.",
+      "description": "Blue steel and flowing light. More Rare, Elite and Epic variants.",
       "art": "res://Assets/UI/Crates111/sapphire.png",
       "animation": "light",
-      "duration_scale": 1.05
+      "duration_scale": 1.05,
+      "exclusive": true
     },
     {
       "id": "amethyst",
@@ -225,18 +290,24 @@
       "minimum": "rare",
       "character_pool": "all",
       "rarity_weights": {
-        "rare": 2800,
-        "epic": 4600,
-        "legendary": 2100,
-        "mythical": 400,
-        "celestial": 80,
+        "rare": 1500,
+        "elite": 1300,
+        "epic": 2600,
+        "exalted": 2000,
+        "legendary": 1200,
+        "ascendant": 900,
+        "mythical": 240,
+        "divine": 160,
+        "celestial": 50,
+        "ethereal": 30,
         "transcendent": 20
       },
       "color": "#ba7dff",
-      "description": "Sculpted violet crystal. More Epic and Legendary variants.",
+      "description": "Sculpted violet crystal. More Epic, Exalted and Legendary variants.",
       "art": "res://Assets/UI/Crates111/amethyst.png",
       "animation": "violet",
-      "duration_scale": 1.15
+      "duration_scale": 1.15,
+      "exclusive": true
     },
     {
       "id": "swat",
@@ -249,20 +320,28 @@
         "cursed": 150,
         "weakened": 300,
         "worn": 500,
-        "standard": 3000,
-        "uncommon": 2500,
-        "rare": 1800,
-        "epic": 1000,
-        "legendary": 500,
-        "mythical": 150,
-        "celestial": 40,
+        "standard": 1650,
+        "refined": 1350,
+        "uncommon": 1300,
+        "enhanced": 1200,
+        "rare": 1000,
+        "elite": 800,
+        "epic": 550,
+        "exalted": 450,
+        "legendary": 300,
+        "ascendant": 200,
+        "mythical": 90,
+        "divine": 60,
+        "celestial": 25,
+        "ethereal": 15,
         "transcendent": 10
       },
       "color": "#e4bd67",
-      "description": "Only Kyle, Kaden, Mason, Owen or Jonathan. Rarity is independent.",
+      "description": "Only SWAT instructors: Kyle, Kaden, Mason, Owen, Jonathan, Jovanni, Natalie, Anne Marie or Young George. Rarity is independent.",
       "art": "res://Assets/UI/Crates111/swat.png",
       "animation": "metal",
-      "duration_scale": 1.2
+      "duration_scale": 1.2,
+      "exclusive": false
     },
     {
       "id": "celestial",
@@ -271,17 +350,22 @@
       "minimum": "epic",
       "character_pool": "all",
       "rarity_weights": {
-        "epic": 4800,
-        "legendary": 3500,
-        "mythical": 1300,
-        "celestial": 340,
+        "epic": 2700,
+        "exalted": 2100,
+        "legendary": 2000,
+        "ascendant": 1500,
+        "mythical": 750,
+        "divine": 550,
+        "celestial": 200,
+        "ethereal": 140,
         "transcendent": 60
       },
       "color": "#8de8ee",
       "description": "Pearl, gold and cyan. Epic or better with stronger upper-tier odds.",
       "art": "res://Assets/UI/Crates111/celestial.png",
       "animation": "celestial",
-      "duration_scale": 1.35
+      "duration_scale": 1.35,
+      "exclusive": true
     }
   ]
 }

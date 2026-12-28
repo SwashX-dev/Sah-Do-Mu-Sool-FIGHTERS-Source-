@@ -17,7 +17,7 @@ var checks := 0
 class PickupSim:
 	extends RefCounted
 	func pickup_kind(slot: int) -> String:
-		return {0: "staff", 4: "dual_swords", 8: "batons", 12: "sword"}.get(slot, "")
+		return {0: "staff", 4: "dual_swords", 8: "batons", 12: "sword", 16: "fans", 20: "spear"}.get(slot, "")
 	func dropped_weapons() -> Array:
 		return [{"owner": 4, "slot": 8, "x": 320 * C.SUB, "y": 0,
 			"durability": 215, "durability_max": 1800}]
@@ -124,11 +124,12 @@ func _run() -> void:
 	view.sync(state, 0, false)
 	check(view._strip.ages == PackedFloat32Array(ages), "six simultaneous ultimate clocks stay independent")
 	check(view.camera_points().size() == 10 and cam._action_weight > 0 and cam._action_zoom < 1.0, "football and axe targets contribute to blended wide camera framing")
-	check(view._pickups.size() == 5 and view._pickups[2].kind == "batons" and view._pickups[3].kind == "sword", "all four pickup sites and a dropped weapon are presented with their actual types")
-	check(view._pickups[4].owner_id == actors[4].char_id and view._pickups[4].gear.get("skin") == "gold",
+	check(view._pickups.size() == 7 and view._pickups[2].kind == "batons" and view._pickups[3].kind == "sword"
+		and view._pickups[4].kind == "fans" and view._pickups[5].kind == "spear", "six pickup sites and a dropped weapon are presented with their actual types")
+	check(view._pickups[6].owner_id == actors[4].char_id and view._pickups[6].gear.get("skin") == "gold",
 		"dropped weapons retain their owner and skin")
 	check(not view._pickups[2].has("gear"), "shared spawns stay neutral")
-	check(view._pickups[4].at == Vector2(320, 0) and view._pickups[4].durability == 215, "dropped weapon indicator preserves location and remaining durability")
+	check(view._pickups[6].at == Vector2(320, 0) and view._pickups[6].durability == 215, "dropped weapon indicator preserves location and remaining durability")
 	check(view.status_for(0).movement_boost == 200 and view.status_for(1).protection == 460 and view.status_for(4).attack_slow == 480, "status markers reflect buff/debuff timers in their own slots")
 	var points := view.camera_points()
 	points.clear()
@@ -155,7 +156,11 @@ func _run() -> void:
 			broken += 1
 	check(broken == 24, "six simultaneous baton breaks each receive four pooled fragments")
 	for i in 100:
-		fx.ultimate_accent(Vector2.ZERO, Expansion.EFFECTS[i % 4], Color.WHITE, true)
+		var effect: String = Expansion.EFFECTS[i % Expansion.EFFECTS.size()]
+		if effect in ["aurora", "sunburst"]:
+			view._accent(Vector2.ZERO, effect, true)
+		else:
+			fx.ultimate_accent(Vector2.ZERO, effect, Color.WHITE, true)
 	check(fx._made <= FX.MAX_PARTICLES and fx.fragments.size() == 24, "overlapping purchased effects have bounded particle and fragment storage")
 	fx.step(4)
 	check(fx.active_count == 0, "all transient particles drain after their finite lifetimes")

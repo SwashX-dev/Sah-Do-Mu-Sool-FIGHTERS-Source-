@@ -58,9 +58,8 @@ func enter(args: Dictionary) -> void:
 	var source: Array = cfg.get("players", args.get("players", []))
 	players = source.duplicate(true).slice(0, 6)
 	if players.is_empty():
-		var eq := Save.equipped()
-		var first := {"kind": "human", "char": str(eq.get("char", "noel")), "rarity": str(eq.get("rarity", "standard")),
-			"device": "kb1", "input": {"type": "keyboard", "profile": "kb1"}, "team": 0}
+		var first := {"kind": "human", "device": "kb1", "input": {"type": "keyboard", "profile": "kb1"}, "team": 0}
+		first.merge(Model.allowed_loadout(settings))
 		var device := Controls.assigned(0)
 		if str(device.get("type", "")) == "pad":
 			first.device = "pad%d" % int(device.get("id", 0))
@@ -75,6 +74,7 @@ func enter(args: Dictionary) -> void:
 			var device := Controls.assigned(int(p.get("local_slot", i)))
 			p.input = device
 			p.device = _device_key(device)
+	_replace_excluded_cpus()
 	_form.load_rules(settings)
 	_refresh()
 
@@ -84,11 +84,23 @@ func first_focus() -> Control:
 
 
 func _cpu() -> Dictionary:
-	return {"kind": "cpu", "char": Model.random_character(), "rarity": "standard", "difficulty": str(settings.get("difficulty", "normal")), "team": 0, "gear": {}}
+	var cpu := {"kind": "cpu", "difficulty": str(settings.get("difficulty", "normal")), "team": 0}
+	cpu.merge(Model.seat_fields(Model.random_character(false, settings), "", false))
+	return cpu
+
+
+## A computer player takes another fighter at once. A person keeps the seat and has to choose again,
+## so trying out a rule never throws a player's own choice away.
+func _replace_excluded_cpus() -> void:
+	for p: Dictionary in players:
+		if p.get("kind", "cpu") == "cpu" and not Model.fighter_error(p, settings).is_empty():
+			p.erase("custom")
+			p.merge(Model.seat_fields(Model.random_character(false, settings), "", false), true)
 
 
 func _set_rules(value: Dictionary) -> void:
 	settings = Model.normalize(value)
+	_replace_excluded_cpus()
 	_refresh()
 
 
@@ -170,7 +182,7 @@ func _refresh() -> void:
 		else:
 			p.name = "CPU %d" % (i + 1)
 			p.erase("device_label")
-	var error := Model.roster_error(players)
+	var error := Model.roster_error(players, settings)
 	if error.is_empty():
 		error = _input_error()
 	_start_button.disabled = _starting or not error.is_empty()
@@ -185,7 +197,7 @@ func _edit_slot(index: int) -> void:
 	_editing = true
 	var editor := Editor.new()
 	var info: Dictionary = players[index] if index < players.size() else {}
-	editor.setup_slot(info, index, true, _device_options(index), false, str(settings.difficulty))
+	editor.setup_slot(info, index, true, _device_options(index), false, str(settings.difficulty), true, settings)
 	App.push_modal(editor)
 	var answer: Variant = await editor.answered
 	if answer is String and answer == "apply":
@@ -213,18 +225,17 @@ func build_config() -> Dictionary:
 	cfg.players = players.duplicate(true)
 	var local_slot := 0
 	for p: Dictionary in cfg.players:
-		if p.get("kind", "cpu") == "human":
-			p.local_slot = local_slot
-			local_slot += 1
-			p.gear = Save.gear_for(str(p.char)) if Save.has_method("gear_for") else {}
-		else:
-			p.local_slot = -1
-			p.gear = {}
+		var human: bool = p.get("kind", "cpu") == "human"
+		p.local_slot = local_slot if human else -1
+		local_slot += int(human)
+		var seat := Model.seat_fields(str(p.char), str(p.get("rarity", "standard")), human, p.get("custom", {}))
+		p.erase("custom")
+		p.merge(seat, true)
 	return cfg
 
 
 func _start() -> void:
-	if _starting or not Model.roster_error(players).is_empty() or not _input_error().is_empty():
+	if _starting or not Model.roster_error(players, settings).is_empty() or not _input_error().is_empty():
 		return
 	_starting = true
 	if not Model.remember(settings):

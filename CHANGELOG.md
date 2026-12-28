@@ -2,6 +2,19 @@
 
 The newest version is at the top. The section of a version is also shown as its release notes.
 
+## 2.0.0
+
+Sah Do Mu Sool: FIGHTERS — The Legacy Update
+
+- Begin as a new student, choose a training partner and work toward the dojo championship. Three chapters contain 45 missions with replayable bonus objectives. Visit the dojo between matches to practice, or take on the Grandmaster Trial.
+- Save up to five custom fighters. Choose how they look, distribute 44 stars and combine a moveset, an ultimate and a weapon. Online hosts control whether custom fighters can enter.
+- Meet Natalie, Jovanni, Anne Marie, Young George and Master George. Master George has a separate Grandmaster rarity with seven-star power. Competitive rules exclude him. Private rooms can also exclude both versions of George.
+- Jonathan now fights with paired short staffs. Try a spear, fans, steel sword, training cane, curved cane or bow. Explore new gear and follow each fighter's mastery progress.
+- Seven additional rarity tiers join the existing collection. Transcendent keeps its multiplier. Claim 1,000 coins once per UTC day from Collection.
+- Use the Play, Dojo, Collection and More tabs to find your modes, fighters, gear and settings. More also contains optional text chat and private-room voice controls. Voice starts off.
+- Choose a soundtrack in Audio settings. Story chapters, instructor battles and the final stock have their own music.
+- This update uses a new online protocol. Everyone in a room needs the same release. Your previous profile is backed up before migration.
+
 ## 1.1.2
 
 Sah Do Mu Sool: FIGHTERS — Completion & Stability Update

@@ -112,7 +112,7 @@ func _init() -> void:
 	s.on_state_packet(st)
 	check(sim.checksum() == before, "state that was never asked for is ignored")
 	var ref := PackedInt64Array()
-	ref.resize(C.H.SIZE + 2 * C.F.SIZE + 32)
+	ref.resize(Proto.Arrows.offset(2) + Proto.Arrows.region_size(2)) # somebody has a bow
 	ref[C.H.COUNT] = 2
 	for slot: int in C.PICKUP_SLOTS.slice(1): # only one weapon class in this match
 		ref[C.H.PICKUP_T + slot] = -1

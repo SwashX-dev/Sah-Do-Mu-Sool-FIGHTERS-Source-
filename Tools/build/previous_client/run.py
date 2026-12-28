@@ -1,14 +1,22 @@
 #!/usr/bin/env python3
-"""Exercise the published portable client on a fresh GitHub-hosted runner.
+"""Exercise a published portable client on a fresh GitHub-hosted runner.
 
-    python3 Tools/build/previous_client/run.py --previous 1.1.1 --expected 1.1.2
+After publication, against the real release feed:
 
-Use windows-2025 or macos-15-intel after publication. No editor, token, local
-install path or alternate release feed is needed. Only the OLD zip is fetched
-here. The old client's boot screen, updater and installer do the rest.
+    python3 Tools/build/previous_client/run.py --previous 1.1.2 --expected 2.0.0
+
+Before publication, against finished but unpublished files. The folder holds the new zip and its update.json:
+
+    python3 Tools/build/previous_client/run.py --previous 1.1.2 --expected 2.0.0 --candidate dist
+
+Use windows-2025 or macos-15-intel. No editor, token or local install path is needed. Only the OLD zip is fetched
+here. The old client's boot screen, updater and installer do the rest. With --candidate the probe points the old
+client's own updater at a web server on this machine. Everything after that address is the shipped code.
 """
 import argparse
 import hashlib
+import http.server
+import json
 import os
 from pathlib import Path
 import platform
@@ -16,6 +24,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import urllib.request
 import zipfile
@@ -40,12 +49,87 @@ PREVIOUS = {
         "Windows": "0f54763afae0f3337a768e728e7a6a20e2319e5b3a8a4fdf954fdaf4deeb9028",
         "macOS": "94ca3d7d88060715c55faba2ab855484f10aeb18489c77f478ead3649993c72a",
     },
+    "1.1.2": {
+        "Windows": "cacee80f830880675502425b4d218a4cb8956edd5dce6036fcd77dc095e4a719",
+        "macOS": "e4f4236d17a3dfec3db8112c539e8fc3cab42085f4e7795099b5664c634ef6de",
+    },
 }
 UPGRADES = {
     "1.1.0": ("1.0.0",),
     "1.1.1": ("1.1.0", "1.0.0"),
     "1.1.2": ("1.1.1", "1.1.0", "1.0.0"),
+    "2.0.0": ("1.1.2", "1.1.1", "1.1.0", "1.0.0"),
 }
+
+
+def plan(version: str) -> dict:
+    """The upgrades CI tries for a release, newest previous version first. "rehearsal" runs before anything is published:
+    every upgrade on Windows and, because Mac machines are scarce, the newest one on macOS. "previous" runs afterwards."""
+    if not UPGRADES.get(version):
+        sys.exit(f"Add {version} and the versions it replaces to UPGRADES in Tools/build/previous_client/run.py")
+    older = list(UPGRADES[version])
+    return {"previous": older, "rehearsal": [{"os": "windows-2025", "previous": v} for v in older]
+            + [{"os": "macos-15-intel", "previous": older[0]}]}
+
+
+class Candidate:
+    """Serves the unpublished files at the addresses of a GitHub release, with its redirect and resumable downloads."""
+
+    def __init__(self, folder: Path, expected: str):
+        self.manifest = (folder / "update.json").read_bytes()
+        self.package = folder / ARCHIVE
+        entry = json.loads(self.manifest)["files"]["macos" if MAC else "windows"]
+        if json.loads(self.manifest)["version"] != expected or entry["name"] != ARCHIVE or entry["size"] != self.package.stat().st_size:
+            sys.exit(f"{folder} does not hold the v{expected} package that its update.json describes")
+        self.downloads = 0
+        outer = self
+
+        class Handler(http.server.BaseHTTPRequestHandler):
+            protocol_version = "HTTP/1.1"
+
+            def log_message(self, *_):
+                pass
+
+            def do_GET(self):
+                outer.answer(self, expected)
+
+        self.http = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        self.http.daemon_threads = True
+        self.base = f"http://127.0.0.1:{self.http.server_port}/{REPO}"
+        threading.Thread(target=self.http.serve_forever, daemon=True).start()
+
+    def answer(self, h, expected: str) -> None:
+        if h.path == f"/{REPO}/releases/latest/download/update.json":
+            h.send_response(200)
+            h.send_header("Content-Length", str(len(self.manifest)))
+            h.end_headers()
+            h.wfile.write(self.manifest)
+        elif h.path == f"/{REPO}/releases/download/v{expected}/{ARCHIVE}":
+            h.send_response(302)
+            h.send_header("Location", "/asset")
+            h.send_header("Content-Length", "0")
+            h.end_headers()
+        elif h.path == "/asset":
+            size, wanted = self.package.stat().st_size, h.headers.get("Range", "")
+            start = int(wanted[6:].rstrip("-")) if wanted else 0
+            self.downloads += 1
+            h.send_response(206 if start else 200)
+            if start:
+                h.send_header("Content-Range", f"bytes {start}-{size - 1}/{size}")
+            h.send_header("Content-Length", str(size - start))
+            h.end_headers()
+            with self.package.open("rb") as f:
+                f.seek(start)
+                try:
+                    shutil.copyfileobj(f, h.wfile, 1 << 20)
+                except OSError:
+                    pass  # the game closed the connection and resumes with a new request
+        else:
+            h.send_error(404)
+
+    def close(self) -> None:
+        self.http.shutdown()
+        self.http.server_close()
 
 
 def runner_temp() -> Path:
@@ -102,7 +186,7 @@ def observer(exe: Path, profile: str, child_log: Path) -> None:
         f'[debug]\nfile_logging/enable_file_logging=true\nfile_logging/log_path="{child_log.as_posix()}"\n', encoding="utf-8")
 
 
-def exercise(exe: Path, install: Path, work: Path, previous: str, expected: str) -> bool:
+def exercise(exe: Path, install: Path, work: Path, previous: str, expected: str, feed: str = "") -> bool:
     # The 1.0.0 installer passes only the handshake to the new process. Give
     # both processes the same empty home instead of passing --profile to one.
     home = work / "home"
@@ -120,6 +204,9 @@ def exercise(exe: Path, install: Path, work: Path, previous: str, expected: str)
                SDMS_SNAPSHOT=(work / "seed.json").as_posix())
     env.pop("SDMS_UPDATE_BASE", None)
     env.pop("SDMS_RECHECK", None)
+    env.pop("SDMS_CANDIDATE", None)
+    if feed:
+        env["SDMS_CANDIDATE"] = feed
     log = work / "previous.log"
     try:
         with (work / "console.log").open("wb") as console:
@@ -166,17 +253,30 @@ def exercise(exe: Path, install: Path, work: Path, previous: str, expected: str)
     if (code or f"SMOKE start: version {expected}, {SYSTEM} " not in output
             or "SMOKE PASS" not in output or "SCRIPT ERROR" in output):
         sys.exit(f"The upgraded game failed the v{expected} smoke check, exit code {code}")
-    print(f"PASS {SYSTEM} portable v{previous} -> v{expected}, live update, relaunch, restart, profile and smoke")
+    print(f"PASS {SYSTEM} portable v{previous} -> v{expected}, {'unpublished candidate' if feed else 'live update'}, "
+          "relaunch, restart, profile and smoke")
     return True
 
 
-def verify(work: Path, previous: str, expected: str) -> None:
+def verify(work: Path, previous: str, expected: str, candidate: Path = None) -> None:
     exe = fetch_previous(work, previous)
     install = exe.parents[3] if MAC else exe.parent
     # Release templates disable -s. Load an observer alongside the packaged
     # autoloads without replacing the main scene, updater, executable or PCK.
     if exe.with_name("override.cfg").exists():
         sys.exit("Unexpected configuration override in release archive")
+    if candidate:
+        server = Candidate(candidate, expected)
+        try:
+            trial = work / "trial-0"
+            trial.mkdir()
+            if not exercise(exe, install, trial, previous, expected, server.base):
+                sys.exit(f"v{previous} did not discover the v{expected} candidate")
+            if not server.downloads:
+                sys.exit("the candidate package was never downloaded, so this proves nothing")
+        finally:
+            server.close()
+        return
     # GitHub's latest redirect may still be catching up. Only retry an initial
     # feed check, never a failed download, installation or profile assertion.
     for attempt, delay in enumerate((0, 10, 20, 40)):
@@ -193,6 +293,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--previous", required=True, choices=PREVIOUS)
     parser.add_argument("--expected", required=True, choices=UPGRADES)
+    parser.add_argument("--candidate", type=Path, help="folder with the unpublished zip and its update.json")
     parser.add_argument("--logs", type=Path, help="copy disposable test logs here before cleanup")
     args = parser.parse_args()
     if args.previous not in UPGRADES[args.expected]:
@@ -200,7 +301,7 @@ def main() -> None:
     with tempfile.TemporaryDirectory(dir=runner_temp(), prefix="sdms-previous-") as folder:
         work = Path(folder)
         try:
-            verify(work, args.previous, args.expected)
+            verify(work, args.previous, args.expected, args.candidate.resolve() if args.candidate else None)
         finally:
             if args.logs:
                 for path in work.rglob("*"):

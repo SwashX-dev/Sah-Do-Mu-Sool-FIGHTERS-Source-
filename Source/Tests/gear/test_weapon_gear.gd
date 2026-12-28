@@ -27,16 +27,19 @@ func run() -> void:
 	root.add_child(w)
 	for id: String in ["noel", "kyle", "kaden", "gavin", "isaiah", "logan", "nolan", "mason", "owen", "jonathan"]:
 		w.configure(id, 186.0 if id == "kaden" else 173.0)
-		check(w.uses_painted_poses(), id + " default painted poses")
+		check(w.uses_painted_poses() == (id != "jonathan"), id + " default painted poses")
+		check(w.carries_batons() == (id == "jonathan"), id + " signature dual staffs")
 		check(w.is_dual_swords() == (id == "kaden"), id + " signature identity")
 		var path := "res://Characters/" + id.capitalize() + "/sprites/sprites.json"
 		var bank: Dictionary = Bank.get_bank(id) if FileAccess.file_exists(path) else {}
 		w.configure_frames(bank)
+		var baton_art: bool = id == "jonathan" and not bank.is_empty() and bank.anims.armed[0].get("weapon_style","") == "batons"
+		check(w.uses_painted_poses() == (id != "jonathan" or baton_art), id + " matches installed weapon sheet")
 		for kind: String in ["wood_staff", "batons", "reinforced", "practice_sword"]:
 			var gear := {"weapon": kind, "skin": "emerald"}
 			w.configure_gear(gear)
 			gear.weapon = ""
-			check(not w.uses_painted_poses() and not w.is_dual_swords(), id + ": " + kind + " copies selection")
+			check(w.uses_painted_poses() == (baton_art and kind == "batons") and not w.is_dual_swords(), id + ": " + kind + " copies selection")
 			if bank.is_empty():
 				continue
 			for anim: String in ["idle", "run", "jump", "land", "light1", "light2", "light_up", "light_down", "air_n", "air_b", "air_d"]:
@@ -47,7 +50,7 @@ func run() -> void:
 					check(w.grip_transform().origin.is_finite(), id + " finite " + anim)
 					check(w.tip_distance() > 0, id + " positive reach")
 		w.configure_gear({"weapon": "invalid", "skin": []})
-		check(w.uses_painted_poses(), "invalid gear defaults")
+		check(w.uses_painted_poses() == (id != "jonathan" or baton_art) and w.carries_batons() == (id == "jonathan"), "invalid gear defaults")
 	# Explicit author sockets always override the fallback, in source pixel units.
 	var explicit := {"ppu": 2.0, "anims": {"idle": [{"pivot": Vector2(20, 100), "weapon_grips": [[40, 20], [10, 25]]}]}}
 	var points := Grips.sample("nolan", "idle", 0, explicit)

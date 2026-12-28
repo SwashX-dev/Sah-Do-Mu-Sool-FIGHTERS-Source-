@@ -80,8 +80,11 @@ func _ready() -> void:
 	_versions = T.vbox(10)
 	left.add_child(T.scroll(_versions))
 	var right := T.vbox(14)
-	right.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	row.add_child(right)
+	var panel := PanelContainer.new()
+	panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	panel.add_theme_stylebox_override(&"panel", T.flat(Color(T.INK_2, 0.88), 32, 24))
+	row.add_child(panel)
+	panel.add_child(right)
 	_heading = T.paragraph("", 0, &"h2", T.PAPER)
 	_date = T.paragraph("", 0, &"body")
 	right.add_child(_heading)

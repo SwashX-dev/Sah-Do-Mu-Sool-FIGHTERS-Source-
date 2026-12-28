@@ -1,52 +1,102 @@
 {
+  "id": "c2",
+  "order": 2,
   "title": "The Rivalry",
+  "tagline": "Two teams, one practice floor.",
+  "summary": "The dojo splits over who would win a team event. Pick a partner, pick a side and survive the gauntlet.",
+  "arena": "bridge",
+  "badge": {
+    "name": "Second Trial",
+    "text": "Passed Kaden's aerial evaluation"
+  },
   "missions": [
     {
       "id": "c2m01",
       "title": "Choosing a Training Partner",
       "kind": "hits",
+      "goal": 15,
       "opponents": ["nolan"],
       "arena": "dojo",
-      "goal": 15,
-      "bonus": "Land a 3-hit combo",
-      "reward": 250,
       "objective": "Land 15 hits on Nolan to show what you bring to a team.",
+      "bonus": "Land a 3-hit combo",
+      "bonus_rule": "combo",
+      "bonus_goal": 3,
+      "reward": 250,
       "dialogue": [
         {"speaker": "Kyle", "text": "Team competition next month. I'm building the fast team. You're on it, right?"},
         {"speaker": "Noel", "text": "Or you could join the team that practices on purpose."},
         {"speaker": "Nolan", "text": "Before anyone fights over you, spar with me. Fifteen hits, then pick whoever you like."}
+      ],
+      "choice": {
+        "flag": "partner",
+        "when": "after",
+        "ask": "Who will you train with this season?",
+        "options": [
+          {
+            "value": "kyle",
+            "label": "Kyle. Fast hands, no brakes.",
+            "reply": [
+              {"speaker": "Kyle", "text": "Yes! Fast team. We practice at six. I'll be early. I'm always early."}
+            ]
+          },
+          {
+            "value": "noel",
+            "label": "Noel. Solid basics, no shortcuts.",
+            "reply": [
+              {"speaker": "Noel", "text": "Good choice. Bring water, and stretch before you get here, not after."}
+            ]
+          },
+          {
+            "value": "jonathan",
+            "label": "Jonathan. Reach and patience.",
+            "reply": [
+              {"speaker": "Jonathan", "text": "You take the front, I'll cover everything behind you. It's a long arm thing."}
+            ]
+          }
+        ]
+      },
+      "after": [
+        {"speaker": "Nolan", "text": "Fifteen. You're wasted on the sidelines. So who is it going to be?"}
       ]
     },
     {
       "id": "c2m02",
       "title": "The Challenge",
-      "kind": "duel",
+      "kind": "sudden",
+      "goal": 1,
       "opponents": ["mason"],
       "arena": "courtyard",
-      "goal": 1,
-      "bonus": "Finish without using an ultimate",
+      "objective": "Win Mason's one-fall match. Both of you start at 120% damage.",
+      "bonus": "Block at least one strike",
+      "bonus_rule": "block",
+      "bonus_goal": 1,
       "reward": 260,
-      "objective": "Answer Mason's challenge and win the match.",
       "dialogue": [
         {"speaker": "Mason", "text": "Word is you beat Kyle in your evaluation. Our side would like a second opinion."},
         {"speaker": "You", "text": "Your side? Last week you two shared a water bottle."},
-        {"speaker": "Mason", "text": "That was before Kyle called my guard slow. Hands up."}
+        {"speaker": "Mason", "text": "That was before he called my guard slow. One fall decides it, and we both start tired. Hands up."}
+      ],
+      "after": [
+        {"speaker": "Mason", "text": "One mistake. That's all it takes from anybody. Remember that when the brackets go up."}
       ]
     },
     {
       "id": "c2m03",
       "title": "Two Against Two",
       "kind": "team",
+      "goal": 1,
+      "ally": "$partner",
       "opponents": ["logan", "owen"],
       "arena": "bridge",
-      "goal": 1,
-      "bonus": "Finish in 120 seconds",
-      "reward": 270,
       "objective": "Win a two-on-two match against Logan and Owen.",
+      "bonus": "Finish in 150 seconds",
+      "bonus_rule": "time",
+      "bonus_goal": 150,
+      "reward": 270,
       "dialogue": [
         {"speaker": "Owen", "text": "Logan goes high, I stay low. We've practiced this."},
         {"speaker": "Logan", "text": "Once. We practiced it once."},
-        {"speaker": "You", "text": "That's once more than we did."},
+        {"speaker": "$partner", "text": "We talked about it in the parking lot. That counts."},
         {"speaker": "Master George", "text": "Then watch your partner as closely as your opponents. Begin."}
       ]
     },
@@ -54,12 +104,15 @@
       "id": "c2m04",
       "title": "Jonathan's Reach Advantage",
       "kind": "damage",
-      "opponents": ["jonathan"],
-      "arena": "canyon",
       "goal": 90,
+      "opponents": ["jonathan"],
+      "limit": 120,
+      "arena": "canyon",
+      "objective": "Deal 90% damage to Jonathan before you take 120%.",
       "bonus": "Finish with under 60% damage",
+      "bonus_rule": "taken",
+      "bonus_goal": 60,
       "reward": 280,
-      "objective": "Get past Jonathan's reach and deal 90% damage.",
       "dialogue": [
         {"speaker": "Jonathan", "text": "Speed, basics, everybody has a theory. Mine is that I can hit you from here."},
         {"speaker": "You", "text": "And if I'm not standing there?"},
@@ -69,61 +122,82 @@
     {
       "id": "c2m05",
       "title": "Gavin's Counterattack",
-      "kind": "combo",
+      "kind": "counter",
+      "goal": 4,
       "opponents": ["gavin"],
       "arena": "temple",
-      "goal": 5,
-      "bonus": "Finish in 90 seconds",
+      "objective": "Block or dodge Gavin, then hit back right away. Do it 4 times.",
+      "bonus": "Finish in 120 seconds",
+      "bonus_rule": "time",
+      "bonus_goal": 120,
       "reward": 290,
-      "objective": "Find an opening and land a 5-hit combo on Gavin.",
       "dialogue": [
-        {"speaker": "Gavin", "text": "I'm not going to chase you today. I'm going to wait for you to make a mistake."},
+        {"speaker": "Gavin", "text": "I've been working on counters all week. You swing, I answer."},
         {"speaker": "You", "text": "That sounds relaxing."},
-        {"speaker": "Gavin", "text": "For me, yes. Make me miss first, then give me five in a row."}
+        {"speaker": "Gavin", "text": "For me, yes. So let's trade places. I'll swing. You make me miss, then answer. Four times."}
+      ],
+      "after": [
+        {"speaker": "Gavin", "text": "Getting hit by my own lesson. Great. I'm telling everybody I let you."}
       ]
     },
     {
       "id": "c2m06",
       "title": "The Agility Course",
-      "kind": "recovery",
+      "kind": "traverse",
+      "goal": 12,
       "opponents": ["logan"],
+      "seconds": 120,
       "arena": "falls",
-      "goal": 5,
-      "bonus": "Finish in 120 seconds",
+      "objective": "Clear Logan's course: 12 markers in 2 minutes.",
+      "bonus": "Finish in 75 seconds",
+      "bonus_rule": "time",
+      "bonus_goal": 75,
       "reward": 300,
-      "objective": "Recover to the stage 5 times while Logan pressures you.",
       "dialogue": [
-        {"speaker": "Logan", "text": "Welcome to the course. The rules are simple. Leave the stage, come back, repeat."},
+        {"speaker": "Logan", "text": "Welcome to the course. Twelve markers, two minutes, and me."},
         {"speaker": "You", "text": "Who designed this?"},
-        {"speaker": "Logan", "text": "Me. Master George only made me take out the part with the ladder."}
+        {"speaker": "Logan", "text": "I did. Master George only made me take out the part with the ladder."}
+      ],
+      "after": [
+        {"speaker": "Logan", "text": "New course record! Don't look at the old one. It was mine."}
       ]
     },
     {
       "id": "c2m07",
       "title": "Natalie Takes Charge",
       "kind": "protect",
+      "goal": 45,
+      "ally": "$partner",
       "opponents": ["natalie", "isaiah"],
       "arena": "palace",
-      "goal": 45,
+      "objective": "Keep {partner} in the match for 45 seconds against Natalie and Isaiah.",
       "bonus": "Block at least one strike",
+      "bonus_rule": "block",
+      "bonus_goal": 1,
       "reward": 310,
-      "objective": "Keep your teammate in the match for 45 seconds against Natalie and Isaiah.",
       "dialogue": [
         {"speaker": "Natalie", "text": "Two teams, nine arguments, and nobody has booked the practice floor. I'm running this session."},
         {"speaker": "Isaiah", "text": "I just do what the clipboard says."},
         {"speaker": "Natalie", "text": "You all know how to win alone. Show me you can look after somebody else for forty-five seconds."}
+      ],
+      "after": [
+        {"speaker": "Natalie", "text": "Better. You both looked where the other one was, not only where the points were."},
+        {"speaker": "$partner", "text": "I had it under control."},
+        {"speaker": "Natalie", "text": "You were upside down."}
       ]
     },
     {
       "id": "c2m08",
       "title": "Anne Marie's Fan Techniques",
       "kind": "survive",
+      "goal": 60,
       "opponents": ["annemarie"],
       "arena": "blossoms",
-      "goal": 60,
-      "bonus": "Block at least one strike",
-      "reward": 320,
       "objective": "Last 60 seconds against Anne Marie's fans.",
+      "bonus": "Dodge 3 attacks",
+      "bonus_rule": "dodge",
+      "bonus_goal": 3,
+      "reward": 320,
       "dialogue": [
         {"speaker": "Anne Marie", "text": "People see the fans and expect a dance recital."},
         {"speaker": "You", "text": "What should I expect?"},
@@ -133,46 +207,96 @@
     {
       "id": "c2m09",
       "title": "Jovanni's Sword Demonstration",
-      "kind": "weapon",
+      "kind": "armed",
+      "goal": 8,
       "opponents": ["jovanni"],
       "arena": "citadel",
-      "goal": 1,
-      "bonus": "Pick up a weapon",
+      "objective": "Pick up your weapon and land 8 armed hits on Jovanni.",
+      "bonus": "Finish in 120 seconds",
+      "bonus_rule": "time",
+      "bonus_goal": 120,
       "reward": 330,
-      "objective": "Defeat Jovanni in a weapons match.",
       "dialogue": [
         {"speaker": "Jovanni", "text": "I need a volunteer for the sword demonstration."},
         {"speaker": "You", "text": "Everyone else just took a step back, didn't they?"},
         {"speaker": "Jovanni", "text": "They did. Pick a weapon you trust. I'll show you why footwork matters more than the blade."}
+      ],
+      "after": [
+        {"speaker": "Jovanni", "text": "You stopped chasing the blade and started watching my feet. That's the demonstration."}
       ]
     },
     {
       "id": "c2m10",
       "title": "The Weapons Dispute",
       "kind": "weapon",
-      "opponents": ["jonathan", "annemarie"],
-      "arena": "market",
       "goal": 1,
+      "opponents": ["annemarie"],
+      "arena": "market",
+      "objective": "Settle it with Anne Marie. Weapons are allowed and appear often.",
       "bonus": "Pick up a weapon",
+      "bonus_rule": "weapon",
+      "bonus_goal": 1,
       "reward": 340,
-      "objective": "Settle the argument by beating Jonathan and Anne Marie with weapons.",
       "dialogue": [
         {"speaker": "Jonathan", "text": "Longer is better. It's not complicated."},
         {"speaker": "Anne Marie", "text": "Tell that to everyone who has slipped inside your swing this week."},
-        {"speaker": "You", "text": "I only came over here to put my staff back."},
-        {"speaker": "Anne Marie", "text": "Perfect. You're neutral. Keep the staff."}
-      ]
+        {"speaker": "You", "text": "I only came over here to put my gear back."},
+        {"speaker": "Anne Marie", "text": "Perfect. You're neutral. For about five more seconds."}
+      ],
+      "choice": {
+        "flag": "side",
+        "when": "before",
+        "ask": "Whose side are you on?",
+        "options": [
+          {
+            "value": "reach",
+            "label": "Jonathan. Reach wins.",
+            "reply": [
+              {"speaker": "Anne Marie", "text": "Interesting. Then you won't mind showing me."}
+            ]
+          },
+          {
+            "value": "fans",
+            "label": "Anne Marie. Angles win.",
+            "reply": [
+              {"speaker": "Jonathan", "text": "I see how it is. Come here, then. If you can."}
+            ]
+          }
+        ]
+      },
+      "variants": {
+        "side": {
+          "reach": {
+            "opponents": ["annemarie"],
+            "objective": "Settle it with Anne Marie. Weapons are allowed and appear often.",
+            "after": [
+              {"speaker": "Anne Marie", "text": "Fine. Reach has its days. Ask me again when there's less room."}
+            ]
+          },
+          "fans": {
+            "opponents": ["jonathan"],
+            "objective": "Settle it with Jonathan. Weapons are allowed and appear often.",
+            "after": [
+              {"speaker": "Jonathan", "text": "You got inside. I hate it when people get inside. Good match."}
+            ]
+          }
+        }
+      }
     },
     {
       "id": "c2m11",
       "title": "Unarmed Competition",
       "kind": "damage",
-      "opponents": ["gavin", "mason"],
-      "arena": "rooftop",
       "goal": 130,
-      "bonus": "Finish in 120 seconds",
-      "reward": 350,
+      "opponents": ["gavin", "mason"],
+      "skill": -1,
+      "weapons": false,
+      "arena": "rooftop",
       "objective": "Deal 130% total damage to Gavin and Mason.",
+      "bonus": "Finish in 120 seconds",
+      "bonus_rule": "time",
+      "bonus_goal": 120,
+      "reward": 350,
       "dialogue": [
         {"speaker": "Gavin", "text": "Weapons are back on the rack. Finally, a normal day."},
         {"speaker": "Mason", "text": "Hands and feet only. No sticks, no fans, no speeches."},
@@ -184,45 +308,58 @@
       "id": "c2m12",
       "title": "The Six-Fighter Showdown",
       "kind": "ffa",
-      "opponents": ["kyle", "noel", "isaiah", "natalie", "jovanni"],
-      "arena": "skyline",
       "goal": 1,
-      "bonus": "Finish with under 60% damage",
-      "reward": 360,
+      "opponents": ["kyle", "noel", "isaiah", "natalie", "jovanni"],
+      "skill": -1,
+      "arena": "skyline",
       "objective": "Be the last fighter standing in a six-way match.",
+      "bonus": "Land 3 hits that launch",
+      "bonus_rule": "launch",
+      "bonus_goal": 3,
+      "reward": 360,
       "dialogue": [
         {"speaker": "Kyle", "text": "Fast team wins this one. Easy."},
         {"speaker": "Natalie", "text": "There are no teams in this one. Did anyone read the sheet?"},
         {"speaker": "Noel", "text": "I read the sheet."},
         {"speaker": "Isaiah", "text": "Then you know I'm standing right behind you."}
+      ],
+      "after": [
+        {"speaker": "Isaiah", "text": "Six people went in. How are you the one still standing?"},
+        {"speaker": "Natalie", "text": "I would like it noted that I read the sheet."},
+        {"speaker": "Noel", "text": "I also read the sheet."}
       ]
     },
     {
       "id": "c2m13",
       "title": "Kaden's Aerial Challenge",
-      "kind": "hits",
+      "kind": "aerial",
+      "goal": 8,
       "opponents": ["kaden"],
       "arena": "summit",
-      "goal": 20,
-      "bonus": "Land a 3-hit combo",
+      "objective": "Meet Kaden in the air and land 8 jumping attacks.",
+      "bonus": "Finish in 120 seconds",
+      "bonus_rule": "time",
+      "bonus_goal": 120,
       "reward": 370,
-      "objective": "Follow Kaden into the air and land 20 hits.",
       "dialogue": [
         {"speaker": "Kaden", "text": "Both teams asked me to join. I told them I'd rather test the person they keep arguing about."},
         {"speaker": "You", "text": "Is this the trial?"},
-        {"speaker": "Kaden", "text": "This is the warning. Land twenty, and don't wait for me to come down."}
+        {"speaker": "Kaden", "text": "This is the warning. Eight hits, and only the ones from the air count."}
       ]
     },
     {
       "id": "c2m14",
       "title": "Instructor Gauntlet",
       "kind": "gauntlet",
-      "opponents": ["natalie", "annemarie", "jovanni"],
-      "arena": "observatory",
       "goal": 3,
-      "bonus": "Finish without using an ultimate",
-      "reward": 380,
+      "opponents": ["natalie", "annemarie", "jovanni"],
+      "skill": -1,
+      "arena": "observatory",
       "objective": "Defeat Natalie, Anne Marie, and Jovanni one after another.",
+      "bonus": "Finish without using an ultimate",
+      "bonus_rule": "no_ultimate",
+      "bonus_goal": 1,
+      "reward": 380,
       "dialogue": [
         {"speaker": "Master George", "text": "Three matches in a row. You may be tired by the third. That is the point of the third."},
         {"speaker": "Jovanni", "text": "I'm the third, by the way."},
@@ -231,19 +368,33 @@
     },
     {
       "id": "c2m15",
-      "title": "Second Trial — Kaden",
+      "title": "Second Trial: Kaden",
       "kind": "duel",
-      "opponents": ["kaden"],
-      "arena": "aurora",
       "goal": 1,
-      "bonus": "Finish in 120 seconds",
+      "opponents": ["kaden"],
+      "stocks": 3,
+      "boss": true,
+      "phases": [
+        {"falls": 1, "skill": 1, "say": "Good. Now look up."},
+        {"falls": 2, "skill": 1, "ultimate": true, "say": "One more. This one comes from very high."}
+      ],
+      "arena": "aurora",
+      "objective": "Defeat Kaden and pass your second trial. Watch the sky after each fall.",
+      "bonus": "Land 3 jumping attacks",
+      "bonus_rule": "air",
+      "bonus_goal": 3,
       "reward": 500,
-      "objective": "Defeat Kaden and pass your second trial.",
       "dialogue": [
         {"speaker": "Kaden", "text": "No hit count this time. I jump, you deal with it, and we see who lands last."},
         {"speaker": "You", "text": "Any advice before we start?"},
         {"speaker": "Kaden", "text": "Watch my knees, not my hands. And if I'm above you, move."},
         {"speaker": "Master George", "text": "Both teams are watching, so give them something to learn. Then we will discuss a championship."}
+      ],
+      "after": [
+        {"speaker": "Kaden", "text": "You jumped to meet it. Most people run. Most people should."},
+        {"speaker": "Master George", "text": "Two teams, and neither has stopped talking for a month. I have a solution."},
+        {"speaker": "Kyle", "text": "Is it a rematch?"},
+        {"speaker": "Master George", "text": "It is a bracket."}
       ]
     }
   ]

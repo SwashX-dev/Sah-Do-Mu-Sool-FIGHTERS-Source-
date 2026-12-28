@@ -104,14 +104,21 @@ func run() -> void:
 	var kaden: Dictionary = content.loadout("kaden", "standard", false)
 	var isaiah: Dictionary = content.loadout("isaiah", "standard", false)
 	check(isaiah.stars.knockback == 6, "Isaiah has six-star knockback")
+	# Master George has six stars in everything, so the specialists are compared with everyone else.
 	for id in ids:
 		var l: Dictionary = content.loadout(id, "standard", false)
+		if id == "mastergeorge":
+			continue
 		if id != "isaiah":
 			check(l.launch_pct < isaiah.launch_pct, "Isaiah has higher base knockback than %s" % id)
 		if id != "kyle":
 			check(l["rate_pct"] < kyle["rate_pct"], "Kyle attacks faster than %s (%d vs %d)" % [id, kyle["rate_pct"], l["rate_pct"]])
 		if id != "kaden":
 			check(l["jump_height"] < kaden["jump_height"], "Kaden jumps higher than %s (%d vs %d)" % [id, kaden["jump_height"], l["jump_height"]])
+	var master: Dictionary = content.loadout("mastergeorge", "standard", false)
+	for id in ids:
+		if id != "mastergeorge":
+			check(master.damage_pct > content.loadout(id, "standard", false).damage_pct, "Master George hits harder than %s" % id)
 	check(kaden["moves"][0]["hits"][0]["box"][2] > kyle["moves"][0]["hits"][0]["box"][2] + 20, "Kaden's first strike reaches further than Kyle's")
 
 	# Rarity
@@ -135,6 +142,10 @@ func run() -> void:
 					if l["moves"][m]["cooldown"] > prev["moves"][m]["cooldown"] or l["moves"][m]["stamina"] > prev["moves"][m]["stamina"] or l["moves"][m]["total"] > prev["moves"][m]["total"]:
 						bad.append("%s move %d" % [r, m])
 			prev = l
+		if id == "mastergeorge":
+			check(content.loadout(id, "cursed", false).p == content.loadout(id, "mythical", false).p and content.loadout(id, "cursed", false).rarity == "grandmaster",
+				"Master George only exists as a Grandmaster")
+			continue
 		check(bad.is_empty(), "%s: every rarity step is neutral or better %s" % [id, bad])
 		var lo: Dictionary = content.loadout(id, "cursed", false)
 		var mid: Dictionary = content.loadout(id, "standard", false)
@@ -160,6 +171,7 @@ func run() -> void:
 		var ok := true
 		for id in ids:
 			var l: Dictionary = content.loadout(id, r, false)
+			if id == "mastergeorge": continue
 			if id != "kyle" and (l["run"] >= kr["run"] or l["rate_pct"] >= kr["rate_pct"]): ok = false
 			if id != "kaden" and l["jump_height"] >= ar["jump_height"]: ok = false
 		check(ok, "%s: nobody out-speeds Kyle or out-jumps Kaden" % r)
@@ -239,9 +251,12 @@ func gear_contract() -> void:
 		var cfg := {"bonuses": false, "balanced": true, "players": [{"char": id, "rarity": "mythical", "gear": selection}]}
 		var from_cfg: Array[Dictionary] = content.loadouts_for(cfg)
 		check(from_cfg[0].moves == competitive.moves and from_cfg[0].gear == competitive.gear, "%s: match config carries gear and both rule toggles" % id)
-	var invalid: Dictionary = content.loadout("noel", "standard", false, {"outfit": "quarter_zip", "weapon": "dual_swords", "attribute": {"power": 900}, "damage_pct": 9999})
+	var invalid: Dictionary = content.loadout("noel", "standard", false, {"outfit": "quarter_zip", "weapon": "dual_sword", "attribute": {"power": 900}, "damage_pct": 9999})
 	check(invalid.p == plain.p and invalid.moves == plain.moves and not invalid.gear.has("outfit"),
-		"foreign signature equipment, malformed values and numeric gear cannot inject gameplay stats")
+		"foreign signature clothes, unknown weapons, malformed values and numeric gear cannot inject gameplay stats")
+	var dressed: Dictionary = content.loadout("noel", "standard", false, {"intro": "salute", "defeat": "kneel", "trail": "comet", "knockout": "nova",
+		"frame": "jade", "title": "contender", "hair": "braid", "accessory": "glasses", "icon": "noel"})
+	check(dressed.p == plain.p and dressed.moves == plain.moves and dressed.gear.size() == 9, "the nine new cosmetic slots are kept and never change gameplay %s" % [dressed.gear])
 	var mutable := {"outfit": "red", "skin": "gold"}
 	var snapshot: Dictionary = content.loadout("noel", "standard", false, mutable)
 	mutable.outfit = "hoodie"

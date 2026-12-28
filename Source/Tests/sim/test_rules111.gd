@@ -142,7 +142,7 @@ func durability() -> void:
 	var sim := match_with(["kyle", "kaden"], {"skip": false})
 	sim._equip(0, 1)
 	sim._equip(1, 1)
-	check(g(sim, 0, C.F.DURABILITY) == 2700 and g(sim, 1, C.F.DURABILITY) == 3600, "signature durability 45 and 60 seconds")
+	check(g(sim, 0, C.F.DURABILITY) == 2700 and g(sim, 1, C.F.DURABILITY) == 3780, "signature durability: Kyle 45 seconds, Kaden 60 plus his 5% specialty")
 	tick(sim, [], 180)
 	check(g(sim, 0, C.F.DURABILITY) == 2700, "countdown never drains durability")
 	tick(sim, [], 60)
@@ -167,13 +167,16 @@ func durability() -> void:
 	check(sim.dropped_weapons().size() == 1 and int(sim.dropped_weapons()[0].durability) == 123, "discard stores remaining item durability")
 	tick(sim, [], 10)
 	tick(sim, [C.IN_WEAPON])
-	check(g(sim, 0, C.F.DURABILITY) == 122 and g(sim, 0, C.F.DURABILITY_MAX) == 3300,
+	check(g(sim, 0, C.F.DURABILITY) == 122 and g(sim, 0, C.F.DURABILITY_MAX) == int(sim.loadouts[0].duration),
 		"recollecting the same dropped weapon does not refill durability")
 	check(sim.dropped_weapons().is_empty() and g(sim, 0, C.F.PICKUPS) == 2, "collected drop is removed and pickups counted once")
 
 	sim = match_with(["noel", "kaden", "kyle", "mason"], {"gears": [{}, {}, {"weapon": "batons"}, {"weapon": "practice_sword"}]})
 	var kinds: Array = []
 	for slot: int in C.PICKUP_SLOTS:
+		if sim.pickup_kind(slot) == "":
+			check(sim.S[C.H.PICKUP_T + slot] == -1, "unused weapon site %d stays absent" % slot)
+			continue
 		kinds.append(sim.pickup_kind(slot))
 		check(sim.S[C.H.PICKUP_T + slot] > 0 and sim._surface(sim.S[C.H.PICKUP_X + slot], sim.S[C.H.PICKUP_Y + slot]), "weapon class site %d is supported and scheduled" % slot)
 	check(kinds == ["staff", "dual_swords", "batons", "sword"], "four effective weapon kinds have distinct pickup sites")

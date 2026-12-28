@@ -1,26 +1,95 @@
 extends RefCounted
-## Story missions and the player's progress, kept in Save.profile["story"]["stars"] as {mission id: 1..3}.
+## Story chapters, side challenges, choices and the player's progress.
 ##
+## A chapter is one file, Data/Story/chapter*.json. Adding a file adds a chapter, no code change is needed.
+## Mission ids never change, because Save.profile["story"] is keyed by them:
+##   stars {mission id: 1..3}, flags {choice: value}, secret (the master was really beaten)
 ## A saved star count is also the receipt for the first-victory reward: both are written in one commit.
 ## Save is looked up at run time, so this script compiles without the autoloads.
 
 const Files = preload("res://Scripts/meta/user_files.gd")
 
-const CHAPTERS: Array[String] = [
-	"res://Data/Story/chapter1.json", "res://Data/Story/chapter2.json", "res://Data/Story/chapter3.json",
-]
+const DIR := "res://Data/Story"
+const EXTRAS := "res://Data/Story/hub.json"
 const MAX_STARS := 3
 ## The same limit as Save.COIN_LIMIT.
 const COIN_LIMIT := 999_999_999
+## Mission fields with text in which $choice and {choice} are replaced.
+const LINE_FIELDS: Array[String] = ["dialogue", "after"]
 
+static var _chapters: Array = []
 static var _cache: Array = []
+static var _extras: Array = []
+static var _choices: Dictionary = {} ## flag -> its allowed values, the first is the default
 
 
-## Every mission in campaign order. A copy, so callers may change it.
+# ---------------------------------------------------------------- content
+## Chapters in order, without their missions: {id, order, title, tagline, summary, arena, badge, count}.
+static func chapters() -> Array:
+	_load()
+	return _chapters.duplicate(true)
+
+
+## Every campaign mission in order. A copy, so callers may change it. Each one knows its chapter number.
 static func missions() -> Array:
 	return _load().duplicate(true)
 
 
+## Optional challenges offered in the dojo. They never count toward the campaign.
+static func extras() -> Array:
+	_load()
+	return _extras.duplicate(true)
+
+
+static func mission(id: String) -> Dictionary:
+	return _find(id).duplicate(true)
+
+
+## The mission as it plays for this student: earlier choices swap partners, opponents and lines.
+static func resolved(source: Dictionary) -> Dictionary:
+	_load()
+	var out := source.duplicate(true)
+	var variants: Dictionary = out.get("variants", {})
+	for key: String in variants:
+		out.merge((variants[key] as Dictionary).get(flag(key), {}), true)
+	out.erase("variants")
+	out["ally"] = _token(str(out.get("ally", "")))
+	var opponents: Array = []
+	for id: Variant in out.get("opponents", []):
+		opponents.append(_token(str(id)))
+	out["opponents"] = opponents
+	for field in LINE_FIELDS:
+		var lines: Array = []
+		for line: Dictionary in out.get(field, []):
+			lines.append({"speaker": _speaker(str(line["speaker"])), "text": _names(str(line["text"]))})
+		out[field] = lines
+	for field: String in ["objective", "bonus"]:
+		out[field] = _names(str(out.get(field, "")))
+	return out
+
+
+static func _token(id: String) -> String:
+	return flag(id.substr(1)) if id.begins_with("$") else id
+
+
+static func _speaker(speaker: String) -> String:
+	return _name_of(_token(speaker)) if speaker.begins_with("$") else speaker
+
+
+static func _names(text: String) -> String:
+	for key: String in _choices:
+		if text.contains("{%s}" % key):
+			text = text.replace("{%s}" % key, _name_of(flag(key)))
+	return text
+
+
+static func _name_of(id: String) -> String:
+	var content := _autoload("Content")
+	var data: Dictionary = content.call("character", id) if content != null else {}
+	return str(data.get("name", id.capitalize()))
+
+
+# ---------------------------------------------------------------- progress
 ## The best rating for a mission, 1 to 3. 0 means it has not been cleared.
 static func stars(id: String) -> int:
 	return _rating(_story(), id)
@@ -28,26 +97,51 @@ static func stars(id: String) -> int:
 
 ## The first mission is always open. Clearing a mission opens the next one, across chapters.
 ## A cleared mission stays open even when an update inserts a new mission before it.
+## A dojo challenge opens when enough of the campaign is cleared.
 static func unlocked(id: String) -> bool:
 	var story := _story()
 	var previous := ""
-	for mission: Dictionary in _load():
-		if mission["id"] == id:
+	for m: Dictionary in _load():
+		if m["id"] == id:
 			return previous == "" or _rating(story, id) > 0 or _rating(story, previous) > 0
-		previous = mission["id"]
+		previous = m["id"]
+	for m: Dictionary in _extras:
+		if m["id"] == id:
+			return cleared() >= int(m.get("from", 0))
 	return false
+
+
+## Campaign missions with at least one star.
+static func cleared() -> int:
+	var story := _story()
+	var out := 0
+	for m: Dictionary in _load():
+		out += int(_rating(story, m["id"]) > 0)
+	return out
+
+
+static func chapter_cleared(number: int) -> bool:
+	var story := _story()
+	var any := false
+	for m: Dictionary in _load():
+		if int(m["chapter"]) == number:
+			any = true
+			if _rating(story, m["id"]) == 0:
+				return false
+	return any
 
 
 ## Records a victory of 1 to 3 stars, keeps the best rating and pays the reward the first time only.
 ## True when the result is saved, including a replay that changes nothing.
 ## False for a loss (0 stars), an unknown or locked mission, or a failed save; the profile is then unchanged.
-static func complete(mission: Dictionary, earned: int) -> bool:
-	var id := str(mission.get("id", ""))
+static func complete(source: Dictionary, earned: int, secret := false) -> bool:
+	var id := str(source.get("id", ""))
 	if earned < 1 or not unlocked(id):
 		return false
 	var best := stars(id)
 	var rating := mini(earned, MAX_STARS)
-	if rating <= best:
+	var first_secret := secret and not beat_the_master()
+	if rating <= best and not first_secret:
 		return true
 	var save := _autoload("Save")
 	if save == null:
@@ -55,13 +149,16 @@ static func complete(mission: Dictionary, earned: int) -> bool:
 	var before: Dictionary = save.profile.duplicate(true)
 	var story := _story()
 	var ratings: Dictionary = story["stars"] if story.get("stars") is Dictionary else {}
-	ratings[id] = rating
+	ratings[id] = maxi(best, rating)
 	story["stars"] = ratings
+	if first_secret:
+		story["secret"] = true
 	save.profile["story"] = story
 	var held := _whole(before.get("coins"))
 	var balance := held
 	if best == 0:
-		balance = maxi(held, mini(COIN_LIMIT, held + _coins(mission.get("reward"))))
+		# The catalog decides the amount, never the caller's copy.
+		balance = maxi(held, mini(COIN_LIMIT, held + _coins(_find(id).get("reward"))))
 		save.profile["coins"] = balance
 	if not save.commit():
 		save.profile = before
@@ -73,35 +170,113 @@ static func complete(mission: Dictionary, earned: int) -> bool:
 	return true
 
 
+static func beat_the_master() -> bool:
+	return _story().get("secret") == true
+
+
 ## The mission for Continue Story: the first open one without a star. "" when everything is cleared.
 static func next_id() -> String:
 	var story := _story()
-	for mission: Dictionary in _load():
-		if _rating(story, mission["id"]) == 0:
-			return mission["id"]
+	for m: Dictionary in _load():
+		if _rating(story, m["id"]) == 0:
+			return m["id"]
 	return ""
 
 
+# ---------------------------------------------------------------- choices
+## The student's answer to a story choice, or its first option until they have answered.
+static func flag(key: String) -> String:
+	_load()
+	var allowed: Array = _choices.get(key, [])
+	var flags: Variant = _story().get("flags")
+	var picked := str((flags as Dictionary).get(key, "")) if flags is Dictionary else ""
+	if allowed.has(picked):
+		return picked
+	return str(allowed[0]) if not allowed.is_empty() else ""
+
+
+static func answered(key: String) -> bool:
+	var flags: Variant = _story().get("flags")
+	return flags is Dictionary and (_choices.get(key, []) as Array).has((flags as Dictionary).get(key))
+
+
+static func set_flag(key: String, value: String) -> bool:
+	_load()
+	var save := _autoload("Save")
+	if save == null or not (_choices.get(key, []) as Array).has(value):
+		return false
+	var before: Dictionary = save.profile.duplicate(true)
+	var story := _story()
+	var flags: Dictionary = story["flags"] if story.get("flags") is Dictionary else {}
+	flags[key] = value
+	story["flags"] = flags
+	save.profile["story"] = story
+	if save.commit():
+		return true
+	save.profile = before
+	return false
+
+
+# ---------------------------------------------------------------- loading
 static func _load() -> Array:
 	if not _cache.is_empty():
 		return _cache
+	var books: Array = []
+	for file: String in DirAccess.get_files_at(DIR):
+		if not file.begins_with("chapter") or file.get_extension() != "json":
+			continue
+		var data: Variant = Files.parse(Files.read_text(DIR + "/" + file))
+		if data is Dictionary and (data as Dictionary).get("missions") is Array:
+			books.append(data)
+		else:
+			push_error("Story chapter is missing or damaged: " + file)
+	books.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return int(a.get("order", 0)) < int(b.get("order", 0)))
 	var out: Array = []
 	var seen := {}
-	for path: String in CHAPTERS:
-		var chapter: Variant = Files.parse(Files.read_text(path))
-		var rows: Variant = (chapter as Dictionary).get("missions") if chapter is Dictionary else null
-		if not rows is Array:
-			push_error("Story chapter is missing or damaged: " + path)
-			continue
-		for row: Variant in rows:
-			var id: Variant = (row as Dictionary).get("id") if row is Dictionary else null
-			if not id is String or id == "" or seen.has(id):
-				push_error("Story mission has a missing or repeated id: " + path)
-				continue
-			seen[id] = true
-			out.append(row)
+	_chapters = []
+	_choices = {}
+	for i in books.size():
+		var book: Dictionary = books[i]
+		var rows := _missions_of(book["missions"], seen, str(book.get("title", "")))
+		for m: Dictionary in rows:
+			m["chapter"] = i + 1
+		out.append_array(rows)
+		var info: Dictionary = book.duplicate(true)
+		info.erase("missions")
+		info["count"] = rows.size()
+		_chapters.append(info)
+	var hub: Variant = Files.parse(Files.read_text(EXTRAS))
+	_extras = _missions_of((hub as Dictionary).get("challenges", []), seen, "dojo challenges") if hub is Dictionary else []
 	_cache = out
 	return _cache
+
+
+static func _missions_of(rows: Array, seen: Dictionary, where: String) -> Array:
+	var out: Array = []
+	for row: Variant in rows:
+		var id: Variant = (row as Dictionary).get("id") if row is Dictionary else null
+		if not id is String or id == "" or seen.has(id):
+			push_error("Story mission has a missing or repeated id: " + where)
+			continue
+		seen[id] = true
+		out.append(row)
+		var choice: Variant = row.get("choice")
+		if choice is Dictionary:
+			var values: Array = []
+			for option: Dictionary in choice["options"]:
+				values.append(str(option["value"]))
+			_choices[str(choice["flag"])] = values
+	return out
+
+
+static func _find(id: String) -> Dictionary:
+	for m: Dictionary in _load():
+		if m["id"] == id:
+			return m
+	for m: Dictionary in _extras:
+		if m["id"] == id:
+			return m
+	return {}
 
 
 ## A copy of the saved story section, with any keys other story features keep there.

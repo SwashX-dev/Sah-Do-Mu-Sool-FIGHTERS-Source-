@@ -265,8 +265,8 @@ func _expansion_migration() -> void:
 	var original := _envelope(legacy)
 	scribble(path, original)
 	var s := boot(at)
-	t.check(s.load_status == "ok" and s.profile["schema"] == 3 and s.profile["revision"] == 72, "schema 2 upgrades to schema 3 exactly once")
-	t.check(Files.read_text(path + SaveScript.MIGRATION_BACKUP) == original, "migration preserves the exact pre-1.1.1 envelope before replacing it")
+	t.check(s.load_status == "ok" and s.profile["schema"] == SaveScript.SCHEMA and s.profile["revision"] == 72, "schema 2 upgrades to the current schema exactly once")
+	t.check(Files.read_text(path + SaveScript.MIGRATION_BACKUP) == original, "migration preserves the exact old envelope before replacing it")
 	for key: String in ["username", "coins", "inventory", "equipped", "first_crate_opened", "crates_opened", "daily_win_date", "last_crate",
 		"gear", "loadouts", "owned_items", "tokens", "pity", "favorites", "tutorial", "lounge", "rules", "shop_sequence", "shop_transactions", "future_account"]:
 		t.check(s.profile[key] == legacy[key], "migration retains " + key)

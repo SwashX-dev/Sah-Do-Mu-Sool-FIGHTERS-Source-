@@ -15,126 +15,25 @@ const CRATES := "res://Data/crates.json"
 const TICKS := 60
 ## Complete fallback matches the published standard table.
 const FALLBACK_TABLE: Array[Dictionary] = [
-  {
-    "id": "shattered",
-    "name": "Shattered",
-    "order": 0,
-    "multiplier": 0.65,
-    "chance": 0.5,
-    "color": "#85898e",
-    "color2": "#42474f",
-    "animated": false
-  },
-  {
-    "id": "cursed",
-    "name": "Cursed",
-    "order": 1,
-    "multiplier": 0.75,
-    "chance": 1.5,
-    "color": "#8c1c22",
-    "color2": "#3d0a0e",
-    "animated": false
-  },
-  {
-    "id": "weakened",
-    "name": "Weakened",
-    "order": 2,
-    "multiplier": 0.85,
-    "chance": 3,
-    "color": "#5b6068",
-    "color2": "#33363b",
-    "animated": false
-  },
-  {
-    "id": "worn",
-    "name": "Worn",
-    "order": 3,
-    "multiplier": 0.95,
-    "chance": 5,
-    "color": "#9a7960",
-    "color2": "#544337",
-    "animated": false
-  },
-  {
-    "id": "standard",
-    "name": "Standard",
-    "order": 4,
-    "multiplier": 1,
-    "chance": 30,
-    "color": "#f2f2f2",
-    "color2": "#b9bcc2",
-    "animated": false
-  },
-  {
-    "id": "uncommon",
-    "name": "Uncommon",
-    "order": 5,
-    "multiplier": 1.05,
-    "chance": 25,
-    "color": "#3fbf5f",
-    "color2": "#1f7a3a",
-    "animated": false
-  },
-  {
-    "id": "rare",
-    "name": "Rare",
-    "order": 6,
-    "multiplier": 1.1,
-    "chance": 18,
-    "color": "#3d8bff",
-    "color2": "#1c4fae",
-    "animated": false
-  },
-  {
-    "id": "epic",
-    "name": "Epic",
-    "order": 7,
-    "multiplier": 1.15,
-    "chance": 10,
-    "color": "#a653ff",
-    "color2": "#5f22a8",
-    "animated": false
-  },
-  {
-    "id": "legendary",
-    "name": "Legendary",
-    "order": 8,
-    "multiplier": 1.25,
-    "chance": 5,
-    "color": "#ffbe2e",
-    "color2": "#b87400",
-    "animated": false
-  },
-  {
-    "id": "mythical",
-    "name": "Mythical",
-    "order": 9,
-    "multiplier": 1.35,
-    "chance": 1.5,
-    "color": "#ff3b2f",
-    "color2": "#ffc837",
-    "animated": true
-  },
-  {
-    "id": "celestial",
-    "name": "Celestial",
-    "order": 10,
-    "multiplier": 1.4,
-    "chance": 0.4,
-    "color": "#e9ffff",
-    "color2": "#45d9f4",
-    "animated": true
-  },
-  {
-    "id": "transcendent",
-    "name": "Transcendent",
-    "order": 11,
-    "multiplier": 1.45,
-    "chance": 0.1,
-    "color": "#ffd267",
-    "color2": "#b586ff",
-    "animated": true
-  }
+	{"id": "shattered", "name": "Shattered", "order": 0, "multiplier": 0.65, "chance": 0.5, "color": "#85898e", "color2": "#42474f", "animated": false},
+	{"id": "cursed", "name": "Cursed", "order": 1, "multiplier": 0.75, "chance": 1.5, "color": "#8c1c22", "color2": "#3d0a0e", "animated": false},
+	{"id": "weakened", "name": "Weakened", "order": 2, "multiplier": 0.85, "chance": 3, "color": "#5b6068", "color2": "#33363b", "animated": false},
+	{"id": "worn", "name": "Worn", "order": 3, "multiplier": 0.95, "chance": 5, "color": "#9a7960", "color2": "#544337", "animated": false},
+	{"id": "standard", "name": "Standard", "order": 4, "multiplier": 1, "chance": 16.5, "color": "#f2f2f2", "color2": "#b9bcc2", "animated": false},
+	{"id": "refined", "name": "Refined", "order": 5, "multiplier": 1.025, "chance": 13.5, "color": "#c3ccd6", "color2": "#7e8a99", "animated": false},
+	{"id": "uncommon", "name": "Uncommon", "order": 6, "multiplier": 1.05, "chance": 13, "color": "#3fbf5f", "color2": "#1f7a3a", "animated": false},
+	{"id": "enhanced", "name": "Enhanced", "order": 7, "multiplier": 1.075, "chance": 12, "color": "#7fe8bf", "color2": "#2c9c78", "animated": false},
+	{"id": "rare", "name": "Rare", "order": 8, "multiplier": 1.1, "chance": 10, "color": "#3d8bff", "color2": "#1c4fae", "animated": false},
+	{"id": "elite", "name": "Elite", "order": 9, "multiplier": 1.125, "chance": 8, "color": "#2f5fe0", "color2": "#10277a", "animated": false},
+	{"id": "epic", "name": "Epic", "order": 10, "multiplier": 1.15, "chance": 5.5, "color": "#a653ff", "color2": "#5f22a8", "animated": false},
+	{"id": "exalted", "name": "Exalted", "order": 11, "multiplier": 1.2, "chance": 4.5, "color": "#b765ff", "color2": "#ffcf5a", "animated": false},
+	{"id": "legendary", "name": "Legendary", "order": 12, "multiplier": 1.25, "chance": 3, "color": "#ffbe2e", "color2": "#b87400", "animated": false},
+	{"id": "ascendant", "name": "Ascendant", "order": 13, "multiplier": 1.3, "chance": 2, "color": "#ff8a2a", "color2": "#ffd45e", "animated": false},
+	{"id": "mythical", "name": "Mythical", "order": 14, "multiplier": 1.35, "chance": 0.9, "color": "#ff3b2f", "color2": "#ffc837", "animated": true},
+	{"id": "divine", "name": "Divine", "order": 15, "multiplier": 1.375, "chance": 0.6, "color": "#fff8e6", "color2": "#ffcf5a", "animated": true},
+	{"id": "celestial", "name": "Celestial", "order": 16, "multiplier": 1.4, "chance": 0.25, "color": "#e9ffff", "color2": "#45d9f4", "animated": true},
+	{"id": "ethereal", "name": "Ethereal", "order": 17, "multiplier": 1.425, "chance": 0.15, "color": "#b9dcff", "color2": "#cdbcff", "animated": true},
+	{"id": "transcendent", "name": "Transcendent", "order": 18, "multiplier": 1.45, "chance": 0.1, "color": "#ffd267", "color2": "#b586ff", "animated": true},
 ]
 
 ## Tests can set another Save instance. Null means the autoload.
@@ -144,6 +43,9 @@ var today_override := ""
 
 var _config: Dictionary = {}
 var _table: Array[Dictionary] = []
+## The Grandmaster row. It is not an ordinary tier, so it is never part of _table.
+var _grandmaster: Dictionary = {}
+var _ranks: Dictionary = {}
 var _crate_config: Dictionary = {}
 var _catalog: Dictionary = {}
 var _busy := false
@@ -158,6 +60,13 @@ func _init() -> void:
 	if parsed is Dictionary:
 		_config = parsed
 	_table = _load_table()
+	var rarities: Variant = Files.parse(Files.read_text(RARITIES))
+	if rarities is Dictionary and rarities.get("grandmaster") is Dictionary:
+		_grandmaster = rarities["grandmaster"]
+	for i: int in _table.size():
+		_ranks[str(_table[i]["id"])] = i
+	if str(_grandmaster.get("id", "")) != "":
+		_ranks[str(_grandmaster["id"])] = _table.size()
 	var crates: Variant = Files.parse(Files.read_text(CRATES))
 	if crates is Dictionary:
 		_crate_config = crates
@@ -318,12 +227,16 @@ func pity_status() -> Dictionary:
 
 func duplicate_refund(rarity_id: String, crate_id: String = "standard") -> int:
 	var rates: Dictionary = _crate_config.get("duplicate_percent", {})
+	var percent := int(rates.get(rarity_id, 10))
+	if rarity_id == str(_exclusive().get("rarity", "")):
+		percent = int(_exclusive().get("duplicate_percent", 10))
 	var price := crate_price(crate_id)
-	return clampi(price * clampi(int(rates.get(rarity_id, 10)), 0, 85) / 100, 0, maxi(0, price - 1))
+	return clampi(price * clampi(percent, 0, 85) / 100, 0, maxi(0, price - 1))
 
 
 ## A read-only quote is also the transaction intent. Repeat its id to replay, never to buy twice.
 ## Integer tickets define the exact probability. basis_points is an apportioned 2dp display only.
+## Both tables end with an "exclusive" row in crates that can hold Master George. It is one and the same outcome.
 func crate_quote(crate_id: String = "standard", options: Dictionary = {}) -> Dictionary:
 	if save == null or not _catalog.has(crate_id):
 		return {"ok": false, "error": "content"}
@@ -379,11 +292,19 @@ func crate_quote(crate_id: String = "standard", options: Dictionary = {}) -> Dic
 	rarities = _normalise(rarities)
 	if characters.is_empty() or rarities.is_empty():
 		return {"ok": false, "error": "content"}
+	var exclusive := {}
+	if crate.get("exclusive", false) == true:
+		# Added after the tokens and guarantees, so none of them can change this chance.
+		var rule := _exclusive()
+		characters = _with_exclusive(characters, {"id": rule["character"], "swat": false}, false)
+		rarities = _with_exclusive(rarities, _grandmaster, true)
+		exclusive = {"character": rule["character"], "rarity": rule["rarity"],
+			"chance": rarities.back()["chance"], "fraction": rarities.back()["fraction"]}
 	for row: Dictionary in rarities:
 		row["refund"] = duplicate_refund(str(row["id"]), crate_id)
 	return {"ok": true, "crate": crate.duplicate(true), "characters": characters, "rarities": rarities,
 		"price": crate_price(crate_id), "balance": coins(), "first": is_first_crate(), "pity": pity,
-		"minimum": str(rarities.front()["id"]), "token_effects": effects,
+		"minimum": str(rarities.front()["id"]), "token_effects": effects, "exclusive": exclusive,
 		"transaction_id": "crate:%d" % (int(save.profile.get("crates_opened", 0)) + 1)}
 
 
@@ -435,6 +356,11 @@ func open_crate(crate_id: String = "standard", options: Dictionary = {}, transac
 	var before: Dictionary = save.profile.duplicate(true)
 	var result := _roll(quote["characters"], quote["rarities"])
 	var is_new := save.grant(result["char"], result["rarity"])
+	if not save.owns(result["char"], result["rarity"]):
+		# Never turn a reward the profile cannot hold into a duplicate refund.
+		save.profile = before
+		_busy = false
+		return {"ok": false, "error": "content"}
 	var refund := 0 if is_new else duplicate_refund(result["rarity"], crate_id)
 	result.merge({"duplicate": not is_new, "refund": refund, "price": quote["price"],
 		"crate_id": crate_id, "transaction_id": quote["transaction_id"],
@@ -502,6 +428,10 @@ func _base_characters(crate: Dictionary) -> Array[Dictionary]:
 		if content != null and not installed.has(str(row["id"])):
 			return []
 		rows.append(row.duplicate(true))
+	if crate.get("exclusive", false) == true:
+		var rule := _exclusive()
+		if rule.is_empty() or (content != null and not installed.has(str(rule["character"]))):
+			return []
 	return _normalise(rows)
 
 
@@ -517,6 +447,41 @@ func _base_rarities(crate: Dictionary) -> Array[Dictionary]:
 	return _normalise(rows)
 
 
+## Master George and Grandmaster exist only together. Empty when the data does not describe them completely.
+func _exclusive() -> Dictionary:
+	var rule: Dictionary = _crate_config.get("exclusive", {})
+	var tickets := int(rule.get("tickets", 0))
+	if tickets <= 0 or int(rule.get("out_of", 0)) <= tickets or str(rule.get("character", "")) == "" \
+			or _grandmaster.is_empty() or str(rule.get("rarity", "")) != str(_grandmaster.get("id", "")):
+		return {}
+	return rule
+
+
+## Adds the exclusive outcome at exactly tickets / out_of of all openings.
+## Rarities: the lowest eligible tier gives up that share, so every better tier keeps its exact chance.
+## Fighters: all of them give it up in proportion.
+func _with_exclusive(rows: Array[Dictionary], entry: Dictionary, from_lowest: bool) -> Array[Dictionary]:
+	var rule := _exclusive()
+	var tickets := int(rule["tickets"])
+	var out_of := int(rule["out_of"])
+	var total := int(rows.front()["total_weight"])
+	var share := total * tickets
+	var common := share
+	for row: Dictionary in rows:
+		row["weight"] = int(row["weight"]) * (out_of if from_lowest else out_of - tickets)
+		if from_lowest and share > 0 and int(row["weight"]) > share:
+			row["weight"] = int(row["weight"]) - share
+			share = 0
+		common = _gcd(common, int(row["weight"]))
+	var added := entry.duplicate(true)
+	added["exclusive"] = true
+	added["weight"] = total * tickets
+	rows.append(added)
+	for row: Dictionary in rows:
+		row["weight"] = int(row["weight"]) / common
+	return _normalise(rows)
+
+
 func _update_pity(rarity: String, base: Array[Dictionary]) -> void:
 	var status := pity_status()
 	var next := {"rare": status["rare"], "epic": status["epic"]}
@@ -526,11 +491,9 @@ func _update_pity(rarity: String, base: Array[Dictionary]) -> void:
 	save.profile["pity"] = next
 
 
+## The exclusive rarity counts as better than every ordinary tier.
 func _tier(id: String) -> int:
-	for i: int in _table.size():
-		if str(_table[i]["id"]) == id:
-			return i
-	return -1
+	return int(_ranks.get(id, -1))
 
 
 func _contains_tier(rows: Array[Dictionary], tier: int) -> bool:
@@ -554,22 +517,28 @@ static func _typed_rows(rows: Array) -> Array[Dictionary]:
 	return out
 
 
+## The rarity comes first: Grandmaster is always Master George. Any other rarity is shared by all ordinary fighters.
 func _roll(characters: Array[Dictionary], rarities: Array[Dictionary]) -> Dictionary:
-	var fighter := _roll_id(characters)
 	var rarity := _roll_id(rarities)
-	return {"char": fighter, "rarity": rarity}
+	if rarity == str(_grandmaster.get("id", "")):
+		return {"char": str(_exclusive()["character"]), "rarity": rarity}
+	return {"char": _roll_id(characters, true), "rarity": rarity}
 
 
-func _roll_id(table: Array[Dictionary]) -> String:
-	var total := 0
-	for row: Dictionary in table:
-		total += int(row["weight"])
+func _roll_id(table: Array[Dictionary], ordinary_only: bool = false) -> String:
+	# The exclusive row is always last.
+	var count := table.size()
+	if ordinary_only and table.back().get("exclusive", false) == true:
+		count -= 1
+	var total := int(table.front()["total_weight"])
+	if count < table.size():
+		total -= int(table.back()["weight"])
 	var pick := _random_below(total)
-	for row: Dictionary in table:
-		pick -= int(row["weight"])
+	for i: int in count:
+		pick -= int(table[i]["weight"])
 		if pick < 0:
-			return str(row["id"])
-	return str(table.back()["id"])
+			return str(table[i]["id"])
+	return str(table[count - 1]["id"])
 
 
 ## An even secure random number from 0 to n - 1.

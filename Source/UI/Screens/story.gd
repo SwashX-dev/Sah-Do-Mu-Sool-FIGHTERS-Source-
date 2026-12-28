@@ -4,20 +4,20 @@ extends "res://UI/widgets/screen.gd"
 const StoryProgress := preload("res://Scripts/story/story_progress.gd")
 const Stars := preload("res://UI/widgets/stars.gd")
 const Cycler := preload("res://UI/widgets/cycler.gd")
-const CHAPTER_TITLES := ["The New Student", "The Rivalry", "The Dojo Championship"]
+const Custom := preload("res://Scripts/story/custom_fighter.gd")
+const Setup := preload("res://Scripts/story/story_setup.gd")
 const MISSION_TYPES := {
-	"duel": "Duel", "hits": "Strike drill", "damage": "Damage target", "survive": "Survival",
-	"combo": "Combo drill", "recovery": "Recovery", "weapon": "Weapon training",
-	"team": "Team battle", "ffa": "Free-for-all", "protect": "Protect your partner",
-	"gauntlet": "Gauntlet"
+	"duel": "Duel", "sudden": "One-fall match", "hits": "Strike drill", "damage": "Damage target", "survive": "Survival",
+	"combo": "Combo drill", "recovery": "Recovery", "weapon": "Weapons match", "unarmed": "Unarmed match", "armed": "Weapon training",
+	"team": "Team battle", "ffa": "Free-for-all", "protect": "Protect your partner", "gauntlet": "Gauntlet",
+	"traverse": "Agility course", "counter": "Counter drill", "aerial": "Aerial drill", "precision": "Precision drill",
+	"launch": "Knockback trial", "technique": "Technique lesson", "evaluation": "Final evaluation"
 }
-const LEVELS := [
-	["easy", "Casual"], ["normal", "Normal"], ["hard", "Advanced"],
-	["expert", "Instructor"], ["nightmare", "Grandmaster"]
-]
 
 static var _level := "normal"
+static var _offered := false ## the fighter creator is suggested once per session
 var _chapters: Array[Array] = []
+var _books: Array = []
 var _tabs: Array[Button] = []
 var _rows: Array[Button] = []
 var _chapter := 0
@@ -51,7 +51,10 @@ var _lines: Array = []
 var _portrait := ""
 var _scenery: Array[Texture2D] = []
 var _arena_id := ""
-var _instructors: Dictionary = {}
+var _epilogue := false
+var _answered := false
+var _choice_box: VBoxContainer
+var _skip: Button
 
 
 func _ready() -> void:
@@ -59,20 +62,16 @@ func _ready() -> void:
 
 
 func enter(args: Dictionary) -> void:
-	AudioDirector.play_music(&"menu")
-	_instructors = Content.read_json("res://Data/Story/instructors.json")
 	_next = StoryProgress.next_id()
 	var target := str(args.get("id", _next))
 	var missions := StoryProgress.missions()
-	var groups := {}
+	_books = StoryProgress.chapters()
+	for i in _books.size():
+		_chapters.append([])
 	var cleared := 0
 	var earned := 0
 	for m: Dictionary in missions:
-		var key := str(m.id).get_slice("m", 0)
-		if not groups.has(key):
-			groups[key] = _chapters.size()
-			_chapters.append([])
-		_chapters[groups[key]].append(m)
+		_chapters[int(m.chapter) - 1].append(m)
 		var score := StoryProgress.stars(m.id)
 		cleared += int(score > 0)
 		earned += score
@@ -95,8 +94,7 @@ func enter(args: Dictionary) -> void:
 		var count := 0
 		for m: Dictionary in group:
 			count += int(StoryProgress.stars(m.id) > 0)
-		var label_text: String = CHAPTER_TITLES[i] if i < CHAPTER_TITLES.size() else "Chapter %d" % (i + 1)
-		var chapter_title := str(group[0].get("chapter_title", label_text))
+		var chapter_title := str(_books[i].title)
 		var tab := _choice("%02d    %s" % [i + 1, chapter_title.to_upper()], 26, 18, 182)
 		tab.name = "Chapter%d" % (i + 1)
 		tab.custom_minimum_size.y = 70
@@ -123,6 +121,8 @@ func enter(args: Dictionary) -> void:
 	_build_conversation()
 	if not _find_mission(target) and not _find_mission(_next):
 		_open_chapter(0, 0, false)
+	if args.get("after") == true and not _mission.is_empty():
+		_begin_epilogue()
 
 
 func _browser_prompts() -> void:
@@ -188,6 +188,10 @@ func _find_mission(id: String) -> bool:
 func _open_chapter(index: int, row: int = -1, focus: bool = true) -> void:
 	_chapter = index
 	_selected = -1
+	if AudioDirector.has_method(&"play_chapter_music"):
+		AudioDirector.call(&"play_chapter_music", index + 1)
+	else:
+		AudioDirector.play_music(&"menu")
 	for i in _tabs.size():
 		_paint_choice(_tabs[i], i == index)
 		_tabs[i].focus_neighbor_bottom = NodePath()
@@ -262,7 +266,7 @@ func _select(index: int) -> void:
 		_paint_choice(_rows[_selected], false)
 	_selected = index
 	_paint_choice(_rows[index], true)
-	_mission = _chapters[_chapter][index]
+	_mission = StoryProgress.resolved(_chapters[_chapter][index])
 	var available := StoryProgress.unlocked(_mission.id)
 	var score := StoryProgress.stars(_mission.id)
 	var arena := str(_mission.get("arena", "dojo"))
@@ -272,14 +276,18 @@ func _select(index: int) -> void:
 		var id := str(opponent)
 		if _portrait.is_empty():
 			_portrait = id
-		var fighter: Dictionary = _instructors.get(id, Content.character(id))
+		var fighter: Dictionary = Content.character(id)
 		opponents.append(str(fighter.get("name", id.capitalize())))
 	_title.text = str(_mission.title).to_upper()
 	var kind := str(MISSION_TYPES.get(_mission.kind, str(_mission.kind).capitalize()))
 	if index == _rows.size() - 1:
 		kind = "Chapter trial"
+	elif _mission.get("boss") == true:
+		kind = "Boss match"
 	_kind.text = "MISSION %02d    /    %s" % [index + 1, kind.to_upper()]
 	_venue.text = str(Content.arena(arena).get("name", arena.capitalize()))
+	if str(_mission.ally) != "" and Setup.ALLY_KINDS.has(_mission.kind):
+		_venue.text += "    /    with " + str(Content.character(_mission.ally).get("name", ""))
 	if not opponents.is_empty():
 		_venue.text += "    /    " + ", ".join(opponents)
 	_objective.text = str(_mission.objective)
@@ -287,6 +295,11 @@ func _select(index: int) -> void:
 	var reward: Variant = _mission.get("reward", 0)
 	var coins := int(reward.get("coins", 0)) if reward is Dictionary else int(reward)
 	_reward.text = "%d coins  /  %s" % [coins, "Claimed" if score > 0 else "First clear"]
+	if index == _rows.size() - 1:
+		var badge: Dictionary = _books[_chapter].badge
+		_reward.text += "  /  Badge: %s" % badge.name
+		if int(_mission.get("secret_falls", 0)) > 0:
+			_reward.text += "  /  " + ("You beat the master" if StoryProgress.beat_the_master() else "Secret: beat him outright")
 	_read.visible = score > 0 and not _mission.get("dialogue", []).is_empty()
 	_play.disabled = not available
 	_play.text = "Replay Mission" if score > 0 else "Start Mission"
@@ -312,9 +325,9 @@ func _unhandled_input(event: InputEvent) -> void:
 	if App.is_blocked() or event.is_echo() or _browser == null:
 		return
 	if not _browser.visible:
-		if event.is_action_pressed(&"menu_alt"):
+		if event.is_action_pressed(&"menu_alt") and _skip.visible:
 			get_viewport().set_input_as_handled()
-			_launch()
+			_leave_lines()
 		return
 	if event.is_action_pressed(&"menu_tab_prev") or event.is_action_pressed(&"menu_tab_next"):
 		_step_chapter(-1 if event.is_action_pressed(&"menu_tab_prev") else 1)
@@ -325,7 +338,7 @@ func first_focus() -> Control:
 	if _rows.is_empty():
 		return _heading.get_child(-1) as Control
 	if _conversation.visible:
-		return _advance
+		return _choice_box.get_child(0) as Control if _choice_box.visible else _advance
 	return _rows[_selected]
 
 
@@ -356,7 +369,7 @@ func _build_brief(columns: HBoxContainer) -> void:
 	_objective = _brief_line(notes, "OBJECTIVE", T.PAPER)
 	_bonus = _brief_line(notes, "OPTIONAL", T.PAPER_DIM)
 	_reward = _brief_line(notes, "REWARD", T.GOLD)
-	_difficulty = Cycler.make("Difficulty", LEVELS, _level, func(value: Variant) -> void: _level = str(value))
+	_difficulty = Cycler.make("Difficulty", Setup.LEVELS.map(func(id: String) -> Array: return [id, Setup.LEVEL_NAMES[id]]), _level, func(value: Variant) -> void: _level = str(value))
 	detail.add_child(_difficulty)
 	var actions := T.hbox(14)
 	detail.add_child(actions)
@@ -406,21 +419,7 @@ func _draw_bust(canvas: Control, id: String, rect: Rect2) -> bool:
 	if portrait:
 		canvas.draw_texture_rect(portrait, rect, false)
 		return true
-	# Guest instructors use the silhouette of their configured sparring body.
-	var guest: Dictionary = _instructors.get(id, {})
-	if guest.is_empty():
-		return false
-	portrait = T.portrait(str(guest.base))
-	if portrait == null:
-		return false
-	var colors: Dictionary = guest.get("theme", {})
-	var accent := Color.from_string(str(colors.get("accent", "")), T.PAPER)
-	var ink := Color.from_string(str(colors.get("primary", "")), T.RED_DEEP)
-	var rim := rect
-	rim.position.x -= maxf(2, rect.size.x * 0.008)
-	canvas.draw_texture_rect(portrait, rim, false, accent)
-	canvas.draw_texture_rect(portrait, rect, false, ink.lerp(T.INK, 0.45))
-	return true
+	return false
 
 
 func _load_scenery(arena: String) -> void:
@@ -481,7 +480,7 @@ func _draw_art(canvas: Control, dialogue: bool) -> void:
 
 func _speaker_id(speaker: String) -> String:
 	if speaker.to_lower() == "you":
-		return str(load("res://Scripts/story/custom_fighter.gd").active().get("base", "kaden"))
+		return str(Custom.active().get("base", "kaden"))
 	for id in Content.character_ids():
 		if speaker.nocasecmp_to(id) == 0 or speaker.nocasecmp_to(str(Content.character(id).get("name", ""))) == 0:
 			return id
@@ -512,13 +511,17 @@ func _build_conversation() -> void:
 	_speech = _wrapped(&"body")
 	_speech.add_theme_font_size_override(&"font_size", T.scaled(32))
 	caption.add_child(_speech)
+	_choice_box = T.vbox(12)
+	_choice_box.hide()
+	caption.add_child(_choice_box)
 	var actions := T.hbox(20)
 	_conversation.add_child(actions)
 	actions.add_child(Btn.make("Mission List", &"ghost", App.back))
 	actions.add_child(T.grow())
 	_previous = Btn.make("Previous", &"secondary", _show_previous)
 	actions.add_child(_previous)
-	actions.add_child(Btn.make("Skip to Match", &"secondary", _launch))
+	_skip = Btn.make("Skip to Match", &"secondary", _leave_lines)
+	actions.add_child(_skip)
 	_advance = Btn.make("Next", &"primary", _show_next)
 	_advance.custom_minimum_size.x = 300
 	actions.add_child(_advance)
@@ -539,30 +542,89 @@ func _start() -> void:
 func _begin_conversation() -> void:
 	if not StoryProgress.unlocked(_mission.id):
 		return
-	_lines = _mission.get("dialogue", [])
+	_epilogue = false
+	_open_lines(_mission.get("dialogue", []))
+
+
+## What happens after the match, including any choice the mission offers.
+func _begin_epilogue() -> void:
+	_epilogue = true
+	_open_lines(_mission.get("after", []))
+
+
+func _open_lines(lines: Array) -> void:
+	_lines = lines
 	if _lines.is_empty():
-		_launch()
+		_leave_lines()
 		return
 	_heading.hide()
 	_browser.hide()
 	_conversation.show()
-	footer([[&"ui_accept", "Select"], [&"menu_alt", "Skip to match", _launch], [&"ui_cancel", "Mission list", App.back]])
+	_choice_box.hide()
+	_speech.show()
 	_line = 0
 	_show_line()
 	_advance.grab_focus()
 
 
+## The question still open in this conversation. It is asked after the last line and may be changed on a replay.
+func _question() -> Dictionary:
+	var choice: Dictionary = _mission.get("choice", {})
+	var here := str(choice.get("when", "")) == ("after" if _epilogue else "before")
+	return choice if here and not _answered else {}
+
+
 func _show_line() -> void:
 	var entry: Dictionary = _lines[_line]
+	var last := _line == _lines.size() - 1
+	var asks := not _question().is_empty()
 	_speaker.text = str(entry.speaker).to_upper()
 	_speech.text = str(entry.text)
 	_counter.text = "%s    /    %02d OF %02d" % [str(_mission.title).to_upper(), _line + 1, _lines.size()]
 	_previous.disabled = _line == 0
-	_advance.text = "Start Mission" if _line == _lines.size() - 1 else "Next"
+	_advance.show()
+	_advance.text = "Next"
+	if last and not asks:
+		_advance.text = "Continue" if _epilogue else "Start Mission"
+	# A choice cannot be skipped by accident.
+	_skip.visible = not asks
+	_skip.text = "Skip" if _epilogue else "Skip to Match"
+	var keys: Array = [[&"ui_accept", "Select"]]
+	if _skip.visible:
+		keys.append([&"menu_alt", _skip.text, _leave_lines])
+	keys.append([&"ui_cancel", "Mission list", App.back])
+	footer(keys)
 	_scene.queue_redraw()
 	if not T.reduced_motion():
 		_speech.modulate.a = 0.35
 		create_tween().tween_property(_speech, "modulate:a", 1.0, T.FAST)
+
+
+func _ask(choice: Dictionary) -> void:
+	_speaker.text = str(choice.ask).to_upper()
+	_speech.hide()
+	_advance.hide()
+	_previous.disabled = true
+	for old in _choice_box.get_children():
+		_choice_box.remove_child(old)
+		old.queue_free()
+	var picked := StoryProgress.flag(str(choice.flag)) if StoryProgress.answered(str(choice.flag)) else ""
+	for option: Dictionary in choice.options:
+		var b := Btn.make(str(option.label), &"primary" if option.value == picked else &"secondary", _answer.bind(choice, option))
+		b.name = "Choice_" + str(option.value)
+		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		_choice_box.add_child(b)
+	_choice_box.show()
+	(_choice_box.get_child(0) as Control).grab_focus()
+
+
+func _answer(choice: Dictionary, option: Dictionary) -> void:
+	if not StoryProgress.set_flag(str(choice.flag), str(option.value)):
+		App.toast("Your choice was not saved. Try again.", &"error")
+		return
+	_mission = StoryProgress.resolved(_chapters[_chapter][_selected])
+	_answered = true
+	_open_lines(option.reply)
 
 
 func _show_previous() -> void:
@@ -573,21 +635,45 @@ func _show_previous() -> void:
 
 
 func _show_next() -> void:
-	if _line + 1 >= _lines.size():
+	if _line + 1 < _lines.size():
+		_line += 1
+		_show_line()
+		return
+	var choice := _question()
+	if choice.is_empty():
+		_leave_lines()
+	else:
+		_ask(choice)
+
+
+## End of a conversation: into the match, or back to the list with the next mission ready.
+func _leave_lines() -> void:
+	if not _epilogue:
 		_launch()
 		return
-	_line += 1
-	_show_line()
+	var done := _chapter
+	_close_conversation()
+	if _selected == _rows.size() - 1 and StoryProgress.chapter_cleared(done + 1):
+		App.toast("Chapter complete. Badge earned: %s" % _books[done].badge.name, &"reward")
+	if not _find_mission(StoryProgress.next_id()):
+		_select(_selected)
+	_play.grab_focus()
 
 
-func handle_back() -> bool:
-	if _conversation == null or not _conversation.visible:
-		return false
+func _close_conversation() -> void:
+	_answered = false
+	_choice_box.hide()
 	_conversation.hide()
 	_heading.show()
 	_browser.show()
 	_browser_prompts()
 	_reveal_selection.call_deferred()
+
+
+func handle_back() -> bool:
+	if _conversation == null or not _conversation.visible:
+		return false
+	_close_conversation()
 	_play.grab_focus()
 	AudioDirector.play_ui(&"back")
 	return true
@@ -596,4 +682,10 @@ func handle_back() -> bool:
 func _launch() -> void:
 	if App.is_blocked() or not StoryProgress.unlocked(_mission.id):
 		return
+	# The custom fighter is the protagonist, so offer the creator before the first match without one.
+	if not _offered and Custom.active().is_empty():
+		_offered = true
+		if await App.confirm("Create your student", "Your own fighter is the main character of this story. You can change their look and build at any time without losing progress.", "Create fighter", "Use a loaner uniform"):
+			App.goto(&"creator")
+			return
 	App.goto(&"story_match", {"mission": _mission, "difficulty": _level, "hero": _speaker_id("You")})

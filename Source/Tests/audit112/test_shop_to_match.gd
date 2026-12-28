@@ -22,8 +22,8 @@ func _initialize() -> void:
 
 func run() -> void:
 	await process_frame
-	if not Files.is_temporary() or not str(ProjectSettings.get_setting("application/config/custom_user_dir_name", "")).begins_with("SDMS_QA_111_"):
-		checks.check(false, "Requires a qa111.py isolated project")
+	if not Files.is_temporary():
+		checks.check(false, "Requires isolated game data")
 		checks.finish(self)
 		return
 	var save := Profile.new()
@@ -42,7 +42,9 @@ func run() -> void:
 			if row.price == 0:
 				continue
 			var tx := shop.new_transaction_id()
-			var buyer := "kyle" if not row.has("eligible") else str(row.eligible[0])
+			var buyer := "kyle" if row.id in ["bamboo_staff", "classic"] else "isaiah"
+			if not row.get("eligible", []).is_empty():
+				buyer = str(row.eligible[0])
 			var bought := shop.purchase(category.id, row.id, tx, buyer)
 			var replay := shop.purchase(category.id, row.id, tx, buyer)
 			cost += int(row.price)
@@ -84,8 +86,16 @@ func check_outfits(shop: Shop, who: String) -> void:
 	for row: Dictionary in shop.items("outfit"):
 		if not shop.eligible("outfit", row.id, who):
 			continue
+		if row.get("mastery", 0) > 0:
+			checks.check(not shop.owns("outfit", row.id, who), "Purchases never grant mastery for " + who)
+			continue
 		checks.check(shop.owns("outfit", row.id, who), who + " owns " + row.id)
 		if row.id == Outfit.normalized_id(who, {}):
+			continue
+		if Outfit.FABRICS.has(row.id):
+			var preview := Outfit.apply(who, {"outfit": row.id}, bank.anims.idle[0])
+			checks.check(preview.get("outfit_id") == row.id and not preview.get("fabric", []).is_empty(),
+				"Fabric and base cut applied for %s/%s" % [who, row.id])
 			continue
 		var files: Dictionary = Outfit.manifest(who).get("outfits", {}).get(row.id, {})
 		for source: String in sources:

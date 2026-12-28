@@ -15,16 +15,21 @@ enum Pick { JOIN, BROWSE, VARIANT, READY }
 enum Step { FIGHTERS, ARENA, LEAVING }
 
 const HEAD_H := 92.0
-const BAND_H := 204.0
-const SETUP_H := 480.0
+const BAND_H := 244.0
+const SETUP_H := 524.0
+const RULE_W := 430.0
 const FOOT_H := 66.0
 const TITLES := {"online": "Online match", "solo": "Single player", "local": "Local versus", "training": "Training"}
 const FALLBACK := "noel"
 
 var bg: StringName = &"none"
+## The creator slot used last in this session. The profile only remembers ordinary fighters.
+static var _last_custom := ""
+
 var mode := "solo"
 var step: Step = Step.FIGHTERS
-## Per slot: {state, index, char, rarity, device, kind}
+## Per slot: {state, index, char, rarity, device, kind}. `char` is a roster key, see select_kit.gd.
+## A remote player's own fighter has the base character as `char` and the build as `custom`.
 var players: Array[Dictionary] = []
 
 var _reader := Reader.new()
@@ -37,6 +42,7 @@ var _setup: Setup
 var _head: Control
 var _title: Label
 var _summary: Label
+var _rule: Button
 var _prompts: PromptBar
 var _k := 0.0 ## 0 fighters, 1 arena step
 var _tween: Tween
@@ -54,6 +60,8 @@ func enter(args: Dictionary) -> void:
 	var list := PackedStringArray(_ids)
 	if _ids.size() > 1:
 		list.append(Roster.RANDOM)
+	for i in Kit.Custom.SLOT_COUNT:
+		list.append(Kit.custom_key(i))
 	_build()
 	_roster.set_ids(list)
 	if mode == "solo" and not args.has("difficulty"):
@@ -71,10 +79,8 @@ func enter(args: Dictionary) -> void:
 			p["state"] = Pick.JOIN
 		else:
 			p["kind"] = "human" if i == int(Kit.node("Net").call("local_slot")) else "remote"
-		var id := str(eq.get("char", FALLBACK)) if i == 0 or mode == "local" else ""
-		if mode == "online" and p["kind"] == "human":
-			id = str(eq.get("char", FALLBACK))
-		p["index"] = maxi(0, _ids.find(id))
+		if p["kind"] == "human":
+			p["index"] = _start_index(str(eq.get("char", FALLBACK)), i)
 		if i == 1 and mode != "online" and mode != "local":
 			p["index"] = _opponent_index(int(players[0]["index"]))
 		players.append(p)
@@ -82,6 +88,8 @@ func enter(args: Dictionary) -> void:
 	if mode == "online":
 		var net := Kit.node("Net")
 		net.connect("lobby_changed", _on_lobby)
+		if net.has_signal("loadout_rejected"):
+			net.connect("loadout_rejected", _on_rejected)
 		_on_lobby(net.get("lobby"))
 		_send_loadout()
 	_layout()
@@ -140,6 +148,8 @@ func _build() -> void:
 	_summary.clip_text = true
 	_summary.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	_head.add_child(_summary)
+	_rule = _rule_button()
+	_head.add_child(_rule)
 	_prompts = PromptBar.new()
 	add_child(_prompts)
 	resized.connect(_layout)
@@ -154,9 +164,11 @@ func _layout() -> void:
 	_head.position = Vector2.ZERO
 	_head.size = Vector2(w, HEAD_H)
 	_title.position = Vector2(48, 14)
-	_title.size = Vector2(w * 0.45, 60)
-	_summary.position = Vector2(w * 0.45, 22)
-	_summary.size = Vector2(w * 0.55 - 48.0, 46)
+	_title.size = Vector2(w * 0.42 - 48.0, 60)
+	_rule.position = Vector2(w - RULE_W - 48.0, 20)
+	_rule.size = Vector2(RULE_W, 50)
+	_summary.position = Vector2(w * 0.42 + 16.0, 22)
+	_summary.size = Vector2(_rule.position.x - _summary.position.x - 24.0, 46)
 	_fit_header()
 	_stage.position = Vector2(0, HEAD_H)
 	_stage.size = Vector2(w, h - HEAD_H - band - FOOT_H)
@@ -186,8 +198,51 @@ func _owned(id: String) -> PackedStringArray:
 
 
 func _can_use(slot: int, id: String) -> bool:
+	if Kit.custom_slot(id) >= 0:
+		return not Kit.custom_data(id).is_empty()
 	# Only a local human draws from this device's inventory.
 	return players[slot]["kind"] != "human" or bool(Kit.node("Save").call("owns", id))
+
+
+## "" or the reason why the match rules exclude a roster key.
+func _barred(key: String) -> String:
+	if key == Roster.RANDOM or key == "":
+		return ""
+	var v := _setup.values()
+	return Kit.blocked(key, int(v["no_george"]), bool(v["custom_fighters"]))
+
+
+## The sheet of a player's choice, or {} while there is none.
+func _sheet_of(p: Dictionary) -> Dictionary:
+	if p.has("custom"):
+		return Kit.custom_sheet(p["custom"])
+	return Kit.character(str(p["char"])) if p["char"] != Roster.RANDOM else {}
+
+
+## Where a cursor starts: the own fighter used last, then the equipped one, then any that the rules allow.
+func _start_index(equipped: String, slot: int) -> int:
+	var all := _roster.ids
+	var wanted: Array[String] = [equipped]
+	if slot == 0 or mode == "online":
+		wanted.push_front(_last_custom)
+	if mode == "online":
+		for row: Dictionary in (Kit.node("Net").get("lobby") as Dictionary).get("players", []):
+			if int(row.get("slot", -1)) == slot and row.get("custom") is Dictionary:
+				wanted.push_front(Kit.key_for_custom(row["custom"]))
+	var save := Kit.node("Save")
+	for id in save.call("owned_characters"):
+		wanted.append(str(id))
+	wanted.append_array(Array(_ids))
+	for key in wanted:
+		var usable := not Kit.custom_data(key).is_empty() or all.has(key) and Kit.custom_slot(key) < 0
+		if key != "" and usable and _barred(key) == "":
+			return all.find(key)
+	return 0
+
+
+func _say(text: String) -> void:
+	Kit.ui_sound(&"error")
+	Kit.node("App").call("toast", text)
 
 
 ## True until a crate has added a second fighter. The starter is weak by design, so the first matches suggest an even opponent.
@@ -196,10 +251,15 @@ func _is_starter() -> bool:
 
 
 ## Suggested opponent: the starter against itself at first, later any other fighter.
+## Master George only fights when somebody asks for him.
 func _opponent_index(own: int) -> int:
-	if _is_starter() or _ids.size() < 2:
+	if _is_starter() and own < _ids.size():
 		return own
-	return (own + randi_range(1, _ids.size() - 1)) % _ids.size()
+	var pool: Array[int] = []
+	for i in _ids.size():
+		if i != own and _ids[i] != Kit.MASTER and _barred(_ids[i]) == "":
+			pool.append(i)
+	return pool.pick_random() if not pool.is_empty() else clampi(own, 0, maxi(0, _ids.size() - 1))
 
 
 ## Moves a cursor and shows what it points at.
@@ -208,8 +268,9 @@ func _point(slot: int, index: int) -> void:
 	p["index"] = index
 	var id := _roster.ids[index] if index < _roster.ids.size() else ""
 	p["char"] = id
+	p.erase("custom")
 	if id != Roster.RANDOM and id != "":
-		p["rarity"] = "standard" if p["kind"] == "cpu" else Kit.preferred_rarity(id)
+		p["rarity"] = Kit.default_rarity(id) if p["kind"] == "cpu" else Kit.preferred_rarity(id)
 
 
 ## The slot a device controls now, or -1.
@@ -241,30 +302,40 @@ func _refresh() -> void:
 		if mode == "local" and st != Pick.JOIN:
 			who = "%s  %s" % [tag, Reader.device_label(p["device"])]
 		var random := id == Roster.RANDOM
+		var own := Kit.custom_slot(id)
+		var empty := own >= 0 and Kit.custom_data(id).is_empty()
+		var barred := _barred(id) if not p.has("custom") else ""
 		var hint := ""
 		if st == Pick.JOIN:
 			hint = "Press Space, Enter or a gamepad button to join" if mode == "local" else "Waiting for the other player"
 		elif random:
 			hint = "Random fighter"
+		elif empty:
+			hint = barred if barred != "" else "Empty slot %d\nChoose it to create your own fighter" % (own + 1)
 		# The opponent already stands there while player 1 chooses, so heights compare from the first moment.
-		var hide: bool = (st == Pick.JOIN and p["kind"] != "cpu") or random or id == ""
+		var hide: bool = (st == Pick.JOIN and p["kind"] != "cpu") or random or empty or id == ""
 		_sides[i].show_state({
 			"ghost": id if st == Pick.JOIN and mode == "local" else "", "char": "" if hide else id, "rarity": p["rarity"], "tag": who, "hint": hint,
-			"locked": not hide and not _can_use(i, id),
-			"gear": Kit.gear_for(id) if p["kind"] == "human" else p.get("gear", {}),
+			"locked": not hide and not _can_use(i, id), "custom": p.get("custom", {}), "barred": barred,
+			"gear": Kit.gear_for(id) if p["kind"] == "human" or own >= 0 else p.get("gear", {}),
 			"owned": PackedStringArray([p["rarity"]]) if p["kind"] != "human" else _owned(id),
 		})
 		_sides[i].picker.focused = st == Pick.VARIANT
 		_sides[i].set_ready_mark(st == Pick.READY)
 		cursors.append({"index": -1 if st == Pick.JOIN else p["index"], "color": Kit.player_color(i), "tag": tag})
 	var locked := {}
-	for id in _ids:
-		locked[id] = not _can_use(maxi(0, _active_slot("any")) if mode != "local" else 0, id)
+	var bars := {}
+	for id in _roster.ids:
+		if Kit.custom_slot(id) < 0 and id != Roster.RANDOM:
+			locked[id] = not _can_use(maxi(0, _active_slot("any")) if mode != "local" else 0, id)
+		bars[id] = _barred(id) != ""
 	_roster.locked = locked
+	_roster.barred = bars
 	_roster.cursors = cursors
 	_roster.queue_redraw()
 	_title.text = "%s: %s" % [TITLES.get(mode, "Match"), "choose your fighter" if step == Step.FIGHTERS and not _online_setup else "arena and rules"]
 	_fit_header()
+	_refresh_rule()
 	_front.queue_redraw()
 	_refresh_prompts()
 
@@ -283,7 +354,10 @@ func _refresh_prompts() -> void:
 		if mode == "online" and bool(Kit.node("Net").call("is_host")):
 			list.append([&"menu_extra", "Arena and rules", _toggle_online_setup])
 		elif mode != "online":
-			list.append([&"menu_extra", "Favorite", func() -> void: _toggle_favorite(_mouse_slot())])
+			var own := Kit.custom_slot(str(players[maxi(0, a)]["char"])) >= 0
+			list.append([&"menu_extra", "Edit fighter" if own else "Favorite", func() -> void: _toggle_favorite(_mouse_slot())])
+		if _can_edit_rules():
+			list.append([&"menu_tab_next", "No George Mode", _step_george.bind(1)])
 		list.append([&"ui_cancel", "Back", func() -> void: handle_back()])
 	_prompts.set_prompts(list)
 
@@ -308,6 +382,10 @@ func _input(e: InputEvent) -> void:
 			_toggle_online_setup()
 		else:
 			_setup.command(action)
+		return
+	if action in ["page_prev", "page_next"]:
+		if device == "any" or _active_slot(device) >= 0:
+			_step_george(1 if action == "page_next" else -1)
 		return
 	if mode == "local" and device == "any":
 		if action == "cancel":
@@ -373,6 +451,9 @@ func _toggle_favorite(slot: int) -> void:
 		return
 	var p := players[slot]
 	var save := Kit.node("Save")
+	if Kit.custom_slot(str(p["char"])) >= 0:
+		_open_creator(str(p["char"]))
+		return
 	if p.get("kind", "") != "human" or not save.has_method("toggle_favorite"):
 		return
 	if not bool(save.call("toggle_favorite", str(p.get("char", "")), str(p.get("rarity", "standard")))):
@@ -398,17 +479,24 @@ func _accept(slot: int) -> void:
 			if p["char"] == Roster.RANDOM:
 				var pool: Array[int] = []
 				for i in _ids.size():
-					if _can_use(slot, _ids[i]):
+					if _can_use(slot, _ids[i]) and _barred(_ids[i]) == "":
 						pool.append(i)
 				if pool.is_empty():
 					return
 				_point(slot, pool.pick_random())
 			elif p["char"] == "":
 				return
-			if not _can_use(slot, p["char"]):
-				Kit.ui_sound(&"error")
+			var barred := _barred(p["char"])
+			if barred != "":
+				_say(barred)
 				return
-			var more: bool = p["kind"] == "human" and _owned(p["char"]).size() > 1
+			if not _can_use(slot, p["char"]):
+				if Kit.custom_slot(p["char"]) >= 0:
+					_open_creator(p["char"])
+				else:
+					Kit.ui_sound(&"error")
+				return
+			var more: bool = p["kind"] == "human" and Kit.custom_slot(p["char"]) < 0 and _owned(p["char"]).size() > 1
 			# The room answers a loadout with the current ready flags, so it goes out before the state changes.
 			_loadout_changed(slot)
 			p["state"] = Pick.VARIANT if more else Pick.READY
@@ -421,12 +509,15 @@ func _accept(slot: int) -> void:
 	if p["state"] == Pick.READY:
 		_sides[slot].preview.play_combo()
 		if p["kind"] == "human" and slot == 0 and mode != "online":
-			Kit.node("Save").call("equip", p["char"], p["rarity"])
+			var own := Kit.custom_slot(p["char"]) >= 0
+			_last_custom = p["char"] if own else ""
+			if not own:
+				Kit.node("Save").call("equip", p["char"], p["rarity"])
 		if mode == "online":
 			Kit.node("Net").call("set_ready", true)
 		elif slot == 0 and players[1]["kind"] == "cpu":
 			players[1]["state"] = Pick.BROWSE
-			if players[1]["char"] == p["char"] and not _is_starter():
+			if players[1]["char"] == p["char"] and not _is_starter() or _barred(players[1]["char"]) != "":
 				_point(1, _opponent_index(int(p["index"])))
 	_refresh()
 	if mode != "online" and players.all(func(q: Dictionary) -> bool: return q["state"] == Pick.READY):
@@ -551,8 +642,10 @@ func build_config() -> Dictionary:
 			player_name = "Dummy" if mode == "training" else "CPU"
 		elif i == 0:
 			player_name = str(Kit.node("Save").call("username"))
-		list.append({"name": player_name, "char": p["char"], "rarity": p["rarity"], "kind": p["kind"], "local_slot": i if p["kind"] == "human" else -1,
-			"gear": Kit.gear_for(str(p["char"])) if p["kind"] == "human" else {}, "team": int(p.get("team", 0)), "difficulty": s.get("difficulty", "normal")})
+		var row := {"name": player_name, "kind": p["kind"], "local_slot": i if p["kind"] == "human" else -1,
+			"team": int(p.get("team", 0)), "difficulty": s.get("difficulty", "normal")}
+		row.merge(Kit.player_fields(str(p["char"]), str(p["rarity"]), p["kind"] == "human"))
+		list.append(row)
 	var arena := str(s["arena"])
 	if arena == "random":
 		var arenas: PackedStringArray = Kit.content().call("arena_ids")
@@ -561,14 +654,16 @@ func build_config() -> Dictionary:
 		"seed": randi() & 0x7fffffff, "arena": arena, "stocks": s["stocks"], "time": s["time"], "balanced": s["balanced"],
 		"weapons": s["weapons"], "weapon_interval": s["weapon_interval"],
 		"ultimates": s.get("ultimates", true), "bonuses": s.get("bonuses", true), "friendly_fire": s.get("friendly_fire", false),
+		"no_george": s["no_george"], "custom_fighters": s["custom_fighters"],
 		"mode": mode, "difficulty": s["difficulty"], "players": list,
 	}
 
 
 func _start() -> void:
-	if step != Step.ARENA:
+	if step != Step.ARENA or not _enforce_rules():
 		return
 	step = Step.LEAVING
+	_remember_rules()
 	Kit.ui_sound(&"ready")
 	if mode == "solo" and not _is_starter():
 		Kit.node("Save").get("profile")["last_difficulty"] = _setup.values()["difficulty"]
@@ -595,14 +690,23 @@ func _loadout_changed(slot: int) -> void:
 
 func _send_loadout() -> void:
 	var p := players[int(Kit.node("Net").call("local_slot"))]
-	if p["char"] != Roster.RANDOM and p["char"] != "" and bool(Kit.node("Save").call("owns", p["char"], p["rarity"])):
-		Kit.node("Net").call("set_loadout", p["char"], p["rarity"])
+	var key := str(p["char"])
+	# An excluded or missing fighter can be looked at, but the room never hears of it.
+	if key == Roster.RANDOM or key == "" or _barred(key) != "":
+		return
+	var custom := Kit.custom_data(key)
+	if not custom.is_empty():
+		Kit.node("Net").call("set_loadout", custom["base"], "standard", custom)
+	elif Kit.custom_slot(key) < 0 and bool(Kit.node("Save").call("owns", key, p["rarity"])):
+		Kit.node("Net").call("set_loadout", key, p["rarity"])
 
 
 func _on_lobby(lobby: Dictionary) -> void:
 	if mode != "online":
 		return
 	var me := int(Kit.node("Net").call("local_slot"))
+	# Rules first: they decide which fighters the rows below may show.
+	_setup.apply(lobby.get("settings", {}))
 	for i in players.size():
 		players[i]["kind"] = "human" if i == me else "remote"
 		var row := {}
@@ -614,6 +718,13 @@ func _on_lobby(lobby: Dictionary) -> void:
 		if i == me:
 			if p["state"] == Pick.JOIN:
 				p["state"] = Pick.BROWSE
+			if _barred(p["char"]) != "" and p["state"] != Pick.BROWSE:
+				# A new rule took the fighter away. The host has already put an allowed one in the room.
+				# The room says why, see _on_rejected.
+				p["state"] = Pick.BROWSE
+				var at := _roster.ids.find(str(row.get("char", "")))
+				_point(i, at if at >= 0 and _barred(_roster.ids[at]) == "" else _start_index("", i))
+				continue
 			# The room decides. A late answer can undo a choice for a moment, and the next one restores it.
 			if row.has("ready") and p["state"] in [Pick.READY, Pick.BROWSE]:
 				p["state"] = Pick.READY if bool(row["ready"]) else Pick.BROWSE
@@ -625,10 +736,17 @@ func _on_lobby(lobby: Dictionary) -> void:
 		p["char"] = str(row.get("char", ""))
 		p["rarity"] = str(row.get("rarity", "standard"))
 		p["gear"] = row.get("gear", {}).duplicate(true)
+		p.erase("custom")
+		if row.get("custom") is Dictionary and not (row["custom"] as Dictionary).is_empty():
+			p["custom"] = (row["custom"] as Dictionary).duplicate(true)
 		p["index"] = maxi(0, _ids.find(p["char"]))
 		p["state"] = Pick.READY if bool(row.get("ready", false)) else Pick.BROWSE
-	_setup.apply(lobby.get("settings", {}))
 	_refresh()
+
+
+## The host refused a choice, or a new rule replaced it.
+func _on_rejected(_kind: String, message: String) -> void:
+	_say(message)
 
 
 func _toggle_online_setup() -> void:
@@ -640,16 +758,108 @@ func _toggle_online_setup() -> void:
 
 func _fit_header() -> void:
 	if size.x > 100.0 and _setup != null:
-		Kit.fit(_title, _title.text, &"h2", size.x * 0.45 - 68.0)
-		Kit.fit(_summary, _setup.summary(), &"label", size.x * 0.55 - 48.0, 16)
+		Kit.fit(_title, _title.text, &"h2", _title.size.x - 8.0)
+		Kit.fit(_summary, _setup.summary(), &"label", _summary.size.x, 16)
+
+
+# ---- Match rules in the fighter step ----
+
+## No George Mode is always in view, because it decides who can be chosen at all.
+func _rule_button() -> Button:
+	var b := Button.new()
+	b.focus_mode = Control.FOCUS_NONE
+	b.tooltip_text = "Master George is far stronger than everybody else. This rule keeps him, or both Georges, out of the match."
+	for s: StringName in [&"normal", &"hover", &"pressed", &"disabled", &"focus"]:
+		b.add_theme_stylebox_override(s, StyleBoxEmpty.new())
+	b.pressed.connect(_step_george.bind(1))
+	b.mouse_entered.connect(b.queue_redraw)
+	b.mouse_exited.connect(b.queue_redraw)
+	b.draw.connect(_draw_rule)
+	return b
+
+
+func _can_edit_rules() -> bool:
+	return mode != "online" or bool(Kit.node("Net").call("is_host"))
+
+
+func _refresh_rule() -> void:
+	_rule.disabled = not _can_edit_rules() or step == Step.LEAVING
+	_rule.queue_redraw()
+
+
+func _draw_rule() -> void:
+	var r := Rect2(Vector2.ZERO, _rule.size)
+	var rule := int(_setup.values()["no_george"])
+	var on := rule > 0
+	_rule.draw_rect(r, T.INK_4 if _rule.is_hovered() and not _rule.disabled else T.INK_2)
+	_rule.draw_rect(Rect2(0, 0, 6, r.size.y), T.RED if on else T.PAPER_MUTE)
+	_rule.draw_rect(r, T.RED if on else T.LINE, false, 2.0)
+	var f := T.font(&"display")
+	var title := "NO GEORGE MODE"
+	var px := mini(T.scaled(22), 24)
+	var y := r.size.y * 0.5 + (f.get_ascent(px) - f.get_descent(px)) * 0.5
+	_rule.draw_string(f, Vector2(18, y), title, HORIZONTAL_ALIGNMENT_LEFT, -1, px, T.PAPER)
+	var x := 32.0 + f.get_string_size(title, HORIZONTAL_ALIGNMENT_LEFT, -1, px).x
+	var text := Kit.no_george_text(rule)
+	var small := Kit.fit_px(f, text, px, r.size.x - x - 12.0)
+	_rule.draw_string(f, Vector2(x, y), text, HORIZONTAL_ALIGNMENT_LEFT, -1, small, T.GOLD if on else T.PAPER_DIM)
+
+
+func _step_george(dir: int) -> void:
+	if step == Step.LEAVING:
+		return
+	if not _can_edit_rules():
+		_say("Only the host can change No George Mode.")
+		return
+	_setup.step_rule("no_george", dir)
+
+
+## Takes back every choice that the rules no longer allow. True when all choices may stay.
+func _enforce_rules() -> bool:
+	var fine := true
+	for i in players.size():
+		var p := players[i]
+		if p["kind"] == "remote" or not p["state"] in [Pick.VARIANT, Pick.READY]:
+			continue
+		var why := _barred(p["char"])
+		if why == "":
+			continue
+		if fine:
+			_say(why)
+		fine = false
+		p["state"] = Pick.BROWSE
+		if mode == "online":
+			Kit.node("Net").call("set_ready", false)
+	if not fine and step == Step.ARENA:
+		_go_step(Step.FIGHTERS)
+	return fine
+
+
+## The rule is a preference, so the next match and the custom match screen start with it.
+func _remember_rules() -> void:
+	var rules := Setup.Model.saved()
+	rules["no_george"] = _setup.values()["no_george"]
+	Setup.Model.remember(rules)
+
+
+func _open_creator(key: String) -> void:
+	var slot := Kit.custom_slot(key)
+	if slot < 0 or step != Step.FIGHTERS:
+		return
+	Kit.ui_sound(&"confirm")
+	_last_custom = key
+	Kit.node("App").call("goto", &"creator", {"slot": slot, "from": "select"})
 
 
 func _on_settings_changed() -> void:
 	_fit_header()
+	_enforce_rules()
+	_refresh()
 	if mode == "online" and bool(Kit.node("Net").call("is_host")):
 		# Room settings own online weapon spawns. Send only the settings editable here.
 		var v := _setup.values()
-		Kit.node("Net").call("set_match_settings", {"stocks": v["stocks"], "time": v["time"], "arena": v["arena"], "balanced": v["balanced"]})
+		Kit.node("Net").call("set_match_settings", {"stocks": v["stocks"], "time": v["time"], "arena": v["arena"], "balanced": v["balanced"],
+			"no_george": v["no_george"], "custom_fighters": v["custom_fighters"]})
 
 
 # ---- Drawing ----
@@ -696,9 +906,11 @@ func _draw_front() -> void:
 	if players.size() < 2:
 		return
 	var ids: Array[String] = []
+	var sheets: Array[Dictionary] = []
 	for p in players:
-		var id := str(p["char"])
-		ids.append("" if (p["state"] == Pick.JOIN and p["kind"] != "cpu") or id == Roster.RANDOM else id)
+		var sheet := _sheet_of(p)
+		sheets.append(sheet)
+		ids.append("" if (p["state"] == Pick.JOIN and p["kind"] != "cpu") or sheet.is_empty() else str(p["char"]))
 	var c := _front.size.x * 0.5
 	var fy := floor_y()
 	var f := T.font(&"num")
@@ -706,7 +918,7 @@ func _draw_front() -> void:
 	var tops: Array[float] = [-1.0, -1.0]
 	for i in 2:
 		if ids[i] != "":
-			tops[i] = fy - float(Kit.character(ids[i]).get("height_cm", 170)) * zoom
+			tops[i] = fy - float(sheets[i].get("height_cm", 170)) * zoom
 	var both := ids[0] != "" and ids[1] != ""
 	var a := 1.0 - _k
 	# Long weapons use a wider framing. Restore the ruler when both previews
@@ -720,7 +932,7 @@ func _draw_front() -> void:
 			var y := tops[i]
 			var end := c + (56.0 * dir if both else 40.0 * dir)
 			T.draw_stitch(_front, Vector2(x0 - 70.0 * dir, y), Vector2(end, y), Color(Kit.player_color(i).lightened(0.25), 0.9 * a), 2.0)
-			var text := "%d cm" % int(Kit.character(ids[i]).get("height_cm", 170))
+			var text := "%d cm" % int(sheets[i].get("height_cm", 170))
 			var ly := y - 18.0
 			if both and absf(tops[0] - tops[1]) < 34.0 and tops[i] >= tops[1 - i] and (tops[0] != tops[1] or i == 1):
 				ly = y + 18.0

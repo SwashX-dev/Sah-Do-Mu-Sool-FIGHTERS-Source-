@@ -1,0 +1,1610 @@
+{
+	"schema": 1,
+	"_doc": "Mastery tuning. Level n to n+1 costs first + step * (n - 1) XP. Rewards are cosmetic and never change stats.",
+	"max_level": 25,
+	"curve": {
+		"first": 100,
+		"step": 25
+	},
+	"match": {
+		"complete": 60,
+		"win": 40,
+		"signature": {
+			"each": 2,
+			"max": 30
+		},
+		"ult_use": {
+			"each": 8,
+			"max": 24
+		},
+		"ult_hit": {
+			"each": 12,
+			"max": 36
+		},
+		"combo": {
+			"each": 3,
+			"max": 18
+		}
+	},
+	"story": {
+		"clear": 120,
+		"star": 40,
+		"replay": 60
+	},
+	"milestones": [
+		{
+			"level": 5,
+			"category": "icon"
+		},
+		{
+			"level": 10,
+			"category": "victory"
+		},
+		{
+			"level": 15,
+			"category": "skin"
+		},
+		{
+			"level": 20,
+			"category": "outfit"
+		},
+		{
+			"level": 25,
+			"category": "frame"
+		},
+		{
+			"level": 25,
+			"category": "title"
+		}
+	],
+	"fighters": {
+		"noel": {
+			"title": "The Foundation",
+			"skin": {
+				"name": "First Lesson",
+				"palette": [
+					"23262b",
+					"8d9299",
+					"ffffff",
+					"c9ced6",
+					"2b2d33"
+				]
+			},
+			"outfit": {
+				"name": "White Belt Memorial",
+				"primary": "e4e6ea",
+				"secondary": "23262b",
+				"trim": "8d9299"
+			},
+			"frame": {
+				"a": "cfd4db",
+				"b": "5f656e",
+				"glow": "ffffff"
+			},
+			"victory": {
+				"name": "Silent Guard",
+				"beats": [
+					[
+						0,
+						"idle",
+						0,
+						0,
+						0,
+						0
+					],
+					[
+						0.22,
+						"light1",
+						1,
+						0,
+						2,
+						0
+					],
+					[
+						0.5,
+						"heavy_side",
+						2,
+						0,
+						3,
+						0
+					],
+					[
+						0.86,
+						"victory",
+						1,
+						0,
+						0,
+						0
+					],
+					[
+						1.35,
+						"victory",
+						3,
+						0,
+						0,
+						0
+					]
+				]
+			},
+			"challenges": [
+				{
+					"id": "fundamentals",
+					"name": "Fundamentals",
+					"text": "Land 150 hits.",
+					"stat": "hits",
+					"scope": "total",
+					"target": 150,
+					"xp": 150
+				},
+				{
+					"id": "steady_ground",
+					"name": "Steady Ground",
+					"text": "Win a match without falling.",
+					"stat": "win",
+					"scope": "match",
+					"target": 1,
+					"xp": 250,
+					"need": {
+						"falls_max": 0
+					}
+				},
+				{
+					"id": "full_charge",
+					"name": "Full Charge",
+					"text": "Hit an opponent with Charged Punch 10 times.",
+					"stat": "ult_hits",
+					"scope": "total",
+					"target": 10,
+					"xp": 400
+				}
+			],
+			"emblem": "square"
+		},
+		"kyle": {
+			"title": "Lightning Hands",
+			"skin": {
+				"name": "Blue Current",
+				"palette": [
+					"0d1c38",
+					"2f6fd6",
+					"cfe2ff",
+					"f0c65a",
+					"141a26"
+				]
+			},
+			"outfit": {
+				"name": "Quickstep Uniform",
+				"primary": "12203d",
+				"secondary": "2f6fd6",
+				"trim": "e9d28a"
+			},
+			"frame": {
+				"a": "2f6fd6",
+				"b": "0f2656",
+				"glow": "9cc8ff"
+			},
+			"victory": {
+				"name": "Three Before You Blink",
+				"beats": [
+					[
+						0,
+						"light1",
+						1,
+						0,
+						2,
+						0
+					],
+					[
+						0.16,
+						"special_n",
+						2,
+						0,
+						3,
+						0
+					],
+					[
+						0.32,
+						"light3",
+						3,
+						0,
+						2,
+						0
+					],
+					[
+						0.56,
+						"heavy_side",
+						2,
+						0,
+						2,
+						0
+					],
+					[
+						0.9,
+						"victory",
+						0,
+						0,
+						0,
+						0
+					]
+				]
+			},
+			"challenges": [
+				{
+					"id": "blink",
+					"name": "Blink",
+					"text": "Land a combo of 6 hits or more.",
+					"stat": "max_combo",
+					"scope": "match",
+					"target": 6,
+					"xp": 150
+				},
+				{
+					"id": "rapid_hands",
+					"name": "Rapid Hands",
+					"text": "Land 300 hits.",
+					"stat": "hits",
+					"scope": "total",
+					"target": 300,
+					"xp": 250
+				},
+				{
+					"id": "untouched_pace",
+					"name": "Too Fast to Catch",
+					"text": "Win a match and take 60% damage or less.",
+					"stat": "win",
+					"scope": "match",
+					"target": 1,
+					"xp": 400,
+					"need": {
+						"damage_taken_max": 60
+					}
+				}
+			],
+			"emblem": "bolt"
+		},
+		"kaden": {
+			"title": "Sky Breaker",
+			"skin": {
+				"name": "Falling Star",
+				"palette": [
+					"2a0d12",
+					"b3262e",
+					"ffd9c9",
+					"e8c27a",
+					"1c1417"
+				]
+			},
+			"outfit": {
+				"name": "Heavenfall Regalia",
+				"primary": "1b1013",
+				"secondary": "b3262e",
+				"trim": "f4ece2"
+			},
+			"frame": {
+				"a": "b3262e",
+				"b": "4b0d14",
+				"glow": "ffb39c"
+			},
+			"victory": {
+				"name": "Open Sky",
+				"beats": [
+					[
+						0,
+						"block",
+						0,
+						0,
+						0,
+						0
+					],
+					[
+						0.2,
+						"heavy_up",
+						2,
+						0,
+						0,
+						-5
+					],
+					[
+						0.44,
+						"heavy_up",
+						2,
+						0,
+						0,
+						-13
+					],
+					[
+						0.68,
+						"light3",
+						3,
+						0,
+						0,
+						-2
+					],
+					[
+						0.94,
+						"victory",
+						0,
+						0,
+						0,
+						0
+					],
+					[
+						1.4,
+						"victory",
+						3,
+						0,
+						0,
+						0
+					]
+				]
+			},
+			"challenges": [
+				{
+					"id": "from_above",
+					"name": "From Above",
+					"text": "Score 3 knockouts in one match.",
+					"stat": "kos",
+					"scope": "match",
+					"target": 3,
+					"xp": 150
+				},
+				{
+					"id": "high_road",
+					"name": "The High Road",
+					"text": "Use signature techniques 120 times.",
+					"stat": "signatures",
+					"scope": "total",
+					"target": 120,
+					"xp": 250
+				},
+				{
+					"id": "heavenfall",
+					"name": "Heavenfall",
+					"text": "Hit opponents with Heavenfall 15 times.",
+					"stat": "ult_hits",
+					"scope": "total",
+					"target": 15,
+					"xp": 400
+				}
+			],
+			"emblem": "wing"
+		},
+		"gavin": {
+			"title": "Eight Limbs",
+			"skin": {
+				"name": "Jade Pressure",
+				"palette": [
+					"0d2f24",
+					"167050",
+					"c1ffe3",
+					"c2814e",
+					"22201a"
+				]
+			},
+			"outfit": {
+				"name": "Ring Walk Uniform",
+				"primary": "0f3a2b",
+				"secondary": "167050",
+				"trim": "c2814e"
+			},
+			"frame": {
+				"a": "1f9168",
+				"b": "0b3a29",
+				"glow": "b8ffe0"
+			},
+			"victory": {
+				"name": "Last Bell",
+				"beats": [
+					[
+						0,
+						"light1",
+						1,
+						0,
+						2,
+						0
+					],
+					[
+						0.18,
+						"special_n",
+						2,
+						0,
+						2,
+						0
+					],
+					[
+						0.42,
+						"heavy_up",
+						2,
+						0,
+						2,
+						0
+					],
+					[
+						0.76,
+						"victory",
+						1,
+						0,
+						0,
+						0
+					],
+					[
+						1.3,
+						"victory",
+						3,
+						0,
+						0,
+						0
+					]
+				]
+			},
+			"challenges": [
+				{
+					"id": "close_quarters",
+					"name": "Close Quarters",
+					"text": "Complete 6 combos in one match.",
+					"stat": "combos",
+					"scope": "match",
+					"target": 6,
+					"xp": 150
+				},
+				{
+					"id": "pressure",
+					"name": "Never Let Up",
+					"text": "Deal 5,000% damage.",
+					"stat": "damage",
+					"scope": "total",
+					"target": 5000,
+					"xp": 250
+				},
+				{
+					"id": "decision",
+					"name": "By Decision",
+					"text": "Win 5 matches on Hard or higher.",
+					"stat": "wins",
+					"scope": "total",
+					"target": 5,
+					"xp": 400,
+					"need": {
+						"difficulty_min": "hard"
+					}
+				}
+			],
+			"emblem": "ring"
+		},
+		"isaiah": {
+			"title": "Absolute Force",
+			"skin": {
+				"name": "Copper Quake",
+				"palette": [
+					"3a1c0c",
+					"a24e20",
+					"ffe1bb",
+					"f2b35a",
+					"241812"
+				]
+			},
+			"outfit": {
+				"name": "Impact Uniform",
+				"primary": "34190c",
+				"secondary": "a24e20",
+				"trim": "ffcf94"
+			},
+			"frame": {
+				"a": "c8652a",
+				"b": "46200d",
+				"glow": "ffd9a8"
+			},
+			"victory": {
+				"name": "One Kick",
+				"beats": [
+					[
+						0,
+						"idle",
+						0,
+						0,
+						0,
+						0
+					],
+					[
+						0.28,
+						"heavy_side",
+						2,
+						0,
+						4,
+						0
+					],
+					[
+						0.4,
+						"heavy_side",
+						2,
+						-0.03,
+						6,
+						0
+					],
+					[
+						0.9,
+						"victory",
+						0,
+						0,
+						0,
+						0
+					],
+					[
+						1.35,
+						"victory",
+						3,
+						0,
+						0,
+						0
+					]
+				]
+			},
+			"challenges": [
+				{
+					"id": "launch_pad",
+					"name": "Launch Pad",
+					"text": "Score 3 knockouts in one match.",
+					"stat": "kos",
+					"scope": "match",
+					"target": 3,
+					"xp": 150
+				},
+				{
+					"id": "long_flight",
+					"name": "Long Flight",
+					"text": "Score 40 knockouts.",
+					"stat": "kos",
+					"scope": "total",
+					"target": 40,
+					"xp": 250
+				},
+				{
+					"id": "absolute",
+					"name": "Absolute Impact",
+					"text": "Win without collecting a weapon and without falling.",
+					"stat": "win",
+					"scope": "match",
+					"target": 1,
+					"xp": 400,
+					"need": {
+						"falls_max": 0,
+						"pickups_max": 0
+					}
+				}
+			],
+			"emblem": "burst"
+		},
+		"logan": {
+			"title": "Untraceable",
+			"skin": {
+				"name": "Night Violet",
+				"palette": [
+					"1d1533",
+					"57418d",
+					"e1d9ff",
+					"9fe0ff",
+					"1a1624"
+				]
+			},
+			"outfit": {
+				"name": "Cartwheel Uniform",
+				"primary": "1c1531",
+				"secondary": "57418d",
+				"trim": "cdbfff"
+			},
+			"frame": {
+				"a": "6f55b3",
+				"b": "221741",
+				"glow": "dfd2ff"
+			},
+			"victory": {
+				"name": "Late on Purpose",
+				"beats": [
+					[
+						0,
+						"special_s",
+						2,
+						0,
+						-3,
+						0
+					],
+					[
+						0.18,
+						"special_s",
+						4,
+						0,
+						0,
+						0
+					],
+					[
+						0.4,
+						"special_u",
+						2,
+						0,
+						2,
+						-5
+					],
+					[
+						0.7,
+						"victory",
+						0,
+						0,
+						0,
+						0
+					],
+					[
+						1.1,
+						"victory",
+						1,
+						0,
+						0,
+						0
+					],
+					[
+						1.5,
+						"victory",
+						3,
+						0,
+						0,
+						0
+					]
+				]
+			},
+			"challenges": [
+				{
+					"id": "slip_away",
+					"name": "Slip Away",
+					"text": "Avoid 150% damage in one match.",
+					"stat": "damage_avoided",
+					"scope": "match",
+					"target": 150,
+					"xp": 150
+				},
+				{
+					"id": "evasive",
+					"name": "Hard to Pin Down",
+					"text": "Avoid 3,000% damage.",
+					"stat": "damage_avoided",
+					"scope": "total",
+					"target": 3000,
+					"xp": 250
+				},
+				{
+					"id": "deadline",
+					"name": "Right on Time",
+					"text": "Hit opponents with Procrastinate 12 times.",
+					"stat": "ult_hits",
+					"scope": "total",
+					"target": 12,
+					"xp": 400
+				}
+			],
+			"emblem": "moon"
+		},
+		"nolan": {
+			"title": "The Adapter",
+			"skin": {
+				"name": "Tideglass",
+				"palette": [
+					"0b2e2d",
+					"218b89",
+					"c8fff0",
+					"f0d58c",
+					"18211f"
+				]
+			},
+			"outfit": {
+				"name": "Sidestep Uniform",
+				"primary": "0e3231",
+				"secondary": "218b89",
+				"trim": "c8fff0"
+			},
+			"frame": {
+				"a": "28a19e",
+				"b": "0b3b3a",
+				"glow": "c4fff2"
+			},
+			"victory": {
+				"name": "Both Palms",
+				"beats": [
+					[
+						0,
+						"light1",
+						1,
+						0,
+						2,
+						0
+					],
+					[
+						0.2,
+						"special_n",
+						2,
+						0,
+						0,
+						0
+					],
+					[
+						0.5,
+						"heavy_up",
+						2,
+						0,
+						2,
+						0
+					],
+					[
+						0.86,
+						"victory",
+						3,
+						0,
+						0,
+						0
+					],
+					[
+						1.35,
+						"victory",
+						2,
+						0,
+						0,
+						0
+					]
+				]
+			},
+			"challenges": [
+				{
+					"id": "toolbox",
+					"name": "Toolbox",
+					"text": "Use 8 signature techniques in one match.",
+					"stat": "signatures",
+					"scope": "match",
+					"target": 8,
+					"xp": 150
+				},
+				{
+					"id": "armory",
+					"name": "Whatever Is at Hand",
+					"text": "Collect 25 weapons.",
+					"stat": "pickups",
+					"scope": "total",
+					"target": 25,
+					"xp": 250
+				},
+				{
+					"id": "adapt",
+					"name": "Adapt and Win",
+					"text": "Win a match with 3 combos, a weapon and an ultimate.",
+					"stat": "win",
+					"scope": "match",
+					"target": 1,
+					"xp": 400,
+					"need": {
+						"combos_min": 3,
+						"pickups_min": 1,
+						"ult_uses_min": 1
+					}
+				}
+			],
+			"emblem": "wave"
+		},
+		"mason": {
+			"title": "Quiet Faith",
+			"skin": {
+				"name": "Blessed Brass",
+				"palette": [
+					"3a2c0e",
+					"b18b36",
+					"fff1c5",
+					"ffffff",
+					"2a2316"
+				]
+			},
+			"outfit": {
+				"name": "Patient Guard Uniform",
+				"primary": "2c230f",
+				"secondary": "b18b36",
+				"trim": "fff1c5"
+			},
+			"frame": {
+				"a": "cfa443",
+				"b": "4b380f",
+				"glow": "fff3cd"
+			},
+			"victory": {
+				"name": "Quiet Thanks",
+				"beats": [
+					[
+						0,
+						"block",
+						0,
+						0,
+						0,
+						0
+					],
+					[
+						0.26,
+						"special_n",
+						2,
+						0,
+						1,
+						0
+					],
+					[
+						0.6,
+						"heavy_side",
+						2,
+						0,
+						3,
+						0
+					],
+					[
+						1.0,
+						"victory",
+						0,
+						0,
+						0,
+						0
+					],
+					[
+						1.45,
+						"victory",
+						1,
+						0,
+						0,
+						0
+					]
+				]
+			},
+			"challenges": [
+				{
+					"id": "patience",
+					"name": "Patience",
+					"text": "Win a match and take 80% damage or less.",
+					"stat": "win",
+					"scope": "match",
+					"target": 1,
+					"xp": 150,
+					"need": {
+						"damage_taken_max": 80
+					}
+				},
+				{
+					"id": "shield",
+					"name": "Shield of the Dojo",
+					"text": "Avoid 3,500% damage.",
+					"stat": "damage_avoided",
+					"scope": "total",
+					"target": 3500,
+					"xp": 250
+				},
+				{
+					"id": "rosary",
+					"name": "The Holy Rosary",
+					"text": "Use The Holy Rosary 20 times.",
+					"stat": "ult_uses",
+					"scope": "total",
+					"target": 20,
+					"xp": 400
+				}
+			],
+			"emblem": "cross"
+		},
+		"owen": {
+			"title": "Goal Line",
+			"skin": {
+				"name": "Gridiron",
+				"palette": [
+					"3a1110",
+					"9d3532",
+					"ffcfaa",
+					"f0efe8",
+					"231614"
+				]
+			},
+			"outfit": {
+				"name": "Game Day Uniform",
+				"primary": "34110f",
+				"secondary": "9d3532",
+				"trim": "f0efe8"
+			},
+			"frame": {
+				"a": "bb413d",
+				"b": "49110f",
+				"glow": "ffd6b6"
+			},
+			"victory": {
+				"name": "End Zone",
+				"beats": [
+					[
+						0,
+						"special_s",
+						2,
+						0.04,
+						-8,
+						0
+					],
+					[
+						0.2,
+						"special_s",
+						3,
+						0.05,
+						2,
+						0
+					],
+					[
+						0.42,
+						"special_n",
+						2,
+						0,
+						4,
+						0
+					],
+					[
+						0.78,
+						"victory",
+						0,
+						0,
+						0,
+						0
+					],
+					[
+						1.1,
+						"victory",
+						1,
+						0,
+						0,
+						0
+					],
+					[
+						1.4,
+						"victory",
+						2,
+						0,
+						0,
+						0
+					]
+				]
+			},
+			"challenges": [
+				{
+					"id": "first_down",
+					"name": "First Down",
+					"text": "Deal 300% damage in one match.",
+					"stat": "damage",
+					"scope": "match",
+					"target": 300,
+					"xp": 150
+				},
+				{
+					"id": "drive",
+					"name": "The Drive",
+					"text": "Win 15 matches.",
+					"stat": "wins",
+					"scope": "total",
+					"target": 15,
+					"xp": 250
+				},
+				{
+					"id": "touchdown",
+					"name": "Touchdown",
+					"text": "Hit opponents with Touchdown 15 times.",
+					"stat": "ult_hits",
+					"scope": "total",
+					"target": 15,
+					"xp": 400
+				}
+			],
+			"emblem": "chevron"
+		},
+		"jonathan": {
+			"title": "The Long Reach",
+			"skin": {
+				"name": "Steel Horizon",
+				"palette": [
+					"151f38",
+					"384f80",
+					"d4e4ff",
+					"e0c98a",
+					"15171d"
+				]
+			},
+			"outfit": {
+				"name": "Judgment Uniform",
+				"primary": "151d33",
+				"secondary": "384f80",
+				"trim": "d4e4ff"
+			},
+			"frame": {
+				"a": "4b69a8",
+				"b": "141f3a",
+				"glow": "d9e7ff"
+			},
+			"victory": {
+				"name": "Unhurried",
+				"beats": [
+					[
+						0,
+						"light1",
+						1,
+						0,
+						0,
+						0
+					],
+					[
+						0.26,
+						"heavy_side",
+						2,
+						0,
+						3,
+						0
+					],
+					[
+						0.58,
+						"heavy_up",
+						2,
+						0,
+						2,
+						0
+					],
+					[
+						1.02,
+						"victory",
+						2,
+						0,
+						0,
+						0
+					],
+					[
+						1.5,
+						"victory",
+						0,
+						0,
+						0,
+						0
+					]
+				]
+			},
+			"challenges": [
+				{
+					"id": "measured",
+					"name": "Measured Distance",
+					"text": "Win a match without falling.",
+					"stat": "win",
+					"scope": "match",
+					"target": 1,
+					"xp": 150,
+					"need": {
+						"falls_max": 0
+					}
+				},
+				{
+					"id": "long_arm",
+					"name": "The Long Arm",
+					"text": "Land 300 hits.",
+					"stat": "hits",
+					"scope": "total",
+					"target": 300,
+					"xp": 250
+				},
+				{
+					"id": "judgment",
+					"name": "Judgment",
+					"text": "Hit opponents with Judgment Axe 15 times.",
+					"stat": "ult_hits",
+					"scope": "total",
+					"target": 15,
+					"xp": 400
+				}
+			],
+			"emblem": "axe"
+		},
+		"jovanni": {
+			"title": "Flashstep",
+			"skin": {
+				"name": "White Current",
+				"palette": [
+					"18243a",
+					"4f86c6",
+					"f2faff",
+					"bcd9ff",
+					"1b1f28"
+				]
+			},
+			"outfit": {
+				"name": "Flowing Steel Uniform",
+				"primary": "141c2c",
+				"secondary": "4f86c6",
+				"trim": "eaf5ff"
+			},
+			"frame": {
+				"a": "6aa7ee",
+				"b": "16294a",
+				"glow": "eef8ff"
+			},
+			"victory": {
+				"name": "Drawn and Done",
+				"beats": [
+					[
+						0,
+						"light1",
+						1,
+						0,
+						2,
+						0
+					],
+					[
+						0.16,
+						"light3",
+						3,
+						0,
+						3,
+						0
+					],
+					[
+						0.36,
+						"heavy_side",
+						2,
+						0,
+						3,
+						0
+					],
+					[
+						0.62,
+						"heavy_up",
+						2,
+						0,
+						2,
+						0
+					],
+					[
+						1.0,
+						"victory",
+						0,
+						0,
+						0,
+						0
+					],
+					[
+						1.4,
+						"victory",
+						3,
+						0,
+						0,
+						0
+					]
+				]
+			},
+			"challenges": [
+				{
+					"id": "first_cut",
+					"name": "First Cut",
+					"text": "Collect 10 weapons.",
+					"stat": "pickups",
+					"scope": "total",
+					"target": 10,
+					"xp": 150
+				},
+				{
+					"id": "no_trace",
+					"name": "No Trace",
+					"text": "Avoid 200% damage in one match.",
+					"stat": "damage_avoided",
+					"scope": "match",
+					"target": 200,
+					"xp": 250
+				},
+				{
+					"id": "flashstep",
+					"name": "Flashstep",
+					"text": "Hit opponents with Flashstep 15 times.",
+					"stat": "ult_hits",
+					"scope": "total",
+					"target": 15,
+					"xp": 400
+				}
+			],
+			"emblem": "blade"
+		},
+		"natalie": {
+			"title": "High Honor",
+			"skin": {
+				"name": "Honor Guard",
+				"palette": [
+					"2a1740",
+					"7a4bb0",
+					"f3e4ff",
+					"e6c15a",
+					"1e1826"
+				]
+			},
+			"outfit": {
+				"name": "High Honor Regalia",
+				"primary": "1a1424",
+				"secondary": "7a4bb0",
+				"trim": "e6c15a"
+			},
+			"frame": {
+				"a": "8f5cc9",
+				"b": "2c1745",
+				"glow": "f0cf74"
+			},
+			"victory": {
+				"name": "Point of Honor",
+				"beats": [
+					[
+						0,
+						"block",
+						0,
+						0,
+						0,
+						0
+					],
+					[
+						0.26,
+						"light1",
+						1,
+						0,
+						3,
+						0
+					],
+					[
+						0.52,
+						"special_n",
+						2,
+						0,
+						2,
+						0
+					],
+					[
+						0.92,
+						"victory",
+						0,
+						0,
+						0,
+						0
+					],
+					[
+						1.4,
+						"victory",
+						1,
+						0,
+						0,
+						0
+					]
+				]
+			},
+			"challenges": [
+				{
+					"id": "composure",
+					"name": "Composure",
+					"text": "Win a match and take 100% damage or less.",
+					"stat": "win",
+					"scope": "match",
+					"target": 1,
+					"xp": 150,
+					"need": {
+						"damage_taken_max": 100
+					}
+				},
+				{
+					"id": "discipline",
+					"name": "Discipline",
+					"text": "Win 15 matches.",
+					"stat": "wins",
+					"scope": "total",
+					"target": 15,
+					"xp": 250
+				},
+				{
+					"id": "high_honor",
+					"name": "High Honor",
+					"text": "Win 5 matches on Expert or higher.",
+					"stat": "wins",
+					"scope": "total",
+					"target": 5,
+					"xp": 400,
+					"need": {
+						"difficulty_min": "expert"
+					}
+				}
+			],
+			"emblem": "crest"
+		},
+		"annemarie": {
+			"title": "Twin Tempest",
+			"skin": {
+				"name": "Silver Breeze",
+				"palette": [
+					"15304a",
+					"3f86b5",
+					"eef8ff",
+					"c9d6e2",
+					"1a2027"
+				]
+			},
+			"outfit": {
+				"name": "Fanfold Uniform",
+				"primary": "14222f",
+				"secondary": "3f86b5",
+				"trim": "dfe9f2"
+			},
+			"frame": {
+				"a": "5aa6d6",
+				"b": "14344c",
+				"glow": "e9f6ff"
+			},
+			"victory": {
+				"name": "The Wind Settles",
+				"beats": [
+					[
+						0,
+						"special_n",
+						2,
+						0,
+						0,
+						0
+					],
+					[
+						0.26,
+						"light3",
+						3,
+						0,
+						2,
+						0
+					],
+					[
+						0.52,
+						"special_d",
+						2,
+						0,
+						0,
+						0
+					],
+					[
+						0.9,
+						"victory",
+						1,
+						0,
+						0,
+						0
+					],
+					[
+						1.4,
+						"victory",
+						3,
+						0,
+						0,
+						0
+					]
+				]
+			},
+			"challenges": [
+				{
+					"id": "circle",
+					"name": "Full Circle",
+					"text": "Complete 5 combos in one match.",
+					"stat": "combos",
+					"scope": "match",
+					"target": 5,
+					"xp": 150
+				},
+				{
+					"id": "crosswind",
+					"name": "Crosswind",
+					"text": "Use signature techniques 120 times.",
+					"stat": "signatures",
+					"scope": "total",
+					"target": 120,
+					"xp": 250
+				},
+				{
+					"id": "tempest",
+					"name": "Twin Tempest",
+					"text": "Hit opponents with Twin Tempest 15 times.",
+					"stat": "ult_hits",
+					"scope": "total",
+					"target": 15,
+					"xp": 400
+				}
+			],
+			"emblem": "fan"
+		},
+		"younggeorge": {
+			"title": "Rising Master",
+			"skin": {
+				"name": "Early Embers",
+				"palette": [
+					"331012",
+					"8f2a2a",
+					"ffd8c2",
+					"d9a441",
+					"211615"
+				]
+			},
+			"outfit": {
+				"name": "Rising Master Uniform",
+				"primary": "241314",
+				"secondary": "8f2a2a",
+				"trim": "d9a441"
+			},
+			"frame": {
+				"a": "b5392f",
+				"b": "3f1012",
+				"glow": "ffcf9a"
+			},
+			"victory": {
+				"name": "Not Yet a Master",
+				"beats": [
+					[
+						0,
+						"light1",
+						1,
+						0,
+						2,
+						0
+					],
+					[
+						0.22,
+						"heavy_side",
+						2,
+						0,
+						3,
+						0
+					],
+					[
+						0.54,
+						"heavy_up",
+						2,
+						0,
+						2,
+						0
+					],
+					[
+						0.96,
+						"victory",
+						1,
+						0,
+						0,
+						0
+					],
+					[
+						1.45,
+						"victory",
+						3,
+						0,
+						0,
+						0
+					]
+				]
+			},
+			"challenges": [
+				{
+					"id": "student",
+					"name": "Eager Student",
+					"text": "Finish 10 matches.",
+					"stat": "matches",
+					"scope": "total",
+					"target": 10,
+					"xp": 150
+				},
+				{
+					"id": "heavy_cane",
+					"name": "Heavy Cane",
+					"text": "Deal 6,000% damage.",
+					"stat": "damage",
+					"scope": "total",
+					"target": 6000,
+					"xp": 250
+				},
+				{
+					"id": "rising",
+					"name": "Rising Master",
+					"text": "Win 5 matches on Expert or higher.",
+					"stat": "wins",
+					"scope": "total",
+					"target": 5,
+					"xp": 400,
+					"need": {
+						"difficulty_min": "expert"
+					}
+				}
+			],
+			"emblem": "flame"
+		},
+		"mastergeorge": {
+			"title": "Grandmaster of Sah Do Mu Sool",
+			"skin": {
+				"name": "Crimson Authority",
+				"palette": [
+					"2b0508",
+					"a3121b",
+					"ffe3a6",
+					"f2c04e",
+					"16090a"
+				]
+			},
+			"outfit": {
+				"name": "Absolute Authority Regalia",
+				"primary": "14080a",
+				"secondary": "a3121b",
+				"trim": "f2c04e"
+			},
+			"frame": {
+				"a": "d01c26",
+				"b": "3b0508",
+				"glow": "ffd873"
+			},
+			"victory": {
+				"name": "Class Dismissed",
+				"beats": [
+					[
+						0,
+						"idle",
+						0,
+						0,
+						0,
+						0
+					],
+					[
+						0.6,
+						"block",
+						0,
+						0,
+						0,
+						0
+					],
+					[
+						1.0,
+						"victory",
+						0,
+						0,
+						0,
+						0
+					],
+					[
+						1.6,
+						"victory",
+						1,
+						0,
+						0,
+						0
+					]
+				]
+			},
+			"challenges": [
+				{
+					"id": "authority",
+					"name": "Authority",
+					"text": "Win a match without falling.",
+					"stat": "win",
+					"scope": "match",
+					"target": 1,
+					"xp": 150,
+					"need": {
+						"falls_max": 0
+					}
+				},
+				{
+					"id": "lecture",
+					"name": "The Long Lecture",
+					"text": "Score 50 knockouts.",
+					"stat": "kos",
+					"scope": "total",
+					"target": 50,
+					"xp": 250
+				},
+				{
+					"id": "absolute_authority",
+					"name": "Absolute Authority",
+					"text": "Win 10 matches on Nightmare.",
+					"stat": "wins",
+					"scope": "total",
+					"target": 10,
+					"xp": 400,
+					"need": {
+						"difficulty_min": "nightmare"
+					}
+				}
+			],
+			"emblem": "crown"
+		}
+	}
+}

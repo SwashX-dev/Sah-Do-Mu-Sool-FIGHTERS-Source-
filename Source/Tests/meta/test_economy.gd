@@ -4,9 +4,13 @@ const Harness = preload("res://Tests/meta/harness.gd")
 const SaveScript = preload("res://Scripts/meta/save.gd")
 const EconomyScript = preload("res://Scripts/meta/economy.gd")
 const Files = preload("res://Scripts/meta/user_files.gd")
-const SWAT := ["kyle", "kaden", "mason", "owen", "jonathan"]
-const ORDER := ["shattered", "cursed", "weakened", "worn", "standard", "uncommon", "rare", "epic", "legendary", "mythical", "celestial", "transcendent"]
-const STANDARD := [50, 150, 300, 500, 3000, 2500, 1800, 1000, 500, 150, 40, 10]
+const SWAT := ["kyle", "kaden", "mason", "owen", "jonathan", "jovanni", "natalie", "annemarie", "younggeorge"]
+const ORDER := ["shattered", "cursed", "weakened", "worn", "standard", "refined", "uncommon", "enhanced", "rare", "elite", "epic", "exalted", "legendary", "ascendant", "mythical", "divine", "celestial", "ethereal", "transcendent"]
+## Tickets out of 10000 without a token or guarantee. Master George holds the one that Shattered gave up.
+const STANDARD := [49, 150, 300, 500, 1650, 1350, 1300, 1200, 1000, 800, 550, 450, 300, 200, 90, 60, 25, 15, 10]
+## Fighter weights before Master George's share: 40 for the four others, 44 for the nine instructors.
+const FIGHTERS := {"gavin": 10, "isaiah": 10, "logan": 10, "nolan": 10, "kyle": 5, "kaden": 5, "mason": 5, "owen": 5, "jonathan": 5, "jovanni": 5, "natalie": 5, "annemarie": 5, "younggeorge": 4}
+const GOLD_PAIR := {"character_token": "char_gold", "character": "jonathan", "rarity_token": "rarity_gold", "rarity": "celestial"}
 
 class MemorySave extends SaveScript:
 	var fail := false
@@ -15,10 +19,13 @@ class MemorySave extends SaveScript:
 
 class ForcedEconomy extends EconomyScript:
 	var wanted := "standard"
+	var broken := false
 	func _roll(characters: Array[Dictionary], rarities: Array[Dictionary]) -> Dictionary:
+		if broken:
+			return {"char": "mastergeorge", "rarity": "standard"}
 		for row: Dictionary in rarities:
 			if str(row["id"]) == wanted:
-				return {"char": str(characters[0]["id"]), "rarity": wanted}
+				return {"char": "mastergeorge" if wanted == "grandmaster" else str(characters[0]["id"]), "rarity": wanted}
 		return {"char": str(characters[0]["id"]), "rarity": str(rarities[0]["id"])}
 
 class TicketEconomy extends EconomyScript:
@@ -38,6 +45,7 @@ var t := Harness.new()
 var save: SaveScript
 var eco: EconomyScript
 var dir := ""
+var draws: Array[Dictionary] = []
 
 func _initialize() -> void:
 	run.call_deferred()
@@ -77,16 +85,26 @@ func run() -> void:
 	dir = Files.base() + "crates111/"
 	fresh()
 	var catalog := eco.crate_catalog()
-	t.check(catalog.size() == 7 and eco.drop_table().size() == 12, "seven crates and twelve rarities")
+	var ordinary := eco.drop_table()
+	t.check(catalog.size() == 7 and ordinary.size() == 19 and not ordinary.any(func(row: Dictionary) -> bool: return row["id"] == "grandmaster"), "seven crates, nineteen ordinary rarities, Grandmaster apart")
+	# JSON reads whole numbers as floats, so both sides take the same way through JSON before they are compared.
+	var published: Array = JSON.parse_string(JSON.stringify(ordinary))
+	var fallback: Array = JSON.parse_string(JSON.stringify(EconomyScript._normalise(EconomyScript.FALLBACK_TABLE.duplicate(true))))
+	for i: int in published.size():
+		if published[i] != fallback[i]:
+			print("published ", published[i], "\nfallback  ", fallback[i])
+	t.check(published == fallback, "the built-in fallback equals the published table")
 	var rows := eco.next_crate_table()
-	var exact := rows.size() == 12
-	for i: int in rows.size():
-		exact = exact and str(rows[i]["id"]) == ORDER[i] and int(rows[i]["weight"]) == STANDARD[i]
-	t.check(exact, "standard odds match all twelve published probabilities exactly")
+	var exact := rows.size() == 20 and str(rows[19]["id"]) == "grandmaster" and int(rows[19]["weight"]) == 1
+	for i: int in ORDER.size():
+		exact = exact and str(rows[i]["id"]) == ORDER[i] and int(rows[i]["weight"]) == STANDARD[i] and int(rows[i]["total_weight"]) == 10000
+	t.check(exact, "standard odds match all published probabilities exactly")
 	var fighters := eco.character_table()
-	t.check(fighters.size() == 9 and not fighters.any(func(row: Dictionary) -> bool: return row["id"] == "noel"), "nine non-starters; Noel remains free")
-	for fighter: Dictionary in fighters:
-		t.check(int(fighter["weight"]) == (1 if fighter["id"] in SWAT else 2) and int(fighter["total_weight"]) == 13, "instructor probability independent of rarity: " + str(fighter["id"]))
+	t.check(fighters.size() == 14 and not fighters.any(func(row: Dictionary) -> bool: return row["id"] == "noel"), "thirteen ordinary fighters and Master George; Noel remains free")
+	for id: String in FIGHTERS:
+		t.check(_is_share(fighters, id, FIGHTERS[id] * 9999, 84 * 10000), "fighter probability independent of rarity: " + id)
+	t.check(_is_share(fighters, "mastergeorge", 1, 10000), "Master George is exactly 0.01%")
+	t.check(FIGHTERS["younggeorge"] < FIGHTERS["jonathan"], "Young George is slightly rarer than an ordinary instructor")
 	var before := save.profile.duplicate(true)
 	var preview := eco.crate_preview(48)
 	t.check(save.profile == before and preview["cards"].size() == 48, "previews never mutate the profile")
@@ -98,19 +116,29 @@ func run() -> void:
 		var minimum := ORDER.find(str(crate["minimum"]))
 		var eligible := true
 		for row: Dictionary in q["rarities"]:
-			eligible = eligible and ORDER.find(str(row["id"])) >= minimum
+			eligible = eligible and (row.get("exclusive", false) or ORDER.find(str(row["id"])) >= minimum)
 			eligible = eligible and int(row["refund"]) < int(q["price"]) and int(row["refund"]) > 0
 		t.check(eligible, id + " guarantees and refunds below price")
 		_simulate(q["characters"], q["rarities"], 500000 if id == "standard" else 100000, id)
 		_check_boundaries(q["characters"])
 		_check_boundaries(q["rarities"])
+	var both := eco.crate_quote("standard", GOLD_PAIR)
+	_simulate(both["characters"], both["rarities"], 150000, "two simultaneous Gold tokens")
+	# The draws use their own services and run while the other checks wait for the disk.
+	var group := WorkerThreadPool.add_group_task(_draw_part, draws.size(), -1, true)
 	var instructors := eco.character_table("swat")
-	t.check(instructors.size() == 5 and instructors.all(func(row: Dictionary) -> bool: return row["id"] in SWAT and int(row["weight"]) == 1), "SWAT crate contains only five equally weighted instructors")
-	t.check(_weights(eco.next_crate_table("swat")) == _weights(eco.next_crate_table()), "SWAT restriction leaves rarity independent")
+	t.check(instructors.size() == 9 and instructors.all(func(row: Dictionary) -> bool: return row["id"] in SWAT and int(row["weight"]) == FIGHTERS[row["id"]] and int(row["total_weight"]) == 44), "SWAT crate contains only the nine instructors")
+	var swat_odds := _weights(eco.next_crate_table("swat"))
+	var usual := _weights(eco.next_crate_table())
+	usual["shattered"] += usual["grandmaster"]
+	usual.erase("grandmaster")
+	t.check(swat_odds == usual, "SWAT restriction leaves ordinary rarities independent and never holds Master George")
 	_test_tokens()
 	_test_pity()
+	_test_exclusive()
 	_test_transactions()
 	_test_rewards()
+	await _check_draws(group)
 	if eco != null:
 		eco.free()
 	if save != null:
@@ -123,6 +151,13 @@ func _weights(rows: Array) -> Dictionary:
 	for row: Dictionary in rows:
 		out[row["id"]] = row["weight"]
 	return out
+
+## Exact comparison without rounding: is the chance of `id` part / whole?
+func _is_share(rows: Array, id: String, part: int, whole: int) -> bool:
+	for row: Dictionary in rows:
+		if str(row["id"]) == id:
+			return int(row["weight"]) * whole == part * int(row["total_weight"])
+	return part == 0
 
 func _check_table(rows: Array, label: String) -> void:
 	var total := 0
@@ -153,18 +188,49 @@ func _check_boundaries(rows: Array) -> void:
 	t.check(valid, "every exact ticket boundary selects the advertised outcome")
 	sampler.free()
 
+## Draws are independent, so they run in worker threads: 50000 at a time, each part with its own seed.
 func _simulate(characters: Array[Dictionary], rarities: Array[Dictionary], rolls: int, label: String) -> void:
+	for part: int in rolls / 50000:
+		draws.append({"characters": characters, "rarities": rarities, "label": label, "counts": {}})
+
+func _draw_part(index: int) -> void:
+	var sampler := SeedEconomy.new()
+	sampler.rng.seed = 111111 + index
 	var counts := {}
-	for i: int in rolls:
-		var card := eco._roll(characters, rarities)
+	for i: int in 50000:
+		var card := sampler._roll(draws[index]["characters"], draws[index]["rarities"])
 		var key := str(card["char"]) + ":" + str(card["rarity"])
 		counts[key] = int(counts.get(key, 0)) + 1
+	draws[index]["counts"] = counts
+	sampler.free()
+
+func _check_draws(group: int) -> void:
+	while not WorkerThreadPool.is_group_task_completed(group):
+		await process_frame
+	WorkerThreadPool.wait_for_group_task_completion(group)
+	var merged := {}
+	for part: Dictionary in draws:
+		if not merged.has(part["label"]):
+			merged[part["label"]] = {"characters": part["characters"], "rarities": part["rarities"], "counts": {}, "rolls": 0}
+		var all: Dictionary = merged[part["label"]]
+		for key: String in part["counts"]:
+			all["counts"][key] = int(all["counts"].get(key, 0)) + int(part["counts"][key])
+			all["rolls"] += int(part["counts"][key])
+	for label: String in merged:
+		_check_counts(merged[label]["characters"], merged[label]["rarities"], merged[label]["counts"], merged[label]["rolls"], label)
+
+func _check_counts(characters: Array[Dictionary], rarities: Array[Dictionary], counts: Dictionary, rolls: int, label: String) -> void:
 	var chi := 0.0
 	var cells := 0
 	var valid := true
+	var special := float(characters.back()["chance"]) / 100.0 if characters.back().get("exclusive", false) else 0.0
 	for fighter: Dictionary in characters:
 		for rarity: Dictionary in rarities:
-			var want := rolls * float(fighter["chance"]) * float(rarity["chance"]) / 10000.0
+			var want := rolls * float(fighter["chance"]) * float(rarity["chance"]) / 10000.0 / (1.0 - special)
+			if fighter.get("exclusive", false) or rarity.get("exclusive", false):
+				# Master George and Grandmaster only ever come together.
+				want = rolls * special if fighter.get("exclusive", false) and rarity.get("exclusive", false) else 0.0
+				valid = valid and (want > 0.0 or not counts.has(str(fighter["id"]) + ":" + str(rarity["id"])))
 			var got := int(counts.get(str(fighter["id"]) + ":" + str(rarity["id"]), 0))
 			if want >= 5.0:
 				chi += (got - want) * (got - want) / want
@@ -180,13 +246,10 @@ func _test_tokens() -> void:
 			var options := {axis + "_token": id, axis: "kyle" if axis == "character" else "transcendent"}
 			var q := eco.crate_quote("standard", options)
 			var rows: Array = q["characters" if axis == "character" else "rarities"]
-			var weights := _weights(rows)
-			var expected: int = [2, 4, 8][i] * (1 if axis == "character" else 10)
-			t.check(bool(q["ok"]) and int(weights[options[axis]]) == expected, id + " modifies relative weight exactly")
+			var factor: int = [2, 4, 8][i]
+			var expected := _is_share(rows, "kyle", 5 * factor * 9999, (84 + 5 * (factor - 1)) * 10000) if axis == "character" else _is_share(rows, "transcendent", 10 * factor, 10000 + 10 * (factor - 1))
+			t.check(bool(q["ok"]) and expected, id + " modifies relative weight exactly")
 			_check_table(rows, id)
-	var both := {"character_token": "char_gold", "character": "jonathan", "rarity_token": "rarity_gold", "rarity": "celestial"}
-	var q := eco.crate_quote("standard", both)
-	_simulate(q["characters"], q["rarities"], 150000, "two simultaneous Gold tokens")
 	var protected := eco.crate_quote("standard", {"rarity_token": "protection"})
 	t.check(bool(protected["ok"]) and str(protected["minimum"]) == "standard", "Protection removes all negative tiers")
 	t.check(not bool(eco.crate_quote("celestial", {"rarity_token": "protection"})["ok"]), "ineffectual protection rejected on guaranteed crates")
@@ -198,17 +261,17 @@ func _test_tokens() -> void:
 	for row: Dictionary in swat["characters"]:
 		if bool(row["swat"]):
 			total += int(row["weight"])
-	t.check(total == 20 and int(swat["characters"][0]["total_weight"]) == 28, "SWAT token yields exactly 20/28 combined instructor probability")
+	t.check(total * 216 * 10000 == 176 * 9999 * int(swat["characters"][0]["total_weight"]), "SWAT token yields exactly 176/216 combined instructor probability among ordinary fighters")
 	t.check(not bool(eco.crate_quote("swat", {"character_token": "swat"})["ok"]), "ineffectual SWAT token rejected")
 	save.grant("kyle", "standard")
 	var discovery := eco.crate_quote("standard", {"character_token": "discovery"})
 	var weights := _weights(discovery["characters"])
-	t.check(weights["kyle"] == 1 and weights["gavin"] == 8 and weights["kaden"] == 4, "Discovery gives 4x weight only to wholly unowned characters")
-	for row: Dictionary in eco.character_table():
-		save.grant(str(row["id"]), "standard")
+	t.check(weights["kaden"] == 4 * weights["kyle"] and weights["gavin"] == 8 * weights["kyle"] and _is_share(discovery["characters"], "mastergeorge", 1, 10000), "Discovery gives 4x weight only to wholly unowned ordinary characters")
+	for id: String in FIGHTERS:
+		save.grant(id, "standard")
 	t.check(not bool(eco.crate_quote("standard", {"character_token": "discovery"})["ok"]), "Discovery cannot be spent on a complete roster")
 	save.profile["tokens"]["char_gold"] = 0
-	t.check(eco.open_crate("standard", both)["error"] == "token_missing", "unowned token cannot be spent")
+	t.check(eco.open_crate("standard", GOLD_PAIR)["error"] == "token_missing", "unowned token cannot be spent")
 
 func _test_pity() -> void:
 	fresh(false, true)
@@ -226,6 +289,46 @@ func _test_pity() -> void:
 	save.profile["first_crate_opened"] = false
 	save.profile["pity"] = {"rare": 0, "epic": 0}
 	t.check(eco.crate_quote("training")["minimum"] == "standard", "first crate protection also applies to Training")
+
+func _test_exclusive() -> void:
+	fresh(false, true)
+	for options: Dictionary in [{"character_token": "char_gold", "character": "mastergeorge"}, {"rarity_token": "rarity_gold", "rarity": "grandmaster"}]:
+		t.check(eco.crate_quote("standard", options).get("error") == "token_incompatible", "no token can target " + str(options.values()[1]))
+	var steady := true
+	for state: Array in [[false, 0, 0], [true, 0, 0], [true, 10, 0], [true, 10, 25]]:
+		save.profile["first_crate_opened"] = state[0]
+		save.profile["pity"] = {"rare": state[1], "epic": state[2]}
+		for crate: Dictionary in eco.crate_catalog():
+			var q := eco.crate_quote(str(crate["id"]))
+			var part := 0 if crate["id"] == "swat" else 1
+			steady = steady and _is_share(q["rarities"], "grandmaster", part, 10000) and _is_share(q["characters"], "mastergeorge", part, 10000)
+			steady = steady and (q["exclusive"].is_empty() if part == 0 else q["exclusive"]["fraction"] == "1/10000")
+	t.check(steady, "Master George stays at exactly 1/10000 on first, pity and normal openings, and outside the SWAT crate only")
+	save.profile["pity"] = {"rare": 4, "epic": 9}
+	eco.set("wanted", "grandmaster")
+	var balance := eco.coins()
+	var opened := eco.open_crate("training")
+	t.check(opened["result"]["char"] == "mastergeorge" and opened["result"]["rarity"] == "grandmaster" and not opened["result"]["duplicate"] and save.owned_rarities("mastergeorge") == PackedStringArray(["grandmaster"]), "Master George is only ever granted as Grandmaster")
+	t.check(eco.coins() == balance - 100 and eco.pity_status()["rare"] == 0 and eco.pity_status()["epic"] == 0, "a Grandmaster result costs the crate price and resets both pity counters")
+	balance = eco.coins()
+	opened = eco.open_crate("training")
+	t.check(opened["result"]["duplicate"] and opened["result"]["refund"] == 85 and eco.coins() == balance - 15, "a second Master George is refunded below the price")
+	for rarity: String in ORDER:
+		steady = steady and not save.grant("mastergeorge", rarity) and not save.grant("kyle", "grandmaster")
+	t.check(steady, "no ordinary rarity for Master George and no Grandmaster for anyone else")
+	eco.set("wanted", "standard")
+	(eco as ForcedEconomy).broken = true
+	var before := save.profile.duplicate(true)
+	t.check(eco.open_crate("training").get("error") == "content" and save.profile == before, "a reward the profile cannot hold is rolled back, never refunded as a duplicate")
+	fresh(true, true)
+	eco.set("wanted", "grandmaster")
+	eco.open_crate("celestial")
+	save.equip("mastergeorge", "grandmaster")
+	var reread := SaveScript.new()
+	reread.dir = dir
+	reread.load_profile()
+	t.check(reread.owns("mastergeorge", "grandmaster") and reread.equipped() == {"char": "mastergeorge", "rarity": "grandmaster"}, "Master George survives a restart")
+	reread.free()
 
 func _test_transactions() -> void:
 	fresh(false, true)
@@ -278,6 +381,7 @@ func _test_transactions() -> void:
 	for fighter: Dictionary in eco.character_table():
 		for rarity: String in ORDER:
 			save.grant(str(fighter["id"]), rarity)
+	save.grant("mastergeorge", "grandmaster")
 	var events: Array = []
 	eco.coins_changed.connect(func(balance: int, delta: int) -> void: events.append([balance, delta]))
 	for crate: Dictionary in eco.crate_catalog():

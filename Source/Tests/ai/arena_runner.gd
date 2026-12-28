@@ -9,6 +9,21 @@ const H: int = C.H.SIZE
 var content: Node
 ## Level values to replace, by player slot. For measuring what one value is worth.
 var overrides: Dictionary = {}
+## Content caches compiled loadouts, so games that run side by side ask for them one at a time.
+var _lock := Mutex.new()
+
+
+## Plays independent games on a few worker threads and returns the results in the same order.
+## Every game has its own simulation, brains and seed, so the results equal one after the other.
+## Each entry holds the arguments of play().
+func play_all(games: Array[Array], threads: int = 2) -> Array[Dictionary]:
+	var results: Array[Dictionary] = []
+	results.resize(games.size())
+	var one := func(i: int) -> void:
+		results[i] = play.callv(games[i])
+	var group := WorkerThreadPool.add_group_task(one, games.size(), threads)
+	WorkerThreadPool.wait_for_group_task_completion(group)
+	return results
 
 
 ## Each level plays every fighter once per arena, with the same matchups in
@@ -37,7 +52,9 @@ func play(chars: Array, levels: Array, arena: String, match_seed: int, stocks: i
 	var cfg := {"seed": match_seed, "arena": arena, "stocks": stocks, "time": time, "balanced": false, "mode": "solo"}
 	cfg.merge(rules, true)
 	cfg["players"] = players
+	_lock.lock()
 	var loads: Array[Dictionary] = content.call("loadouts_for", cfg)
+	_lock.unlock()
 	var sim := MatchSim.new()
 	sim.setup(cfg, loads, content.call("arena", arena))
 	var brains: Array[Brain] = []

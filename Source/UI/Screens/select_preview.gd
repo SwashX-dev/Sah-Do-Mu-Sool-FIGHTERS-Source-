@@ -24,6 +24,7 @@ var _pose_t := 0.0
 var _clock := 0.0
 var _cycle := -1
 var _gear: Dictionary = {}
+var _custom: Dictionary = {}
 var _cast: Cast
 var equipment_mode := ""
 var weapon_zoom_limit := 1.25
@@ -53,10 +54,20 @@ static func art_ready(id: String) -> bool:
 	return not dir.is_empty() and ResourceLoader.exists(VIEW_PATH) and FileAccess.file_exists(dir.path_join("sprites/sprites.json"))
 
 
-func show_fighter(id: String, rarity: String, is_locked := false, color := T.PAPER, gear: Dictionary = {}) -> void:
+## `id` may be a roster key. `custom` is a build that is not saved here, such as a remote player's.
+func show_fighter(id: String, rarity: String, is_locked := false, color := T.PAPER, gear: Dictionary = {}, custom: Dictionary = {}) -> void:
 	tint = color
-	var same_gear := gear == _gear
+	if custom.is_empty():
+		custom = Kit.custom_data(id)
+	if not custom.is_empty():
+		id = str(custom["base"])
+		rarity = "standard"
+		gear = custom.get("gear", {})
+	var same_gear := gear == _gear and custom == _custom
+	# A build changes height, colors and moves, so another one starts from a fresh figure.
+	var same_build := custom == _custom
 	_gear = gear.duplicate(true)
+	_custom = custom.duplicate(true)
 	if id == _char and rarity == _rarity and is_locked == locked and same_gear:
 		return
 	locked = is_locked
@@ -64,7 +75,7 @@ func show_fighter(id: String, rarity: String, is_locked := false, color := T.PAP
 	_wait = 0.0
 	_cycle = -1
 	move_shown.emit("")
-	if id != _char or rarity != _rarity:
+	if id != _char or rarity != _rarity or not same_build:
 		_char = id
 		_rarity = rarity
 		if _view != null:
@@ -84,6 +95,8 @@ func show_fighter(id: String, rarity: String, is_locked := false, color := T.PAP
 	if _view != null:
 		if _view.has_method("set_gear"):
 			_view.call("set_gear", _gear)
+		if not _custom.is_empty():
+			_apply_custom()
 		# The fighter's shader ignores modulate, so a locked fighter stands in no light, with a red edge.
 		if locked:
 			_view.call("set_light", Color(0.03, 0.02, 0.025), Color(T.RED_HOT, 0.75), Vector2(-0.7, -0.7), 0.0)
@@ -94,11 +107,25 @@ func show_fighter(id: String, rarity: String, is_locked := false, color := T.PAP
 
 
 func set_gear(gear: Dictionary) -> void:
-	show_fighter(_char, _rarity, locked, tint, gear)
+	show_fighter(_char, _rarity, locked, tint, gear, _custom)
+
+
+## The body plays the attacks of its chosen moveset.
+func _apply_custom() -> void:
+	if _view.has_method("set_custom"):
+		_view.call("set_custom", _custom)
+	var def: Dictionary = (_view.get("def") as Dictionary).duplicate()
+	def["moves"] = _sheet().get("moves", {})
+	_view.set("def", def)
+
+
+## The shown fighter's sheet, with the moves, ultimate and height that belong to this build.
+func _sheet() -> Dictionary:
+	return Kit.custom_sheet(_custom) if not _custom.is_empty() else Kit.character(_char)
 
 
 func world_height() -> float:
-	return float(Kit.character(_char).get("height_cm", 170))
+	return float(_sheet().get("height_cm", 170))
 
 
 func _place() -> void:
@@ -123,7 +150,7 @@ func _idle() -> void:
 func next_demo() -> String:
 	if locked or _char == "":
 		return ""
-	var c := Kit.character(_char)
+	var c := _sheet()
 	var list: Array = c.get("ability_preview", Array(Kit.SPECIALS))
 	_cycle = (_cycle + 1) % (list.size() + 4)
 	if _cycle == 0:
@@ -151,8 +178,11 @@ func preview_equipment(mode: String, hold := false) -> String:
 			_view.call("preview_weapon")
 			label = Kit.gear_name("weapon", str(_gear.get("weapon", "")), _char)
 		"ultimate":
-			_cast.start()
-			label = str(Kit.character(_char).get("ultimate", "Ultimate"))
+			if not _custom.is_empty() and _view.has_method("preview_ultimate"):
+				_view.call("preview_ultimate", str(_custom["ultimate"]))
+			else:
+				_cast.start()
+			label = str(_sheet().get("ultimate", "Ultimate"))
 		"victory":
 			_view.call("play", "victory", true)
 			label = Kit.gear_name("victory", _gear.victory, _char) if _gear.has("victory") else "Victory"
@@ -161,7 +191,7 @@ func preview_equipment(mode: String, hold := false) -> String:
 
 
 func play_combo() -> String:
-	var c := Kit.character(_char)
+	var c := _sheet()
 	_idle()
 	_queue.clear()
 	for m: Variant in c.get("combo", ["light1", "light2", "light3"]):
@@ -175,7 +205,7 @@ func play_move(id: String) -> String:
 	_idle()
 	_queue = [id]
 	_wait = 0.0
-	var m: Dictionary = (Kit.character(_char).get("moves", {}) as Dictionary).get(id, {})
+	var m: Dictionary = (_sheet().get("moves", {}) as Dictionary).get(id, {})
 	var text := str(m.get("name", Kit.MOVE_LABELS.get(id, id)))
 	move_shown.emit(text)
 	return text
@@ -200,7 +230,7 @@ func _process(delta: float) -> void:
 			move_shown.emit("")
 	elif not _queue.is_empty():
 		var id: String = _queue.pop_front()
-		var m: Dictionary = (Kit.character(_char).get("moves", {}) as Dictionary).get(id, {})
+		var m: Dictionary = (_sheet().get("moves", {}) as Dictionary).get(id, {})
 		var ticks := int(m.get("total", 30))
 		if not _queue.is_empty():
 			# In a combo the next hit starts where the simulation would allow it.

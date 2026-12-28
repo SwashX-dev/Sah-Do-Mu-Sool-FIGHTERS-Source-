@@ -1,0 +1,16 @@
+{
+  "cols": 4,
+  "rows": 2,
+  "cells": [
+    "calib",
+    "roll/0",
+    "roll/1",
+    "roll/2",
+    "roll/3",
+    "roll/4",
+    "roll/5",
+    "-"
+  ],
+  "scale": 1.002487562,
+  "stance_px": 402
+}

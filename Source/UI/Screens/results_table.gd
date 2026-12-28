@@ -5,6 +5,7 @@ const T = preload("res://UI/theme/ui_theme.gd")
 const Kit = preload("res://UI/Screens/select_kit.gd")
 const Data = preload("res://UI/Screens/results_data.gd")
 const Banner = preload("res://UI/hud/player_banner.gd")
+const Badge = preload("res://Scripts/meta/shop_badge.gd")
 
 var data: Data
 var page := 0
@@ -23,7 +24,7 @@ func setup(model: Data) -> void:
 	_names.clear()
 	_banners.clear()
 	for p in data.players:
-		_names.append(Kit.char_name(str(p.char)))
+		_names.append(str(p.get("custom", {}).get("name", Kit.char_name(str(p.char)))))
 		_banners.append(Banner.item_for(p.gear))
 	queue_redraw()
 
@@ -106,10 +107,18 @@ func _header(slot: int, rect: Rect2) -> void:
 	else:
 		Banner.draw(self, banner, item)
 	var text := Rect2(banner.position + Vector2(9, 1), Vector2(banner.size.x - 18, banner.size.y * 0.55))
+	var line := banner.size.y
+	if not str(p.gear.get("title", "")).is_empty():
+		line -= clampf(line * 0.20, 14, 25)
+	if not str(p.gear.get("icon", "")).is_empty():
+		text.position.x += 32
+		text.size.x -= 32
+	text.size.y = line * 0.55
 	_text(T.font(&"display"), str(p.name), text, T.scaled(32), T.PAPER)
-	text.position.y += banner.size.y * 0.52
-	text.size.y = banner.size.y * 0.42
+	text.position.y += line * 0.52
+	text.size.y = line * 0.42
 	_text(T.font(&"body"), _names[slot], text, T.fs(&"small"), T.PAPER_DIM)
+	Badge.draw(self, banner, p.gear, T.font(&"body"))
 	var identity := "P%d" % (slot + 1)
 	if team > 0:
 		identity += " · TEAM %d" % team

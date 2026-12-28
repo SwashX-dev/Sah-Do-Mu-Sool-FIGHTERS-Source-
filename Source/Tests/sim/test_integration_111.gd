@@ -4,7 +4,8 @@ extends "res://Tests/sim/sim_test.gd"
 ## to activate, equip, deal damage, or resolve matches. Fixture writes only arrange
 ## spacing, ready meters, short expiry boundaries, and deliberately adverse states.
 
-const ROSTER := ["gavin", "logan", "kyle", "kaden", "isaiah", "noel", "nolan", "mason", "owen", "jonathan"]
+const ROSTER := ["gavin", "logan", "kyle", "kaden", "isaiah", "noel", "nolan", "mason", "owen", "jonathan",
+	"jovanni", "natalie", "annemarie", "younggeorge", "mastergeorge"]
 const Brain = preload("res://Scripts/ai/ai_brain.gd")
 const LocalSession = preload("res://Scripts/match/local_session.gd")
 
@@ -82,7 +83,8 @@ func rules_and_durability() -> void:
 		sim = battle([id, "noel"])
 		place(sim, 1, 550, -1)
 		pickup(sim, 0)
-		var duration := (45 if id == "kyle" else (60 if id == "kaden" else 55)) * 60
+		var duration := int(sim.loadouts[0].duration)
+		check(duration == int(sim.loadouts[0].weapon.duration) and duration >= 40 * 60 and duration <= 70 * 60, "%s has a sane weapon life" % id)
 		check(g(sim, 0, C.F.WEAPON) == 1 and g(sim, 0, C.F.DURABILITY_MAX) == duration \
 			and g(sim, 0, C.F.DURABILITY) == duration - 1 and g(sim, 0, C.F.PICKUPS) == 1, "%s pickup starts configured durability (%d)" % [id, duration])
 		go(sim, 0, 0, 12)
@@ -388,7 +390,8 @@ func six_stack() -> void:
 
 
 func cpu_sessions() -> void:
-	for ids: Array in [["nolan", "mason", "owen", "jonathan", "kaden", "gavin"], ["kyle", "logan", "isaiah", "noel", "mason", "owen"]]:
+	for ids: Array in [["nolan", "mason", "owen", "jonathan", "kaden", "gavin"], ["kyle", "logan", "isaiah", "noel", "mason", "owen"],
+			["jovanni", "natalie", "annemarie", "younggeorge", "mastergeorge", "kaden"]]:
 		var teams := [1, 2, 1, 2, 1, 2] if ids[0] == "kyle" else [0, 0, 0, 0, 0, 0]
 		var sims := [battle(ids, {"time": 60}, teams), battle(ids, {"time": 60}, teams)]
 		var brains: Array = [[], []]

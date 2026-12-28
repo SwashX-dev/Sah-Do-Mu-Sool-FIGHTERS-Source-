@@ -4,13 +4,15 @@ extends SceneTree
 @warning_ignore_start("integer_division")
 const C = preload("res://Scripts/sim/sim_const.gd")
 const Sim = preload("res://Scripts/sim/match_sim.gd")
+const Arts = preload("res://Scripts/sim/ultimate_arts.gd")
 const L = preload("res://Scripts/sim/loadout.gd")
 const Brain = preload("res://Scripts/ai/ai_brain.gd")
 const Moves = preload("res://Scripts/ai/ai_moves.gd")
 const Runner = preload("res://Tests/ai/arena_runner.gd")
 const H: int = C.H.SIZE
 const F: int = C.F.SIZE
-const ROSTER := ["noel", "kyle", "kaden", "gavin", "isaiah", "logan", "nolan", "mason", "owen", "jonathan"]
+const ROSTER := ["noel", "kyle", "kaden", "gavin", "isaiah", "logan", "nolan", "mason", "owen", "jonathan",
+	"jovanni", "natalie", "annemarie", "younggeorge", "mastergeorge"]
 var content: Node
 var failed := 0
 
@@ -62,7 +64,7 @@ func run() -> void:
 	await process_frame
 	content = root.get_node("/root/Content")
 	var ids: PackedStringArray = content.call("character_ids")
-	check(ROSTER.all(func(id: String) -> bool: return ids.has(id)), "ten fighters available for AI integration")
+	check(ROSTER.all(func(id: String) -> bool: return ids.has(id)), "fifteen fighters available for AI integration")
 	if failed:
 		quit(1)
 		return
@@ -253,7 +255,7 @@ func _gear() -> void:
 			if competitive.loadouts[0].p != ordinary.p or competitive.loadouts[0].duration != ordinary.duration:
 				wrong.append(id + " bonuses disabled")
 		OS.delay_msec(1)
-	check(wrong.is_empty(), "all ten CPUs use the four gear weapon kits and respect disabled bonuses: %s" % [wrong])
+	check(wrong.is_empty(), "all fifteen CPUs use the four gear weapon kits and respect disabled bonuses: %s" % [wrong])
 
 
 func _new_ultimates() -> void:
@@ -349,13 +351,22 @@ func _answer_ultimates() -> void:
 			sim.S[H + C.F.ULT_STAGE] = 1
 			if id == "mason":
 				continue
+			if Arts.has(id):
+				# Flashstep opens in the middle and High Honor is a stance, so ask by stage at every age.
+				for t: int in range(1, Arts.DURATION[id]):
+					var stage := Arts.stage_at(id, t)
+					sim.S[H + C.F.ULT_AGE] = t
+					sim.S[H + C.F.ULT_STAGE] = stage
+					if sim._can_hit(H + F, 0, H) != (stage == 0 or Arts.exposed(id, stage)) or (t > until and not sim._can_hit(H + F, 0, H)):
+						wrong.append("%s %d" % [id, t])
+				break
 			if Sim.ULT_BOXES.has(id):
 				sim.S[H + C.F.ULT_STAGE] = 2 if age <= until else 3
 			elif Sim.ULT_INTRO.has(id) or id == "nolan":
 				sim.S[H + C.F.ULT_STAGE] = 1 if age <= until else 0
 			if sim._can_hit(H + F, 0, H) != (age > until):
 				wrong.append("%s %d" % [id, age])
-	check(wrong.is_empty(), "the CPU's protected-ultimate ages match the simulation for all ten fighters: %s" % [wrong])
+	check(wrong.is_empty(), "the CPU's protected-ultimate ages match the simulation for all fifteen fighters: %s" % [wrong])
 
 
 func _downtime() -> void:
@@ -403,7 +414,7 @@ func _six_deterministic() -> void:
 
 func _matrix(ids: PackedStringArray, arenas: PackedStringArray) -> void:
 	# The release check owns the final arena count; this covers whatever is installed.
-	check(ids.size() == 10 and not arenas.is_empty(), "ten fighters on every installed arena (%d)" % arenas.size())
+	check(ids.size() == 15 and not arenas.is_empty(), "fifteen fighters on every installed arena (%d)" % arenas.size())
 	var bad: Array[String] = []
 	var scenarios := 0
 	for arena: String in arenas:

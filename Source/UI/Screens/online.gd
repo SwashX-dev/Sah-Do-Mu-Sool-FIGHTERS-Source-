@@ -3,10 +3,13 @@ extends "res://UI/widgets/screen.gd"
 
 const CodeEntry := preload("res://UI/widgets/code_entry.gd")
 const RoomRules := preload("res://UI/Screens/lobby.gd").RoomRules
+const Model := preload("res://Scripts/meta/match_rules.gd")
+const Cycler := preload("res://UI/widgets/cycler.gd")
 const Bar := preload("res://UI/widgets/progress_bar.gd")
 const UpdatePrompt := preload("res://UI/widgets/update_prompt.gd")
 
 enum Pane { CREATE, JOIN, PRIVATE, BUSY }
+const RULES_HEIGHT := 340.0
 
 var _list: VBoxContainer
 var _panes: Array[Control] = []
@@ -14,6 +17,7 @@ var _pane := Pane.CREATE
 var _before_busy := Pane.CREATE
 var _code: CodeEntry
 var _rules: RoomRules
+var _quick: Dictionary = {} ## changes to the default rules for Create Room
 var _error: Label
 var _busy_text: Label
 var _join_btn: Button
@@ -31,7 +35,7 @@ func _ready() -> void:
 	row.add_child(left)
 	_list = T.vbox(0)
 	left.add_child(_list)
-	_entry("Create Room", Pane.CREATE, func() -> void: _create({}))
+	_entry("Create Room", Pane.CREATE, func() -> void: _create(_quick))
 	_entry("Join Room", Pane.JOIN, func() -> void: _code.grab_focus())
 	_entry("Private Match", Pane.PRIVATE, func() -> void: (_rules.get_child(0) as Control).grab_focus())
 	_entry("Local Multiplayer", -1, func() -> void: App.goto(&"select", {"mode": "local", "slots": 2}))
@@ -60,6 +64,8 @@ func _ready() -> void:
 	footer([[&"nav", "Move"], [&"ui_accept", "Select"], [&"ui_cancel", "Back", App.back]])
 	Net.state_changed.connect(_on_state)
 	Net.room_error.connect(_on_error)
+	if Net.has_signal(&"loadout_rejected"):
+		Net.connect(&"loadout_rejected", _on_loadout_rejected)
 
 
 func _entry(text: String, pane: int, action: Callable) -> void:
@@ -74,12 +80,18 @@ func _build_create() -> Control:
 	var v := T.vbox(20)
 	v.add_child(T.label("Create a room", &"h1"))
 	v.add_child(T.paragraph("Share your six-character code with up to five friends on Windows or Mac. You can fill open slots with CPU fighters.", 640))
-	v.add_child(T.spacer(0, 12))
-	v.add_child(T.label("Rules", &"h3"))
-	v.add_child(T.paragraph(RoomRules.room_summary(Net.DEFAULT_SETTINGS), 640, &"body", T.PAPER_DIM))
-	v.add_child(T.paragraph("The host can change the rules in the room.", 640, &"small", T.PAPER_MUTE))
-	v.add_child(T.spacer(0, 12))
-	var b := Btn.make("Create room", &"primary", func() -> void: _create({}))
+	# The rules scroll when large text needs more room, so the button below them stays on the screen.
+	var rules := T.vbox(12)
+	var summary := T.paragraph(RoomRules.room_summary(Net.DEFAULT_SETTINGS), 640, &"body", T.PAPER_DIM)
+	rules.add_child(Cycler.make("No George Mode", Model.GEORGE_MODES, int(Net.DEFAULT_SETTINGS.no_george), func(value: int) -> void:
+		_quick.no_george = value
+		summary.text = RoomRules.room_summary(Net.DEFAULT_SETTINGS.merged(_quick, true))))
+	rules.add_child(summary)
+	rules.add_child(T.paragraph("The host can change the rules in the room.", 640, &"small", T.PAPER_MUTE))
+	var scroll := T.scroll(rules)
+	rules.resized.connect(func() -> void: scroll.custom_minimum_size.y = minf(rules.size.y, RULES_HEIGHT))
+	v.add_child(scroll)
+	var b := Btn.make("Create room", &"primary", func() -> void: _create(_quick))
 	b.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	v.add_child(b)
 	return v
@@ -246,10 +258,15 @@ func _on_state(s: int) -> void:
 			return
 		if Net.is_host() and _before_busy == Pane.PRIVATE and _rules.get("requested_slots") == 6:
 			for i in range(Net.lobby.players.size(), 6):
-				Net.add_cpu("random", "normal")
+				Net.add_cpu(Model.random_character(false, Net.lobby.settings), "normal")
 		App.goto(&"lobby")
 	elif s == Net.S.OFFLINE:
 		_end_busy()
+
+
+## A method, because a lambda without `self` would stay connected after this screen is gone.
+func _on_loadout_rejected(_kind: String, message: String) -> void:
+	App.toast(message, &"error")
 
 
 func _on_error(kind: String, message: String) -> void:

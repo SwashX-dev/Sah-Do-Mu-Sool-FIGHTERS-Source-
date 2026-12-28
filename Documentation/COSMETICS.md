@@ -6,6 +6,7 @@ Everything here is bought with golden coins, which come only from playing. The g
 
 - [Coins](#coins)
 - [Shop](#shop)
+- [Mastery](#mastery)
 - [Rarities](#rarities)
 - [Crates](#crates)
 - [Guarantees](#guarantees)
@@ -20,6 +21,8 @@ Everything here is bought with golden coins, which come only from playing. The g
 | Online | 150 | 50 |
 
 A match has to last at least 20 seconds to pay. The first paid win of the day adds 200 coins. Finishing all 16 tutorial chapters pays 100 coins once. Custom matches on one computer, local multiplayer and Training pay nothing.
+
+The daily bonus is 1000 coins, once per UTC day. The 45 story missions pay 14430 coins in total, each one the first time you clear it.
 
 The Velvet Lounge starts with practice chips that never touch your coins. If you switch to golden coins, you can win or lose them there.
 
@@ -44,6 +47,18 @@ Outfits, attributes and fighting styles with a bonus add a small percentage to o
 | Golden Dragon Uniform | 1200 | Looks only |  |
 | Classic Studio T-Shirt | 250 | Movement speed +2% |  |
 | Elite Competition Jacket | 900 | Looks only |  |
+| Traditional White Uniform | 450 | Looks only |  |
+| Crimson Instructor Uniform | 700 | Looks only |  |
+| Midnight Competition Uniform | 600 | Looks only |  |
+| Royal Blue Uniform | 500 | Looks only |  |
+| Golden Ceremonial Uniform | 950 | Looks only |  |
+| Long-Sleeve Training Shirt | 300 | Looks only |  |
+| Sleeveless Training Hoodie | 500 | Looks only |  |
+| Black Athletic Sweatshirt | 350 | Looks only |  |
+| Traditional Demonstration Uniform | 750 | Looks only |  |
+| Winter Training Jacket | 650 | Looks only |  |
+| Lightweight Competition Uniform | 550 | Looks only |  |
+| Premium Embroidered Uniform | 1200 | Looks only |  |
 
 ### Weapons
 
@@ -52,9 +67,20 @@ The bought weapon replaces the one a fighter picks up in the arena. Each has its
 | Item | Coins | Lasts | Damage | Knockback | Attack speed |
 | :--- | ---: | ---: | ---: | ---: | ---: |
 | Wooden Training Staff | 600 | 54 s | 104% | 102% | 97% |
-| Short Practice Batons | 650 | 50 s | 94% | 92% | 108% |
+| Dual Short Staffs | 650 | 50 s | 94% | 92% | 108% |
 | Reinforced Bamboo Staff | 800 | 58 s | 107% | 106% | 94% |
 | Wooden Practice Sword | 750 | 52 s | 103% | 104% | 101% |
+| Traditional Bamboo Staff | 500 | 55 s | 100% | 100% | 100% |
+| Extended Bamboo Staff | 750 | 45 s | 108% | 110% | 100% |
+| Training Staff | 500 | 55 s | 100% | 100% | 100% |
+| Dual Short Swords | 1000 | 60 s | 100% | 100% | 100% |
+| Korean-Style Steel Sword | 900 | 54 s | 102% | 100% | 100% |
+| Traditional Spear | 950 | 53 s | 100% | 100% | 100% |
+| Dual Martial Arts Fans | 850 | 50 s | 97% | 96% | 104% |
+| Traditional Training Cane | 650 | 56 s | 100% | 100% | 100% |
+| Curved-Handle Cane | 850 | 55 s | 100% | 100% | 100% |
+| Traditional Short Bow | 900 | 50 s | 100% | 100% | 100% |
+| Traditional Longbow | 1000 | 52 s | 100% | 100% | 100% |
 
 Weapons that fighters start with:
 
@@ -63,7 +89,13 @@ Weapons that fighters start with:
 | Training Staff | Noel | 55 s | 100% | 100% |
 | Extended Bamboo Staff | Kyle | 45 s | 108% | 110% |
 | Dual Short Swords | Kaden | 60 s | 100% | 100% |
-| Bamboo Staff | Gavin, Isaiah, Logan, Nolan, Mason, Owen, Jonathan | 55 s | 100% | 100% |
+| Traditional Bamboo Staff | Gavin, Isaiah, Logan, Nolan, Mason, Owen | 55 s | 100% | 100% |
+| Dual Short Staffs | Jonathan | 50 s | 94% | 92% |
+| Korean Steel Sword | Jovanni | 54 s | 102% | 100% |
+| Traditional Spear | Natalie | 53 s | 100% | 100% |
+| Dual Martial Arts Fans | Anne Marie | 50 s | 97% | 96% |
+| Traditional Training Cane | Young George | 56 s | 100% | 100% |
+| Curved-Handle Cane | Master George | 55 s | 100% | 100% |
 
 ### Weapon Skins
 
@@ -79,6 +111,18 @@ Looks only.
 | Midnight Blue | 350 |
 | Cherry Blossom | 600 |
 | Traditional Hardwood | 250 |
+| Crimson Steel | 400 |
+| Midnight Obsidian | 500 |
+| Polished Silver | 450 |
+| Imperial Gold | 800 |
+| Emerald Jade | 600 |
+| Royal Sapphire | 600 |
+| White Cherry Blossom | 700 |
+| Traditional Darkwood | 350 |
+| Black and Gold | 750 |
+| Celestial Glass | 900 |
+| Dragon Embroidery | 1000 |
+| Antique Bronze | 500 |
 
 ### Attributes
 
@@ -120,6 +164,8 @@ Looks only.
 | Ember Trail | 650 |
 | Lotus Light | 850 |
 | Frost Trace | 650 |
+| Aurora | 750 |
+| Sunburst | 800 |
 
 ### Victory Poses
 
@@ -129,6 +175,8 @@ Looks only.
 | :--- | ---: |
 | Confident Finish | 400 |
 | Formal Martial Arts Bow | 400 |
+| Still Standing | 450 |
+| One More Round | 550 |
 
 ### Player Banners
 
@@ -140,6 +188,108 @@ Looks only.
 | Crimson Corner | 350 |
 | Golden Dragon | 700 |
 | Midnight Studio | 400 |
+| First Light | 400 |
+| Pine Ridge | 400 |
+
+### Introductions
+
+Looks only.
+
+| Item | Coins |
+| :--- | ---: |
+| Opening Salute | 350 |
+| Guard Up | 350 |
+| Practice Strike | 450 |
+
+### Defeat Poses
+
+Looks only.
+
+| Item | Coins |
+| :--- | ---: |
+| Catch Your Breath | 300 |
+| Back to Practice | 400 |
+
+### Weapon Trails
+
+Looks only.
+
+| Item | Coins |
+| :--- | ---: |
+| Comet Tail | 500 |
+| Firefly | 550 |
+| Wild Orchid | 600 |
+
+### Knockout Effects
+
+Looks only.
+
+| Item | Coins |
+| :--- | ---: |
+| Golden Nova | 700 |
+| Scatter Petals | 650 |
+| Frostburst | 650 |
+
+### Profile Frames
+
+Looks only.
+
+| Item | Coins |
+| :--- | ---: |
+| Bronze Corners | 350 |
+| Laurel Wreath | 550 |
+| Jade Inlay | 450 |
+
+### Player Titles
+
+Looks only.
+
+| Item | Coins |
+| :--- | ---: |
+| Early Bird | 250 |
+| Steady Hand | 300 |
+| Contender | 350 |
+
+### Profile Icons
+
+Looks only.
+
+| Item | Coins |
+| :--- | ---: |
+| Morning Sun | 250 |
+| Lotus Seal | 350 |
+
+### Hairstyles
+
+Looks only.
+
+| Item | Coins |
+| :--- | ---: |
+| Topknot | 450 |
+| Close Crop | 350 |
+| Training Braid | 500 |
+
+### Accessories
+
+Looks only.
+
+| Item | Coins |
+| :--- | ---: |
+| Training Headband | 350 |
+| Glasses | 400 |
+| Ear Studs | 350 |
+
+## Mastery
+
+Playing a fighter raises that fighter's mastery. These rewards cannot be bought, belong to one fighter and change only the looks.
+
+| Level | Reward |
+| :--- | :--- |
+| 5 | Profile Icon |
+| 10 | Victory Pose |
+| 15 | Weapon Skin |
+| 20 | Outfit |
+| 25 | Profile Frame, Player Title |
 
 ## Rarities
 
@@ -152,45 +302,68 @@ A rarity changes the stats of a fighter. The headline number reaches each stat o
 | Weakened | ×0.85 |
 | Worn | ×0.95 |
 | Standard | ×1 |
+| Refined | ×1.025 |
 | Uncommon | ×1.05 |
+| Enhanced | ×1.075 |
 | Rare | ×1.1 |
+| Elite | ×1.125 |
 | Epic | ×1.15 |
+| Exalted | ×1.2 |
 | Legendary | ×1.25 |
+| Ascendant | ×1.3 |
 | Mythical | ×1.35 |
+| Divine | ×1.375 |
 | Celestial | ×1.4 |
+| Ethereal | ×1.425 |
 | Transcendent | ×1.45 |
+
+**Grandmaster** (×1.45) stands outside this list. It belongs to Master George alone, and he has no other rarity.
 
 ## Crates
 
 A crate rolls a fighter and a rarity separately. The result is saved before the animation starts. Noel is free from the start and is not in any crate.
 
+Master George is separate from both rolls. Every crate that can hold him gives 1 in 10000 (0.01%) for Grandmaster Master George. Tokens, guarantees and the first crate never change that chance. In the tables below, his share comes out of the lowest rarity of the crate, and the fighter odds are those of all other results.
+
 | Fighter | Every crate except SWAT | SWAT Instructor Crate |
 | :--- | ---: | ---: |
-| Gavin | 2/13 (≈15.38%) | – |
-| Isaiah | 2/13 (≈15.38%) | – |
-| Logan | 2/13 (≈15.38%) | – |
-| Nolan | 2/13 (≈15.38%) | – |
-| Kyle | 1/13 (≈7.69%) | 1/5 (20%) |
-| Kaden | 1/13 (≈7.69%) | 1/5 (20%) |
-| Mason | 1/13 (≈7.69%) | 1/5 (20%) |
-| Owen | 1/13 (≈7.69%) | 1/5 (20%) |
-| Jonathan | 1/13 (≈7.69%) | 1/5 (20%) |
+| Gavin | 5/42 (≈11.9%) | – |
+| Isaiah | 5/42 (≈11.9%) | – |
+| Logan | 5/42 (≈11.9%) | – |
+| Nolan | 5/42 (≈11.9%) | – |
+| Kyle | 5/84 (≈5.95%) | 5/44 (≈11.36%) |
+| Kaden | 5/84 (≈5.95%) | 5/44 (≈11.36%) |
+| Mason | 5/84 (≈5.95%) | 5/44 (≈11.36%) |
+| Owen | 5/84 (≈5.95%) | 5/44 (≈11.36%) |
+| Jonathan | 5/84 (≈5.95%) | 5/44 (≈11.36%) |
+| Jovanni | 5/84 (≈5.95%) | 5/44 (≈11.36%) |
+| Natalie | 5/84 (≈5.95%) | 5/44 (≈11.36%) |
+| Anne Marie | 5/84 (≈5.95%) | 5/44 (≈11.36%) |
+| Young George | 1/21 (≈4.76%) | 1/11 (≈9.09%) |
 
 | Rarity | Training | Standard | Emerald | Sapphire | Amethyst | SWAT Instructor | Celestial |
 | :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | **Coins** | **100** | **200** | **400** | **750** | **1500** | **2500** | **5000** |
-| Shattered | 1% | 0.5% | – | – | – | 0.5% | – |
+| Shattered | 0.99% | 0.49% | – | – | – | 0.5% | – |
 | Cursed | 3% | 1.5% | – | – | – | 1.5% | – |
 | Weakened | 6% | 3% | – | – | – | 3% | – |
 | Worn | 10% | 5% | – | – | – | 5% | – |
-| Standard | 52% | 30% | 18% | – | – | 30% | – |
-| Uncommon | 18% | 25% | 40% | 20% | – | 25% | – |
-| Rare | 7% | 18% | 28% | 44% | 28% | 18% | – |
-| Epic | 2% | 10% | 10% | 27% | 46% | 10% | 48% |
-| Legendary | 0.8% | 5% | 3% | 7% | 21% | 5% | 35% |
-| Mythical | 0.15% | 1.5% | 0.8% | 1.5% | 4% | 1.5% | 13% |
-| Celestial | 0.04% | 0.4% | 0.16% | 0.4% | 0.8% | 0.4% | 3.4% |
+| Standard | 32% | 16.5% | 9.99% | – | – | 16.5% | – |
+| Refined | 20% | 13.5% | 8% | – | – | 13.5% | – |
+| Uncommon | 10% | 13% | 22% | 10.99% | – | 13% | – |
+| Enhanced | 8% | 12% | 18% | 9% | – | 12% | – |
+| Rare | 4% | 10% | 16% | 24% | 14.99% | 10% | – |
+| Elite | 3% | 8% | 12% | 20% | 13% | 8% | – |
+| Epic | 1.2% | 5.5% | 6% | 15% | 26% | 5.5% | 26.99% |
+| Exalted | 0.8% | 4.5% | 4% | 12% | 20% | 4.5% | 21% |
+| Legendary | 0.45% | 3% | 1.8% | 4% | 12% | 3% | 20% |
+| Ascendant | 0.35% | 2% | 1.2% | 3% | 9% | 2% | 15% |
+| Mythical | 0.09% | 0.9% | 0.5% | 0.9% | 2.4% | 0.9% | 7.5% |
+| Divine | 0.06% | 0.6% | 0.3% | 0.6% | 1.6% | 0.6% | 5.5% |
+| Celestial | 0.03% | 0.25% | 0.1% | 0.25% | 0.5% | 0.25% | 2% |
+| Ethereal | 0.01% | 0.15% | 0.06% | 0.15% | 0.3% | 0.15% | 1.4% |
 | Transcendent | 0.01% | 0.1% | 0.04% | 0.1% | 0.2% | 0.1% | 0.6% |
+| Grandmaster (Master George) | 0.01% | 0.01% | 0.01% | 0.01% | 0.01% | – | 0.01% |
 
 These are the odds without a token or a guarantee. The crate screen shows the exact odds of the next crate before you pay, with everything included.
 
@@ -213,13 +386,21 @@ A fighter in a rarity you already own is paid back in coins, as a share of the c
 | Weakened | 20% | 20 | 40 | – | – | – | 500 | – |
 | Worn | 25% | 25 | 50 | – | – | – | 625 | – |
 | Standard | 30% | 30 | 60 | 120 | – | – | 750 | – |
+| Refined | 35% | 35 | 70 | 140 | – | – | 875 | – |
 | Uncommon | 40% | 40 | 80 | 160 | 300 | – | 1000 | – |
+| Enhanced | 45% | 45 | 90 | 180 | 337 | – | 1125 | – |
 | Rare | 50% | 50 | 100 | 200 | 375 | 750 | 1250 | – |
+| Elite | 55% | 55 | 110 | 220 | 412 | 825 | 1375 | – |
 | Epic | 60% | 60 | 120 | 240 | 450 | 900 | 1500 | 3000 |
+| Exalted | 65% | 65 | 130 | 260 | 487 | 975 | 1625 | 3250 |
 | Legendary | 70% | 70 | 140 | 280 | 525 | 1050 | 1750 | 3500 |
+| Ascendant | 72% | 72 | 144 | 288 | 540 | 1080 | 1800 | 3600 |
 | Mythical | 75% | 75 | 150 | 300 | 562 | 1125 | 1875 | 3750 |
+| Divine | 78% | 78 | 156 | 312 | 585 | 1170 | 1950 | 3900 |
 | Celestial | 80% | 80 | 160 | 320 | 600 | 1200 | 2000 | 4000 |
+| Ethereal | 82% | 82 | 164 | 328 | 615 | 1230 | 2050 | 4100 |
 | Transcendent | 85% | 85 | 170 | 340 | 637 | 1275 | 2125 | 4250 |
+| Grandmaster | 85% | 85 | 170 | 340 | 637 | 1275 | – | 4250 |
 
 ## Tokens
 
@@ -237,4 +418,4 @@ One crate takes at most one fighter token and one rarity token. A token that can
 | Discovery Token | 1500 | All fighters you do not own | weight ×4 |
 | Protection Token | 900 | Rarities below Standard | removed |
 
-A weight is not a probability. Gavin has 2 of 13 shares, ≈15.38%. With a Gold Character Token it is 16 of 27, ≈59.26%.
+A weight is not a probability. Gavin has 10 of 84 shares, ≈11.9%. With a Gold Character Token it is 80 of 154, ≈51.95%.

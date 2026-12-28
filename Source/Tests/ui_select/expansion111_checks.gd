@@ -6,7 +6,7 @@ const Harness = preload("res://Tests/meta/harness.gd")
 const Selection = preload("res://UI/Screens/select.gd")
 const Collection = preload("res://UI/Screens/collection.gd")
 const Stats = preload("res://UI/Screens/stats.gd")
-const Picker = preload("res://UI/widgets/rarity_picker.gd")
+const Picker = preload("res://UI/Screens/select_variants.gd")
 const Frame = preload("res://UI/widgets/rarity_frame.gd")
 
 var t := Harness.new()
@@ -50,9 +50,9 @@ func run() -> void:
 	settings.call("set_value", "reduce_motion", true)
 	var content := root.get_node("Content")
 	var ids: PackedStringArray = content.call("character_ids")
-	t.check(ids.size() == 10, "all ten fighter definitions are installed")
+	t.check(ids.size() == 15, "all fifteen fighter definitions are installed")
 	t.check((content.call("arena_ids") as PackedStringArray).size() == 22, "all 22 arenas installed")
-	t.check(Rarity.ids().size() == 12 and Rarity.tier("transcendent") == 11, "twelve rarity ranks include both top tiers")
+	t.check(Rarity.ids().size() == 19 and Rarity.tier("transcendent") == 18, "nineteen ordinary rarity ranks, Transcendent on top")
 	for id in Rarity.ids():
 		t.check(Rarity.info(id).get("multiplier", 0.0) > 0 and Rarity.color(id).a == 1.0, "rarity metadata and colour: " + id)
 	t.check(Rarity.color("celestial", 0.0) != Rarity.color("celestial", 0.8) and Rarity.color("transcendent", 0.0) != Rarity.color("transcendent", 0.8), "new highest rarities have animated palettes")
@@ -70,10 +70,11 @@ func run() -> void:
 	picker.show_variants(PackedStringArray(["transcendent", "standard", "shattered"]), "standard")
 	t.check(picker.step(1) == "transcendent" and picker.step(-1) == "shattered", "rarity navigation sorts owned variants and skips missing ones")
 	var spots_ok := true
-	for i in 12:
+	for i in 19:
 		var p: Vector2 = picker.call("_spot", i)
-		spots_ok = spots_ok and p.x > 20 and p.x < picker.size.x - 20
-	t.check(spots_ok, "all twelve rarity hit targets stay within the picker")
+		spots_ok = spots_ok and p.x > 20 and p.x < picker.size.x - 20 and p.y > 34 and p.y < picker.size.y - 4
+		spots_ok = spots_ok and picker.call("spot_at", p) == i and picker.call("_pitch") >= 20.0
+	t.check(spots_ok, "all nineteen rarity hit targets are separate, wide enough and within the picker")
 	picker.queue_free()
 	await selection_checks(ids)
 	await collection_checks(ids)
@@ -84,7 +85,7 @@ func run() -> void:
 func selection_checks(ids: PackedStringArray) -> void:
 	var s := await open(Selection, {"mode": "solo", "difficulty": "hard"})
 	var roster: Control = s.get("_roster")
-	t.check(roster.get("ids").size() == 11, "roster includes ten fighters plus Random")
+	t.check(roster.get("ids").size() == 21, "roster includes fifteen fighters, Random and five creator slots")
 	for id in ids:
 		var index: int = (roster.get("ids") as PackedStringArray).find(id)
 		var tile: Rect2 = roster.call("rect_of", index)
@@ -141,7 +142,7 @@ func collection_checks(ids: PackedStringArray) -> void:
 	for scale: float in [1.0, 1.5]:
 		settings.call("set_value", "ui_text_scale", scale)
 		var s := await open(Collection, {"char": "jonathan"})
-		t.check(s.get("_variants").size() == 12 and s.get("_chars").size() == 10, "collection includes all fighters and rarities at scale %.1f" % scale)
+		t.check(s.get("_variants").size() == 19 and s.get("_chars").size() == 15, "collection includes all fighters and rarities at scale %.1f" % scale)
 		var seen := {}
 		for page in s.call("page_count"):
 			for tile: Control in s.get("_variants"):
@@ -151,7 +152,7 @@ func collection_checks(ids: PackedStringArray) -> void:
 			s.call("_turn_page", 1)
 			await settle()
 			t.check(root.gui_get_focus_owner().is_visible_in_tree(), "paging always leaves focus on a visible control")
-		t.check(seen.size() == 12, "paging reaches all twelve rarity cards")
+		t.check(seen.size() == 19, "paging reaches all nineteen rarity cards")
 		s.call("_pick_variant", "transcendent")
 		s.call("_on_equip")
 		t.check(save.call("equipped").get("rarity") == "transcendent", "owned highest rarity can be equipped")

@@ -1,8 +1,8 @@
 {
   "schema": 1,
-  "_doc": "Each array holds the value for 1 to 6 stars. Five stars is the normal maximum, six is a deliberate jump. Speeds are px per second, heights px, times ticks (60 per second), *_pct percent.",
+  "_doc": "Each array holds the value for 1 to 6 stars. Five stars is the normal maximum, six is a deliberate jump. Only power has a seventh value, reserved for Master George. Speeds are px per second, heights px, times ticks (60 per second), *_pct percent.",
   "speed": {"run": [450, 510, 565, 620, 680, 810], "walk_pct": 46, "sprint_pct": 130, "air_pct": 84},
-  "power": {"damage_pct": [64, 72, 80, 88, 96, 112]},
+  "power": {"damage_pct": [64, 72, 80, 88, 96, 112, 130]},
   "jump": {"height": [175, 205, 235, 265, 300, 405], "short_pct": 45},
   "agility": {
     "accel": [180, 225, 290, 360, 460, 620], "friction": [170, 200, 240, 285, 340, 430],

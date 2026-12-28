@@ -6,7 +6,8 @@ extends RefCounted
 ##   p: PackedInt32Array indexed by P (every entry is also available by its lower-case name, e.g. loadout.run),
 ##   moves: Array[Dictionary]   compiled MOVE dictionaries, plus "id" and "index". Ticks are final, hit boxes are world px,
 ##   move_index: {id: index}, combo: [move ids], weapon_combo: [armed move ids],
-##   hurt: {stand|crouch|air|down: [[x,y,w,h] px]}, ai: {}, stars: {stat: 1..6} }
+##   hurt: {stand|crouch|air|down: [[x,y,w,h] px]}, ai: {}, stars: {stat: 1..6, or 7 for Master George's power},
+##   weapon: {id, kind, duration, proficient, ..}, specialty: {id, name, weapons, unarmed, proficient} }
 ## Speeds are sub-units per tick, accelerations sub-units per tick squared, times are ticks, *_pct are percent.
 @warning_ignore_start("integer_division")
 
@@ -26,12 +27,18 @@ const MOVE_IDS: PackedStringArray = [
 	"grab", "throw_f", "throw_b", "throw_u", "throw_d"]
 const STATS: PackedStringArray = [
 	"speed", "power", "jump", "agility", "weight", "defense", "attack_speed", "recovery", "knockback", "stamina", "reach"]
-const GEAR_KEYS := ["outfit", "weapon", "skin", "animation", "style", "attribute", "effect", "victory", "banner"]
+const GEAR_KEYS := ["outfit", "weapon", "skin", "animation", "style", "attribute", "effect", "victory", "banner",
+	"intro", "defeat", "trail", "knockout", "frame", "title", "hair", "accessory", "icon"]
 const BONUS_STATS := ["power", "defense", "attack_speed", "speed", "move_speed", "agility", "stamina", "recovery", "guard", "knockback", "counter", "kick"]
 
 
 static func ri(v: Variant) -> int:
 	return v if v is int else roundi(float(v))
+
+
+## Six stars is the limit for everyone. Master George's power is the only seventh star.
+static func star_cap(char_id: String, stat: String, custom: bool = false) -> int:
+	return 7 if char_id == "mastergeorge" and stat == "power" and not custom else 6
 
 
 ## Rarity effect on one stat in permille. 1000 = unchanged.
@@ -88,30 +95,61 @@ static func normalize_gear(char_id: String, gear: Dictionary, shop: Dictionary =
 	return out
 
 
-static func weapon_for(char_id: String, gear: Dictionary = {}, bonuses: bool = true, catalog: Dictionary = {}) -> Dictionary:
+## `style_id` is the moveset donor of a custom fighter. It decides the default weapon and the specialty.
+static func weapon_for(char_id: String, gear: Dictionary = {}, bonuses: bool = true, catalog: Dictionary = {}, style_id: String = "",
+		custom: bool = false) -> Dictionary:
 	if catalog.is_empty():
 		catalog = _catalog("res://Data/weapons.json")
-	var defaults: Dictionary = catalog.get("defaults", {})
-	var fallback := "extended_bamboo" if char_id == "kyle" else ("dual_swords" if char_id == "kaden" else ("training_staff" if char_id == "noel" else "bamboo_staff"))
-	var id: String = defaults.get(char_id, defaults.get("default", fallback))
-	# Legacy calls still get their fighter's signature even if metadata is absent.
-	if defaults.is_empty():
-		id = fallback
+	var style := char_id if style_id.is_empty() else style_id
+	var signature := default_weapon(style, catalog)
+	var id := signature
 	if bonuses:
 		for candidate: Dictionary in catalog.get("weapons", []):
 			if candidate.get("id", "") == gear.get("weapon", "") and candidate.get("shop", false):
 				id = candidate.id
 				break
-	var result := {"id": id, "kind": "dual_swords" if char_id == "kaden" else "staff", "kit": "signature",
-		"duration_seconds": 45 if char_id == "kyle" else (60 if char_id == "kaden" else 55),
-		"damage_pct": 108 if char_id == "kyle" else 100, "launch_pct": 110 if char_id == "kyle" else 100,
+	var result := {"id": id, "kind": "dual_swords" if style == "kaden" else "staff", "kit": "signature",
+		"duration_seconds": 45 if style == "kyle" else (60 if style == "kaden" else 55),
+		"damage_pct": 108 if style == "kyle" else 100, "launch_pct": 110 if style == "kyle" else 100,
 		"rate_pct": 100, "reach_pct": 100}
 	for candidate: Dictionary in catalog.get("weapons", []):
 		if candidate.get("id", "") == id:
 			result.merge(candidate.duplicate(true), true)
 			break
-	result["duration"] = clampi(ri(result.duration_seconds), 1, 600) * 60
+	# Signature tuning belongs to its owner. Everyone else gets the weapon's general balance.
+	var guest: Dictionary = result.get("guest", {})
+	result.erase("guest")
+	if id != signature:
+		result.merge(guest, true)
+	var specialty := specialty_for(style, id, catalog, custom)
+	result["proficient"] = specialty.proficient
+	result["handling_pct"] = specialty.rate_pct if specialty.proficient else 100
+	result["duration"] = clampi(ri(result.duration_seconds), 1, 600) * 60 * (int(specialty.duration_pct) if specialty.proficient else 100) / 100
 	return result
+
+
+static func default_weapon(char_id: String, catalog: Dictionary) -> String:
+	var defaults: Dictionary = catalog.get("defaults", {})
+	# Legacy calls still get their fighter's signature even if metadata is absent.
+	var fallback := "extended_bamboo" if char_id == "kyle" else ("dual_swords" if char_id == "kaden" else ("training_staff" if char_id == "noel" else "bamboo_staff"))
+	return defaults.get(char_id, defaults.get("default", fallback))
+
+
+## A fighter's preferred weapon class. The limits keep a data edit from turning a small edge into a second rarity.
+## Mastery of every class belongs to Master George himself. A custom fighter with his moveset has no specialty.
+static func specialty_for(char_id: String, weapon_id: String = "", catalog: Dictionary = {}, custom: bool = false) -> Dictionary:
+	if catalog.is_empty():
+		catalog = _catalog("res://Data/weapons.json")
+	var rules: Dictionary = catalog.get("specialties", {})
+	var own: Dictionary = (rules.get("fighters", {}) as Dictionary).get(char_id, {})
+	if custom and (own.get("weapons", []) as Array).has("*"):
+		own = {}
+	var preferred: Array = own.get("weapons", [])
+	return {"id": own.get("id", ""), "name": own.get("name", ""), "weapons": preferred.duplicate(),
+		"unarmed": bool(own.get("unarmed", false)),
+		"proficient": weapon_id != "" and (preferred.has("*") or preferred.has(weapon_id)),
+		"duration_pct": clampi(ri(own.get("duration_pct", rules.get("duration_pct", 100))), 100, 110),
+		"rate_pct": clampi(ri(own.get("rate_pct", rules.get("rate_pct", 100))), 100, 106)}
 
 
 static func _gear_bonuses(gear: Dictionary, shop: Dictionary) -> Dictionary:
@@ -155,19 +193,27 @@ static func compile(ch: Dictionary, rarity: Dictionary, damping: Dictionary, cur
 		shop_catalog = _catalog("res://Data/shop.json")
 	var selection := normalize_gear(ch.id, gear, shop_catalog)
 	var equipped := selection.duplicate(true)
-	var weapon := weapon_for(ch.id, selection, bonuses, weapon_catalog)
-	if not weapon.get("shop", false):
+	if weapon_catalog.is_empty():
+		weapon_catalog = _catalog("res://Data/weapons.json")
+	var custom := bool(ch.get("custom", false))
+	var style: String = ch.get("moveset_id", ch.id)
+	var weapon := weapon_for(ch.id, selection, bonuses, weapon_catalog, style, custom)
+	var specialty := specialty_for(style, weapon.id, weapon_catalog, custom)
+	# A signature weapon can also be a shop item, so compare what is really carried.
+	if not bonuses or weapon.id != selection.get("weapon", ""):
 		equipped.erase("weapon")
 	var effects := _gear_bonuses(selection, shop_catalog) if bonuses else {}
 	var stars := {}
 	var r := {}
 	for s: String in STATS:
-		stars[s] = clampi(ri((ch["stats"] as Dictionary).get(s, 3)), 1, 6)
+		stars[s] = clampi(ri((ch["stats"] as Dictionary).get(s, 3)), 1, star_cap(ch.id, s, custom))
 		r[s] = rarity_permille(s, rarity, damping, balanced)
 	r["cooldown"] = rarity_permille("cooldown", rarity, damping, balanced)
 	var mv: Dictionary = ch.get("movement", {})
 	var base: Dictionary = curves["base"]
-	var c := func(stat: String, key: String) -> int: return ri((curves[stat][key] as Array)[int(stars[stat]) - 1])
+	var c := func(stat: String, key: String) -> int:
+		var steps: Array = curves[stat][key]
+		return ri(steps[mini(int(stars[stat]), steps.size()) - 1])
 	var ov := func(key: String) -> int: return ri(mv.get(key, 100))
 	var up := func(v: int, stat: String) -> int: return v * int(r[stat]) / 1000
 	var down := func(v: int, stat: String) -> int: return (v * 1000 + int(r[stat]) / 2) / int(r[stat])
@@ -224,6 +270,9 @@ static func compile(ch: Dictionary, rarity: Dictionary, damping: Dictionary, cur
 	p[P.COOLDOWN_PCT] = down.call(100, "cooldown")
 	var height := ri(ch["height_cm"])
 	var scale := height * 100 / ri(ch.get("authored_cm", height))
+	# A custom fighter's strikes were authored on the donor's body. Hurtboxes stay with their own.
+	var donor_cm := ri(ch.get("moveset_authored_cm", ch.get("authored_cm", height)))
+	var strike_scale := height * 100 / donor_cm
 	p[P.HEIGHT] = height * SUB
 	p[P.HALF_W] = ri(mv.get("half_width", 22)) * SUB * scale / 100
 	p[P.LANDING_ROLL] = 1 if mv.get("landing_roll", false) else 0
@@ -234,7 +283,7 @@ static func compile(ch: Dictionary, rarity: Dictionary, damping: Dictionary, cur
 		"height_cm": height, "height_px": height, "scale_pct": scale, "p": p, "stars": stars,
 		"combo": ch["combo"].duplicate(), "ai": ch.get("ai", {}).duplicate(true), "moves": [], "move_index": {}, "hurt": {},
 		"gear": equipped, "selected_gear": selection, "bonuses": bonuses, "bonus_stats": effects,
-		"weapon": weapon, "duration": weapon.duration}
+		"weapon": weapon, "duration": weapon.duration, "specialty": specialty}
 	for k: String in P.keys():
 		if k != "SIZE":
 			out[k.to_lower()] = p[P[k]]
@@ -249,9 +298,13 @@ static func compile(ch: Dictionary, rarity: Dictionary, damping: Dictionary, cur
 	for id: String in extra_ids:
 		if not ids.has(id):
 			ids.append(id)
+	# An unarmed specialist handles bare-handed strikes faster. Specials, grabs and launch stay as authored.
+	var bare_p := p.duplicate()
+	if specialty.unarmed:
+		bare_p[P.RATE_PCT] = _pct(p[P.RATE_PCT], int(specialty.rate_pct))
 	for id: String in ids:
 		out["move_index"][id] = (out["moves"] as Array).size()
-		var move := _move(id, ch["moves"][id], p, scale)
+		var move := _move(id, ch["moves"][id], bare_p if WeaponMoves.ATTACKS.has(id) else p, strike_scale)
 		for hit: Dictionary in move.hits:
 			var percent := 100
 			if hit.kind == "foot" or hit.kind == "kick":
@@ -262,16 +315,21 @@ static func compile(ch: Dictionary, rarity: Dictionary, damping: Dictionary, cur
 		out["moves"].append(move)
 	# Append in a fixed order. Existing move indices and references (including throws)
 	# stay stable, and the same compiler applies rarity, size and contact timing.
-	var weapons := WeaponMoves.for_fighter(ch["id"], ch["moves"], weapon, ri(ch.get("authored_cm", height)))
+	var weapons := WeaponMoves.for_fighter(style, ch["moves"], weapon, ri(ch.get("authored_cm", height)), donor_cm, ch.id)
 	var weapon_p := p.duplicate()
-	weapon_p[P.RATE_PCT] = maxi(1, _pct(p[P.RATE_PCT], ri(weapon.get("rate_pct", 100))))
+	weapon_p[P.RATE_PCT] = maxi(1, _pct(_pct(p[P.RATE_PCT], ri(weapon.get("rate_pct", 100))), ri(weapon.handling_pct)))
 	weapon_p[P.REACH_PCT] = maxi(1, _pct(p[P.REACH_PCT], ri(weapon.get("reach_pct", 100))))
 	out["weapon_combo"] = WeaponMoves.COMBO.duplicate()
 	for id: String in WeaponMoves.ATTACKS:
 		var armed_id := "weapon_" + id
 		out["move_index"][armed_id] = (out["moves"] as Array).size()
 		var move := _move(armed_id, weapons[id], weapon_p, scale)
-		for hit: Dictionary in move.hits:
+		if weapon.proficient and id in ["light3", "heavy_side"]:
+			move.extra["flourish"] = true
+		var struck: Array = move.hits.duplicate()
+		if move.extra.has("projectile"):
+			struck.append(move.extra.projectile.hit)
+		for hit: Dictionary in struck:
 			hit.dmg = _pct(hit.dmg, ri(weapon.get("damage_pct", 100)))
 			hit.base_kb = _pct(hit.base_kb, ri(weapon.get("launch_pct", 100)))
 			hit.growth = _pct(hit.growth, ri(weapon.get("launch_pct", 100)))
@@ -291,6 +349,8 @@ static func _move(id: String, m: Dictionary, p: PackedInt32Array, scale: int) ->
 			for t in range(ri(m[k][0]), ri(m[k][1]) + 1):
 				contact[t] = true
 	var ex: Dictionary = (m.get("extra", {}) as Dictionary).duplicate(true)
+	if ex.has("projectile"):
+		contact[ri(ex["projectile"]["at"])] = true
 	var last := ri(m["total"])
 	if ex.has("branch"):
 		last = maxi(last, ri(ex["branch"]["total"]))
@@ -355,8 +415,35 @@ static func _move(id: String, m: Dictionary, p: PackedInt32Array, scale: int) ->
 		if ex.has(k):
 			ex[k][0] = at.call(ex[k][0])
 			ex[k][1] = at.call(ex[k][1])
+	for key: Array in ex.get("fan_keys", []):
+		key[0] = at.call(key[0])
+	for k: String in ex.get("bow", {}):
+		ex["bow"][k] = at.call(ex["bow"][k])
+	if ex.has("aim"):
+		ex["aim"]["from"] = at.call(ex["aim"]["from"])
+		ex["aim"]["to"] = at.call(ex["aim"]["to"])
+	if ex.has("projectile"):
+		ex["projectile"] = _projectile(ex["projectile"], at.call(ex["projectile"]["at"]), p, scale)
 	if ex.has("branch"):
 		for k: String in ["at", "total", "iasa"]:
 			if (ex["branch"] as Dictionary).has(k):
 				ex["branch"][k] = at.call(ex["branch"][k])
 	return o
+
+
+## An arrow leaves the string once and then belongs to the simulation. The spawn box follows
+## the body's scale; reach stretches its range and never its speed, so the draw stays readable.
+static func _projectile(q: Dictionary, at: int, p: PackedInt32Array, scale: int) -> Dictionary:
+	var x := ri(q["x"]) * scale / 100
+	var y := ri(q["y"]) * scale / 100
+	var w := ri(q["w"])
+	var h := ri(q["h"])
+	var vx := ri(q["vx"])
+	var vy := ri(q["vy"])
+	var distance := ri(q["range"]) * p[P.REACH_PCT] / 100
+	var speed := maxi(1, maxi(absi(vx), absi(vy)) + mini(absi(vx), absi(vy)) * 3 / 8)
+	return {"kind": "arrow", "at": at, "x": x, "y": y, "w": w, "h": h, "angle": ri(q["angle"]), "vx": vx, "vy": vy,
+		"gravity": ri(q["gravity"]), "range": distance, "life": (distance * 60 + speed - 1) / speed,
+		"falloff_from": distance * ri(q["falloff_at"]) / 100, "falloff_pct": ri(q["falloff_pct"]),
+		"hit": {"from": at, "to": at, "box": [x - w / 2, y - h / 2, w, h], "dmg": ri(q["dmg"]), "angle": ri(q["hit_angle"]),
+			"base_kb": ri(q["base_kb"]), "growth": ri(q["growth"]), "hitstun": ri(q["hitstun"]), "group": 0, "kind": "arrow"}}

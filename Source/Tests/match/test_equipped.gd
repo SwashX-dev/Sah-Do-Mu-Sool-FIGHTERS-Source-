@@ -138,11 +138,12 @@ func _training() -> void:
 	check(view.fx.fragments[0].on and not view.fx.fragments[0].metal, "Kaden's purchased staff breaks as wood")
 	var f := view.fighters[0]
 	f.set_gear({})
+	var swords: Dictionary = content.loadout("kaden", "standard", false)
 	var sample := view.sim.save_state()
 	sample[b + C.F.WEAPON] = 1
 	for age in 4:
 		sample[b + C.F.DRAW_T] = C.DRAW_TICKS - age
-		f.tick(sample, b, {}, view.sim.loadouts[0])
+		f.tick(sample, b, {}, swords)
 		f.frame(1.0 / 60, Vector2.ZERO, {}, 0.0)
 		check((f.anim == "crouch" and f.weapon.visible) if age < 3 else (f.anim == "draw" and not f.weapon.visible), "Kaden pickup tick %d" % age)
 	view.free()
@@ -160,7 +161,13 @@ func _catalog() -> void:
 		if category == "token":
 			continue
 		var selection := {category: id}
-		var kit: Dictionary = content.loadout("kyle", "standard", false, selection)
+		var owner := "kyle" if item.get("eligible", []).is_empty() else str(item.eligible[0])
+		var kit: Dictionary = content.loadout(owner, "grandmaster" if owner == "mastergeorge" else "standard", false, selection)
+		if owner != "kyle":
+			var wrong: Dictionary = content.loadout("kyle", "standard", false, selection)
+			check(not wrong.gear.has(category), "foreign mastery reward refused " + category + "/" + id)
+		if category in ["skin", "outfit"] and fighter.char_id != owner:
+			fighter.setup(owner, "grandmaster" if owner == "mastergeorge" else "standard")
 		check(kit.gear.get(category) == id, "compiled " + category + "/" + id)
 		if int(item.get("percent", 0)) > 0:
 			var off: Dictionary = content.loadout("kyle", "standard", false, selection, false)

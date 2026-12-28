@@ -1,6 +1,6 @@
 extends RefCounted
-## One WebRTC connection to one peer, with an unreliable channel for inputs and a reliable one for
-## everything else. Trickle ICE: candidates are handed out in small batches as they are found.
+## One WebRTC connection to one peer, with an unreliable channel for inputs, a second one for voice and
+## a reliable one for everything else. Trickle ICE: candidates are handed out in small batches as they are found.
 
 const Proto := preload("res://Networking/protocol.gd")
 
@@ -10,10 +10,14 @@ signal opened()
 signal closed(reason: String)
 signal ctl_packet(bytes: PackedByteArray)
 signal input_packet(bytes: PackedByteArray)
+signal voice_packet(bytes: PackedByteArray)
 
 const BATCH_MS := 150
 const MAX_REMOTE_CANDIDATES := 40
 const MAX_PACKETS_PER_POLL := 256
+## Voice waits for nobody: it is dropped as soon as inputs, or older voice, are still queued.
+const VOICE_BUFFER := 4096
+const VOICE_YIELD := 1024
 
 var is_open := false
 var last_rx_ms := 0
@@ -27,6 +31,7 @@ var candidate_filter := ""
 var _pc: WebRTCPeerConnection
 var _ctl: WebRTCDataChannel
 var _inp: WebRTCDataChannel
+var _voice: WebRTCDataChannel
 var _batch := []
 var _batch_at := 0
 var _early := []
@@ -46,8 +51,10 @@ func open(ice_servers: Array, relay_only: bool, as_host: bool) -> bool:
 	_pc.ice_candidate_created.connect(_on_candidate)
 	_inp = _pc.create_data_channel("in", {"negotiated": true, "id": 1, "ordered": false, "maxRetransmits": 0})
 	_ctl = _pc.create_data_channel("ctl", {"negotiated": true, "id": 2, "ordered": true})
-	if _inp == null or _ctl == null:
+	_voice = _pc.create_data_channel("voice", {"negotiated": true, "id": 3, "ordered": false, "maxRetransmits": 0})
+	if _inp == null or _ctl == null or _voice == null:
 		return false
+	_voice.write_mode = WebRTCDataChannel.WRITE_MODE_BINARY
 	_inp.write_mode = WebRTCDataChannel.WRITE_MODE_BINARY
 	_ctl.write_mode = WebRTCDataChannel.WRITE_MODE_BINARY
 	return _pc.create_offer() == OK if as_host else true
@@ -90,6 +97,15 @@ func send_input(bytes: PackedByteArray) -> bool:
 	return _inp.put_packet(bytes) == OK
 
 
+func send_voice(bytes: PackedByteArray) -> bool:
+	if not is_open or _voice.get_ready_state() != WebRTCDataChannel.STATE_OPEN:
+		return false
+	if _voice.get_buffered_amount() > VOICE_BUFFER or _inp.get_buffered_amount() > VOICE_YIELD:
+		return false
+	bytes_out += bytes.size()
+	return _voice.put_packet(bytes) == OK
+
+
 func poll() -> void:
 	if _pc == null or _dead:
 		return
@@ -109,6 +125,7 @@ func poll() -> void:
 	if is_open:
 		_drain(_inp, input_packet, now)
 		_drain(_ctl, ctl_packet, now)
+		_drain(_voice, voice_packet, now)
 	if _dead or _pc == null:
 		return
 	var st := _pc.get_connection_state()

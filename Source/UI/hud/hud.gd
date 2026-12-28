@@ -226,7 +226,10 @@ func _read(s: PackedInt64Array) -> void:
 		plate.marked = live and s[o + C.F.MARK] != 0
 		plate.team = maxi(0, int(s[o + C.F.TEAM]))
 		plate.attack_slow = live and s[o + C.F.SLOW_T] > 0
-		plate.protected = live and (s[o + C.F.GUARD_T] > 0 or (plate.char_id == "mason" and s[o + C.F.ULT_T] > 0))
+		var guarding := plate.ultimate_id in ["mason", "natalie"] and s[o + C.F.ULT_T] > 0
+		plate.protected = live and (s[o + C.F.GUARD_T] > 0 or guarding)
+		plate.counter_ready = live and guarding and plate.ultimate_id == "natalie" and s[o + C.F.ULT_STAGE] in [1, 2, 3] and s[o + C.F.ULT_AUX] == 0
+		plate.wind = live and s[o + C.F.WIND_T] > 0
 		plate.speed_pct = int(sim.call(&"movement_pct", i)) if live and sim.has_method(&"movement_pct") else 100
 		plate.ability.set_state(s[o + C.F.ULT_METER] if live else 0, s[o + C.F.ULT_T] if live else 0, s[o + C.F.ULT_AGE], s[o + C.F.ULT_STAGE])
 

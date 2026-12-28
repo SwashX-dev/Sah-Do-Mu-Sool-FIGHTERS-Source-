@@ -12,7 +12,7 @@ const AMBER := Color("ffae66")
 const BLUE := Color("a4d9ff")
 const PAPER := Color("fff9e9")
 const INK := Color("211c2b")
-const EFFECTS := ["ink", "embers", "lotus", "frost"]
+const EFFECTS := ["ink", "embers", "lotus", "frost", "aurora", "sunburst"]
 
 
 static func _outline(ci: Node2D, points: PackedVector2Array, color: Color, width: float = 3.0) -> void:
@@ -303,6 +303,14 @@ static func cosmetic(ci: Node2D, id: String, at: Vector2, height: float, age: fl
 		var p := at + Vector2(x, -12 - u * (height + 32))
 		var fade := sin(u * PI) * alpha
 		match id:
+			"aurora":
+				ci.draw_set_transform(p, sin(u * TAU) * 0.4)
+				Atlas.draw(ci, "shaft", Vector2.ZERO, Vector2(18, 105), Color(Color("71ffcb"), fade * 0.58))
+				Atlas.draw(ci, "glint", Vector2(0, 12), Vector2.ONE * 22, Color(Color("bbffef"), fade))
+			"sunburst":
+				ci.draw_set_transform(p, (p - at + Vector2(0, height * 0.5)).angle())
+				Atlas.draw(ci, "streak_0", Vector2(25, 0), Vector2(84, 7), Color(Color("ffc15b"), fade))
+				Atlas.draw(ci, "glint", Vector2(7, 0), Vector2.ONE * 35, Color(GOLD, fade))
 			"ink":
 				ci.draw_set_transform(p, -0.4 + j % 3 * 0.3)
 				Atlas.draw(ci, "streak_1", Vector2.ZERO, Vector2(22 + j % 4 * 4, 5), Color(PAPER, fade * 0.7))

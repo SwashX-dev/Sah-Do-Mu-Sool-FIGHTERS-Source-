@@ -15,7 +15,12 @@ const OFTEN: Array[StringName] = [&"whoosh_light", &"whoosh_heavy", &"hit_light"
 const STAGES: Array[StringName] = [&"dojo", &"rooftop", &"temple", &"forest"]
 const TRACKS: Array[StringName] = [&"menu", &"select", &"results", &"dojo", &"rooftop", &"temple", &"forest"]
 const NEW_TRACKS: Array[StringName] = [&"ember_court", &"neon_current", &"cloud_temple", &"jade_wind"]
-const MAX_MB := 30.0 ## Four additional compressed cues; source WAVs are not shipped.
+const LEGACY_TRACKS: Array[StringName] = [
+	&"legacy", &"first_steps", &"friendly_rivalry", &"the_championship", &"evening_practice", &"instructors_trial",
+	&"crimson_authority", &"rising_master", &"high_honor", &"final_stock", &"victory_ceremony", &"midnight_training",
+]
+const MAX_MB := 30.0 ## Existing SFX, originals, stems and the four 1.1.1 cues.
+const LEGACY_MB := 24.0
 
 var _fails := 0
 var _audio: Node
@@ -74,6 +79,10 @@ func _run() -> void:
 	await _test_expansion_music()
 	_test_arena_rotation()
 	await _test_censor()
+	await _test_legacy()
+	_test_routing()
+	await _test_player()
+	await _test_controls()
 	_test_size()
 	_audio.call("stop_music", 0.01)
 	_audio.queue_free()
@@ -271,10 +280,141 @@ func _test_censor() -> void:
 	_check(absf(float(_audio.get("_duck_db"))) < 0.1, "censor music duck recovers")
 
 
+func _test_legacy() -> void:
+	var tracks: Array = _audio.call("music_tracks")
+	_check(tracks.size() == TRACKS.size() + NEW_TRACKS.size() + LEGACY_TRACKS.size(), "catalog contains all 23 cues without separate intensity stems")
+	for track in TRACKS + NEW_TRACKS:
+		_check(track in tracks, "%s retained in soundtrack" % track)
+	for track: StringName in LEGACY_TRACKS:
+		var stream := load("res://Audio/Music/%s.ogg" % track) as AudioStreamOggVorbis
+		_check(track in tracks and stream != null and stream.loop and is_zero_approx(stream.loop_offset), "%s imported and loops from zero" % track)
+		if stream == null:
+			continue
+		_audio.call("play_music", track, 0.07)
+		var ready: bool = await _await_track(track)
+		var player: AudioStreamPlayer = _current().get("player")
+		_check(ready and stream.get_length() >= 60 and player.playing and player.bus == &"Music", "%s full length mix plays on Music" % track)
+		_check(_audio.call("current_music") == track and not str(_audio.call("music_title")).is_empty(), "%s displays a title" % track)
+		player.seek(stream.get_length() - 0.12)
+		await _wait(0.4)
+		_check(player.playing and player.get_playback_position() < 5.0, "%s playback crosses the loop point" % track)
+
+
+func _test_routing() -> void:
+	var chapter := 1
+	for cue: StringName in [&"first_steps", &"friendly_rivalry", &"the_championship"]:
+		_audio.call("play_chapter_music", chapter)
+		_check(_audio.call("current_music") == cue, "chapter %d music" % chapter)
+		_audio.call("play_match_music", {"story": true, "chapter": chapter, "players": [{"char": "natalie"}, {"char": "logan"}]})
+		_audio.call("play_final_stock")
+		_check(_audio.call("current_music") == cue, "story %d stays with chapter when hero is Natalie" % chapter)
+		chapter += 1
+	var roster := [{"char": "logan", "team": 1}, {"char": "natalie", "team": 2}]
+	_audio.call("play_match_music", {"mode": "solo", "players": roster})
+	_check(_audio.call("current_music") == &"high_honor", "Natalie gets High Honor")
+	roster.append({"char": "younggeorge", "team": 2})
+	_audio.call("play_match_music", {"story": true, "boss": true, "players": roster})
+	_check(_audio.call("current_music") == &"rising_master", "Young George gets Rising Master")
+	roster.append({"char": "mastergeorge", "team": 2})
+	_audio.call("play_match_music", {"story": true, "boss": true, "players": roster})
+	_audio.call("play_final_stock")
+	_check(_audio.call("current_music") == &"crimson_authority", "Master George overrides other themes through the last life")
+	_audio.call("play_match_music", {"mode": "training", "players": roster})
+	_audio.call("play_final_stock")
+	_check(_audio.call("current_music") == &"midnight_training", "training overrides featured characters and last stock")
+	_audio.call("play_match_music", {"mode": "boss", "players": [{"char": "logan"}, {"char": "kaden"}]})
+	_check(_audio.call("current_music") == &"instructors_trial", "ordinary boss gets Instructor's Trial")
+	_audio.call("play_match_music", {"mode": "online", "players": [{"char": "natalie", "custom": {"name": "Guest"}}]}, &"forest")
+	_check(_audio.call("current_music") in [&"forest", &"jade_wind"], "custom fighter with Natalie body uses arena music")
+	_audio.call("play_final_stock")
+	_check(_audio.call("current_music") == &"final_stock", "last stock switches an ordinary battle")
+	_audio.call("play_music", &"victory_ceremony")
+	_audio.call("play_final_stock")
+	_check(_audio.call("current_music") == &"victory_ceremony", "late stock event cannot replace results music")
+	_audio.call("play_match_music", {"stocks": 1})
+	_check(_audio.call("current_music") == &"final_stock", "single-stock match starts with Final Stock")
+
+
+func _test_player() -> void:
+	_audio.call("play_music", &"legacy", 0.1)
+	_check(await _await_track(&"legacy"), "latest of many rapid requests wins")
+	_audio.call("set_music_mode", &"playlist")
+	var deck: Object = _current()
+	var player: AudioStreamPlayer = deck.get("player")
+	_audio.call("toggle_music_pause")
+	_check(player.stream_paused and _audio.get("music_paused"), "playlist pause holds the player")
+	_audio.call("toggle_music_pause")
+	_check(not player.stream_paused, "playlist resumes")
+	player.seek(player.stream.get_length() - 0.85)
+	var changed: bool = await _await_track(&"first_steps")
+	_check(changed and player.playing and (_current().get("player") as AudioStreamPlayer).playing, "ordered play crossfades as a loop approaches its end")
+	_audio.call("skip_music", -1)
+	_check(_audio.call("current_music") == &"legacy", "previous track")
+	_audio.call("select_music", &"dojo")
+	var stage_ready: bool = await _await_track(&"dojo")
+	var stage: AudioStreamSynchronized = _current().get("layered")
+	_check(stage_ready and stage != null, "playlist accepts original synchronized arrangements")
+	if stage_ready and stage != null:
+		(_current().get("player") as AudioStreamPlayer).seek(stage.get_sync_stream(0).get_length() - 0.85)
+		_check(await _await_track(&"ember_court"), "playlist advances at the end of an adaptive arrangement")
+	_audio.call("select_music", &"legacy")
+	_audio.call("set_music_mode", &"shuffle")
+	var order: Array[StringName] = [&"legacy"]
+	var shuffled := true
+	for i in range(1, 23):
+		_audio.call("skip_music")
+		var id: StringName = _audio.call("current_music")
+		shuffled = shuffled and id not in order
+		order.append(id)
+	_check(shuffled, "a shuffle cycle plays every track exactly once")
+	_audio.call("skip_music", -1)
+	_check(_audio.call("current_music") == order[-2], "shuffle previous retraces history")
+	_audio.call("skip_music")
+	_check(_audio.call("current_music") == order[-1], "shuffle next restores that path")
+	_audio.call("skip_music")
+	_check(_audio.call("current_music") != order[-1], "shuffle boundary avoids repeating the prior cue")
+	_audio.call("set_music_mode", &"repeat")
+	_audio.call("select_music", &"crimson_authority")
+	_audio.call("play_music", &"evening_practice")
+	_audio.call("select_music", &"absent")
+	_check(_audio.call("current_music") == &"crimson_authority", "repeat overrides screens and rejects unknown tracks")
+	_audio.call("set_music_mode", &"auto")
+	_check(await _await_track(&"evening_practice"), "automatic mode restores the latest screen")
+
+
+func _test_controls() -> void:
+	var box := VBoxContainer.new()
+	root.add_child(box)
+	var controls := load("res://Audio/music_controls.gd") as GDScript
+	controls.populate(box)
+	_check(box.get_child_count() == 5, "settings provides all five soundtrack controls")
+	if box.get_child_count() == 5:
+		var item := box.get_child(1)
+		_check(item.call("value") == &"evening_practice", "settings shows the playing title")
+		item.call("_step", 1)
+		_check(_audio.call("current_music") == &"instructors_trial" and box.get_child(0).call("value") == &"repeat", "choosing a track enters repeat")
+		box.get_child(2).emit_signal("pressed")
+		_check(_audio.get("music_paused") and box.get_child(2).get("value_text") == "Resume", "settings pause button updates")
+		box.get_child(3).emit_signal("pressed")
+		_check(not _audio.get("music_paused") and item.call("value") == &"evening_practice", "previous resumes and updates title")
+		box.get_child(4).emit_signal("pressed")
+		_check(item.call("value") == &"instructors_trial", "next updates title")
+	box.queue_free()
+	await process_frame
+	_audio.call("set_music_mode", &"auto")
+	_check(_audio.get_signal_connection_list(&"music_changed").is_empty(), "closing soundtrack tab releases listeners")
+
+
 func _test_size() -> void:
 	var total := 0
+	var added := 0
 	for dir: String in ["res://Audio/SFX", "res://Audio/Music"]:
 		for f: String in DirAccess.get_files_at(dir):
 			if f.ends_with(".wav") or f.ends_with(".ogg"):
-				total += FileAccess.get_file_as_bytes(dir + "/" + f).size()
-	_check(total > 0 and total / 1e6 < MAX_MB, "audio size %.1f MB under %.0f MB" % [total / 1e6, MAX_MB])
+				var bytes := FileAccess.get_file_as_bytes(dir + "/" + f).size()
+				if dir.ends_with("Music") and StringName(f.get_basename()) in LEGACY_TRACKS:
+					added += bytes
+				else:
+					total += bytes
+	_check(total > 0 and total / 1e6 < MAX_MB, "existing audio %.1f MB under %.0f MB" % [total / 1e6, MAX_MB])
+	_check(added > 0 and added / 1e6 < LEGACY_MB, "Legacy audio %.1f MB under %.0f MB" % [added / 1e6, LEGACY_MB])

@@ -2,7 +2,7 @@ extends "res://Tests/sim/sim_test.gd"
 func run() -> void:
 	var ids: PackedStringArray = content.character_ids().duplicate()
 	ids.sort()
-	check(ids == PackedStringArray(["gavin", "isaiah", "jonathan", "kaden", "kyle", "logan", "mason", "noel", "nolan", "owen"]), "characters %s" % [content.character_ids()])
+	check(ids == PackedStringArray(["annemarie", "gavin", "isaiah", "jonathan", "jovanni", "kaden", "kyle", "logan", "mason", "mastergeorge", "natalie", "noel", "nolan", "owen", "younggeorge"]), "characters %s" % [content.character_ids()])
 	var arenas: PackedStringArray = content.arena_ids().duplicate()
 	arenas.sort()
 	var original := ["courtyard", "dojo", "falls", "forest", "rooftop", "summit", "temple"]

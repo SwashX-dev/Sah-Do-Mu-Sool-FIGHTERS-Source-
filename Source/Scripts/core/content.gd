@@ -50,6 +50,10 @@ func reload() -> void:
 	for r: Dictionary in rar.get("rarities", []):
 		_rarities[r["id"]] = r
 	_rarity_ids = _sorted_ids(_rarities)
+	_rarity_ids.erase("grandmaster")
+	_rarities["grandmaster"] = rar.get("grandmaster", _rarities.get("grandmaster", {
+		"id":"grandmaster", "name":"Grandmaster", "multiplier":1.0, "order":99,
+		"color":"#ef2648", "color2":"#ffd873", "animated":true, "chance":0.0}))
 	_scan(CHARACTER_DIR, "character.json", _characters, _character_dirs, validate_character)
 	_character_ids = _sorted_ids(_characters)
 	_scan(ARENA_DIR, "arena.json", _arenas, _arena_dirs, validate_arena)
@@ -65,12 +69,20 @@ func arena_ids() -> PackedStringArray: return _arena_ids
 func arena(id: String) -> Dictionary: return _arenas.get(id, {})
 func arena_dir(id: String) -> String: return _arena_dirs.get(id, "")
 func rarity_ids() -> PackedStringArray: return _rarity_ids
+func rarities_for(id: String) -> PackedStringArray:
+	return PackedStringArray(["grandmaster"]) if id == "mastergeorge" else _rarity_ids
+
+
 func rarity(id: String) -> Dictionary: return _rarities.get(id, {})
 func game_version() -> String: return str(ProjectSettings.get_setting("application/config/version"))
 
 
 ## The only entry point for compiled loadouts. The result is shared and must be treated as read-only.
 func loadout(char_id: String, rarity_id: String, balanced: bool, gear: Dictionary = {}, bonuses: bool = true) -> Dictionary:
+	if char_id == "mastergeorge":
+		rarity_id = "grandmaster"
+	elif rarity_id == "grandmaster":
+		rarity_id = "standard"
 	var selection := Loadout.normalize_gear(char_id, gear, shop)
 	var key := "%s|%s|%d|%d|%s" % [char_id, rarity_id, int(balanced), int(bonuses), canonical(selection)]
 	if _cache.has(key):
@@ -86,10 +98,46 @@ func loadout(char_id: String, rarity_id: String, balanced: bool, gear: Dictionar
 	return l
 
 
+## Custom builds are compiled from catalog records. Only validated choices are copied.
+## Never change a cached loadout, and never accept authored move or hitbox data from a peer.
+func custom_loadout(data: Dictionary, bonuses: bool = true) -> Dictionary:
+	var custom: Dictionary = load("res://Scripts/story/custom_fighter.gd").validated(data)
+	if custom.is_empty():
+		return {}
+	var body := character(custom.base).duplicate(true)
+	var kit := character(custom.moveset)
+	body["custom"] = true
+	body["moveset_id"] = custom.moveset
+	body["moveset_authored_cm"] = int(kit.get("authored_cm", kit.height_cm))
+	body["name"] = custom.name
+	body["stats"] = custom.stats
+	body["moves"] = kit.moves
+	body["combo"] = kit.combo
+	body["height_cm"] = int(custom.get("height_cm", body.height_cm))
+	# The base body determines the hurtboxes. The moveset supplies attack timing and branches.
+	var compiled := Loadout.compile(body, rarity("standard"), damping, curves, true, custom.gear, bonuses, weapons, shop)
+	var width := clampi(int(custom.get("width_pct", 100)), 90, 112)
+	if width != 100:
+		compiled.p[Loadout.P.HALF_W] = roundi(compiled.p[Loadout.P.HALF_W] * width / 100.0)
+		for pose: String in compiled.hurt:
+			for box: Array in compiled.hurt[pose]:
+				box[0] = roundi(box[0] * width / 100.0)
+				box[2] = maxi(1, roundi(box[2] * width / 100.0))
+	compiled["half_w"] = compiled.p[Loadout.P.HALF_W]
+	compiled["ultimate_id"] = custom.ultimate
+	compiled["custom"] = custom
+	return compiled
+
+
 ## Loadouts for every player of a match config, in slot order.
 func loadouts_for(cfg: Dictionary) -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
 	for pl: Dictionary in cfg.get("players", []):
+		if pl.get("custom") is Dictionary and not pl.custom.is_empty():
+			var custom := custom_loadout(pl.custom, bool(cfg.get("bonuses", true)))
+			if not custom.is_empty():
+				out.append(custom)
+				continue
 		var gear: Variant = pl.get("gear", {})
 		out.append(loadout(pl["char"], pl.get("rarity", "standard"), bool(cfg.get("balanced", false)),
 			gear if gear is Dictionary else {}, bool(cfg.get("bonuses", true))))
@@ -99,9 +147,7 @@ func loadouts_for(cfg: Dictionary) -> Array[Dictionary]:
 ## Same value on every platform for the same gameplay data. Text, colours and scenery are not part of it.
 func content_hash() -> String:
 	if _hash == "":
-		var parts := PackedStringArray([canonical(curves), canonical(damping), canonical(weapons.get("defaults", {}))])
-		for w: Dictionary in weapons.get("weapons", []):
-			parts.append(canonical(_subset(w, ["id", "kind", "kit", "shop", "duration_seconds", "damage_pct", "launch_pct", "rate_pct", "reach_pct"])))
+		var parts := PackedStringArray([canonical(curves), canonical(damping), canonical(weapons)])
 		for item: Dictionary in shop.get("items", []):
 			if item.get("category", "") in ["outfit", "style", "attribute"]:
 				parts.append(canonical(_subset(item, ["id", "category", "eligible", "stat", "percent", "stats"])))
@@ -209,6 +255,10 @@ static func validate_character(d: Dictionary) -> PackedStringArray:
 		out.append("id must be lowercase")
 	for s in Loadout.STATS:
 		var v: Variant = d["stats"].get(s)
+		if d.id == "mastergeorge" and s == "power":
+			if v != 7:
+				out.append("Grandmaster power must be seven")
+			continue
 		if not (v is float or v is int) or v < 1 or v > 6 or v != floorf(v):
 			out.append("stats.%s must be a whole number from 1 to 6" % s)
 	for pose: String in ["stand", "crouch", "air", "down"]:

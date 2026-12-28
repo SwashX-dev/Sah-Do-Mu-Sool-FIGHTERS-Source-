@@ -12,8 +12,13 @@ const Cycler := preload("res://UI/widgets/cycler.gd")
 
 # Kept for existing Private Match callers.
 class RoomRules extends Rules:
+	func _init() -> void:
+		super()
+		online = true
+		rules = Model.normalize({}, true)
+
 	static func room_summary(settings: Dictionary) -> String:
-		return Rules.summary(settings)
+		return Rules.summary(settings, true)
 
 
 var _code: Label
@@ -25,6 +30,10 @@ var _settings_btn: Button
 var _copy: Button
 var _add: Button
 var _weapons: Cycler
+var _george: Cycler
+var _chat: Button
+var _voice: Button
+var _social: Node = null
 var _formation: Cycler
 var _leaving := false
 var _editing := false
@@ -58,6 +67,10 @@ func _ready() -> void:
 		if Net.is_host():
 			Net.set_match_settings({"weapons": value})) as Cycler
 	left.add_child(_weapons)
+	_george = Cycler.make("No George Mode", Model.GEORGE_MODES, 1, func(value: int) -> void:
+		if _can_edit():
+			Net.set_match_settings({"no_george": value})) as Cycler
+	left.add_child(_george)
 	_settings_btn = Btn.make("Match rules & presets", &"secondary", _open_rules)
 	left.add_child(_settings_btn)
 	_formation = Cycler.make("Match format", Model.FORMATIONS, "ffa", _set_formation) as Cycler
@@ -65,8 +78,19 @@ func _ready() -> void:
 	_add = Btn.make("Add CPU", &"secondary", _add_cpu)
 	left.add_child(_add)
 	left.add_child(Btn.make("Change character", &"secondary", _change_character))
+	# Side by side, or below each other when large text needs the width.
+	var talk := HFlowContainer.new()
+	talk.add_theme_constant_override(&"h_separation", 12)
+	talk.add_theme_constant_override(&"v_separation", 12)
+	_chat = Btn.make("Text chat", &"secondary", _open_chat)
+	_voice = Btn.make("Voice chat", &"secondary", _open_voice)
+	for b: Button in [_chat, _voice]:
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		talk.add_child(b)
+	left.add_child(talk)
 	left.add_child(Btn.make("Leave room", &"ghost", _ask_leave))
 	_board = Board.new()
+	_board.online = true
 	_board.slot_pressed.connect(_edit_slot)
 	row.add_child(_board)
 	_cards = _board.cards
@@ -77,14 +101,25 @@ func _ready() -> void:
 	Net.ping_changed.connect(func(ms: int, quality: int) -> void:
 		for card in _cards:
 			card.set_ping(ms, quality))
-	Net.peer_joined.connect(func(_info: Dictionary) -> void: AudioDirector.play_ui(&"room_joined"))
+	Net.peer_joined.connect(_on_peer_joined)
 	Net.peer_left.connect(_on_peer_left)
 	Net.room_error.connect(_on_error)
+	if Net.has_signal(&"loadout_rejected"):
+		Net.connect(&"loadout_rejected", _on_loadout_rejected)
+	_social = get_node_or_null(^"/root/Social")
+	if _social != null and _social.has_signal(&"changed"):
+		_social.connect(&"changed", _refresh_chat)
 
 
 func enter(_args: Dictionary) -> void:
 	AudioDirector.play_music(&"menu")
+	# The room can close while the player reads the chat or voice screen. Back would lead to an empty lobby.
+	if App.screen == self and Net.state == Net.S.OFFLINE and Net.lobby.is_empty():
+		App.clear_history()
+		App.goto.call_deferred(&"online")
+		return
 	_refresh()
+	_refresh_chat()
 
 
 func first_focus() -> Control:
@@ -108,6 +143,15 @@ func _can_edit() -> bool:
 	return Net.is_host() and Net.state in [Net.S.LOBBY, Net.S.WAITING] and not _leaving
 
 
+func _rules() -> Dictionary:
+	return Model.normalize(Net.lobby.get("settings", {}), true)
+
+
+## Custom fighters belong to people. The room protocol has no custom computer players.
+func _cpu_rules() -> Dictionary:
+	return _rules().merged({"custom_fighters": false}, true)
+
+
 func _refresh() -> void:
 	if _board == null:
 		return
@@ -123,12 +167,17 @@ func _refresh() -> void:
 		var p := _player(i)
 		_cards[i].disabled = not host and (p.is_empty() or i != Net.local_slot())
 	var ready := bool(_me().get("ready", false))
-	var error := Model.roster_error(players)
+	var error := Model.roster_error(players, Model.normalize(settings, true))
 	_ready_btn.text = "Cancel ready" if ready else "Ready"
 	_ready_btn.disabled = not error.is_empty() or _me().is_empty() or Net.state not in [Net.S.WAITING, Net.S.LOBBY]
 	_add.disabled = not host or players.size() >= 6
 	_weapons.select(bool(settings.get("weapons", true)))
 	_weapons.disabled = not host
+	_george.select(int(settings.get("no_george", 1)))
+	_george.disabled = not host
+	var in_room: bool = not _me().is_empty()
+	_chat.disabled = not in_room
+	_voice.disabled = not in_room
 	Board.show_format(_formation, Net.lobby.get("players", []))
 	_formation.disabled = not host
 	match Net.state:
@@ -165,7 +214,7 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func _toggle_ready() -> void:
-	if not Model.roster_error(Net.lobby.get("players", [])).is_empty():
+	if not Model.roster_error(Net.lobby.get("players", []), _rules()).is_empty():
 		return
 	var on := not bool(_me().get("ready", false))
 	Net.set_ready(on)
@@ -186,12 +235,17 @@ func _change_character() -> void:
 	_editing = true
 	Net.set_ready(false)
 	var editor := Editor.new()
-	editor.setup_slot(_me(), Net.local_slot(), false, [], false, "normal", false)
+	editor.setup_slot(_me(), Net.local_slot(), false, [], false, "normal", false, _rules())
 	App.push_modal(editor)
 	var answer: Variant = await editor.answered
 	if answer is String and answer == "apply" and Net.state in [Net.S.WAITING, Net.S.LOBBY]:
 		var selection := editor.selection()
-		Net.set_loadout(str(selection.char), str(selection.rarity))
+		# The host may have changed the rules while this was open.
+		var problem := Model.fighter_error(selection, _rules())
+		if problem.is_empty():
+			Net.set_loadout(str(selection.char), str(selection.rarity), selection.get("custom", {}))
+		else:
+			App.toast(problem, &"error")
 	App.close_modal(editor)
 	_editing = false
 	_refresh()
@@ -200,7 +254,7 @@ func _change_character() -> void:
 func _add_cpu() -> void:
 	if not _can_edit():
 		return
-	Net.add_cpu(Model.random_character(), str(Net.lobby.get("settings", {}).get("difficulty", "normal")), 0)
+	Net.add_cpu(Model.random_character(false, _cpu_rules()), str(Net.lobby.get("settings", {}).get("difficulty", "normal")), 0)
 
 
 func _set_formation(id: String) -> void:
@@ -244,7 +298,7 @@ func _edit_slot(index: int) -> void:
 	_editing = true
 	var editor := Editor.new()
 	var team_only: bool = not info.is_empty() and info.get("kind", "human") != "cpu"
-	editor.setup_slot(info, index, false, [], team_only, str(Net.lobby.get("settings", {}).get("difficulty", "normal")))
+	editor.setup_slot(info, index, false, [], team_only, str(Net.lobby.get("settings", {}).get("difficulty", "normal")), true, _cpu_rules())
 	App.push_modal(editor)
 	var answer: Variant = await editor.answered
 	# Slot indices can move while the editor is open; never edit a different occupant.
@@ -288,11 +342,40 @@ func _open_rules() -> void:
 	var modal := _rules_modal
 	App.push_modal(modal)
 	await modal.answered
-	if _can_edit() and not Model.remember(Net.lobby.get("settings", {})):
+	if _can_edit() and not Model.remember(Net.lobby.get("settings", {}), true):
 		App.toast("Rules could not be saved; the room still uses them.")
 	_rules_form = null
 	_rules_modal = null
 	App.close_modal(modal)
+
+
+## Chat and voice open over the lobby when their service runs. Otherwise the screen comes up and Back
+## returns here. The room stays open either way.
+func _open_chat() -> void:
+	if _social != null and _social.has_method(&"open_room"):
+		_social.call(&"open_room")
+	else:
+		App.goto(&"social", {"channel": "room"})
+
+
+func _open_voice() -> void:
+	var service := get_node_or_null(^"/root/Voice")
+	if service != null and service.has_method(&"open_room"):
+		service.call(&"open_room")
+	else:
+		App.goto(&"voice", {"from": "lobby"})
+
+
+func _refresh_chat() -> void:
+	var unread := 0
+	if _social != null and _social.has_method(&"unread"):
+		unread = int(_social.call(&"unread", "room"))
+	_chat.text = "Text chat" if unread <= 0 else "Text chat (%s)" % ("9+" if unread > 9 else str(unread))
+
+
+func _on_loadout_rejected(_kind: String, message: String) -> void:
+	App.toast(message, &"error")
+	_refresh()
 
 
 func handle_back() -> bool:
@@ -306,10 +389,15 @@ func _ask_leave() -> void:
 	if await App.confirm("Leave this room?", "Your room closes if you are the host.", "Leave", "Stay"):
 		_leaving = true
 		if Net.is_host():
-			Model.remember(Net.lobby.get("settings", {}))
+			Model.remember(Net.lobby.get("settings", {}), true)
 		Net.leave_room()
 		App.clear_history()
 		App.goto(&"online")
+
+
+## Methods, because a lambda without `self` would stay connected after this screen is gone.
+func _on_peer_joined(_info: Dictionary) -> void:
+	AudioDirector.play_ui(&"room_joined")
 
 
 func _on_peer_left(_reason: String) -> void:

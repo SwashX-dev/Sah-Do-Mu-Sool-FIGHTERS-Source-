@@ -41,6 +41,7 @@ const SPEC := {
 	"rumble_strength": {"section": "controls", "type": "float", "default": 1.0, "min": 0.0, "max": 1.0, "step": 0.05},
 
 	"reduce_flashing": {"section": "accessibility", "type": "bool", "default": false},
+	"reduce_aura": {"section": "accessibility", "type": "bool", "default": false},
 	"reduce_motion": {"section": "accessibility", "type": "bool", "default": false},
 	"colorblind_colors": {"section": "accessibility", "type": "bool", "default": false},
 	"ui_text_scale": {"section": "accessibility", "type": "float", "default": 1.0, "min": 0.8, "max": 1.5, "step": 0.05},

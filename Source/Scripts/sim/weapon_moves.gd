@@ -9,42 +9,73 @@ const ATTACKS := [
 const COMBO := ["weapon_light1", "weapon_light2", "weapon_light3"]
 ## Their light2 drawing is a kick with both fists at the chin. Strike with the
 ## two-handed reach instead. Pose only: timing, reach and damage are unchanged.
-const KICKING_LIGHT2 := ["jonathan", "kaden", "isaiah", "logan"]
+const KICKING_LIGHT2 := ["jonathan", "kaden", "isaiah", "logan", "jovanni"]
+## The same for a light_up that is drawn as a high kick: lift with both hands.
+const KICKING_LIGHT_UP := ["jovanni", "natalie", "younggeorge"]
 
 
-static func for_fighter(id: String, unarmed: Dictionary, weapon: Dictionary = {}, authored_height: int = 173) -> Dictionary:
-	var moves: Dictionary
+## Fighters with their own way of handling a plain bamboo staff.
+const PERSONAL := ["gavin", "isaiah", "logan", "nolan", "mason", "owen", "jonathan"]
+## Body height each shared kit was authored on. Personal kits were authored on their own fighter.
+const RIGS := {"extended": 160, "dual_swords": 186}
+const BLADES := ["sword", "dual_swords", "steel_sword"]
+
+
+static func for_fighter(id: String, unarmed: Dictionary, weapon: Dictionary = {}, authored_height: int = 173,
+		donor_height: int = 0, body_id: String = "") -> Dictionary:
 	var kit: String = weapon.get("kit", "signature")
-	if kit in ["wood_staff", "batons", "reinforced", "practice_sword"]:
-		moves = _shop_kit(kit)
-		# Shop kits use a 173 cm rig. Scale their vertical contact to the
-		# actual body; horizontal weapon length is independent of height.
+	if kit == "signature":
+		kit = {"kyle": "extended", "kaden": "dual_swords"}.get(id, "bamboo" if id in PERSONAL else "training")
+	var moves: Dictionary
+	var rig: int = RIGS.get(kit, 173)
+	match kit:
+		"extended":
+			moves = _extended_staff()
+		"dual_swords":
+			moves = _dual_swords()
+		"training":
+			moves = _training_staff()
+		"bamboo" when id in PERSONAL:
+			rig = donor_height if donor_height > 0 else authored_height
+			match id:
+				"gavin": moves = _pressure_staff()
+				"isaiah": moves = _power_staff(unarmed)
+				"logan": moves = _vaulting_staff()
+				_: moves = _new_staff(id)
+		"steel_sword", "spear", "fans", "training_cane", "cane": moves = _master_kit(kit)
+		"short_bow": moves = _short_bow()
+		"longbow": moves = _longbow()
+		_: moves = _shop_kit(kit)
+	if rig != authored_height:
+		# Scale vertical contact to the actual body; horizontal weapon length
+		# is independent of height.
 		for move: Dictionary in moves.values():
 			for hit: Dictionary in move.hits:
-				hit.box[1] = int(hit.box[1]) * authored_height / 173
-				hit.box[3] = maxi(1, int(hit.box[3]) * authored_height / 173)
-	else:
-		match id:
-			"kyle": moves = _extended_staff()
-			"kaden": moves = _dual_swords()
-			"gavin": moves = _pressure_staff()
-			"isaiah": moves = _power_staff(unarmed)
-			"logan": moves = _vaulting_staff()
-			"nolan", "mason", "owen", "jonathan": moves = _new_staff(id)
-			_: moves = _training_staff()
+				hit.box[1] = int(hit.box[1]) * authored_height / rig
+				hit.box[3] = maxi(1, int(hit.box[3]) * authored_height / rig)
+			if move.extra.has("projectile"):
+				move.extra.projectile.y = int(move.extra.projectile.y) * authored_height / rig
 	var kind: String = weapon.get("kind", "dual_swords" if id == "kaden" else "staff")
-	var trail := "sword" if kind in ["sword", "dual_swords"] else "staff"
+	var trail := "sword" if kind in BLADES else "staff"
+	# A custom fighter borrows the techniques, but the drawings belong to the body.
+	var drawn := id if body_id.is_empty() else body_id
 	for attack: String in ATTACKS:
 		var move: Dictionary = moves[attack]
-		if id in KICKING_LIGHT2 and move["anim"] == "light2":
+		if drawn in KICKING_LIGHT2 and move["anim"] == "light2":
 			move["anim"] = "grab"
+		elif drawn in KICKING_LIGHT_UP and move["anim"] == "light_up":
+			move["anim"] = "throw_u"
+			# The lift has three drawings, so recovery stays on the last one.
+			move["keys"] = move["keys"].filter(func(key: Array) -> bool: return key[1] < 3)
 		move["trail"] = trail
 		move["extra"]["weapon_kind"] = kind
 		var heavy := attack.begins_with("heavy_")
 		if heavy:
 			var charge: Dictionary = unarmed[attack].get("charge", {"max": 60, "dmg": 35, "kb": 22}).duplicate()
 			# The body holds the windup until release, then starts its swing.
-			charge["at"] = int(move["hits"][0]["from"]) - 4
+			# A bow holds at full draw and looses right after the button is released.
+			var contact: int = move["hits"][0]["from"] if not move["hits"].is_empty() else move["extra"]["projectile"]["at"]
+			charge["at"] = contact - 4
 			for step: Dictionary in move.get("motion", []):
 				charge["at"] = mini(charge["at"], step["at"])
 			move["charge"] = charge
@@ -65,6 +96,12 @@ static func _table(rows: Array) -> Dictionary:
 	for index in ATTACKS.size():
 		var row: Array = rows[index]
 		var options: Dictionary = row[13].duplicate(true) if row.size() > 13 else {}
+		var hits: Array = [_hit(row[2], row[3], [row[4], row[5], row[6], row[7]], row[8], row[9], row[10], row[11], row[12])]
+		# Extra contacts of the same stroke, or a second stroke in its own group.
+		for extra: Array in options.get("also", []):
+			hits.append(_hit(extra[0], extra[1], [extra[2], extra[3], extra[4], extra[5]], extra[6], extra[7], extra[8], extra[9], extra[10],
+				extra[11] if extra.size() > 11 else 0))
+		options.erase("also")
 		if index < 2:
 			options["cancel"] = _link(int(row[3]) + 3, COMBO[index + 1], ["weapon_light_up", "weapon_light_down", "grab"])
 		if index == 1 and not options.has("motion"):
@@ -73,8 +110,9 @@ static func _table(rows: Array) -> Dictionary:
 			options["motion"] = [{"at": 4, "vx": 265}]
 		if index >= 9 and not options.has("landing_lag"):
 			options["landing_lag"] = 10 if index != 13 else 14
-		result[ATTACKS[index]] = _move(row[0], animations[index], actions[index], row[1], [
-			_hit(row[2], row[3], [row[4], row[5], row[6], row[7]], row[8], row[9], row[10], row[11], row[12])], options)
+		var action: String = options.get("action", actions[index])
+		options.erase("action")
+		result[ATTACKS[index]] = _move(row[0], animations[index], action, row[1], hits, options)
 	return result
 
 
@@ -199,6 +237,22 @@ static func _shop_kit(id: String) -> Dictionary:
 				["Heavy Rear Swing",41,10,15,-140,-137,136,54,97,142,610,1310,13],
 				["Reinforced High Wheel",39,9,15,-47,-255,128,150,83,86,550,1050,12],
 				["Weighted Staff Plant",48,13,19,-21,-78,83,145,109,281,535,1200,15]])
+		"bamboo":
+			return _table([
+				["Bamboo End Tap",23,6,8,8,-137,114,36,33,18,115,40,19],
+				["Turning Bamboo Return",27,7,10,3,-131,130,46,41,23,145,50,23],
+				["Two-Handed Bamboo Drive",42,11,15,5,-134,148,52,76,39,660,1100,13],
+				["Bamboo Side Poke",35,9,12,10,-122,142,38,65,34,485,790,12],
+				["Rising Bamboo Lever",33,8,12,-22,-238,113,148,65,83,605,540,13,{"cancel":_link(15,"",["jump","special_u"])}],
+				["Bamboo Ankle Sweep",32,8,12,-8,-51,150,50,55,69,415,370,14],
+				["Full Bamboo Swing",57,17,22,8,-138,149,52,141,39,780,1780,15,{"anim":"throw_f","action":"swing"}],
+				["Bamboo Skyward Press",55,16,22,-38,-261,128,176,133,87,770,1690,15],
+				["Circling Low Bamboo",55,16,22,-90,-60,238,59,126,47,705,1550,15],
+				["Bamboo Air Wheel",36,7,12,-74,-137,202,62,72,49,485,930,12],
+				["Bamboo Air Poke",40,8,13,6,-130,142,44,87,38,570,1190,12],
+				["Bamboo Rear Extension",39,9,13,-136,-132,132,48,92,142,590,1270,12],
+				["Bamboo High Wheel",37,8,13,-43,-249,120,142,78,86,535,1000,12],
+				["Bamboo Pole Plant",45,12,17,-19,-71,75,136,102,280,515,1140,14]])
 		_:
 			return _table([
 				["Wooden End Tap",24,6,9,7,-136,116,38,34,18,115,40,20],
@@ -215,6 +269,218 @@ static func _shop_kit(id: String) -> Dictionary:
 				["Wooden Rear Extension",40,9,14,-137,-134,133,49,94,142,595,1290,12],
 				["Wooden High Wheel",38,8,14,-44,-251,121,143,80,86,540,1020,12],
 				["Wooden Staff Plant",46,12,18,-20,-72,76,137,104,280,520,1160,15]])
+
+
+## Signature weapons of the instructors who joined in 2.0. The sword cuts in
+## quick crescents. The spear rewards its point and leaves a long recovery.
+## The fans alternate hands and stay close. Both canes hook low and lift; the
+## master's version is heavier and slower than the training cane.
+static func _master_kit(id: String) -> Dictionary:
+	match id:
+		"steel_sword":
+			return _table([
+				["Steel Point",22,5,8,12,-138,114,36,33,17,115,40,19],
+				["Returning Crescent",26,6,10,8,-144,128,50,41,22,145,50,24],
+				["Turning Crescent Cut",41,10,15,4,-146,146,70,79,41,670,1150,14,{"anim":"throw_f","action":"spin"}],
+				["Gliding Point",34,8,12,14,-128,138,38,67,32,490,820,12,{"motion":[{"at":4,"vx":310}]}],
+				["Rising Crescent",32,7,12,-20,-242,114,158,66,83,615,560,14,{"cancel":_link(15,"",["jump","special_u"])}],
+				["Low Drawing Cut",31,7,12,0,-58,142,56,56,70,425,370,14,{"cancel":_link(15,"",["weapon_light_up","jump"])}],
+				["Mountain-Splitting Cut",56,17,22,10,-150,148,72,146,39,790,1840,15,{"anim":"throw_f","action":"swing","motion":[{"at":13,"vx":240}]}],
+				["Soaring Crescent",54,16,22,-38,-268,134,186,136,87,785,1740,15],
+				["Grounded Half Moon",54,16,22,-70,-64,220,64,130,45,725,1580,15],
+				["Airborne Crescent",35,6,12,-66,-146,202,74,74,48,495,950,12],
+				["Flying Draw Cut",39,8,13,8,-142,138,64,91,38,585,1240,13,{"motion":[{"at":5,"vx":160,"set":false}]}],
+				["Turning Edge",38,8,13,-138,-138,132,56,94,142,600,1310,13],
+				["Moonward Cut",36,7,13,-42,-254,118,154,80,86,545,1040,12],
+				["Falling Steel",45,12,18,-18,-90,74,154,106,279,530,1200,15]])
+		"spear":
+			# The point is listed first: when it and the shaft both touch, the point counts.
+			return _table([
+				["Lead Point",26,7,10,10,-134,148,32,33,16,115,40,21],
+				["Drawn Point",30,8,12,8,-138,162,38,41,20,145,50,25,{"action":"thrust"}],
+				["Passing Lunge",46,12,17,8,-130,176,46,79,36,670,1130,14],
+				["Long Lunge",40,10,14,138,-120,68,34,76,30,505,860,13,{"motion":[{"at":5,"vx":250}],
+					"also":[[10,14,12,-118,126,32,60,30,465,720,12]]}],
+				["Rising Spearhead",35,9,14,-22,-262,118,176,66,84,620,560,14,{"cancel":_link(17,"",["jump","special_u"])}],
+				["Low Spear Check",33,8,13,4,-52,174,48,56,68,425,380,14],
+				["Committed Thrust",61,19,24,132,-140,74,46,156,38,810,1880,15,{"motion":[{"at":15,"vx":250}],
+					"also":[[19,24,10,-138,122,44,128,39,745,1640,14]]}],
+				["Skyward Spear",58,18,24,-34,-284,126,198,137,88,785,1730,15],
+				["Wide Spear Reap",59,18,24,-118,-62,278,61,132,44,725,1590,15],
+				["Turning Shaft",38,8,14,-88,-138,222,62,73,48,490,950,12],
+				["Diving Point",43,10,15,8,-128,174,44,91,34,585,1240,13,{"action":"thrust"}],
+				["Butt-End Strike",41,10,15,-150,-132,146,48,93,142,590,1290,13],
+				["High Point",39,9,15,-30,-272,98,166,81,86,545,1040,12],
+				["Falling Spear",48,13,19,-16,-70,64,152,108,280,530,1190,15]])
+		"fans":
+			return _fan_keys(_table([
+				["Opening Fan",20,5,8,6,-138,104,46,30,18,110,35,18,{"action":"swing"}],
+				["Alternating Fan",24,6,9,4,-142,114,54,38,23,140,45,22],
+				["Twin Crescent",39,9,14,-16,-146,146,74,74,43,645,1080,13,{"anim":"throw_f","action":"spin"}],
+				["Flowing Fan Step",34,7,10,6,-136,120,52,30,26,140,45,12,{"action":"swing","motion":[{"at":4,"vx":285}],
+					"also":[[13,16,8,-132,124,56,44,34,490,760,12,1]]}],
+				["Lifting Breeze",31,7,12,-34,-228,126,150,60,84,585,500,14,{"cancel":_link(14,"",["jump","special_u"])}],
+				["Low Fan Circle",29,7,11,-56,-50,180,50,50,72,395,330,14,{"cancel":_link(14,"",["weapon_light_up","jump"])}],
+				["Folding Fan Strike",54,16,21,4,-144,134,64,136,40,760,1740,15,{"action":"cross","motion":[{"at":12,"vx":230}]}],
+				["Twin Fan Ascent",52,15,21,-58,-250,148,172,129,88,765,1660,14],
+				["Ring of Fans",51,15,21,-104,-64,220,64,122,50,695,1500,14],
+				["Floating Fan Wheel",34,6,13,-86,-140,188,74,68,50,470,890,11,{"extra":{"float":[4,15,55]}}],
+				["Fan Glide Cut",38,8,13,5,-136,126,58,83,37,550,1140,12],
+				["Rear Fan Sweep",37,8,13,-124,-138,120,58,87,142,570,1220,12],
+				["Skyward Fan",35,7,14,-52,-234,126,144,75,86,520,970,11],
+				["Settling Fans",43,11,17,-34,-74,92,138,98,281,495,1100,14]]))
+		"training_cane":
+			return _hooks(_table([
+				["Cane Point",23,6,9,11,-138,112,37,34,18,118,40,20],
+				["Crook Return",27,7,11,7,-140,126,48,43,22,148,50,24],
+				["Turning Cane Drive",42,10,15,5,-144,146,62,81,40,680,1160,14,{"anim":"throw_f","action":"spin"}],
+				["Stepping Cane Thrust",34,8,12,12,-126,140,38,69,33,500,830,13,{"motion":[{"at":4,"vx":300}]}],
+				["Underhook Lift",33,8,13,-20,-240,114,156,68,84,620,550,14,{"cancel":_link(16,"",["jump","special_u"])}],
+				["Ankle Hook",32,8,13,2,-52,138,50,54,112,330,240,16,{"cancel":_link(16,"",["weapon_light_up","jump"])}],
+				["Instructor's Cane Strike",57,17,22,10,-146,144,58,148,39,795,1840,15,{"anim":"throw_f","action":"swing"}],
+				["Rising Crook",55,17,23,-40,-262,132,182,138,87,790,1740,15],
+				["Crook Reap",55,17,23,-74,-62,222,62,131,48,730,1600,15],
+				["Air Cane Circle",36,7,13,-70,-142,202,70,75,48,500,965,12],
+				["Flying Cane Strike",40,9,14,8,-138,136,56,92,37,595,1260,13],
+				["Reverse Crook",39,9,14,-136,-138,130,54,95,142,610,1320,13],
+				["High Cane Arc",37,8,14,-44,-250,118,152,81,86,550,1050,12],
+				["Planting Cane",46,12,18,-18,-84,74,150,107,280,535,1210,15]]))
+		_:
+			return _hooks(_table([
+				["Quiet Correction",24,6,9,12,-140,116,38,36,17,118,40,21],
+				["Turning Handle",28,7,11,8,-142,130,50,45,21,148,50,25],
+				["Grandmaster's Drive",44,11,16,6,-146,152,64,86,39,695,1190,14,{"anim":"throw_f","action":"spin"}],
+				["Measured Thrust",35,9,13,13,-128,146,40,72,32,510,850,13,{"motion":[{"at":5,"vx":270}]}],
+				["Crook Lift",34,8,13,-22,-246,120,162,71,84,630,565,14,{"cancel":_link(16,"",["jump","special_u"])}],
+				["Sweeping Hook",33,8,13,-18,-54,164,52,57,114,335,245,16,{"cancel":_link(16,"",["weapon_light_up","jump"])}],
+				["Dark Wood Verdict",59,18,23,10,-150,150,62,155,38,815,1890,15,{"anim":"throw_f","action":"swing"}],
+				["Heaven-Turning Crook",57,17,23,-46,-270,142,190,144,87,800,1780,15],
+				["Circle of Humility",57,17,23,-92,-64,248,64,137,47,740,1640,15],
+				["Suspended Cane Circle",37,7,13,-76,-146,214,74,79,48,515,985,12],
+				["Descending Judgment",41,9,14,8,-140,142,58,96,37,610,1290,13],
+				["Unseen Crook",40,9,14,-142,-140,136,56,99,142,625,1350,13],
+				["Heaven Point",38,8,14,-46,-256,122,156,84,86,560,1070,12],
+				["Rooted Cane Drop",47,12,18,-20,-88,78,156,111,280,545,1240,15]]))
+
+
+## Openness of each fan in percent: closed in the windup, open through contact,
+## closed again in recovery. The combination alternates hands.
+static func _fan_keys(moves: Dictionary) -> Dictionary:
+	for attack: String in moves:
+		var move: Dictionary = moves[attack]
+		var first: int = move.hits[0].from
+		var last: int = move.hits[-1].to
+		var lead := 100 if attack != "light2" else 0
+		var rear := 100 if attack != "light1" else 0
+		var keys := [[0, 0, 0], [maxi(1, first - 5), 0, 0]]
+		if attack == "light_side":
+			# One fan opens for each of the two cuts.
+			var second: int = move.hits[-1].from
+			keys.append_array([[first, 100, 0], [move.hits[0].to, 100, 0], [second, 35, 100]])
+			lead = 35
+		else:
+			keys.append([first, lead, rear])
+		keys.append_array([[last + 2, lead, rear], [mini(int(move.total) - 1, last + 10), 0, 0]])
+		move.extra["fan_keys"] = keys
+	return moves
+
+
+## These strokes catch with the curved handle instead of the tip.
+static func _hooks(moves: Dictionary) -> Dictionary:
+	for attack: String in ["light_up", "light_down", "heavy_up", "heavy_down", "air_b"]:
+		moves[attack].extra["hook"] = true
+	return moves
+
+
+## Bows strike with the limbs up close and loose arrows from range. The short
+## bow draws fast and keeps the archer walking. The longbow plants the archer
+## for a long draw, then hits harder and more than twice as far.
+static func _short_bow() -> Dictionary:
+	var moves := _table([
+		["Upper Limb Check",22,5,8,8,-136,102,40,28,18,110,35,19,{"action":"swing"}],
+		["Lower Limb Return",26,6,10,6,-138,114,46,35,23,140,45,24],
+		["",40,10,14,0,0,1,1,1,0,0,0,1],
+		["",33,10,10,0,0,1,1,1,0,0,0,1],
+		["Rising Limb",32,7,12,-18,-226,106,142,58,83,585,520,13,{"cancel":_link(15,"",["jump","special_u"])}],
+		["Low Limb Sweep",31,7,12,-10,-52,138,50,49,70,400,350,14],
+		["",49,16,16,0,0,1,1,1,0,0,0,1],
+		["Skyward Release",52,14,19,-30,-240,116,158,96,87,740,1480,14],
+		["",48,15,15,0,0,1,1,1,0,0,0,1],
+		["Turning Bow",34,6,12,-66,-138,186,66,66,48,470,890,11],
+		["",38,10,10,0,0,1,1,1,0,0,0,1],
+		["Rear Limb Strike",37,8,13,-118,-134,114,50,84,142,560,1200,12],
+		["High Limb Arc",35,7,13,-40,-234,108,142,73,86,515,960,11],
+		["",42,12,12,0,0,1,1,1,0,0,0,1]])
+	var arrow := {"x": 58, "y": -118, "w": 46, "h": 12, "vx": 1260, "range": 520, "gravity": 260, "falloff_at": 65, "falloff_pct": 75, "move_pct": 80}
+	moves["light3"] = _shot("Close Release", 40, 10, 3, arrow, [60, 38, 640, 1040, 13], {"vx": 1180}, {"motion": [{"at": 4, "vx": 120}]})
+	moves["light_side"] = _shot("Quick Arrow", 33, 10, 3, arrow, [48, 32, 430, 640, 12])
+	moves["heavy_side"] = _shot("Drawn Arrow", 49, 16, 5, arrow, [92, 38, 690, 1430, 14])
+	moves["heavy_down"] = _shot("Pinning Arrow", 48, 15, 5, arrow, [86, 58, 610, 1240, 15], {"vx": 1120, "vy": 330, "angle": -16, "gravity": 0})
+	moves["air_f"] = _shot("Flying Arrow", 38, 10, 3, arrow, [62, 37, 510, 980, 12], {"y": -106, "vy": 60, "angle": -3}, {"landing_lag": 9})
+	moves["air_d"] = _shot("Diving Arrow", 42, 12, 4, arrow, [78, 281, 460, 980, 14], STEEP, {"landing_lag": 12})
+	_overhead(moves["heavy_up"], arrow, 22, [62, 88, 560, 1080, 13], {"range": 420})
+	return moves
+
+
+static func _longbow() -> Dictionary:
+	var moves := _table([
+		["Longbow Limb Check",26,7,10,8,-140,114,42,33,18,118,40,21,{"action":"swing"}],
+		["Sweeping Lower Limb",31,8,12,6,-142,126,48,42,22,150,50,27],
+		["",50,13,17,0,0,1,1,1,0,0,0,1],
+		["",51,20,20,0,0,1,1,1,0,0,0,1],
+		["Rising Longbow",37,9,14,-24,-256,118,170,67,83,615,560,14,{"cancel":_link(17,"",["jump","special_u"])}],
+		["Long Limb Sweep",36,9,14,-16,-56,166,54,58,69,430,390,15],
+		["",74,28,28,0,0,1,1,1,0,0,0,1],
+		["Skyward Longbow",66,18,23,-40,-268,132,184,112,87,770,1600,15],
+		["",72,26,26,0,0,1,1,1,0,0,0,1],
+		["Longbow Wheel",39,8,14,-82,-142,214,70,75,48,495,960,12],
+		["",50,17,17,0,0,1,1,1,0,0,0,1],
+		["Rear Longbow Strike",42,10,15,-142,-138,138,54,94,142,595,1290,13],
+		["High Longbow Arc",40,9,15,-48,-258,124,158,82,86,545,1040,12],
+		["",53,18,18,0,0,1,1,1,0,0,0,1]])
+	var arrow := {"x": 66, "y": -124, "w": 58, "h": 12, "vx": 1720, "range": 1180, "gravity": 150, "falloff_at": 85, "falloff_pct": 90, "move_pct": 25}
+	moves["light3"] = _shot("Half-Draw Release", 50, 13, 6, arrow, [76, 38, 680, 1150, 14], {"vx": 1500}, {"motion": [{"at": 5, "vx": 110}]})
+	moves["light_side"] = _shot("Measured Arrow", 51, 20, 5, arrow, [82, 33, 540, 960, 13])
+	moves["heavy_side"] = _shot("Full-Draw Arrow", 74, 28, 7, arrow, [158, 38, 825, 1900, 15])
+	moves["heavy_down"] = _shot("Grounding Arrow", 72, 26, 7, arrow, [142, 56, 740, 1640, 16], {"vx": 1560, "vy": 430, "angle": -15, "gravity": 0})
+	# The archer hangs while the opponent falls, so a level shot would pass overhead.
+	moves["air_f"] = _shot("Suspended Arrow", 48, 15, 4, arrow, [98, 37, 610, 1290, 13], {"y": -96, "vy": 150, "angle": -5}, {"landing_lag": 15, "extra": {"float": [7, 15, 75]}})
+	moves["air_d"] = _shot("Falling Arrow", 53, 18, 5, arrow, [118, 281, 550, 1260, 15], STEEP, {"landing_lag": 18})
+	_overhead(moves["heavy_up"], arrow, 29, [92, 88, 690, 1420, 14], {"range": 760})
+	return moves
+
+
+## Straight down past the archer's own feet, with just enough slope to clear them.
+const STEEP := {"x": 14, "y": -66, "w": 22, "h": 46, "vx": 130, "vy": 1240, "angle": -84, "gravity": 0}
+
+
+## result is [damage, angle, base, growth, stun]. The archer can walk while the
+## string is drawn, at the bow's own pace. Frame 1 is the extended bow arm.
+static func _shot(label: String, total: int, at: int, draw: int, arrow: Dictionary, result: Array,
+		changes: Dictionary = {}, options: Dictionary = {}) -> Dictionary:
+	var move := {"name": label, "anim": "light1", "total": total, "iasa": total - mini(5, total / 8),
+		"keys": [[0, 0], [at, 1], [at + 7, 2]], "hits": [], "extra": {}}
+	move.merge(options, true)
+	move["extra"]["weapon_action"] = "shoot"
+	move["extra"]["aim"] = {"from": 1, "to": at + 3, "move_pct": arrow["move_pct"], "tilt": 0 if changes.has("vy") else 30}
+	_nock(move, arrow, at, draw, result, changes)
+	return move
+
+
+## The upward release follows the rising limb, so it covers the same column.
+static func _overhead(move: Dictionary, arrow: Dictionary, at: int, result: Array, changes: Dictionary) -> void:
+	var up := {"x": 22, "y": -206, "w": 14, "h": 46, "vx": 90, "vy": -int(arrow["vx"]), "angle": 86}
+	up.merge(changes, true)
+	_nock(move, arrow, at, int(move["hits"][0]["to"]) - 3, result, up)
+
+
+static func _nock(move: Dictionary, arrow: Dictionary, at: int, draw: int, result: Array, changes: Dictionary) -> void:
+	var shot := {"at": at, "vy": 0, "angle": 0, "dmg": result[0], "hit_angle": result[1], "base_kb": result[2], "growth": result[3], "hitstun": result[4]}
+	shot.merge(arrow)
+	shot.merge(changes, true)
+	shot.erase("move_pct")
+	move["extra"]["projectile"] = shot
+	move["extra"]["bow"] = {"draw": draw, "full": at - 4, "release": at}
 
 
 ## Adjacent phases of one arc share a group. A second group can hit the same

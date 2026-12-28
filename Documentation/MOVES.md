@@ -120,6 +120,27 @@ Weapons last for a number of seconds in a fighter's hands, set in `Source/Data/w
 - The four shop weapons (wooden staff, batons, reinforced staff and practice sword) have complete sets of 14 attacks. Every fighter can use them.
 - Kaden's sword attacks are painted with the swords in his hands, in `Source/Characters/Kaden/sprites/weapon.webp`. `Source/Scripts/match/kaden_weapon_pose.gd` picks the frame from the hit windows, so timing and reach come from the simulation only. A shop weapon uses the drawn weapon over his unarmed poses instead.
 
+## 2.0 weapons
+
+All 15 weapons are in the shop and every fighter can carry each of them. `defaults` in `Source/Data/weapons.json` names the signature weapon. Jonathan now starts with the dual short staffs; his bamboo staff attacks are still his own when he picks that staff.
+
+| Weapon | Character |
+| --- | --- |
+| Korean steel sword | Quick crescents with a medium reach |
+| Spear | The point does more damage than the shaft. Long recovery |
+| Fans | Alternating hands at close range. They open for each contact and close again |
+| Training cane, curved-handle cane | Low hooks pull an opponent closer, lifts use the crook. The curved cane is heavier and slower |
+| Short bow | 16 ticks to a charged release, 520 px range, 80% walking speed while aiming |
+| Longbow | 28 ticks, 1180 px range, 72% more arrow damage, 25% walking speed while aiming |
+
+Ticks and range are before attack speed and reach. Bows strike with their limbs up close. Arrows lose damage near the end of their range.
+
+`specialties` in the same file gives each fighter a preferred weapon class. Carrying it adds 5% durability and 3% handling speed, never damage, launch or reach. Isaiah's specialty is unarmed: his bare-handed strikes are 3% faster. Kyle gets no extra durability, so his staff still breaks first (45 seconds) and Kaden's swords last longest (63 seconds). `guest` holds the values of a signature weapon in someone else's hands.
+
+A custom fighter takes attacks, default weapon and specialty from the moveset, and hurtboxes and drawings from the body. Master George's mastery of every weapon is not passed on.
+
+`Tests/sim/test_weapon_catalog.gd` covers the catalog and `Tests/sim/test_weapon_moves.gd` fights with every pairing. The second one is long: `--part 0/4` runs the signature checks and `--part 1/4` to `--part 4/4` the four slices of the matrix.
+
 ## 1.1.1 ultimates
 
 Times are in ticks, 60 per second, counted from the button press. Radii are world pixels, about 1 cm each.

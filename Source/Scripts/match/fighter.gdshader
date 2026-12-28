@@ -38,38 +38,53 @@ vec2 readable(vec2 uv, vec2 texel) {
 	return uv;
 }
 
+#include "res://Scripts/match/outfit.gdshaderinc"
+#include "res://Scripts/match/custom_appearance.gdshaderinc"
+
 void fragment() {
-	vec2 sp = max(abs(dFdx(UV)) + abs(dFdy(UV)), TEXTURE_PIXEL_SIZE * 0.25);
-	vec2 in_box = step(region.xy, UV) * step(UV, region.zw);
-	vec4 c = texture(TEXTURE, UV);
+	vec2 sample_uv = custom_enabled ? custom_pose(UV, TEXTURE_PIXEL_SIZE, region) : UV;
+	vec2 cloth_uv = sample_uv;
+	vec2 sp = max(abs(dFdx(sample_uv)) + abs(dFdy(sample_uv)), TEXTURE_PIXEL_SIZE * 0.25);
+	vec2 in_box = step(region.xy, sample_uv) * step(sample_uv, region.zw);
+	vec4 c = texture(TEXTURE, sample_uv);
 	if (patches > 0) {
 		// A back print's box can reach past the shoulder. Only swap cloth for cloth, so the outline never changes.
-		vec4 turned = textureGrad(TEXTURE, readable(UV, TEXTURE_PIXEL_SIZE), dFdx(UV), dFdy(UV));
-		c = c.a > 0.95 && turned.a > 0.95 ? turned : c;
+		vec2 mirrored = readable(sample_uv, TEXTURE_PIXEL_SIZE);
+		vec4 turned = textureGrad(TEXTURE, mirrored, dFdx(sample_uv), dFdy(sample_uv));
+		if (c.a > 0.95 && turned.a > 0.95) {
+			c = turned;
+			cloth_uv = mirrored;
+		}
+	}
+	if (cloth_style != 0) {
+		c.rgb = outfit_paint(c.rgb, cloth_uv, TEXTURE_PIXEL_SIZE);
 	}
 	c.a *= in_box.x * in_box.y;
+	if (custom_enabled) {
+		c = custom_paint(c, TEXTURE, UV, TEXTURE_PIXEL_SIZE, region);
+	}
 
 	// average of a ring of samples: a soft, even line instead of a stair-stepped one
 	float w = line_px * (1.0 + aura * 0.9);
 	float n = 0.0;
-	n += COVER(UV + sp * w * vec2(1.0, 0.0));
-	n += COVER(UV - sp * w * vec2(1.0, 0.0));
-	n += COVER(UV + sp * w * vec2(0.0, 1.0));
-	n += COVER(UV - sp * w * vec2(0.0, 1.0));
-	n += COVER(UV + sp * w * vec2(0.707, 0.707));
-	n += COVER(UV + sp * w * vec2(-0.707, 0.707));
-	n += COVER(UV + sp * w * vec2(0.707, -0.707));
-	n += COVER(UV + sp * w * vec2(-0.707, -0.707));
+	n += COVER(sample_uv + sp * w * vec2(1.0, 0.0));
+	n += COVER(sample_uv - sp * w * vec2(1.0, 0.0));
+	n += COVER(sample_uv + sp * w * vec2(0.0, 1.0));
+	n += COVER(sample_uv - sp * w * vec2(0.0, 1.0));
+	n += COVER(sample_uv + sp * w * vec2(0.707, 0.707));
+	n += COVER(sample_uv + sp * w * vec2(-0.707, 0.707));
+	n += COVER(sample_uv + sp * w * vec2(0.707, -0.707));
+	n += COVER(sample_uv + sp * w * vec2(-0.707, -0.707));
 	n = smoothstep(0.06, 0.62, n * 0.125);
 
 	vec3 rgb = c.rgb * stage_light;
 	float dark = 1.0 - smoothstep(0.09, 0.24, max(c.r, max(c.g, c.b)));
-	float open = 1.0 - 0.5 * (COVER(UV + sp * rim_dir * 2.2) + COVER(UV + sp * rim_dir * 3.6));
+	float open = 1.0 - 0.5 * (COVER(sample_uv + sp * rim_dir * 2.2) + COVER(sample_uv + sp * rim_dir * 3.6));
 	rgb += rim_color.rgb * rim_color.a * open * dark;
 
 	vec4 line = line_color;
 	if (aura > 0.0) {
-		float s = 0.5 + 0.5 * sin(TIME * 3.2 + (UV.y / TEXTURE_PIXEL_SIZE.y) * 0.035 + (UV.x / TEXTURE_PIXEL_SIZE.x) * 0.015);
+		float s = 0.5 + 0.5 * sin(TIME * 3.2 + (sample_uv.y / TEXTURE_PIXEL_SIZE.y) * 0.035 + (sample_uv.x / TEXTURE_PIXEL_SIZE.x) * 0.015);
 		line = mix(line, mix(aura_a, aura_b, s), aura);
 	}
 	rgb = mix(rgb, flash.rgb, flash.a);

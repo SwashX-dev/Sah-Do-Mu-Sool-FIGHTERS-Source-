@@ -52,16 +52,20 @@ enum Ev {
 	KO, ## a = side 0 left, 1 right, 2 top, 3 bottom. b = credited fighter or -1. c = stocks left
 	RESPAWN, COUNTDOWN, ## a = 3,2,1,0 (0 = FIGHT)
 	GAME_SET, ## a = winner or -1 on a draw
-	PROJECTILE, SPECIAL, ## a = move index
+	PROJECTILE, ## an arrow left the bow; fighter = owner. a = arrow id, b = 0 short bow / 1 longbow, c = charge
+	SPECIAL, ## a = move index
 	CLANK, ## two ground attacks cancelled each other. a = other fighter
 	TECH, ## landed safely out of a tumble. a = 1 when rolling
 	SUDDEN_DEATH, ## timer ran out on an exact tie
 	ULTIMATE, WEAPON_SPAWN, PICKUP, DISCARD, MARK, MARK_USED, ULT_IMPACT,
-	WEAPON_BREAK ## equipped durability reached zero; fighter = owner
+	WEAPON_BREAK, ## equipped durability reached zero; fighter = owner
+	PROJECTILE_END ## fighter = owner. a = arrow id, b = End reason, c = victim or -1
 }
+## Why an arrow stopped flying.
+enum End { FADED, TERRAIN, HIT, BLOCKED, DEFLECTED }
 
 # ---- State vector layout: one PackedInt64Array ----
-# header [H_*], then per fighter F_SIZE ints at H_SIZE + i * F_SIZE, then projectiles.
+# header [H_*], then per fighter F_SIZE ints at H_SIZE + i * F_SIZE, then arrows (arrows.gd) if anybody carries a bow.
 ## TIME_LEFT is in ticks (always 0 when the match has no timer). WINNER is -1 until GAME_SET, and stays -1 on a draw.
 ## HITSTOP is the largest hitlag of any fighter this tick. R0 = 1 during sudden death. R1 = end reason (0 stocks, 1 time).
 enum H { TICK, PHASE, PHASE_T, TIME_LEFT, RNG, COUNT, WINNER, HITSTOP, R0, R1, R2, R3,
@@ -69,12 +73,19 @@ enum H { TICK, PHASE, PHASE_T, TIME_LEFT, RNG, COUNT, WINNER, HITSTOP, R0, R1, R
 	OTHER_X, OTHER_Y, OTHER_T, OTHER_INDEX,
 	THIRD_X, THIRD_Y, THIRD_T, THIRD_INDEX,
 	FOURTH_X, FOURTH_Y, FOURTH_T, FOURTH_INDEX,
+	FIFTH_X, FIFTH_Y, FIFTH_T, FIFTH_INDEX,
+	SIXTH_X, SIXTH_Y, SIXTH_T, SIXTH_INDEX,
 	WINNER_TEAM, ## -1 unresolved/draw; 0 FFA; positive winning team
 	SIZE }
 # Pickup classes follow canonical roster order; only present classes spawn.
-# All four site clocks and indices are part of the rollback snapshot.
+# One site per fighter covers a match in which everyone brings a different class.
+# All site clocks and indices are part of the rollback snapshot.
 const OTHER_SITE := H.OTHER_X - H.PICKUP_X
-const PICKUP_SLOTS := [0, 4, 8, 12]
+const PICKUP_SLOTS := [0, 4, 8, 12, 16, 20]
+## Every value loadout.weapon.kind can have. A kind is a pickup class of its own.
+const WEAPON_KINDS := ["staff", "dual_swords", "batons", "sword", "steel_sword", "spear", "fans",
+	"training_cane", "cane", "short_bow", "longbow"]
+const BOW_KINDS := ["short_bow", "longbow"]
 enum F {
 	X, Y, ## feet centre, sub-units
 	VX, VY, FACING, ## facing is 1 or -1
@@ -104,6 +115,8 @@ enum F {
 	SLOW_T, GUARD_T, ## Nolan attack slow and Mason ally protection, fight ticks
 	WEAPON_DROP_X, WEAPON_DROP_Y, WEAPON_DROP_DUR, WEAPON_DROP_MAX,
 	COMBO_TARGET, ## attacker combo ownership, prevents cross-victim chains
+	WIND_T, ## ticks of disrupted air control (Twin Tempest)
+	AIM, ## bow tilt in degrees, local to the facing, positive is down
 	SIZE
 }
 

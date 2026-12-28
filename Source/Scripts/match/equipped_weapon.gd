@@ -12,7 +12,20 @@ const BURIED_REACH := 48.5
 const BAMBOO_LENGTH := 185.0
 const Skins = preload("res://Scripts/match/weapon_skin.gd")
 const Grips = preload("res://Scripts/match/weapon_grips.gd")
-const WEAPON_LENGTHS := {"wood_staff": 178.0, "reinforced": 192.0, "batons": 58.0, "practice_sword": 86.0}
+const Art = preload("res://Scripts/match/weapon_art.gd")
+const WEAPON_LENGTHS := {
+	"bamboo_staff": BAMBOO_LENGTH, "extended_bamboo": 238.0, "training_staff": 151.0,
+	"wood_staff": 178.0, "reinforced": 192.0, "batons": 58.0, "practice_sword": 86.0,
+	"dual_swords": 74.0, "steel_sword": 92.0, "spear": 214.0, "fans": 40.0,
+	"training_cane": 98.0, "cane": 102.0, "short_bow": 104.0, "longbow": 158.0,
+}
+const SIGNATURE := {
+	"kyle": "extended_bamboo", "noel": "training_staff", "kaden": "dual_swords",
+	"jonathan": "batons", "jovanni": "steel_sword", "natalie": "spear",
+	"annemarie": "fans", "younggeorge": "training_cane", "mastergeorge": "cane",
+}
+const CASTS := ["jovanni","natalie","annemarie","younggeorge","mastergeorge"]
+const TRAILS := {"comet": Color("79dbff"), "firefly": Color("ffc25a"), "orchid": Color("d190ff")}
 # The hands hold the ledge, salute or rest in these poses. The weapon is worn
 # at the hip. Every other measured pose keeps it in the same hands.
 const HANDS_BUSY := ["ledge", "ledge_climb", "victory", "defeat"]
@@ -20,13 +33,21 @@ const REACTIONS := ["hurt", "launch", "roll", "djump", "spotdodge", "airdodge", 
 # Matches MatchMarks.weapon: world offset and angle of each piece on the floor.
 const FLOOR_SWORD := [Vector3(-27.0, -5.0, 0.0)]
 const FLOOR_BATONS := [Vector3(8.0, -10.0, 0.08), Vector3(-8.0, -5.0, -0.08)]
+const FLOOR := {
+	"batons": FLOOR_BATONS, "practice_sword": FLOOR_SWORD,
+	"steel_sword": [Vector3(-30,-7,0.03)], "spear": [Vector3(0,-7,0)],
+	"fans": [Vector3(6,-13,0.18), Vector3(-29,-5,-0.22)],
+	"cane": [Vector3(-33,-4,0)], "training_cane": [Vector3(-31,-4,0)],
+	"short_bow": [Vector3(0,-23,-PI/2)], "longbow": [Vector3(0,-29,-PI/2)],
+}
 const SETTLE_RATE := 28.0
 const JUMP_SUPPORT := {
 	"kyle": Vector2(25,-147), "gavin": Vector2(6,-166),
 	"isaiah": Vector2(7,-157), "noel": Vector2(-4,-144),
 }
 const GUARDS := {"kyle": -0.94, "gavin": -1.19, "isaiah": -0.52, "logan": -0.79, "noel": -0.69,
-	"nolan": -0.77, "mason": -0.38, "owen": -0.63, "jonathan": -0.78}
+	"nolan": -0.77, "mason": -0.38, "owen": -0.63, "jonathan": -0.78,
+	"jovanni": -0.71, "natalie": -0.49, "annemarie": -0.6, "younggeorge": -1.14, "mastergeorge": -0.93}
 const LENGTH := {"kyle": 238.0, "noel": 151.0}
 # The sprint drawings have both arms extended. Fit the shaft to the
 # moving line between the palms instead of sweeping past the back fist.
@@ -196,6 +217,35 @@ var _angle_slack := [0.0, 0.0]
 var _tip_slack := [0.0, 0.0]
 var _flip := [1.0, 1.0]
 var _on_floor := false
+var _loadout_id := ""
+var _cast := ""
+var _cast_age := 0.0
+var _bow := false
+var _aim := 0.0
+var _pull := 0.0
+var _nocked := false
+var _limb_strike := false
+var _fan := [0.0, 0.0]
+var _wave := 0.0
+var _flourish := false
+var _hook := false
+var _was_hook := false
+var _was_limb := false
+var _planted := false
+var _bend := false
+var _pose_cache: Dictionary = {}
+var _knuckles: Node2D
+
+
+func _ready() -> void:
+	# The weapon uses stage lighting only. The small strip of fingers above
+	# it must also inherit the body's costume, skin tone, flash and rim.
+	_knuckles = Node2D.new()
+	_knuckles.draw.connect(_draw_knuckles)
+	add_child(_knuckles)
+	var fighter := get_parent()
+	if fighter != null and "_mat" in fighter:
+		_knuckles.material = fighter.get("_mat")
 
 
 func configure(id: String, height: float) -> void:
@@ -204,6 +254,9 @@ func configure(id: String, height: float) -> void:
 	_guard = GUARDS.get(id, -0.92)
 	_pose = {}
 	_bank = {}
+	_cast = ""
+	_aim = 0.0
+	_pose_cache.clear()
 	configure_gear({})
 	visible = false
 	clear_trails()
@@ -211,19 +264,48 @@ func configure(id: String, height: float) -> void:
 
 func configure_gear(gear: Dictionary) -> void:
 	_gear = gear.duplicate(true)
-	_weapon_id = str(_gear.get("weapon", ""))
-	if not WEAPON_LENGTHS.has(_weapon_id):
-		_weapon_id = ""
 	_skin = Skins.valid_skin(_gear.get("skin", ""))
-	_dual = is_dual_swords() or _weapon_id == "batons"
-	_short = _dual or _weapon_id == "practice_sword"
-	_length = float(WEAPON_LENGTHS.get(_weapon_id, LENGTH.get(_id, BAMBOO_LENGTH)))
+	set_loadout("")
 	clear_trails()
 	queue_redraw()
 
 
+static func resolve_id(id: String, gear: Dictionary) -> String:
+	var chosen := str(gear.get("weapon", ""))
+	return chosen if WEAPON_LENGTHS.has(chosen) else SIGNATURE.get(id, "bamboo_staff")
+
+
+func set_loadout(id: String) -> void:
+	_loadout_id = id if WEAPON_LENGTHS.has(id) else resolve_id(_id, _gear)
+	if _cast.is_empty():
+		_equip(_loadout_id)
+
+
+func loadout_id() -> String:
+	return _loadout_id
+
+
+func set_ultimate(id: String, age: float) -> void:
+	_cast_age = age
+	_cast = id if id in CASTS and (id != "younggeorge" or age >= 90.0) else ""
+	_equip(SIGNATURE[_cast] if _cast != "" else _loadout_id)
+
+
+func _equip(id: String) -> void:
+	if id == _weapon_id:
+		return
+	_weapon_id = id
+	_bow = id in ["short_bow", "longbow"]
+	_dual = id in ["dual_swords", "batons", "fans"]
+	_short = _dual or _bow or id in ["practice_sword", "steel_sword", "training_cane", "cane"]
+	_length = WEAPON_LENGTHS[id]
+	_pose_cache.clear()
+	clear_trails()
+
+
 func configure_frames(bank: Dictionary) -> void:
 	_bank = bank
+	_pose_cache.clear()
 
 
 func carries_batons() -> bool:
@@ -235,11 +317,83 @@ func carries_staff() -> bool:
 
 
 func uses_painted_poses() -> bool:
-	return _weapon_id.is_empty()
+	if _id == "jonathan":
+		# Older art has a single long staff. Never double it up with the
+		# new short sticks or use new painted batons for a staff purchase.
+		var frames: Array = _bank.get("anims", {}).get("armed", [])
+		if frames.is_empty():
+			return false
+		var style := str(frames[0].get("weapon_style",""))
+		return (style == "batons" and _weapon_id == "batons") or (style == "staff" and _weapon_id == "bamboo_staff")
+	return _weapon_id == SIGNATURE.get(_id, "bamboo_staff")
 
 
 func is_dual_swords() -> bool:
-	return _id == "kaden" and _weapon_id.is_empty()
+	return _weapon_id == "dual_swords"
+
+
+func set_aim(extra_tilt: float) -> void:
+	_aim = extra_tilt
+
+
+func pickup_pose(age: int) -> Dictionary:
+	if age < 3:
+		return {"anim": "crouch", "index": 0}
+	if age < 7:
+		return {"anim": "throw_u" if _id in ["kyle","noel","jonathan"] else "land", "index": 0}
+	return {"anim": "land", "index": 1}
+
+
+func draw_pose(anim: String, frame: int, move: Dictionary = {}, t: float = 0.0) -> Dictionary:
+	var extra: Dictionary = move.get("extra", {})
+	var normal := {"anim": anim, "index": frame}
+	if not _cast.is_empty() or extra.get("weapon_action", "") == "":
+		return normal
+	if _bow and _drawing(extra,t):
+		var release := _release(extra)
+		if t < 1 or t > release + 5:
+			return normal
+		# Keep the same planted stance while steering, including a charge hold.
+		var angle := _shot_angle(extra) - _aim
+		var key := roundi(rad_to_deg(angle))
+		if not _pose_cache.has(key):
+			_pose_cache[key] = Grips.archery(_id, _bank, angle, _length)
+		return _pose_cache[key]
+	# A low kick leaves both fists too high for the short weapons. Use the
+	# kneeling chamber on those individual drawings for the striking phase.
+	if frame == 1 and _id == "jovanni" and anim == "air_u" and _short:
+		return {"anim":"air_u","index":0}
+	if frame == 1 and _id == "mastergeorge" and anim == "air_d" and _short:
+		return {"anim":"air_d","index":2}
+	if frame == 1 and _id == "mastergeorge" and anim == "air_b" and _weapon_id == "extended_bamboo":
+		return {"anim":"air_b","index":0}
+	if frame == 1 and _id == "isaiah" and anim == "light_down" and _weapon_id in ["extended_bamboo","training_staff"]:
+		return {"anim":"land","index":0}
+	if frame == 1 and _weapon_id == "dual_swords" and anim == "light_down":
+		if _id == "gavin":
+			return {"anim":"land","index":0}
+		if _id in ["mason","nolan","owen"]:
+			return {"anim":"throw_u","index":0}
+	if frame == 1 and _short and extra.get("weapon_action") in ["sweep","dive"]:
+		var hands := Grips.sample(_id,anim,frame,_bank)
+		var hits: Array = move.get("hits",[])
+		if hands.size() == 2 and not hits.is_empty():
+			var top := float(hits[0].box[1])
+			var palm_y := maxf(hands[0].y,hands[1].y) if _dual else hands[0].y
+			if palm_y + _short_reach() < top+1:
+				if anim == "light_down":
+					return {"anim":"crouch" if _id == "mason" else "throw_u","index":0}
+				if anim == "air_d":
+					return {"anim":"air_n","index":1}
+	return normal
+
+
+func bends_arms() -> bool:
+	return _bend and not _stowed
+
+
+func draw_arms(ci: CanvasItem, xf: Transform2D, alpha: float) -> void:
+	Grips.draw_arms(ci, xf, alpha, _pose, _ppu, _painted_grip, _grip)
 
 
 static func apply_skin(character_id: String, gear: Dictionary, frame: Dictionary) -> Dictionary:
@@ -278,6 +432,8 @@ func _fit_staff() -> void:
 	var span: Vector2 = _grip[0] - _grip[1]
 	_angle[0] = span.angle()
 	_tip[0] = (_length - span.length()) * 0.5
+	if _weapon_id == "spear":
+		_tip[0] = maxf(36.0, minf(_tip[0]+20, _length-span.length()-9))
 
 
 func _hands(anim: String, frame: int) -> void:
@@ -292,7 +448,7 @@ func _hands(anim: String, frame: int) -> void:
 	var measured := Grips.sample(_id, anim, frame, _bank)
 	var sequence: Array = _bank.get("anims", {}).get(anim, [])
 	var explicit: bool = not sequence.is_empty() and sequence[posmod(frame, sequence.size())].has("weapon_grips")
-	if not measured.is_empty() and (explicit or _weapon_id != ""):
+	if not measured.is_empty() and (explicit or not uses_painted_poses() or _cast != "" or _id in CASTS):
 		_grip[0] = measured[0]
 		_grip[1] = measured[1] if measured.size() > 1 else measured[0] + Vector2(-14.0, 6.0)
 		return
@@ -318,15 +474,27 @@ func _hands(anim: String, frame: int) -> void:
 func sample(move: Dictionary, t: float, anim: String, frame: int, stage: int, time: float, lifting: bool = false) -> void:
 	var move_id := str(move.get("id", ""))
 	var hits: Array = move.get("hits", [])
+	var extra: Dictionary = move.get("extra", {})
 	_lifting = lifting
-	_action = str(move.get("extra", {}).get("weapon_action", "")) if not lifting and not hits.is_empty() else ""
+	_action = str(extra.get("weapon_action", "")) if not lifting and (_bow or not hits.is_empty()) else ""
+	_pull = 0.0
+	_nocked = false
+	_planted = false
+	_limb_strike = _bow and not hits.is_empty() and not _drawing(extra,t) and not lifting
+	if _bow and _drawing(extra,t):
+		_action = "shoot"
+	_fan.fill(0.0)
+	_wave = time * 5.0 if _action.is_empty() else t * 0.43
+	_flourish = extra.get("flourish", false)
+	_hook = extra.get("hook", false) and _weapon_id in ["cane","training_cane"]
+	_bend = false
 	# The near wrist stays visible over the shaft. Only turn the weapon
 	# behind the body on drawings where the arm is actually hidden.
 	_far_side = (anim == "air_b" and _id == "noel" and frame in [1, 2]) \
 		or (anim == "air_n" and _id == "kyle" and frame == 0) \
 		or (anim == "air_b" and _id == "gavin" and frame == 2)
 	var free_hands := not move.is_empty() or anim in ["grab", "hold", "throw_f", "throw_u", "special_s"]
-	_stowed = not lifting and (stage > 0 or anim in HANDS_BUSY or (_action == "" and free_hands))
+	_stowed = _cast.is_empty() and not lifting and (stage > 0 or anim in HANDS_BUSY or (_action == "" and free_hands))
 	_pose_key = "%s/%d/%s" % [anim, frame, move_id]
 	if move_id != _previous or t < _last_t:
 		_clear_history()
@@ -337,15 +505,15 @@ func sample(move: Dictionary, t: float, anim: String, frame: int, stage: int, ti
 	_active.fill(false)
 	_on_floor = false
 	_hands(anim, frame)
-	_two_handed = not _short and not _stowed and anim == "run" and RUN_SUPPORT.has(_id)
+	_two_handed = not _short and not _stowed and anim == "run" and RUN_SUPPORT.has(_id) and uses_painted_poses()
 	if _two_handed:
 		_grip[1] = RUN_SUPPORT[_id][posmod(frame, 6)]
 	elif not _short and not _stowed and anim == "run" and _grip[0].distance_to(_grip[1]) > 12.0:
 		_two_handed = true
-	elif not _short and anim == "jump" and frame == 1 and JUMP_SUPPORT.has(_id):
+	elif not _short and anim == "jump" and frame == 1 and JUMP_SUPPORT.has(_id) and uses_painted_poses():
 		_two_handed = true
 		_grip[1] = JUMP_SUPPORT[_id]
-	elif not _short and anim == "land" and frame == 0 and _id in ["gavin", "isaiah"]:
+	elif not _short and anim == "land" and frame == 0 and _id in ["gavin", "isaiah"] and uses_painted_poses():
 		_two_handed = true
 		_grip[1] = Vector2(-6, _grip[0].y)
 	elif not _short and lifting and frame == 0:
@@ -373,12 +541,31 @@ func sample(move: Dictionary, t: float, anim: String, frame: int, stage: int, ti
 	_angle[0] = guard
 	_tip[0] = _short_reach() if _short else _length * (0.40 if carrying else 0.45)
 	_tip[1] = _short_reach()
+	if _cast != "":
+		_signature_pose()
+		return
 	if anim in REACTIONS and not lifting:
 		_reaction_carry(anim, frame)
 	elif _dual:
 		_sword_guard(anim, frame)
+	elif _bow and not _limb_strike:
+		_bow_pose(extra, t, anim, lifting)
+		return
+	elif _limb_strike:
+		_angle[0] = -1.3
 	elif _two_handed:
 		_fit_staff()
+	elif _weapon_id == "spear" and _action.is_empty() and anim in ["idle","walk","block","crouch","fall"] and not lifting:
+		_two_handed = true
+		_fit_staff()
+		# Hold the point slightly high in guard, letting both wrists roll.
+		_spear_support(-0.18 if anim != "block" else -0.9, anim != "fall")
+	elif _weapon_id in ["training_cane","cane"] and _action.is_empty() and not lifting:
+		_angle[0] = guard + 0.16
+		if anim == "idle" and _weapon_id == "cane" and _id == "mastergeorge":
+			_tip[0] = clampf(-_grip[0].y-2.0, _short_reach(), _length-9)
+			_angle[0] = 1.49
+		_clear_floor(0)
 	elif anim == "land" and frame == 0:
 		_angle[0] = -0.04
 	elif anim == "jump" and frame == 0:
@@ -391,7 +578,9 @@ func sample(move: Dictionary, t: float, anim: String, frame: int, stage: int, ti
 		_angle[1] = PI
 		if not _short:
 			_tip[0] = _length * 0.5
-	if _action == "":
+	if _weapon_id == "fans":
+		_fan_pose(extra.get("fan_keys", []), t, anim)
+	if _action == "" or hits.is_empty():
 		return
 	# Select the approaching stroke in a combination. Duplicate windows
 	# describe the opposite ends of a single two-sided cut.
@@ -416,6 +605,9 @@ func sample(move: Dictionary, t: float, anim: String, frame: int, stage: int, ti
 	lean = drive * (0.006 if _action == "sweep" else 0.004)
 	var alternate := move_id == "weapon_light2" or move_id == "weapon_air_b" or (move_id == "weapon_light_side" and index > 0)
 	var contact := release * (1.0 - recovery)
+	if _weapon_id == "spear" and _action == "thrust":
+		drive += 6.0 * contact
+		lean += 0.025 * contact
 	var struck := Rect2()
 	for i in (2 if _dual else 1):
 		if _dual and _action in ["swing", "reverse"] and (i == 1) != alternate:
@@ -440,7 +632,7 @@ func sample(move: Dictionary, t: float, anim: String, frame: int, stage: int, ti
 		var side := 1.0 if i == 0 else -1.0
 		var swing := 1.25 * side
 		var end := aim.angle()
-		if _weapon_id in ["batons", "practice_sword"] and _action in ["sweep", "dive"]:
+		if _short and not uses_painted_poses() and _action in ["sweep", "dive"]:
 			end = _reach_into(region, _grip[i], end)
 		match _action:
 			"thrust": swing = 0.15
@@ -463,6 +655,13 @@ func sample(move: Dictionary, t: float, anim: String, frame: int, stage: int, ti
 			if _grip[i].x > region.end.x:
 				# Counter the forward lean of the diving body.
 				end += 0.14
+		if _weapon_id == "steel_sword" and _action == "swing":
+			swing *= 1.36
+		if _hook:
+			swing = -2.48
+			_angle[i] += PI
+		if _flourish and _action not in ["dive","thrust"]:
+			swing *= 1.18
 		var windup := lerp_angle(float(_angle[i]), end - swing, load_up)
 		var cutting := lerp_angle(windup, end - 0.24 * swing, release) + swing * 0.48 * follow
 		_angle[i] = lerp_angle(cutting, float(_angle[i]), recovery)
@@ -480,8 +679,180 @@ func sample(move: Dictionary, t: float, anim: String, frame: int, stage: int, ti
 		_tip[0] = maxf(_tip[0], _length * 0.83 * contact)
 	if _dual:
 		_sword_clearance(anim, frame)
+	elif _weapon_id == "spear":
+		_spear_support(_angle[0], not anim.begins_with("air_"))
+	elif _short and not anim.begins_with("air_"):
+		_clear_floor(0)
 	elif not _short:
 		_staff_clearance(anim, frame, struck, contact)
+
+
+func _drawing(extra: Dictionary, t: float) -> bool:
+	# Heavy up is a melee check followed by a vertical shot.
+	return extra.has("projectile") and (extra.get("weapon_action") == "shoot" or t >= float(extra.bow.draw))
+
+
+func _release(extra: Dictionary) -> float:
+	return float(extra.projectile.at)
+
+
+func _shot_angle(extra: Dictionary) -> float:
+	var shot: Dictionary = extra.projectile
+	return Vector2(shot.vx,shot.vy).angle() + _aim
+
+
+func _bow_pose(extra: Dictionary, t: float, anim: String, lifting: bool) -> void:
+	if _action != "shoot":
+		_angle[0] = -PI/2 if lifting or anim in ["land","jump"] and _grip[0].y > -_length*0.5 else -0.26
+		return
+	var timing: Dictionary = extra.get("bow", {})
+	var release := _release(extra)
+	var start := float(timing.get("draw", 0))
+	var full := maxf(start+1, float(timing.get("full", release-2)))
+	var aim := _shot_angle(extra)
+	var return_to_guard := smoothstep(release+4, release+10, t)
+	_angle[0] = lerp_angle(aim, -0.26, return_to_guard)
+	_nocked = t < release
+	_pull = smoothstep(start, full, t) * (1.0-smoothstep(release,release+2,t))
+	var span: Vector2 = _grip[0] - _grip[1]
+	if span.dot(Vector2.from_angle(aim)) < 0:
+		_grip.reverse()
+		_painted_grip.reverse()
+		span = -span
+	# The riser presses forward while the other hand draws toward the cheek.
+	# Both motions are also applied to the visible sleeves in draw_arms.
+	var axis := Vector2.from_angle(aim)
+	var drawn := 67.0 if _weapon_id == "longbow" else 56.0
+	# Fit the middle of the draw before adding the continuous pull. Reserve
+	# travel in both directions, including for foreshortened vertical shots.
+	var alignment := (axis * (drawn-11) - span) * 0.5
+	var travel := clampf(16.0 - alignment.length(), 4.5, 6.0)
+	var shift := (alignment.limit_length(16-travel) + axis*travel*(2*_pull-1)) * (1.0-return_to_guard)
+	_grip[0] += shift
+	_grip[1] -= shift
+	_two_handed = _nocked
+	_bend = shift.length_squared() > 0.01
+	drive = (-3.0 * _pull + 2.0 * smoothstep(release, release+2, t)) * (1.0-return_to_guard)
+
+
+func _fan_pose(keys: Array, t: float, anim: String) -> void:
+	if keys.is_empty():
+		if anim == "block":
+			_fan[0] = 0.97
+			_fan[1] = 0.81
+			_angle[0] = -0.28
+			_angle[1] = 2.79
+		return
+	var a: Array = keys[0]
+	for b: Array in keys:
+		if t <= float(b[0]):
+			var u := clampf((t-float(a[0])) / maxf(1, float(b[0])-float(a[0])), 0, 1)
+			for i in 2:
+				_fan[i] = lerpf(float(a[i+1]),float(b[i+1]),u) * 0.01
+			return
+		a = b
+	_fan[0] = float(a[1])*0.01
+	_fan[1] = float(a[2])*0.01
+
+
+func _spear_support(target: float, grounded: bool) -> void:
+	var span := _painted_grip[0] - _painted_grip[1]
+	var distance := span.length()
+	# The rear hand slides along the wood during thrusts. For a large reversal
+	# the supporting hand releases and catches again as the shaft comes round.
+	var angle := angle_difference(span.angle(),target)
+	_two_handed = distance > 7 and (absf(angle) < 0.65 or _action.is_empty() and _cast.is_empty())
+	if _two_handed:
+		var arc := clampf(angle, -19.0/distance, 19.0/distance)
+		_angle[0] = span.angle()+arc
+		var axis := Vector2.from_angle(_angle[0])
+		var slide := 0.0
+		if _action == "thrust":
+			slide = clampf(drive,-4,8)
+		var shift := (axis * (distance+slide) - span)*0.5
+		_grip[0] += shift
+		_grip[1] -= shift
+		_bend = shift.length_squared() > 0.01
+		_tip[0] = minf(_tip[0],_length-distance-slide-6)
+	_tip[0] = clampf(_tip[0],37,_length-8)
+	if not grounded:
+		return
+	# Slide the shaft first. Only change its inclination if there is no
+	# further wood to run through the hands. In that case release the rear.
+	var dy := sin(_angle[0])
+	var room := maxf(-_grip[0].y-4.0,0.0)
+	if dy > 0.01:
+		_tip[0] = minf(_tip[0],maxf(37.0,room/dy))
+	elif dy < -0.01:
+		_tip[0] = maxf(_tip[0],minf(_length-8,_length+room/dy))
+	var before: float = _angle[0]
+	_clear_floor(0)
+	if _two_handed and (absf(angle_difference(before,_angle[0]))>0.001 or _length-_tip[0] < _grip[0].distance_to(_grip[1])):
+		_two_handed = false
+		_bend = false
+		_grip[0] = _painted_grip[0]
+		_grip[1] = _painted_grip[1]
+		_clear_floor(0)
+
+
+func _signature_pose() -> void:
+	var age := _cast_age
+	var turn := 0.0
+	var active := false
+	match _cast:
+		"jovanni":
+			var beat := fposmod(age-18,12)
+			if age >= 18 and age < 78:
+				var side := 1.0 if int((age-18)/12.0)%2 == 0 else -1.0
+				turn = side * lerpf(-1.45,1.45,smoothstep(3,11,beat))
+				active = beat >= 4 and beat <= 10
+			elif age >= 78:
+				turn = -TAU * (1.0-smoothstep(78,91,age)) - 0.65*smoothstep(96,107,age)
+				active = age < 97
+			else:
+				turn = lerpf(-0.55,-1.45,smoothstep(0,18,age))
+		"natalie":
+			var swing := clampf((age-36)/22.0,-0.5,2.5)
+			turn = sin(swing*PI)*1.21
+			if age >= 102:
+				turn = lerpf(1.21,0.0,smoothstep(102,109,age)) + TAU*smoothstep(109,131,age)
+				turn -= 0.56*smoothstep(131,147,age)
+			active = (age >= 30 and age < 95) or (age >= 109 and age <= 131)
+			_tip[0] = 132.0 if active else 95.0
+			_angle[0] = turn
+			_spear_support(turn,true)
+			turn = _angle[0]
+		"annemarie":
+			var wheel := clampf((age-30)/14.0,0,6)*PI
+			var burst := smoothstep(102,114,age)-smoothstep(125,150,age)
+			for i in 2:
+				_fan[i] = smoothstep(i*7,17+i*7,age) * (1.0-smoothstep(136+i*8,158+i*8,age))
+				_angle[i] = (1.0 if i == 0 else -1.0) * (wheel - 0.58 + burst*0.65) + i*PI
+				_active[i] = age >= 29 and age < 126
+			return
+		"younggeorge":
+			turn = lerpf(-2.38,0.84,smoothstep(90,100,age)) - 1.55*smoothstep(102,122,age)
+			active = age < 104
+		"mastergeorge":
+			var plant := smoothstep(4,22,age)-smoothstep(99,131,age)
+			# The palm strike frees his leading hand. Leave the planted cane
+			# where the stance put it until the same palm returns to the crook.
+			_planted = age >= 54 and age < 92
+			if _planted:
+				var resting := Grips.sample(_id, "idle", 0, _bank)
+				if not resting.is_empty():
+					_grip[0] = resting[0]
+			# Lower the ferrule to the floor, then keep the crook at the hand.
+			var y := maxf(0,-_grip[0].y-2)
+			var reach := clampf(y, _short_reach(), _length-10)
+			_tip[0] = lerpf(_short_reach(),reach,plant)
+			turn = lerpf(0.44,asin(minf(1,y/reach)),plant)
+			if _planted:
+				_grip[0].y = -reach-2.0
+				turn = PI/2
+			drive = -2*plant
+	_angle[0] = turn
+	_active[0] = active
 
 
 # Some low attacks are drawn as a kick with both fists still at the chest.
@@ -501,18 +872,21 @@ func _reach_into(region: Rect2, palm: Vector2, end: float) -> float:
 
 
 func _short_reach() -> float:
-	if _weapon_id == "batons":
-		return 43.0
-	if _weapon_id == "practice_sword":
-		return 70.0
-	return SWORD_REACH
+	match _weapon_id:
+		"batons": return 43.0
+		"practice_sword": return 70.0
+		"steel_sword": return 76.0
+		"short_bow","longbow": return _length * 0.5
+		"fans": return 40.0
+		"cane","training_cane": return _length - 23.0
+		_: return SWORD_REACH
 
 
 func _sword_clearance(anim: String, frame: int) -> void:
 	# Keep the trailing blade on one side of the lead wrist for the entire
 	# stroke. Choosing the nearest side per frame makes it snap at contact.
 	var rear := wrapf(_angle[1], -PI, PI)
-	if anim == "throw_u":
+	if anim == "throw_u" and _action != "sweep":
 		if frame == 0:
 			_angle[1] = maxf(0.26, rear)
 		else:
@@ -663,8 +1037,19 @@ func _settle(delta: float) -> void:
 		_settled = _seed()
 	_seed_painted = false
 	var changed: bool = _settled and _pose_key != _last_key
+	# Re-express the previous physical pose about the new striking end.
+	# A hook attack turns the cane AND slides the hand along the shaft.
+	if _settled and _hook != _was_hook:
+		_last_angle[0] += PI
+		_last_tip[0] = _length - _last_tip[0]
+		changed = true
+	if _settled and _limb_strike != _was_limb:
+		_last_angle[0] += -PI/2 if _limb_strike else PI/2
+		changed = true
+	_was_hook = _hook
+	_was_limb = _limb_strike
 	for i in count:
-		if not _settled or _lifting:
+		if not _settled or _lifting or (_bow and _action == "shoot") or _cast != "" or (_two_handed and not _stowed):
 			_grip_slack[i] = Vector2.ZERO
 			_angle_slack[i] = 0.0
 			_tip_slack[i] = 0.0
@@ -744,6 +1129,10 @@ func present(body: Transform2D, pose: Dictionary, ppu: float, origin: Vector2, f
 			_angle[0] = PI - 0.19
 			_angle[1] = PI - 0.36
 			_tip.fill(_short_reach())
+		elif _bow:
+			_grip[0] = knot
+			_angle[0] = -0.38
+			_tip[0] = _length*0.5
 		elif _short:
 			_grip[0] = knot + Vector2(0.0, -3.0)
 			_angle[0] = PI - 0.24
@@ -753,6 +1142,11 @@ func present(body: Transform2D, pose: Dictionary, ppu: float, origin: Vector2, f
 			_angle[0] = -0.24
 			_tip[0] = _length * 0.34
 	_flip.fill(1.0)
+	if _bow and _action == "shoot":
+		# Undo body lean/squash for the launch axis only. Projectiles move in
+		# simulation space, including on a mirrored or custom-scaled body.
+		var world_axis := Vector2.from_angle(_angle[0]) * Vector2(facing,1)
+		_angle[0] = transform.affine_inverse().basis_xform(world_axis).angle()
 	_settle(delta)
 	for i in (2 if _dual else 1):
 		var point: Vector2 = _grip[i] + Vector2.from_angle(_angle[i]) * float(_tip[i])
@@ -767,6 +1161,8 @@ func present(body: Transform2D, pose: Dictionary, ppu: float, origin: Vector2, f
 		if _active[i] and not reduced and (hist.is_empty() or world.distance_squared_to(hist[-1]) > 2.5):
 			hist.append(world)
 			age.append(0.0)
+	if _knuckles:
+		_knuckles.queue_redraw()
 	queue_redraw()
 
 
@@ -797,12 +1193,14 @@ func pickup_from(ground_local: Vector2, progress: float) -> void:
 	var ground := Transform2D(0.0, Vector2(_face, 1.0), 0.0, Vector2.ZERO)
 	transform = ground.interpolate_with(transform, weight)
 	var start := transform.affine_inverse() * ground_local
-	var floor_poses: Array = FLOOR_BATONS if _weapon_id == "batons" else (FLOOR_SWORD if _weapon_id == "practice_sword" else [])
+	var floor_poses: Array = FLOOR.get(_weapon_id, [])
 	for i in (2 if _dual else 1):
 		var at := start + Vector2(0.0, -4.0)
 		var angle := 0.0
 		var from := 0.0
 		if not floor_poses.is_empty():
+			if _weapon_id == "spear":
+				_tip[i] = lerpf(_length*0.5, _tip[i], weight)
 			# The front hand always takes the nearer piece.
 			var pose: Vector3 = floor_poses[i if _face >= 0.0 else floor_poses.size() - 1 - i]
 			at = start + Vector2(pose.x * _face, pose.y)
@@ -811,7 +1209,7 @@ func pickup_from(ground_local: Vector2, progress: float) -> void:
 				# Undo the mirror, then turn the point over the top to the front.
 				angle = -PI - pose.z
 				_flip[i] = -1.0 if weight < 0.5 else 1.0
-			from = lerpf(angle, wrapf(_angle[i], -PI, PI), weight) if _face < 0.0 else lerp_angle(angle, _angle[i], weight)
+			from = lerpf(angle, wrapf(_angle[i], -PI, PI), weight) if _face < 0.0 and not _bow else lerp_angle(angle, _angle[i], weight)
 		elif _dual:
 			var side := 1.0 if i == 0 else -1.0
 			at = start + Vector2(19.0 * side, -48.0)
@@ -838,12 +1236,27 @@ func _draw() -> void:
 		draw_set_transform(_grip[i], _angle[i], Vector2(1.0, _flip[i]))
 		if is_dual_swords() and _stowed and _pickup_weight >= 1.0 and _grip_slack[i] == Vector2.ZERO:
 			_sword(self, true, false, _skin)
+		elif _bow:
+			if _limb_strike:
+				# The limb is perpendicular to the firing axis.
+				draw_set_transform(_grip[i], _angle[i]+PI/2)
+			var nock: Vector2 = (_grip[1]-_grip[0]).rotated(-_angle[0])
+			Art.bow(self, _length, _pull, nock, _nocked, Skins.palette(_skin))
+		elif _weapon_id == "fans":
+			Art.fan(self, _fan[i], i, _wave+i*PI, Skins.palette(_skin))
+		elif _weapon_id == "spear":
+			Art.spear(self, _tip[0], _length, Skins.palette(_skin), sin(_wave)* (4.0 if _active[0] else 0.9))
+		elif _hook:
+			draw_set_transform(_grip[i], _angle[i]+PI)
+			Art.cane(self, _length-_tip[i], _length, _weapon_id == "training_cane", Skins.palette(_skin))
 		elif not _short and _pickup_weight < 1.0:
 			_bamboo(self, _id, lerpf(BAMBOO_LENGTH, _length, _pickup_weight), _tip[i], _pickup_weight, _skin, _weapon_id)
 		else:
-			draw_piece(self, _id, _tip[i], _pickup_weight == 0.0, _gear)
-	if not _stowed and not _far_side and _pickup_weight >= 1.0 and _pose.has("rect"):
-		draw_set_transform(Vector2.ZERO)
+			draw_piece(self, _id, _tip[i], _pickup_weight == 0.0, {"weapon":_weapon_id, "skin":_skin})
+
+
+func _draw_knuckles() -> void:
+	if not _stowed and not _far_side and not _planted and _pickup_weight >= 1.0 and _pose.has("rect"):
 		for i in (2 if _dual or _two_handed else 1):
 			# No knuckles over the handle until it has reached the palm.
 			if _grip_slack[i] == Vector2.ZERO:
@@ -859,7 +1272,7 @@ func _draw_hand(i: int) -> void:
 	var part := Rect2(center - radius * _ppu, 2.0 * radius * _ppu).intersection(rect)
 	if part.has_area():
 		var dest := Rect2(_grip[i] + (part.position - center) / _ppu, part.size / _ppu)
-		draw_texture_rect_region(_pose["tex"], dest, part)
+		_knuckles.draw_texture_rect_region(_pose["tex"], dest, part)
 
 
 func _draw_trail(i: int) -> void:
@@ -867,9 +1280,11 @@ func _draw_trail(i: int) -> void:
 	if hist.size() < 2:
 		return
 	var inv := transform.affine_inverse()
-	var tint := STEEL if _dual else (GOLD if _id == "kyle" else Color("#f5d19a"))
+	var tint := STEEL if _dual or _weapon_id in ["steel_sword","spear"] else (GOLD if _id == "kyle" else Color("#f5d19a"))
 	if not _skin.is_empty():
 		tint = Skins.palette(_skin).light
+	var trail := str(_gear.get("trail",""))
+	tint = TRAILS.get(trail,tint)
 	var points := PackedVector2Array()
 	var colors := PackedColorArray()
 	# Round the corners of sparse 60 Hz samples. Never draw a straight chord
@@ -890,7 +1305,16 @@ func _draw_trail(i: int) -> void:
 			colors.append(Color(tint, a * a * 0.37))
 	if hist.size() - start < 2:
 		return
-	draw_polyline_colors(points, colors, 12.0 if _dual else 9.0, true)
+	draw_polyline_colors(points, colors, 14.0 if _flourish or _weapon_id == "fans" else (12.0 if _dual else 9.0), true)
+	if _weapon_id == "fans" or trail == "comet":
+		var wisp := points.duplicate()
+		for j in wisp.size():
+			wisp[j] = wisp[j].lerp(_grip[i],0.23)
+		draw_polyline_colors(wisp,colors,2.6,true)
+	elif trail == "firefly" or trail == "orchid":
+		for j in range(1,points.size(),7):
+			var offset := Vector2.from_angle(j*2.3)*5
+			draw_circle(points[j]+offset,1.8 if trail == "orchid" else 1.2,Color(tint,colors[j].a*2.4),true,-1,true)
 	for j in colors.size():
 		colors[j] = Color(tint.lightened(0.6), colors[j].a * 1.9)
 	draw_polyline_colors(points, colors, 2.0, true)
@@ -898,17 +1322,27 @@ func _draw_trail(i: int) -> void:
 
 # Shared with the ground pickup. The caller sets the local transform at
 # the handle center, with +X along the weapon toward the striking end.
-static func draw_piece(ci: CanvasItem, id: String, tip: float = -1.0, buried: bool = false, gear: Dictionary = {}) -> void:
-	var kind := str(gear.get("weapon", ""))
+static func draw_piece(ci: CanvasItem, id: String, tip: float = -1.0, buried: bool = false, gear: Dictionary = {}, hand: int = 0) -> void:
+	var kind := resolve_id(id,gear)
 	var skin := Skins.valid_skin(gear.get("skin", ""))
+	var length: float = WEAPON_LENGTHS[kind]
 	if kind == "batons":
 		_baton(ci, skin)
 	elif kind == "practice_sword":
 		_practice_sword(ci, skin)
-	elif id == "kaden" and not WEAPON_LENGTHS.has(kind):
+	elif kind == "dual_swords":
 		_sword(ci, false, buried, skin)
+	elif kind == "steel_sword":
+		Art.steel_sword(ci, Skins.palette(skin))
+	elif kind == "spear":
+		Art.spear(ci, length*0.5 if tip < 0 else tip, length, Skins.palette(skin), 0)
+	elif kind == "fans":
+		Art.fan(ci, 0.0, hand, 0, Skins.palette(skin))
+	elif kind in ["cane","training_cane"]:
+		Art.cane(ci, length-23 if tip < 0 else tip, length, kind == "training_cane", Skins.palette(skin))
+	elif kind in ["short_bow","longbow"]:
+		Art.bow(ci,length,0.0,Vector2.ZERO,false,Skins.palette(skin))
 	else:
-		var length := float(WEAPON_LENGTHS.get(kind, LENGTH.get(id, BAMBOO_LENGTH)))
 		var ground_staff := tip < 0.0 and length == BAMBOO_LENGTH
 		_bamboo(ci, id, length, length * 0.5 if tip < 0.0 else tip, 0.0 if ground_staff else 1.0, skin, kind)
 
@@ -928,9 +1362,9 @@ static func _bamboo(ci: CanvasItem, id: String, length: float, finish: float, we
 		gauge = lerpf(gauge, 0.59, weight)
 	var wood := Color("#cd9145")
 	var wrap := Color("#433032")
-	if id == "noel":
+	if kind == "training_staff":
 		wood = wood.lerp(Color("#82572e"), weight)
-	if id == "kyle":
+	if kind == "extended_bamboo":
 		wood = wood.lerp(Color("#eda73c"), weight)
 		wrap = wrap.lerp(Color("#75322b"), weight)
 	if kind == "wood_staff":
@@ -1054,12 +1488,12 @@ static func _material_marks(ci: CanvasItem, start: float, finish: float, half_wi
 		var col := Skins.surface(skin, 0.66, Vector2(x * 2.2, half_width * 2.2), colors)
 		ci.draw_line(Vector2(x, 0.15), Vector2(minf(x + 3.0, finish), -0.2), col, minf(half_width, 1.25), true)
 		x += 3.0
-	if skin == "marble" or skin == "obsidian":
+	if skin in ["marble", "obsidian", "midnight_obsidian", "celestial_glass"]:
 		x = start + 7.0
 		while x < finish - 6.0:
 			ci.draw_polyline(PackedVector2Array([Vector2(x - 2.0, -half_width), Vector2(x, -0.1), Vector2(x + 4.0, half_width)]), Color(colors.light if skin == "obsidian" else colors.shadow, 0.6), 0.55, true)
 			x += 25.0
-	elif skin == "blossom":
+	elif skin in ["blossom", "white_blossom"]:
 		x = start + 9.0
 		while x < finish - 3.0:
 			for petal in 5:

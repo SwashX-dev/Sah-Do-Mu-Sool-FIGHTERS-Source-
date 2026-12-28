@@ -21,6 +21,8 @@ import tempfile
 import time
 from pathlib import Path
 
+import package
+
 PLAN = json.loads(Path(__file__).with_name("tests.json").read_text(encoding="utf-8"))
 SOURCE = Path(__file__).resolve().parents[2] / "Source"
 ERRORS = ("SCRIPT ERROR", "Parse Error", "Failed to load script")
@@ -88,10 +90,7 @@ def main() -> None:
     parser.add_argument("--import", dest="do_import", action="store_true")
     args = parser.parse_args()
     if args.do_import:
-        # The first import of a clean checkout can end with an error code even though everything was imported.
-        for _ in range(2):
-            subprocess.run([args.godot, "--headless", "--path", str(SOURCE), "--import"], timeout=1500,
-                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        package.import_project(args.godot, strict=False)
     tests = [t for t in sorted((SOURCE / "Tests").rglob("test_*.gd")) if args.filter in t.as_posix()]
     skipped = [] if args.all else [t for t in tests if t.relative_to(SOURCE).as_posix() in PLAN["skip"]]
     tests = [t for t in tests if t not in skipped]

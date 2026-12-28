@@ -107,6 +107,8 @@ func _run() -> void:
 				v.anim = batch[j][0]
 				v.frame_index = batch[j][1]
 				v._present(0.0, v.position, Vector2.ZERO)
+				# Measure the painted silhouette without Grandmaster's ambient particles.
+				v._aura.visible = false
 				v.belt.visible = false
 			await process_frame
 			await RenderingServer.frame_post_draw
@@ -131,6 +133,7 @@ func _run() -> void:
 				right.append(_outline(lanes[j].get_texture().get_image(), false))
 				views[j].facing = -1.0
 				views[j]._present(0.0, views[j].position, Vector2.ZERO)
+				views[j]._aura.visible = false
 				views[j].belt.visible = false
 			await process_frame
 			await RenderingServer.frame_post_draw

@@ -14,6 +14,11 @@ const Outfit = preload("res://Scripts/match/outfit.gd")
 const OutfitMotion = preload("res://Scripts/match/outfit_motion.gd")
 const WeaponSkin = preload("res://Scripts/match/weapon_skin.gd")
 const UltimateTimeline = preload("res://Scripts/match/ultimate_timeline.gd")
+const Aura = preload("res://Scripts/match/legacy_aura.gd")
+const Appearance = preload("res://Scripts/match/custom_appearance.gd")
+const Strokes = preload("res://Scripts/match/ultimate_strokes.gd")
+const Expansion = preload("res://Scripts/match/ultimate_expansion.gd")
+const Legacy = preload("res://Scripts/match/ultimate_legacy.gd")
 const Fx = preload("res://Scripts/match/fx.gd")
 const BODY_SHADER = preload("res://Scripts/match/fighter.gdshader")
 const BELT_SHADER = preload("res://Scripts/match/belt.gdshader")
@@ -26,6 +31,9 @@ const GAIT := {
 	"kyle": Vector3(1.53, 0.041, 4.0), "kaden": Vector3(1.68, 0.034, 5.0),
 	"gavin": Vector3(1.44, 0.026, 3.2), "isaiah": Vector3(1.55, 0.042, 2.4),
 	"logan": Vector3(1.57, 0.032, 4.2), "noel": Vector3(1.49, 0.023, 3.4),
+	"jovanni": Vector3(1.68, 0.052, 4.7), "natalie": Vector3(1.57, 0.028, 3.2),
+	"annemarie": Vector3(1.53, 0.033, 3.7), "younggeorge": Vector3(1.65, 0.037, 4.1),
+	"mastergeorge": Vector3(1.58, 0.012, 2.4),
 }
 const RUN_ROWS := 16
 const RUN_COLS := 15
@@ -51,6 +59,16 @@ class Ghost:
 
 
 var char_id := ""
+var ultimate_id := "":
+	get:
+		return char_id if ultimate_id.is_empty() else ultimate_id
+var display_name := ""
+var _custom := false
+var _custom_look := Appearance.new()
+var _solo_ultimate := false
+var _intro_time := -1.0
+var _reduce_aura := false
+var _density := 1.0
 var rarity_id := "standard"
 var def: Dictionary = {}
 var bank: Dictionary = {}
@@ -207,8 +225,13 @@ func _canvas(part: StringName, z: int) -> Canvas:
 
 
 func setup(p_char: String, p_rarity: String = "standard") -> void:
+	_custom_look.clear(self)
+	_custom = false
+	ultimate_id = p_char
 	char_id = p_char
-	rarity_id = p_rarity
+	rarity_id = "grandmaster" if p_char == "mastergeorge" else p_rarity
+	if rarity_id == "grandmaster" and p_char != "mastergeorge":
+		rarity_id = "standard"
 	gear = {}
 	_kaden_pose = null
 	if p_char == "kaden" and ResourceLoader.exists("res://Scripts/match/kaden_weapon_pose.gd"):
@@ -217,7 +240,8 @@ func setup(p_char: String, p_rarity: String = "standard") -> void:
 	var rar: Dictionary = {}
 	if content:
 		def = content.call(&"character", p_char)
-		rar = content.call(&"rarity", p_rarity)
+		rar = content.call(&"rarity", rarity_id)
+	display_name = str(def.get("name", p_char))
 	bank = Bank.get_bank(p_char)
 	height = float(def.get("height_cm", 170))
 	_gait = GAIT.get(char_id, GAIT.noel)
@@ -244,12 +268,18 @@ func setup(p_char: String, p_rarity: String = "standard") -> void:
 	belt.configure(bd, float(hash(p_char) % 100) * 0.07 + slot)
 	_rar_a = Color(str(rar.get("color", "#f2f2f2")))
 	_rar_b = Color(str(rar.get("color2", "#b9bcc2"))).lightened(0.25)
-	_rar_level = {"uncommon": 1, "rare": 1, "epic": 2, "legendary": 3, "mythical": 4,
-		"celestial": 4, "transcendent": 4, "cursed": -1, "shattered": -1, "weakened": -1, "worn": -1}.get(p_rarity, 0)
+	_rar_level = {"refined": 1, "uncommon": 1, "enhanced": 1, "rare": 1, "elite": 2, "epic": 2,
+		"exalted": 2, "legendary": 3, "ascendant": 3, "mythical": 4, "divine": 4, "celestial": 4,
+		"ethereal": 4, "transcendent": 4, "grandmaster": 4,
+		"cursed": -1, "shattered": -1, "weakened": -1, "worn": -1}.get(rarity_id, 0)
 	var settings := (Engine.get_main_loop() as SceneTree).root.get_node_or_null(^"/root/Settings")
 	if settings:
 		_reduce_flash = bool(settings.call(&"get_value", "reduce_flashing", false))
 		_reduce_motion = bool(settings.call(&"get_value", "reduce_motion", false))
+		_reduce_aura = bool(settings.call(&"get_value", "reduce_aura", false))
+		_density = {"off": 0.0, "low": 0.4, "medium": 0.7}.get(settings.call(&"get_value", "particle_quality", "high"), 1.0)
+		if settings.has_signal(&"changed") and not settings.is_connected(&"changed", _setting_changed):
+			settings.connect(&"changed", _setting_changed)
 		_high_contrast = bool(settings.call(&"get_value", "high_contrast_outlines", false))
 		_line_px = 2.4 if _high_contrast else 1.25
 	_update_line()
@@ -257,10 +287,47 @@ func setup(p_char: String, p_rarity: String = "standard") -> void:
 	play("idle", true)
 
 
+func _setting_changed(key: String, value: Variant) -> void:
+	match key:
+		"reduce_aura": _reduce_aura = bool(value)
+		"reduce_motion": _reduce_motion = bool(value)
+		"reduce_flashing": _reduce_flash = bool(value)
+		"particle_quality": _density = {"off": 0.0, "low": 0.4, "medium": 0.7}.get(value, 1.0)
+		"high_contrast_outlines":
+			_high_contrast = bool(value)
+			_line_px = 2.4 if _high_contrast else 1.25
+		_: return
+	_update_line()
+	_aura.queue_redraw()
+
+
+func is_grandmaster() -> bool:
+	return char_id == "mastergeorge" and not _custom
+
+
+func set_custom(data: Dictionary) -> void:
+	if data.is_empty():
+		if _custom:
+			var worn := gear
+			setup(char_id)
+			set_gear(worn)
+		return
+	_custom = true
+	ultimate_id = str(data.get("ultimate", char_id))
+	display_name = str(data.get("name", def.get("name", char_id)))
+	rarity_id = "standard"
+	_rar_level = 0
+	_custom_look.apply(self, data)
+	_update_line()
+	if not bank.is_empty():
+		_present(0.0, position, Vector2.ZERO)
+
+
 ## Shared shop, loadout and network presentation. Never retain a caller's mutable
 ## dictionary and never write to the loaded bank, rarity or simulation loadout.
 func set_gear(value: Dictionary) -> void:
 	gear = value.duplicate(true)
+	_custom_look.equip(self, gear)
 	if weapon.has_method(&"configure_gear"):
 		weapon.call(&"configure_gear", gear)
 	if not bank.is_empty():
@@ -339,7 +406,14 @@ func _update_line() -> void:
 	_mat.set_shader_parameter(&"line_px", _line_px)
 	_mat.set_shader_parameter(&"aura_a", Color(_rar_a, 1.0))
 	_mat.set_shader_parameter(&"aura_b", Color(_rar_b if _rar_level >= 4 else Color(1.0, 0.97, 0.8), 1.0))
-	_mat.set_shader_parameter(&"aura", 0.85 if _rar_level >= 3 else 0.0)
+	var strength := 0.85 if _rar_level >= 3 else 0.0
+	if rarity_id in Aura.TIERS:
+		strength = _rar_level * 0.2
+	if is_grandmaster():
+		_mat.set_shader_parameter(&"aura_a", Aura.RED)
+		_mat.set_shader_parameter(&"aura_b", Aura.HOT)
+		strength = 0.4 if _reduce_aura else 1.0
+	_mat.set_shader_parameter(&"aura", strength)
 
 
 ## Stage light on this fighter: multiply tint, rim colour (alpha = strength) and the direction towards the key.
@@ -357,6 +431,10 @@ func set_light(tint: Color, rim: Color, dir: Vector2, outline: float = 0.55) -> 
 func play(p_anim: String, loop: bool = true) -> void:
 	_solo = true
 	_solo_weapon = false
+	_solo_ultimate = false
+	_intro_time = -1.0
+	weapon.set_ultimate("", 0)
+	weapon.set_aim(0)
 	weapon.visible = false
 	_draw_left = 0
 	_floor_catch = false
@@ -379,8 +457,7 @@ func play_move(move_id: String) -> void:
 	if not moves.has(move_id):
 		push_warning("%s has no move '%s'" % [char_id, move_id])
 		return
-	_solo = true
-	_solo_weapon = false
+	play("idle")
 	_solo_move = moves[move_id]
 	_solo_anim = str(_solo_move.get("anim", move_id))
 	_move_id = move_id
@@ -388,6 +465,42 @@ func play_move(move_id: String) -> void:
 	_solo_finished = false
 	_solo_t = 0.0
 	_smeared.clear()
+
+
+## A silent seekable preview. No simulated events, hitstop or match camera.
+func preview_ultimate(id: String = "") -> void:
+	play("idle")
+	if not id.is_empty():
+		ultimate_id = id
+	_solo_ultimate = true
+	_sample_showcase()
+	_present(0, position, Vector2.ZERO)
+
+
+func _sample_showcase() -> void:
+	var duration := int(UltimateTimeline.SHOWCASE.get(ultimate_id, 90))
+	_ult_age = int(_solo_t * C.TICK_RATE) % (duration + 32)
+	_ult_stage = 1 if _ult_age < duration else 0
+	if ultimate_id == "owen" and _ult_age >= 27 and _ult_age <= 66:
+		_ult_stage = 3
+	_pose_angle = 0
+	_pose_shift = Vector2.ZERO
+	state = C.St.IDLE
+	anim = "idle"
+	frame_index = 0
+	if _ult_stage > 0:
+		_ultimate_pose()
+		_cast_motion()
+	_set_cast_weapon()
+	if weapon.visible:
+		weapon.sample({}, float(_ult_age), anim, frame_index, _ult_stage, _time, false)
+	else:
+		weapon.clear_trails()
+
+
+func _set_cast_weapon() -> void:
+	weapon.set_ultimate(ultimate_id if _ult_stage > 0 else "", float(_ult_age))
+	weapon.visible = _ult_stage > 0 and ultimate_id in UltimateTimeline.LEGACY and (ultimate_id != "younggeorge" or _ult_age >= 90)
 
 
 func _process(delta: float) -> void:
@@ -428,7 +541,9 @@ func _process(delta: float) -> void:
 		animation_finished.emit(done)
 	if floor_y == INF:
 		floor_y = position.y
-	if _solo_weapon:
+	if _solo_ultimate:
+		_sample_showcase()
+	elif _solo_weapon:
 		_sample_preview_weapon()
 	_present(delta, position, Vector2.ZERO)
 
@@ -437,6 +552,11 @@ func _process(delta: float) -> void:
 ## S is the live state, b the index of this fighter's block, mv the current move definition or {}.
 func tick(S: PackedInt64Array, b: int, mv: Dictionary, loadout: Dictionary) -> void:
 	_solo = false
+	_solo_ultimate = false
+	_intro_time = S[C.H.PHASE_T] / float(C.TICK_RATE) if S[C.H.PHASE] == C.Ph.COUNTDOWN else -1.0
+	ultimate_id = str(loadout.get("ultimate_id", loadout.get("id", ultimate_id)))
+	weapon.set_loadout(str(loadout.get("weapon", {}).get("id", "")))
+	weapon.set_aim(deg_to_rad(float(S[b + C.F.AIM])))
 	_tick += 1
 	state = S[b + C.F.STATE]
 	_state_t = S[b + C.F.STATE_T]
@@ -451,8 +571,11 @@ func tick(S: PackedInt64Array, b: int, mv: Dictionary, loadout: Dictionary) -> v
 	hidden_body = state == C.St.KO
 	# Stow the weapon during a signature pose. As soon as normal attacks
 	# are available the held weapon returns, including during timed fields.
-	weapon.visible = S[b + C.F.WEAPON] != 0 and state not in [C.St.KO, C.St.VICTORY, C.St.DEFEAT] and _ult_stage == 0
-	_draw_left = S[b + C.F.DRAW_T] if weapon.visible else 0
+	_set_cast_weapon()
+	if _ult_stage == 0:
+		weapon.visible = S[b + C.F.WEAPON] != 0 and state not in [C.St.KO, C.St.VICTORY, C.St.DEFEAT]
+	_draw_left = S[b + C.F.DRAW_T] if weapon.visible and _ult_stage == 0 else 0
+	_floor_catch = false
 	if _draw_left:
 		_draw_origin = Vector2(S[b + C.F.DRAW_X], S[b + C.F.DRAW_Y]) / C.SUB
 	var run_speed := maxf(float(loadout.get("run", 2400)) * 60.0 / C.SUB, 60.0)
@@ -554,12 +677,17 @@ func tick(S: PackedInt64Array, b: int, mv: Dictionary, loadout: Dictionary) -> v
 		C.St.VICTORY, C.St.DEFEAT:
 			anim = "victory" if state == C.St.VICTORY else "defeat"
 			frame_index = mini(int(_state_t / 11.0), 3 if state == C.St.VICTORY else 2)
-	_floor_catch = false
+	if _intro_time >= 0 and anim == "idle" and not str(gear.get("intro", "")).is_empty() and not weapon.visible:
+		anim = "intro"
 	if weapon.visible and _uses_painted_weapon():
 		_weapon_pose(S[b + C.F.GROUNDED] != 0)
 		# The opening crouch is unarmed. Keep the blades on the floor until the painted draw starts.
 		if weapon.visible and not _floor_catch and char_id == "kaden":
 			_select_kaden_weapon(mv if state == C.St.ATTACK else {}, float(_move_t))
+	elif weapon.visible and _draw_left > 2 and S[b + C.F.GROUNDED] != 0 and (state <= C.St.CROUCH or state == C.St.LAND):
+		var pick := weapon.pickup_pose(C.DRAW_TICKS - _draw_left)
+		anim = pick.anim
+		frame_index = pick.index
 	_prev_state = state
 
 
@@ -705,15 +833,15 @@ func _key_frame(keys: Array, t: int) -> int:
 # directly so a corrected prediction can jump to any pose in the sequence.
 func _ultimate_pose() -> void:
 	var t := _ult_age
-	var hero := UltimateTimeline.hero_pose(char_id, t, _ult_stage)
+	var hero := UltimateTimeline.hero_pose(ultimate_id, t, _ult_stage)
 	if not hero.is_empty():
 		var preferred := str(hero.get("preferred", ""))
-		var has_preferred := preferred != "" and (bank.anims as Dictionary).has(preferred)
+		var has_preferred := char_id == ultimate_id and preferred != "" and (bank.anims as Dictionary).has(preferred)
 		anim = preferred if has_preferred else str(hero.get("anim", "idle"))
 		frame_index = int(hero.get("preferred_frame", 0)) if has_preferred else int(hero.get("frame", 0))
 		frame_index = clampi(frame_index, 0, Bank.resolve(bank, anim).size() - 1)
 		return
-	match char_id:
+	match ultimate_id:
 		"kyle":
 			anim = "light3"
 			frame_index = _key_frame([[0, 0], [7, 1], [12, 2], [20, 3], [27, 4], [36, 5]], t)
@@ -742,26 +870,27 @@ func _ultimate_pose() -> void:
 		"logan":
 			anim = "procrastinate" if bank["anims"].has("procrastinate") else "idle"
 			frame_index = mini(floori(t / 6.0), 5)
+	frame_index = clampi(frame_index, 0, Bank.resolve(bank, anim).size() - 1)
 
 
 # Follow the heel plant, recoil and return with small shifts around the
 # supporting foot. Keep the extension intact for the whole impact freeze.
 func _cast_motion() -> void:
 	var t := float(_ult_age)
-	var hero := UltimateTimeline.hero_pose(char_id, t, _ult_stage)
+	var hero := UltimateTimeline.hero_pose(ultimate_id, t, _ult_stage)
 	if not hero.is_empty():
 		_pose_angle = float(hero.get("lean", 0.0))
 		_pose_shift = hero.get("shift", Vector2.ZERO)
 		return
-	match char_id:
+	match ultimate_id:
 		"kaden":
 			_pose_shift.y = 4.0 * smoothstep(0.0, 11.0, t) * (1.0 - smoothstep(11.0, 13.0, t))
 			_pose_angle = 0.23 * smoothstep(44.0, 50.0, t) * (1.0 - smoothstep(54.0, 56.0, t))
 		"isaiah", "kyle", "noel":
-			var at := 24.0 if char_id == "isaiah" else (12.0 if char_id == "kyle" else 18.0)
+			var at := 24.0 if ultimate_id == "isaiah" else (12.0 if ultimate_id == "kyle" else 18.0)
 			var turn := smoothstep(0.0, at - 3.0, t) * (1.0 - smoothstep(at - 3.0, at, t))
 			var strike := smoothstep(at - 3.0, at, t) * (1.0 - smoothstep(at + 7.0, at + 18.0, t))
-			_pose_angle = -0.05 * turn + (0.085 if char_id == "noel" else -0.035) * strike
+			_pose_angle = -0.05 * turn + (0.085 if ultimate_id == "noel" else -0.035) * strike
 			_pose_shift.x = -4.0 * turn + 8.0 * strike
 		"logan":
 			_pose_angle = 0.019 * sin(t * 0.28)
@@ -821,6 +950,10 @@ func frame(delta: float, pos: Vector2, mv: Dictionary, move_t: float) -> void:
 				"weapon_light2":
 					anim = "hold"
 					frame_index = 0
+		if state == C.St.ATTACK and _ult_stage == 0:
+			var drawn := weapon.draw_pose(anim, frame_index, mv, move_t)
+			anim = drawn.anim
+			frame_index = drawn.index
 		var pose := OutfitMotion.select(bank, gear if _ult_stage == 0 else {}, anim, frame_index, _time, _reduce_motion)
 		weapon.sample(mv if state == C.St.ATTACK else {}, move_t, str(pose.anim), int(pose.index), _ult_stage, _time, _draw_left > 0)
 		_pose_angle += weapon.lean
@@ -832,7 +965,9 @@ func frame(delta: float, pos: Vector2, mv: Dictionary, move_t: float) -> void:
 
 
 func _present(delta: float, pos: Vector2, jitter: Vector2) -> void:
-	var pose_time := _solo_t if _solo else (float(_state_t) / 60.0 if anim == "victory" else _time)
+	var pose_time := _solo_t if _solo else (float(_state_t) / 60.0 if anim in ["victory", "defeat"] else _time)
+	if anim == "intro" and _intro_time >= 0:
+		pose_time = _intro_time
 	var cosmetic := OutfitMotion.select(bank, gear if _ult_stage == 0 else {}, anim, frame_index, pose_time, _reduce_motion)
 	_bow_angle = 0.0
 	if anim == "victory" and _ult_stage == 0 and bank.anims.has("victory"):
@@ -872,7 +1007,7 @@ func _present(delta: float, pos: Vector2, jitter: Vector2) -> void:
 	if _running_mesh:
 		# Keep a continuous centre of mass across the six drawings. At
 		# contact the pelvis sinks, then the weight rolls over the foot.
-		var knot_px: Vector2 = (_cur["belt"] - _cur["pivot"]) / ppu
+		var knot_px: Vector2 = (_cur["belt"] - _cur["pivot"]) / ppu * _custom_look.rig_scale
 		var step := (_stride - 1.1) * TAU / 3.0
 		var high := (0.475 if char_id != "kyle" else 0.50) * height
 		var pelvis := Vector2(height * 0.045 - 2.2 * sin(step), -high + cos(step) * _gait.z)
@@ -884,7 +1019,7 @@ func _present(delta: float, pos: Vector2, jitter: Vector2) -> void:
 	var hip := Vector2(0, -height * 0.5) if state in [C.St.AIR, C.St.TUMBLE, C.St.THROWN, C.St.AIRDODGE, C.St.HELPLESS] else Vector2.ZERO
 	# frame pixels -> fighter space
 	_xf = Transform2D(0.0, jitter + hip) * Transform2D(angle, Vector2.ZERO) * Transform2D(0.0, Vector2(sx, sy), 0.0, Vector2.ZERO) \
-		* Transform2D(0.0, -hip) * Transform2D(0.0, Vector2(facing / ppu, 1.0 / ppu), 0.0, Vector2.ZERO) * Transform2D(0.0, -(_cur["pivot"] as Vector2))
+		* Transform2D(0.0, -hip) * Transform2D(0.0, Vector2(facing / ppu, 1.0 / ppu) * _custom_look.rig_scale, 0.0, Vector2.ZERO) * Transform2D(0.0, -(_cur["pivot"] as Vector2))
 	if not _solo and state == C.St.LEDGE and _ledge_grip.is_finite():
 		# Anchor the painted hand after stretch, lean and facing, before solving the belt.
 		_xf.origin += ledge_point - _xf * _ledge_grip
@@ -911,11 +1046,13 @@ func _present(delta: float, pos: Vector2, jitter: Vector2) -> void:
 	_far_arm.visible = _body.visible and char_id == "kaden" and _cur.get("source_pose", "") == "a4"
 	if _far_arm.visible:
 		_far_arm.queue_redraw()
-	_aura.visible = not hidden_body and _rar_level != 0
+	_aura.visible = not hidden_body and (_rar_level != 0 or _solo_ultimate)
 	_shadow.visible = show_shadow and not hidden_body
 	var r: Rect2 = _cur["rect"]
 	var ts := (_cur["tex"] as Texture2D).get_size()
 	_mat.set_shader_parameter(&"region", Vector4(r.position.x / ts.x, r.position.y / ts.y, r.end.x / ts.x, r.end.y / ts.y))
+	Outfit.bind(_mat, _cur)
+	_custom_look.frame(_mat, _cur)
 	var marks: Array = _cur.get("patches", [])
 	# Menu previews mirror the whole node instead of setting `facing`.
 	var mirrored := facing * global_transform.determinant() < 0.0
@@ -923,7 +1060,10 @@ func _present(delta: float, pos: Vector2, jitter: Vector2) -> void:
 	if mirrored and not marks.is_empty():
 		_mat.set_shader_parameter(&"patch_a", marks[0])
 		_mat.set_shader_parameter(&"patch_b", marks[1])
-	_mat.set_shader_parameter(&"rim_color", _rim)
+	var rim := _rim
+	if is_grandmaster():
+		rim = rim.lerp(Color(Aura.RED, 0.66 + _aura_power() * 0.25), 0.24 if _reduce_aura else 0.75)
+	_mat.set_shader_parameter(&"rim_color", rim)
 	_mat.set_shader_parameter(&"rim_dir", Vector2(_rim_dir.x * facing, _rim_dir.y))
 	var light := Vector3(_light.r, _light.g, _light.b)
 	var pulse := Color(_flash_col, clampf(_flash, 0.0, 1.0) * 0.88)
@@ -951,6 +1091,13 @@ func _victory_pose(pose: Dictionary, seconds: float) -> void:
 	if _reduce_motion:
 		t = 1.0
 	match str(gear.get("victory", "")):
+		"":
+			if is_grandmaster():
+				# A measured salute, a small bow at the waist, then a held
+				# upright finish. The belt and both planted feet stay fixed.
+				pose.index = 0 if t < 0.34 else (1 if t < 0.89 else (2 if t < 1.88 else 3))
+				if not _reduce_motion:
+					_bow_angle = 0.16 * smoothstep(0.8, 1.28, t) * (1.0 - smoothstep(1.52, 1.93, t))
 		"confident":
 			# Owen's fist, Nolan's salute and Jonathan's flex precede the last frame.
 			var finish := 2 if char_id in ["owen", "nolan"] else (1 if char_id == "jonathan" else 3)
@@ -984,7 +1131,7 @@ func _ambient_effects(delta: float, mv: Dictionary) -> void:
 			_wisp_t = 0.17
 			var p := position + Vector2(-facing * randf_range(4, 20), -height * randf_range(0.3, 1.0))
 			fx.wisp(p, velocity * 0.1 + Vector2(-facing * 14.0, 0), 0.8)
-	if _rar_level >= 3 or _rar_level == -1:
+	if (_rar_level >= 3 or _rar_level == -1) and not is_grandmaster():
 		_mote_t -= delta
 		if _mote_t <= 0.0:
 			_mote_t = 0.11 if _rar_level == 4 else (0.18 if _rar_level == 3 else 0.35)
@@ -1111,11 +1258,15 @@ func _draw_body(ci: Canvas) -> void:
 		return
 	if reflection > 0.0 and floor_y < INF and position.y > floor_y - 60.0:
 		var m := Transform2D(Vector2(1, 0), Vector2(0, -0.42), Vector2(0, (floor_y - position.y) * 1.42))
-		if _running_mesh or _bow_angle > 0.0:
+		if weapon.visible and weapon.bends_arms():
+			weapon.draw_arms(ci, m * _xf, reflection * 0.4)
+		elif _running_mesh or _bow_angle > 0.0:
 			_draw_pose_mesh(ci, m * _xf, reflection * 0.4)
 		else:
 			_draw_frame(ci, _cur, m * _xf, Color(1, 1, 1, reflection * 0.4), 0.0)
-	if _running_mesh or _bow_angle > 0.0:
+	if weapon.visible and weapon.bends_arms():
+		weapon.draw_arms(ci, _xf, 1.0)
+	elif _running_mesh or _bow_angle > 0.0:
 		_draw_pose_mesh(ci, _xf, 1.0)
 	else:
 		_draw_frame(ci, _cur, _xf, Color.WHITE, PAD)
@@ -1213,7 +1364,56 @@ func _draw_ghosts(ci: Canvas) -> void:
 			_draw_frame(ci, g.frame, inv * g.xf, Color(g.col, 0.5 * a), 0.0)
 
 
+func _draw_showcase(ci: Canvas) -> void:
+	var age := float(_ult_age)
+	var detail := _density * 0.55
+	var strength := 0.35 if _reduce_flash else 1.0
+	var mid := Vector2(0, -height * 0.5)
+	match ultimate_id:
+		"kyle":
+			Strokes.holy_spin(ci, Vector2.ZERO, facing, age, false, detail)
+		"kaden":
+			Strokes.heavenfall(ci, Vector2.ZERO, 0, age, detail)
+		"isaiah", "noel":
+			Strokes.thrust(ci, Vector2.ZERO, facing, age, ultimate_id == "isaiah", detail)
+		"logan":
+			Strokes.clock_face(ci, mid, age, 0.74, Vector2.ONE * 0.72)
+		"gavin":
+			Atlas.draw(ci, "glow", mid, Vector2(240, 300), Color(Strokes.MINT, 0.7))
+			for j in int(20 * detail):
+				var y := fposmod(j * 23 + (0 if _reduce_motion else age * 2.5), height)
+				ci.draw_rect(Rect2(sin(15.7 * j) * 75, -y, 5, 5), Strokes.MINT)
+		"nolan":
+			Expansion.nolan_pulse(ci, Vector2.ZERO, height, age, detail, not _reduce_motion, strength)
+		"mason":
+			Expansion.rosary(ci, Vector2.ZERO, height, age, 480, false, detail, not _reduce_motion, strength)
+		"owen":
+			Expansion.touchdown(ci, Vector2.ZERO, age, 0, player_color, detail, not _reduce_motion, strength, false)
+			Expansion.touchdown(ci, Vector2.ZERO, age, 0, player_color, detail, not _reduce_motion, strength, true)
+		"jonathan":
+			Expansion.judgment_arc(ci, Vector2.ZERO, height, facing, Vector2.ZERO, age, detail, not _reduce_motion, strength)
+		_:
+			Legacy.draw(ci, ultimate_id, Vector2.ZERO, height, facing, age, Vector2.ZERO, 0.0, detail, not _reduce_motion, strength, false)
+			Legacy.draw(ci, ultimate_id, Vector2.ZERO, height, facing, age, Vector2.ZERO, 0.0, detail, not _reduce_motion, strength, true)
+	Expansion.cosmetic(ci, str(gear.get("effect", "")), Vector2.ZERO, height, age, 48, detail, not _reduce_motion, strength)
+
+
+func _aura_power() -> float:
+	if _ult_stage > 0:
+		return 0.6 + 0.65 * smoothstep(15, 54, _ult_age) * (1.0 - smoothstep(78, 140, _ult_age))
+	if state in [C.St.ATTACK, C.St.THROW, C.St.GRAB_TRY] or (_solo and not _solo_move.is_empty()):
+		return 0.69
+	return clampf(velocity.length() * 0.00065, 0.0, 0.44)
+
+
 func _draw_aura(ci: Canvas) -> void:
+	if _solo_ultimate and _ult_stage > 0:
+		_draw_showcase(ci)
+	if is_grandmaster():
+		Aura.crimson(ci, height, _time, velocity, _aura_power(), _density, _reduce_aura, not _reduce_motion, not _reduce_flash)
+		return
+	if rarity_id in Aura.TIERS:
+		Aura.trim(ci, rarity_id, height, 0.0 if _reduce_motion else _time, _rar_a, _rar_b, _density)
 	var pulse := 0.5 + 0.5 * sin(_time * 2.4)
 	var lv := absi(_rar_level)
 	var a: float = [0.0, 0.10, 0.15, 0.24 + 0.08 * pulse, 0.28 + 0.12 * pulse][lv]

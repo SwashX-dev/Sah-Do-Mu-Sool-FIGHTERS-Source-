@@ -53,7 +53,7 @@ func _init() -> void:
 
 
 func enter(args: Dictionary) -> void:
-	Kit.node("AudioDirector").call("play_music", &"results")
+	Kit.node("AudioDirector").call("play_music", &"victory_ceremony")
 	result = args.get("result", {}).duplicate(true)
 	award = args.get("award", {}).duplicate(true)
 	cfg = args.get("cfg", {}).duplicate(true)
@@ -176,6 +176,14 @@ func _build_award() -> void:
 	_coin_box.add_child(_coin_title)
 	_coin = Coin.make(false)
 	_coin_box.add_child(_coin)
+	var gain: Dictionary = award.get("mastery", {})
+	if int(gain.get("xp", 0)) > 0:
+		var strip: Control = load("res://UI/widgets/mastery_strip.gd").make()
+		_coin_box.add_child(strip)
+		strip.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
+		strip.offset_left = -440
+		strip.offset_bottom = 84
+		strip.call(&"show_gain", gain)
 	var total := maxi(0, int(award.get("coins", 0)))
 	_coin_lines = T.label("", &"small", T.PAPER_DIM)
 	_coin_box.add_child(_coin_lines)
@@ -259,7 +267,7 @@ func _layout() -> void:
 	_place_label(_coin_title, Vector2.ZERO, Vector2(164, 32), &"small")
 	_coin.position = Vector2(174, -4)
 	_coin.scale = Vector2.ONE * minf(1.0, (30.0 if compact else 38.0) / maxf(1.0, _coin.get_combined_minimum_size().y))
-	_place_label(_coin_lines, Vector2(0, 32 if compact else 43), Vector2(cw, 24 if compact else 31), &"small")
+	_place_label(_coin_lines, Vector2(0, 32 if compact else 43), Vector2(cw - (460 if int(award.get("mastery", {}).get("xp", 0)) > 0 else 0), 24 if compact else 31), &"small")
 	_table.position = Vector2(x, 202 if compact else 320)
 	_table.size = Vector2(cw, maxf(200, _coin_box.position.y - 16 - _table.position.y))
 	_footer_line.position = Vector2(margin, size.y - footer_h + 2)

@@ -4,14 +4,27 @@ extends Node
 
 const C = preload("res://Scripts/sim/sim_const.gd")
 const Outfit = preload("res://Scripts/match/outfit.gd")
+const Theme2D = preload("res://UI/theme/ui_theme.gd")
+const Custom = preload("res://Scripts/story/custom_fighter.gd")
 const MATCH_SIM := "res://Scripts/sim/match_sim.gd"
 const MAIN_SCENE_FRAMES := 30
 const SIM_TICKS := 600
 const TIME_LIMIT_MS := 240000
-const RELEASE_VERSION := "1.1.2"
-const FIGHTERS: PackedStringArray = ["noel", "kyle", "kaden", "gavin", "isaiah", "logan", "nolan", "mason", "owen", "jonathan"]
-const RARITIES: PackedStringArray = ["shattered", "cursed", "weakened", "worn", "standard", "uncommon", "rare", "epic", "legendary", "mythical", "celestial", "transcendent"]
+const RELEASE_VERSION := "2.0.0"
+const FIGHTERS: PackedStringArray = ["noel", "kyle", "kaden", "gavin", "isaiah", "logan", "nolan", "mason", "owen", "jonathan",
+	"jovanni", "natalie", "annemarie", "younggeorge", "mastergeorge"]
+## The ordinary rarities. Grandmaster is separate and belongs to Master George alone.
+const RARITIES: PackedStringArray = ["shattered", "cursed", "weakened", "worn", "standard", "refined", "uncommon", "enhanced", "rare",
+	"elite", "epic", "exalted", "legendary", "ascendant", "mythical", "divine", "celestial", "ethereal", "transcendent"]
 const ARENA_COUNT := 22
+const MISSION_COUNT := 45
+const SCREENS: PackedStringArray = ["shop", "battle", "lounge", "tutorial", "story", "story_match", "dojo_hub", "boss", "creator", "mastery",
+	"social", "voice", "daily", "patch_notes"]
+## Opened one after the other from the menu. None of them connects, records or pays anything by itself.
+const VISITED: Array[StringName] = [&"story", &"boss", &"creator", &"mastery", &"social", &"voice", &"daily"]
+## The combination from the design brief: one star at six, and a body, moveset and ultimate of three different fighters.
+const CUSTOM := {"name": "Smoke Test", "base": "gavin", "moveset": "kaden", "ultimate": "owen", "look": {},
+	"gear": {"weapon": "spear", "outfit": "dragon"}}
 
 var _failures := PackedStringArray()
 
@@ -42,12 +55,14 @@ func _run() -> void:
 	if content != null:
 		await _check_content(content)
 	_check_webrtc()
-	for id: String in ["shop", "battle", "lounge", "tutorial"]:
+	_check_microphone_stays_off()
+	for id in SCREENS:
 		_check(ResourceLoader.exists("res://UI/Screens/%s.tscn" % id), id + " screen is packaged")
-	for file: String in ["shop.json", "weapons.json", "crates.json"]:
+	for file: String in ["shop.json", "weapons.json", "crates.json", "mastery.json", "custom_sockets.json", "patch_notes.json"]:
 		var path := "res://Data/" + file
 		_check(FileAccess.file_exists(path) and JSON.parse_string(FileAccess.get_file_as_string(path)) is Dictionary,
 			file + " configuration is packaged")
+	_check_missions()
 	for name: String in ["game.txt", "godot.txt", "webrtc_libdatachannel.txt"]:
 		_check(FileAccess.file_exists("res://Licenses/" + name), "licence %s is packaged" % name)
 	if _failures.is_empty():
@@ -74,20 +89,26 @@ func _check_content(content: Node) -> void:
 		_check(characters.has(id), id + " in release roster")
 	for id: String in ["courtyard", "falls", "summit", "market", "observatory", "skyline"]:
 		_check(arenas.has(id), id + " in arena list")
-	_check(characters.size() == FIGHTERS.size(), "10 fighters found: %s" % ", ".join(characters))
+	_check(characters.size() == FIGHTERS.size(), "expected %d fighters, found %d: %s" % [FIGHTERS.size(), characters.size(), ", ".join(characters)])
 	_check(arenas.size() == ARENA_COUNT, "expected %d maps, found %d: %s" % [ARENA_COUNT, arenas.size(), ", ".join(arenas)])
-	_check(rarities.size() == RARITIES.size(), "12 rarities found: %s" % ", ".join(rarities))
+	_check(rarities.size() == RARITIES.size(), "expected %d ordinary rarities, found %d: %s" % [RARITIES.size(), rarities.size(), ", ".join(rarities)])
 	for id: String in RARITIES:
 		_check(rarities.has(id), id + " in rarity list")
-	_check(content.get("errors").is_empty(), "content validation succeeds")
+	_check(not rarities.has("grandmaster") and content.call("rarity", "grandmaster").get("id") == "grandmaster",
+		"Grandmaster exists outside the ordinary rarities")
+	_check(Array(content.call("rarities_for", "mastergeorge")) == ["grandmaster"], "Master George has no other rarity")
+	_check(content.get("errors").is_empty(), "content validation succeeds: %s" % str(content.get("errors")).left(400))
 	for id in characters:
 		var data: Dictionary = content.call("character", id)
 		_check(not data.is_empty() and data.has("moves"), "character %s loads" % id)
-		for rarity in rarities:
+		for rarity: String in content.call("rarities_for", id):
 			var loadout: Dictionary = content.call("loadout", id, rarity, false)
 			if loadout.is_empty():
 				_check(false, "loadout %s/%s compiles" % [id, rarity])
 		_check_art(id, content.call("character_dir", id))
+		# Packed files are case-sensitive, project files on Windows and macOS are not.
+		for kind: String in ["select", "bust", "icon"]:
+			_check(Theme2D.portrait(id, kind) != null, "%s portrait of %s loads" % [kind, id])
 		await get_tree().process_frame
 	for id in arenas:
 		var data: Dictionary = content.call("arena", id)
@@ -107,6 +128,7 @@ func _check_content(content: Node) -> void:
 		var six := Array(characters.slice(characters.size() - 6))
 		_check_match(content, six, arenas[0], "standard")
 		_check_match(content, six, arenas[-1], "standard", false, true)
+	_check_custom(content, arenas[0])
 	await _check_scene(characters, "courtyard" if arenas.has("courtyard") else arenas[0])
 
 
@@ -120,15 +142,24 @@ func _check_scene(characters: PackedStringArray, arena_id: String) -> void:
 		return
 	await app.goto(&"menu")
 	_check(app.current == &"menu", "main menu opens")
+	for id in VISITED:
+		if not ResourceLoader.exists("res://UI/Screens/%s.tscn" % id):
+			continue # reported above
+		await app.goto(id)
+		for _i in 20:
+			await get_tree().process_frame
+		_check(app.current == id, "%s opens from the menu" % id)
+		await app.goto(&"menu")
+	_check_microphone_stays_off()
 	for count in [2, 6]:
 		var players: Array[Dictionary] = []
 		for i in count:
 			var fighter: String = ["kyle", "kaden"][i] if count == 2 else characters[(i + characters.size() - count) % characters.size()]
 			var outfit := "classic" if fighter == "kyle" else "tank"
 			players.append({"name": "CPU %d" % i, "char": fighter,
-				"rarity": "standard", "kind": "cpu", "local_slot": -1, "difficulty": "normal", "team": 0, "gear": {"outfit": outfit}})
+				"rarity": "grandmaster" if fighter == "mastergeorge" else "standard", "kind": "cpu", "local_slot": -1, "difficulty": "normal", "team": 0, "gear": {"outfit": outfit}})
 		await app.start_match({"seed": 7, "arena": arena_id, "stocks": 3, "time": 420, "balanced": false,
-			"mode": "local", "difficulty": "normal", "players": players, "weapons": true, "ultimates": true})
+			"mode": "local", "difficulty": "normal", "players": players, "weapons": true, "ultimates": true, "no_george": 0})
 		var view: Node = app.match_view
 		if not _check(is_instance_valid(view) and view.hud != null and view.fighters.size() == count,
 				"%d fighters and the HUD appear" % count):
@@ -183,18 +214,57 @@ func _check_art(id: String, folder: String) -> void:
 	var sheets := PackedStringArray(["weapon.webp"])
 	for i in last + 1:
 		sheets.append("atlas_%d.webp" % i)
-	for outfit: String in Outfit.IDS:
+	for outfit: String in Outfit.IDS + Outfit.FABRICS.keys():
 		if outfit == "classic" and id != "kyle":
 			continue
-		var mapping: Dictionary = variants.get(outfit, {})
-		for sheet_name in sheets:
-			var relative := str(mapping.get(sheet_name, ""))
-			if relative.is_empty() or not ResourceLoader.exists("res://Assets/Outfits/%s/%s" % [id, relative]):
-				_check(false, "missing outfit sheet %s/%s/%s" % [id, outfit, sheet_name])
+		var cuts := [outfit]
+		if not variants.has(outfit):
+			# Dyed by the shader. With tailored sheets it borrows the cut and the cloth mask of two of them.
+			var fabric: Array = Outfit._fabric(id, outfit)
+			_check(fabric.size() == 5, "outfit %s/%s is tailored or dyed" % [id, outfit])
+			cuts = [] if variants.is_empty() or fabric.is_empty() else [str(fabric[0]), "white"]
+		for cut: String in cuts:
+			var mapping: Dictionary = variants.get(cut, {})
+			for sheet_name in sheets:
+				var relative := str(mapping.get(sheet_name, ""))
+				if relative.is_empty() or not ResourceLoader.exists("res://Assets/Outfits/%s/%s" % [id, relative]):
+					_check(false, "missing outfit sheet %s/%s/%s" % [id, cut, sheet_name])
+
+
+func _check_missions() -> void:
+	var ids := {}
+	for chapter in [1, 2, 3]:
+		var path := "res://Data/Story/chapter%d.json" % chapter
+		var data: Variant = JSON.parse_string(FileAccess.get_file_as_string(path)) if FileAccess.file_exists(path) else null
+		if _check(data is Dictionary and data.get("missions") is Array, "story chapter %d is packaged" % chapter):
+			for mission: Dictionary in data.missions:
+				ids[mission.get("id")] = true
+	_check(ids.size() >= MISSION_COUNT, "%d story missions found" % ids.size())
+
+
+## A new profile must never listen before the player asks for it. Nothing here opens a real microphone.
+func _check_microphone_stays_off() -> void:
+	_check(ProjectSettings.get_setting("audio/driver/enable_input", false) == true, "the game may offer voice input")
+	var voice := get_node_or_null("/root/Voice")
+	if _check(voice != null, "voice chat is packaged"):
+		_check(not voice.enabled and not voice.testing and not voice.open_mic and not voice._capturing, "voice chat is off by default")
+
+
+func _check_custom(content: Node, arena_id: String) -> void:
+	var build := CUSTOM.duplicate(true)
+	build["stats"] = Custom.preset("Aerial Specialist") # six stars for jumping
+	var custom: Dictionary = Custom.validated(build)
+	if not _check(not custom.is_empty() and custom.stats.get("jump") == 6 and Custom.remaining(custom.stats) == 0,
+			"a custom fighter with six stars for jumping is valid"):
+		return
+	var overspent := build.duplicate(true)
+	overspent.stats["power"] = 6
+	_check(Custom.validated(overspent).is_empty(), "a custom fighter over the star budget is refused")
+	_check_match(content, ["gavin", "natalie"], arena_id, "standard", true, false, custom)
 
 
 ## Plays the same scripted match twice. Both runs must end in the same state.
-func _check_match(content: Node, fighters: Array, arena_id: String, rarity: String, weapons: bool = true, teams: bool = false) -> void:
+func _check_match(content: Node, fighters: Array, arena_id: String, rarity: String, weapons: bool = true, teams: bool = false, custom: Dictionary = {}) -> void:
 	var sums: Array[int] = []
 	for _run_index in 2:
 		var players: Array[Dictionary] = []
@@ -202,9 +272,11 @@ func _check_match(content: Node, fighters: Array, arena_id: String, rarity: Stri
 			var id: String = fighters[slot]
 			players.append({"name": id, "char": id, "rarity": rarity, "kind": "cpu", "local_slot": -1,
 				"team": slot % 3 + 1 if teams else 0, "difficulty": "normal", "gear": {}})
+		if not custom.is_empty():
+			players[0].merge({"custom": custom.duplicate(true), "gear": custom.gear.duplicate()}, true)
 		var cfg := {"seed": 7, "arena": arena_id, "stocks": 3, "time": 420, "balanced": false,
 			"mode": "local", "difficulty": "normal", "players": players, "weapons": weapons,
-			"ultimates": true, "bonuses": true, "friendly_fire": false}
+			"ultimates": true, "bonuses": true, "friendly_fire": false, "no_george": 0, "custom_fighters": true}
 		var loadouts: Array[Dictionary] = content.call("loadouts_for", cfg)
 		var sim: RefCounted = (load(MATCH_SIM) as GDScript).new()
 		sim.call("setup", cfg, loadouts, content.call("arena", arena_id))

@@ -1,0 +1,14 @@
+{
+  "cols": 3,
+  "rows": 2,
+  "cells": [
+    "heavy_side/0",
+    "heavy_side/1",
+    "heavy_side/2",
+    "heavy_side/3",
+    "-",
+    "heavy_side/4"
+  ],
+  "scale": 0.929978118,
+  "stance_px": 457
+}

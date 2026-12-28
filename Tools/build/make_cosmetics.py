@@ -5,6 +5,7 @@
     python Tools/build/make_cosmetics.py --check    fail when the document is out of date (test_docs.py runs this)
 """
 import json
+import re
 import sys
 from fractions import Fraction
 from pathlib import Path
@@ -37,22 +38,40 @@ def fighters() -> dict:
     return {c["id"]: c for c in found}
 
 
+def daily_bonus() -> int:
+    return int(re.search(r"^const REWARD := (\d+)", (REPO / "Source/Scripts/story/daily.gd").read_text(encoding="utf-8"), re.M)[1])
+
+
+def rarity_odds(crate: dict, rarities: list, rule: dict) -> dict:
+    """{rarity: (part, total)} without tokens. The lowest rarity gives up the share of the exclusive fighter, as economy.gd does it."""
+    weights = {r["id"]: crate["rarity_weights"][r["id"]] for r in rarities if crate["rarity_weights"].get(r["id"])}
+    total = sum(weights.values())
+    parts = {k: w * rule["out_of"] for k, w in weights.items()}
+    if crate.get("exclusive"):
+        parts[next(iter(parts))] -= total * rule["tickets"]
+    return {k: (w, total * rule["out_of"]) for k, w in parts.items()}
+
+
 def build() -> str:
     shop, crates, weapons = load("shop.json"), load("crates.json"), load("weapons.json")
     rarities = sorted(load("rarities.json")["rarities"], key=lambda r: r["order"])
     economy, names = load("economy.json"), fighters()
+    missions = [m for file in sorted((DATA / "Story").glob("chapter*.json")) for m in load(f"Story/{file.name}")["missions"]]
     rarity_name = {r["id"]: r["name"] for r in rarities}
+    kind_name = {c["id"]: c["name"].removesuffix("s") for c in shop["categories"]}
     price = {i["id"]: i["price"] for i in shop["items"] if i["category"] == "token"}
     out = ["# Shop, crates and odds", "",
            "<!-- Written by Tools/build/make_cosmetics.py from Source/Data. Change the data, then run it again. -->", "",
            "Everything here is bought with golden coins, which come only from playing. The game has no real-money purchases.", "",
-           "- [Coins](#coins)", "- [Shop](#shop)", "- [Rarities](#rarities)", "- [Crates](#crates)", "- [Guarantees](#guarantees)",
+           "- [Coins](#coins)", "- [Shop](#shop)", "- [Mastery](#mastery)", "- [Rarities](#rarities)", "- [Crates](#crates)", "- [Guarantees](#guarantees)",
            "- [Duplicates](#duplicates)", "- [Tokens](#tokens)", "", "## Coins", ""]
     solo, online = economy["rewards"]["solo"], economy["rewards"]["online"]
     out += table(["Match", "Win", "Loss or draw"], [["Against the computer", solo["win"], solo["loss"]], ["Online", online["win"], online["loss"]]], (1, 2))
     out += [f"A match has to last at least {economy['min_match_seconds']} seconds to pay. The first paid win of the day adds {economy['first_daily_win']} coins. "
             f"Finishing all {len(load('tutorial.json')['chapters'])} tutorial chapters pays {load('tutorial.json')['reward_coins']} coins once. "
             "Custom matches on one computer, local multiplayer and Training pay nothing.", "",
+            f"The daily bonus is {daily_bonus()} coins, once per UTC day. The {len(missions)} story missions pay {sum(m['reward'] for m in missions)} coins in total, "
+            "each one the first time you clear it.", "",
             "The Velvet Lounge starts with practice chips that never touch your coins. If you switch to golden coins, you can win or lose them there.", "", "## Shop", "",
             "An item is bought once and stays yours. Tokens are the exception: each one is used up by one crate. "
             "A fighter can wear one item of each kind, and each fighter has three saved loadouts.", "",
@@ -62,8 +81,8 @@ def build() -> str:
     default = {"except_kyle": "Free for everyone except Kyle", "kyle": "Kyle only, always owned"}
     kit = {w["id"]: w for w in weapons["weapons"]}
     for category in shop["categories"]:
-        items = [i for i in shop["items"] if i["category"] == category["id"]]
-        if category["id"] == "token":
+        items = [i for i in shop["items"] if i["category"] == category["id"] and not i.get("mastery")]
+        if category["id"] == "token" or not items:
             continue
         out += [f"### {category['name']}", ""]
         if category["id"] == "weapon":
@@ -87,11 +106,23 @@ def build() -> str:
             out += table(["Item", "Coins", "Bonus"] + ([] if blank else ["Note"]), [r[:3] if blank else r for r in rows], (1,))
         else:
             out += ["Looks only.", ""] + table(["Item", "Coins"], [[i["name"], i["price"]] for i in items], (1,))
+    levels = {}
+    for m in load("mastery.json")["milestones"]:
+        levels.setdefault(m["level"], []).append(kind_name[m["category"]])
+    out += ["## Mastery", "", "Playing a fighter raises that fighter's mastery. These rewards cannot be bought, belong to one fighter and change only the looks.", ""]
+    out += table(["Level", "Reward"], [[level, ", ".join(kinds)] for level, kinds in sorted(levels.items())])
     out += ["## Rarities", "", "A rarity changes the stats of a fighter. The headline number reaches each stat only in part, and never changes body size. "
             "Turn **Rarity bonuses** off in the match rules to play with equal stats.", ""]
     out += table(["Rarity", "Headline strength"], [[r["name"], f"×{r['multiplier']:g}"] for r in rarities], (1,))
+    rule, special = crates["exclusive"], load("rarities.json")["grandmaster"]
+    owner, odds = names[rule["character"]]["name"], f"{rule['tickets']} in {rule['out_of']}"
+    chance = percent(rule["tickets"], rule["out_of"])
+    out += [f"**{special['name']}** (×{special['multiplier']:g}) stands outside this list. It belongs to {owner} alone, and he has no other rarity.", ""]
     out += ["## Crates", "", "A crate rolls a fighter and a rarity separately. The result is saved before the animation starts. "
             "Noel is free from the start and is not in any crate.", ""]
+    out += [f"{owner} is separate from both rolls. Every crate that can hold him gives {odds} ({chance}) for {special['name']} {owner}. "
+            "Tokens, guarantees and the first crate never change that chance. In the tables below, his share comes out of the lowest rarity of the crate, "
+            "and the fighter odds are those of all other results.", ""]
     pool, total = crates["characters"], sum(c["weight"] for c in crates["characters"])
     swat = [c for c in pool if c["swat"]]
     swat_total = sum(c["weight"] for c in swat)
@@ -100,8 +131,10 @@ def build() -> str:
                    f"{Fraction(c['weight'], swat_total)} ({percent(c['weight'], swat_total)})" if c["swat"] else "–"] for c in pool], (1, 2))
     cols = crates["crates"]
     rows = [["**Coins**"] + [f"**{c['price']}**" for c in cols]]
+    odds_of = {c["id"]: rarity_odds(c, rarities, rule) for c in cols}
     for r in rarities:
-        rows.append([r["name"]] + [percent(c["rarity_weights"][r["id"]], sum(c["rarity_weights"].values())) if c["rarity_weights"].get(r["id"]) else "–" for c in cols])
+        rows.append([r["name"]] + [percent(*odds_of[c["id"]][r["id"]]) if r["id"] in odds_of[c["id"]] else "–" for c in cols])
+    rows.append([f"{special['name']} ({owner})"] + [chance if c.get("exclusive") else "–" for c in cols])
     out += table(["Rarity"] + [c["name"].replace(" Crate", "") for c in cols], rows, tuple(range(1, len(cols) + 1)))
     pity, refund = crates["pity"], crates["duplicate_percent"]
     out += ["These are the odds without a token or a guarantee. The crate screen shows the exact odds of the next crate before you pay, with everything included.", "",
@@ -114,7 +147,9 @@ def build() -> str:
             "## Duplicates", "",
             "A fighter in a rarity you already own is paid back in coins, as a share of the crate's price. The share is always below the price.", ""]
     out += table(["Rarity", "Paid back"] + [c["name"].replace(" Crate", "") for c in cols],
-                 [[rarity_name[k], f"{v}%"] + [c["price"] * v // 100 if c["rarity_weights"].get(k) else "–" for c in cols] for k, v in refund.items()],
+                 [[rarity_name[k], f"{v}%"] + [c["price"] * v // 100 if c["rarity_weights"].get(k) else "–" for c in cols] for k, v in refund.items()]
+                 + [[special["name"], f"{rule['duplicate_percent']}%"]
+                    + [c["price"] * rule["duplicate_percent"] // 100 if c.get("exclusive") else "–" for c in cols]],
                  tuple(range(1, len(cols) + 2)))
     effects = {"target": ("Chosen {axis}", "weight ×{m}"), "swat": ("All SWAT instructors", "weight ×{m}"),
                "discovery": ("All fighters you do not own", "weight ×{m}"), "protection": ("Rarities below Standard", "removed")}

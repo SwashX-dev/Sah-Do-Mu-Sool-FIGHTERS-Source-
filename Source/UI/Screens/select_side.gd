@@ -5,7 +5,7 @@ extends Control
 const T = preload("res://UI/theme/ui_theme.gd")
 const Kit = preload("res://UI/Screens/select_kit.gd")
 const Stars = preload("res://UI/Screens/select_stats.gd")
-const Picker = preload("res://UI/widgets/rarity_picker.gd")
+const Picker = preload("res://UI/Screens/select_variants.gd")
 const Portrait = preload("res://UI/Screens/select_portrait.gd")
 const Preview = preload("res://UI/Screens/select_preview.gd")
 
@@ -38,6 +38,7 @@ var _equipment := ""
 var _action := ""
 var _lock_text: Label
 var _char := ""
+var _data: Dictionary = {}
 var _ready_k := 0.0
 var _is_ready := false
 var _tween: Tween
@@ -104,11 +105,16 @@ func set_compact(v: float) -> void:
 		layout()
 
 
-## d: {char, rarity, owned (rarities), locked, tag, hint}
+## d: {char, rarity, owned (rarities), locked, tag, hint, custom, barred}. `char` is a roster key. `custom`
+## is a remote player's build, and `barred` says why a match rule excludes this fighter.
 func show_state(d: Dictionary) -> void:
 	var id := str(d.get("char", ""))
 	var is_locked := bool(d.get("locked", false))
-	var c := Kit.character(id)
+	var custom: Dictionary = d.get("custom", {})
+	var barred := str(d.get("barred", ""))
+	var c := Kit.custom_sheet(custom) if not custom.is_empty() else Kit.character(id)
+	if c.is_empty():
+		id = ""
 	_tag.text = str(d.get("tag", ""))
 	_empty.text = str(d.get("hint", "")) if id == "" else ""
 	# Before a player joins, a silhouette holds the place.
@@ -123,24 +129,29 @@ func show_state(d: Dictionary) -> void:
 		if gear.has("skin"):
 			captions.append(Kit.gear_name("skin", gear.skin))
 		_equipment = " · ".join(captions)
-	preview.show_fighter(id, str(d.get("rarity", "standard")), is_locked, color, gear)
+	preview.show_fighter(id, str(d.get("rarity", "standard")), is_locked, color, gear, custom)
 	preview.visible = id != ""
 	var on := id != ""
 	_sheet.visible = on
 	for l: Label in [_name, _meta, _style, _desc]:
 		l.visible = on
-	if id != _char or not on:
+	var changed := id != _char or c != _data
+	_data = c
+	if changed or not on:
 		Kit.set_rank(_rank, c)
 	if on:
-		var changed := id != _char
-		picker.visible = not is_locked
-		_lock_text.visible = is_locked
+		picker.visible = not is_locked and barred == ""
+		_lock_text.visible = not picker.visible
 		picker.mirrored = mirrored
-		picker.show_variants(d.get("owned", PackedStringArray()), str(d.get("rarity", "standard")))
+		var fixed := id if custom.is_empty() else Kit.custom_key(0)
+		picker.show_fighter_variants(fixed, d.get("owned", PackedStringArray()), str(d.get("rarity", "standard")))
 		picker.favorites = Kit.favorite_variants(id)
 		_weapon.text = Kit.gear_name("weapon", str(gear.get("weapon", "")), id)
-		if is_locked:
+		if barred != "":
+			_lock_text.text = barred
+		elif is_locked:
 			_lock_text.text = "Locked. Open character crates to get %s." % str(c.get("name", id))
+		_lock_text.add_theme_color_override(&"font_color", T.RED_HOT.lightened(0.35) if barred != "" else T.PAPER_DIM)
 		if changed:
 			_meta.text = str(c.get("height_label", "%d cm" % int(c.get("height_cm", 170))))
 			_style.text = str(c.get("style", ""))
@@ -226,7 +237,7 @@ func layout() -> void:
 	_meta.size = Vector2(tw - rank_w, mh)
 	_meta.position = Vector2(_mx(margin, tw - rank_w), y)
 	_rank.position = Vector2(_mx(margin + tw - _rank.size.x, _rank.size.x), y + (mh - _rank.size.y) * 0.5)
-	Kit.fit(_name, str(Kit.character(_char).get("name", _char)).to_upper() if _char != "" else "", &"hero", tw)
+	Kit.fit(_name, str(_data.get("name", _char)).to_upper() if _char != "" else "", &"hero", tw)
 	_name.size = Vector2(tw, 0)
 	var nh := float(_name.get_theme_font_size(&"font_size")) * 1.16
 	_name.size = Vector2(tw, nh)
@@ -258,7 +269,7 @@ func layout() -> void:
 	stars.star_radius = 10.0
 	stars.label_width = 142.0
 	# Align the eleven base ratings across both players, even when Gavin has an extra line.
-	stars.row_height = clampf((h - 350.0) / float(Kit.STATS.size() + 1), 26.0, 40.0)
+	stars.row_height = clampf((h - 366.0) / float(Kit.STATS.size() + 1), 24.0, 40.0)
 	stars.update_minimum_size()
 	stars.position = Vector2(0, 104)
 	stars.size = Vector2(sw, stars.row_height * stars.row_count())

@@ -1,0 +1,16 @@
+{
+  "cols": 4,
+  "rows": 2,
+  "cells": [
+    "calib",
+    "block/0",
+    "block/1",
+    "hurt/0",
+    "hurt/1",
+    "launch/0",
+    "launch/1",
+    "launch/2"
+  ],
+  "scale": 1.002398082,
+  "stance_px": 417
+}

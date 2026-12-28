@@ -6,6 +6,7 @@ on:
     branches-ignore: ["release-check"]
     paths-ignore: ["**/*.md", "Documentation/**"]
   pull_request:
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -14,6 +15,10 @@ concurrency:
   group: tests-${{ github.ref }}
   cancel-in-progress: true
 
+defaults:
+  run:
+    shell: bash
+
 jobs:
   test:
     strategy:
@@ -21,7 +26,7 @@ jobs:
       matrix:
         os: [windows-2025]
         part: ["1/3", "2/3", "3/3"]
-        # One cold import covers the complete suite and leaves Mac capacity
+        # One Mac job runs the complete suite and leaves Mac capacity
         # available for the installer and live-upgrade jobs on release day.
         include:
           - os: macos-15-intel
@@ -33,15 +38,27 @@ jobs:
         with:
           persist-credentials: false
       - name: Install Godot (pinned, checked by SHA-512)
-        shell: bash
         run: |
-          python3 --version
           python3 Tools/build/setup_godot.py --dir "$RUNNER_TEMP/godot" | tee setup.log
           echo "GODOT=$(tail -1 setup.log | tr -d '\r')" >> "$GITHUB_ENV"
       - name: Check the build tools and the generated documents
-        if: matrix.part == '1/3' || matrix.part == '1/1'
-        shell: bash
+        if: startsWith(matrix.part, '1/')
         run: python3 -m unittest discover -s Tools/build -p 'test_*.py' -v
+      - name: Reuse the imported assets of an earlier run
+        id: assets
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: Source/.godot
+          key: godot-4.7.2-${{ runner.os }}-${{ hashFiles('Tools/build/setup_godot.py', 'Source/project.godot', 'Source/**/*.import', 'Source/**/*.webp', 'Source/**/*.png', 'Source/**/*.ogg', 'Source/**/*.wav', 'Source/**/*.mp3', 'Source/**/*.ttf', 'Source/**/*.otf', 'Source/**/*.svg') }}
+          restore-keys: godot-4.7.2-${{ runner.os }}-
+      - name: Import the assets (only what the cache does not hold, by checksum)
+        run: python3 Tools/build/package.py import --godot "$GODOT" --keep-going
+      - name: Keep the imported assets for later runs
+        if: steps.assets.outputs.cache-hit != 'true' && startsWith(matrix.part, '1/')
+        continue-on-error: true
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: Source/.godot
+          key: ${{ steps.assets.outputs.cache-primary-key }}
       - name: Run the headless tests
-        shell: bash
-        run: python3 Tools/build/run_tests.py --godot "$GODOT" --import --part ${{ matrix.part }}
+        run: python3 Tools/build/run_tests.py --godot "$GODOT" --part ${{ matrix.part }}

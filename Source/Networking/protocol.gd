@@ -3,11 +3,18 @@ extends RefCounted
 ## A message either comes out complete, typed and inside its bounds, or it does not come out at all.
 
 const C := preload("res://Scripts/sim/sim_const.gd")
+const Arrows := preload("res://Scripts/sim/arrows.gd")
 
 ## Raise when any message, packet or signaling format changes.
-const PROTOCOL := 4 # 3: six seats, host relay, teams, gear, lounge and expanded snapshots. 4: the welcome names the running match.
+## 3: six seats, host relay, teams, gear, lounge and expanded snapshots. 4: the welcome names the running match.
+## 5: George and custom fighter rules, custom fighters in seats, room text and voice.
+const PROTOCOL := 5
 const DEFAULT_SETTINGS := {"stocks": 3, "time": 420, "arena": "dojo", "balanced": false, "weapons": true, "weapon_interval": 20,
-	"ultimates": true, "bonuses": true, "friendly_fire": false, "difficulty": "normal"}
+	"ultimates": true, "bonuses": true, "friendly_fire": false, "difficulty": "normal",
+	"no_george": 1, "custom_fighters": false}
+## no_george: 0 allows everybody, 1 excludes the first of these, 2 excludes both.
+const GEORGES := ["mastergeorge", "younggeorge"]
+const GRANDMASTER := "grandmaster"
 const WEAPON_INTERVALS := [10, 20, 30]
 const MAX_POSITION := 1 << 24
 const ALPHABET := "ABCDEFGHJKMNPQRSTUVWXYZ23456789"
@@ -15,9 +22,16 @@ const CODE_LENGTH := 6
 const NAME_MAX := 16
 const MAX_PLAYERS := 6
 const DIFFICULTIES := ["easy", "normal", "hard", "expert", "nightmare"]
-const GEAR_KEYS := ["outfit", "weapon", "skin", "animation", "style", "attribute", "effect", "victory", "banner"]
+const GEAR_KEYS := ["outfit", "weapon", "skin", "animation", "style", "attribute", "effect", "victory", "banner",
+	"intro", "defeat", "trail", "knockout", "frame", "title", "hair", "accessory", "icon"]
 
 const CTL_MAX := 32768
+## Limits by message type. A lobby can hold six custom fighters with a full set of gear.
+const CTL_LIMITS := {"lounge": CTL_MAX, "lobby": 24576, "start": 24576, "welcome": 24576}
+const CTL_MESSAGE_MAX := 8192 ## all other types
+const CUSTOM_MAX := 2048 ## one custom fighter as JSON
+const TEXT_MAX := 240
+const VOICE_MAX := 960 ## one datagram on any usual route, envelope included
 const LOUNGE_MAX := 24576
 const RELAY_INPUT_MAX := 4096
 const PK_RELAY := 5
@@ -30,6 +44,12 @@ const CANDIDATE_MAX := 300
 const PK_INPUT := 1
 const PK_PING := 2
 const PK_PONG := 3
+## Voice channel: what a guest sends, and what the host hands on with the speaker's id.
+const PK_VOICE := 6
+const PK_VOICE_FROM := 7
+const VOICE_HEADER := 4
+const VOICE_FROM_HEADER := 12
+const AUDIENCE_BYTES := 8 ## follows the header of team voice
 ## First byte on the reliable channel. JSON messages start with "{".
 const PK_STATE := 4
 const INPUT_HEADER := 30
@@ -58,6 +78,11 @@ const SCHEMA := {
 	"peer_state": {"slot": ["i", 1, 5], "state": ["i", 0, 5]},
 	"votes": {"mid": ["i", 1, 65535]},
 	"lounge": {"message": ["j"]},
+	# aud: audience() the line was written for, empty when it is for the whole room.
+	"say": {"text": ["s", TEXT_MAX], "team": ["b"], "aud": ["s", 16]}, # to the host
+	"said": {"id": ["h", 16], "text": ["s", TEXT_MAX], "team": ["b"], "aud": ["s", 16]}, # from the host, id = who wrote it
+	"unsaid": {"why": ["id", 16]}, # from the host: the last team line reached nobody
+	"voice": {"on": ["b"]},
 }
 
 const SIGNAL_SCHEMA := {
@@ -105,6 +130,34 @@ static func clean_name(raw: Variant) -> String:
 	return "Player" if out.is_empty() else out
 
 
+## One line of chat. Emoji stay, anything that is invisible or changes the direction of other text does not.
+static func clean_text(raw: Variant) -> String:
+	if not (raw is String):
+		return ""
+	var out := ""
+	var space := false
+	for ch in (raw as String).left(TEXT_MAX * 4):
+		var u := ch.unicode_at(0)
+		if u == 0x20 or (u >= 0x09 and u <= 0x0D) or u == 0xA0 or u == 0x2028 or u == 0x2029 or u == 0x3000:
+			space = not out.is_empty()
+			continue
+		if u < 0x20 or (u >= 0x7F and u < 0xA0) or u == 0xAD or (u >= 0x300 and u <= 0x36F) or u == 0x61C or u == 0x180E \
+				or (u >= 0x2000 and u <= 0x200F) or (u >= 0x202A and u <= 0x202E) or (u >= 0x2060 and u <= 0x206F) or (u >= 0x20D0 and u <= 0x20FF) \
+				or (u >= 0xD800 and u <= 0xF8FF) or (u >= 0xFE00 and u <= 0xFE0F) or u == 0xFEFF or (u >= 0xFFF0 and u <= 0xFFFF) or u >= 0xE0000:
+			continue
+		if space:
+			out += " "
+			space = false
+		out += ch
+		if out.length() >= TEXT_MAX:
+			break
+	return out.left(TEXT_MAX).strip_edges()
+
+
+static func character_allowed(id: String, no_george: int) -> bool:
+	return id not in GEORGES.slice(0, clampi(no_george, 0, 2))
+
+
 static func encode_ctl(msg: Dictionary) -> PackedByteArray:
 	return JSON.stringify(msg).to_utf8_buffer()
 
@@ -115,7 +168,7 @@ static func parse_ctl(bytes: PackedByteArray) -> Dictionary:
 	var j := JSON.new()
 	if j.parse(bytes.get_string_from_utf8()) != OK:
 		return {}
-	if bytes.size() > 8192 and (not (j.data is Dictionary) or j.data.get("t") != "lounge"):
+	if bytes.size() > CTL_MESSAGE_MAX and (not (j.data is Dictionary) or bytes.size() > int(CTL_LIMITS.get(j.data.get("t"), CTL_MESSAGE_MAX))):
 		return {}
 	return validate(j.data, SCHEMA)
 
@@ -133,11 +186,11 @@ static func utf8_ok(b: PackedByteArray) -> bool:
 			lo = 0x80
 			hi = 0xBF
 		elif v >= 0x80:
-			if v < 0xC2 or v >= 0xF0:
-				return false # overlong, or outside the basic plane (clean_name never produces those)
-			more = 1 if v < 0xE0 else 2
-			lo = 0xA0 if v == 0xE0 else 0x80 # overlong
-			hi = 0x9F if v == 0xED else 0xBF # surrogates
+			if v < 0xC2 or v > 0xF4:
+				return false # overlong, or past the last code point
+			more = 1 if v < 0xE0 else 2 if v < 0xF0 else 3
+			lo = 0xA0 if v == 0xE0 else 0x90 if v == 0xF0 else 0x80 # overlong
+			hi = 0x9F if v == 0xED else 0x8F if v == 0xF4 else 0xBF # surrogates, past the last code point
 		elif v < 0x20:
 			return false
 	return more == 0
@@ -192,12 +245,18 @@ static func validate(data: Variant, schema: Dictionary) -> Dictionary:
 					return {}
 				v = _whole_numbers(v)
 		out[k] = v
+	if t in ["say", "said"] and not (is_hex(out.aud, AUDIENCE_BYTES * 2) if out.team else out.aud == ""):
+		return {}
 	# Optional additions keep legacy callers and local tests valid; present values must be valid.
 	if t in ["hello", "loadout"]:
 		var gear: Variant = data.get("gear", {})
 		if not gear_shape_ok(gear):
 			return {}
 		out["gear"] = (gear as Dictionary).duplicate()
+		if (data as Dictionary).has("custom"):
+			if not custom_shape_ok(data.custom):
+				return {}
+			out["custom"] = _whole_numbers(data.custom)
 	if t == "start_go":
 		var nonces: Variant = data.get("nonces", [])
 		if not (nonces is Array) or nonces.size() > MAX_PLAYERS:
@@ -231,6 +290,29 @@ static func gear_shape_ok(raw: Variant) -> bool:
 		if key not in GEAR_KEYS or not (raw[key] is String) or (raw[key] != "" and not is_id(raw[key], 40)):
 			return false
 	return true
+
+
+## Bounds only. Whether the build is legal (budget, ids, gear) is decided by CustomFighter.validated(), see Net.
+static func custom_shape_ok(raw: Variant) -> bool:
+	if not (raw is Dictionary) or raw.is_empty() or raw.size() > 16:
+		return false
+	for key: Variant in raw:
+		if not is_id(key, 24):
+			return false
+		var value: Variant = raw[key]
+		if value is Dictionary:
+			if value.size() > 32:
+				return false
+			for inner: Variant in value:
+				if not is_id(inner, 24) or not _custom_value_ok(value[inner]):
+					return false
+		elif not _custom_value_ok(value):
+			return false
+	return JSON.stringify(raw).to_utf8_buffer().size() <= CUSTOM_MAX
+
+
+static func _custom_value_ok(value: Variant) -> bool:
+	return value is bool or (value is String and value.length() <= 64) or is_int(value, -100000, 100000)
 
 
 static func lounge_ok(raw: Variant) -> bool:
@@ -329,6 +411,10 @@ static func clean_settings(raw: Variant, base: Dictionary, arenas: PackedStringA
 				out[key] = d[key]
 		if d.get("difficulty") in DIFFICULTIES:
 			out.difficulty = d.difficulty
+		if is_int(d.get("no_george"), 0, 2):
+			out.no_george = int(d.no_george)
+		if d.get("custom_fighters") is bool:
+			out.custom_fighters = d.custom_fighters
 	return out
 
 
@@ -354,6 +440,8 @@ static func clean_lobby(raw: Variant) -> Dictionary:
 			return {}
 	if st.has("difficulty") and st.difficulty not in DIFFICULTIES:
 		return {}
+	if not is_int(st.get("no_george"), 0, 2) or not (st.get("custom_fighters") is bool):
+		return {}
 	var players := []
 	for p: Variant in pl:
 		if not (p is Dictionary) or not is_int(p.get("slot"), 0, MAX_PLAYERS - 1) or not is_id(p.get("char"), 32) or not is_id(p.get("rarity"), 24):
@@ -365,10 +453,15 @@ static func clean_lobby(raw: Variant) -> Dictionary:
 			return {}
 		if p.get("difficulty", "normal") not in DIFFICULTIES or not gear_shape_ok(p.get("gear", {})):
 			return {}
+		if p.has("custom") and (kind == "cpu" or not custom_shape_ok(p.custom)):
+			return {}
 		players.append({"slot": int(p.slot), "name": clean_name(p.get("name")), "char": p.char, "rarity": p.rarity,
 				"ready": p.get("ready") == true, "connected": p.get("connected") == true, "kind": kind,
 				"id": p.get("id", "") if is_hex(p.get("id", ""), 16) else "",
-				"team": int(p.get("team", 0)), "difficulty": p.get("difficulty", "normal"), "gear": p.get("gear", {}).duplicate()})
+				"team": int(p.get("team", 0)), "difficulty": p.get("difficulty", "normal"), "gear": p.get("gear", {}).duplicate(),
+				"voice": p.get("voice") == true})
+		if p.has("custom"):
+			players[-1]["custom"] = _whole_numbers(p.custom)
 	var out := {"code": "", "host_slot": 0, "settings": clean_settings(st, {}, PackedStringArray()), "players": players, "lounge": d.get("lounge") == true}
 	if d.has("you"):
 		if not is_int(d.you, 0, players.size() - 1) or players[int(d.you)].kind != "human":
@@ -393,6 +486,43 @@ static func decode_relay(bytes: PackedByteArray, reliable: bool) -> Dictionary:
 
 
 # ---- Unreliable packets ----
+
+## Who a team message is for: every person in the room with their team and whether they are connected. The same
+## text on every machine that knows the same roster, and a different one as soon as anybody's team, presence or
+## seat changes. Slots and CPUs do not matter. Sent along with team traffic, so that a message on its way during
+## a change is dropped instead of being delivered by the new teams.
+static func audience(players: Array) -> String:
+	var people := PackedStringArray()
+	for p: Dictionary in players:
+		if p.get("kind") != "cpu":
+			people.append("%s:%d:%d" % [p.get("id", ""), int(p.get("team", 0)), int(p.get("connected") == true)])
+	people.sort()
+	return ",".join(people).sha256_text().left(AUDIENCE_BYTES * 2)
+
+
+## `aud`: audience() for team voice, empty for the whole room.
+## `from` is the speaker's player id. Only the host fills it in, a guest is known by the connection.
+static func encode_voice(payload: PackedByteArray, seq: int, aud: String, from: String = "") -> PackedByteArray:
+	var b := PackedByteArray([PK_VOICE if from == "" else PK_VOICE_FROM, int(aud != ""), 0, 0])
+	b.encode_u16(2, seq & 0xFFFF)
+	b.append_array(from.hex_decode())
+	b.append_array(aud.hex_decode())
+	b.append_array(payload)
+	return b
+
+
+## {"seq","team","aud","id","bytes"} or {}. The id is empty in a guest's packet.
+static func decode_voice(b: PackedByteArray, from_host: bool) -> Dictionary:
+	var named := VOICE_FROM_HEADER if from_host else VOICE_HEADER
+	if b.size() <= named or b[0] != (PK_VOICE_FROM if from_host else PK_VOICE) or b[1] > 1:
+		return {}
+	var header := named + b[1] * AUDIENCE_BYTES
+	if b.size() <= header or b.size() > header + VOICE_MAX:
+		return {}
+	return {"seq": b.decode_u16(2), "team": b[1] == 1, "aud": b.slice(named, header).hex_encode(),
+		"id": b.slice(VOICE_HEADER, named).hex_encode(), "bytes": b.slice(header)}
+
+
 
 static func encode_input(match_id: int, slot: int, tick: int, advantage: int, ack: int, cs_tick: int, cs: int, first: int, inputs: PackedInt32Array) -> PackedByteArray:
 	var b := PackedByteArray()
@@ -464,6 +594,11 @@ static func decode_state(b: PackedByteArray, expected_ints: int) -> Dictionary:
 	return {"mid": b.decode_u16(1), "req": b.decode_u16(3), "tick": tick, "state": body.to_int64_array()}
 
 
+## A custom fighter has the body of one character and the ultimate of another.
+static func ultimate_of(loadout: Dictionary, fallback: String = "") -> String:
+	return str(loadout.get("ultimate_id", loadout.get("id", fallback)))
+
+
 ## Range check for a state sent by the host before it is loaded into the local simulation.
 static func state_ok(s: PackedInt64Array, reference: PackedInt64Array, loadouts: Array, arena: Dictionary = {}, rules: Dictionary = {}) -> bool:
 	if s.size() != reference.size():
@@ -523,10 +658,10 @@ static func state_ok(s: PackedInt64Array, reference: PackedInt64Array, loadouts:
 			return false
 		if not is_int(s[o + C.F.ULT_AUX], -MAX_POSITION, MAX_POSITION) or not is_int(s[o + C.F.ULT_AUX2], 0, 200) or not is_int(s[o + C.F.RATE_ACCUM], 0, 1000):
 			return false
-		var mark := s[o + C.F.MARK] # Kyle's slot plus one, zero when unmarked.
+		var mark := s[o + C.F.MARK] # slot plus one of the fighter with Kyle's ultimate, zero when unmarked.
 		if mark < 0 or mark > count or mark == i + 1 or (ended and mark != 0):
 			return false
-		if mark > 0 and mark <= loadouts.size() and loadouts[mark - 1].get("id", "kyle") != "kyle":
+		if mark > 0 and mark <= loadouts.size() and ultimate_of(loadouts[mark - 1], "kyle") != "kyle":
 			return false
 		# These values can reach the permanent profile through the results screen.
 		for stat: int in [C.F.KOS, C.F.FALLS, C.F.HITS, C.F.MAX_COMBO, C.F.COMBO_HITS]:
@@ -551,6 +686,8 @@ static func state_ok(s: PackedInt64Array, reference: PackedInt64Array, loadouts:
 			return false
 		if not is_int(s[o + C.F.ULT_X], -MAX_POSITION, MAX_POSITION) or not is_int(s[o + C.F.ULT_Y], -MAX_POSITION, MAX_POSITION):
 			return false
+		if not is_int(s[o + C.F.WIND_T], 0, C.TICK_RATE) or not is_int(s[o + C.F.AIM], -60, 60):
+			return false
 		if not is_int(s[o + C.F.SLOW_T], 0, 30 * C.TICK_RATE) or not is_int(s[o + C.F.GUARD_T], 0, 30 * C.TICK_RATE):
 			return false
 		if s[o + C.F.TEAM] != reference[o + C.F.TEAM] or s[o + C.F.LEDGE_N] < 0 or s[o + C.F.COMBO] < 0:
@@ -574,7 +711,7 @@ static func state_ok(s: PackedInt64Array, reference: PackedInt64Array, loadouts:
 			return false
 		if s[o + C.F.GRAB_OTHER] < -1 or s[o + C.F.GRAB_OTHER] >= count or absi(s[o + C.F.LEDGE_ID]) > 64 or absi(s[o + C.F.PLATFORM]) > 64:
 			return false
-	return true
+	return Arrows.valid(s, count)
 
 
 static func encode_ping(kind: int, stamp: int) -> PackedByteArray:

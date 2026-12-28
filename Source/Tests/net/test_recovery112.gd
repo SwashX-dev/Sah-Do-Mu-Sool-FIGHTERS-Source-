@@ -25,6 +25,7 @@ class Versioned extends "res://Networking/net.gd":
 class Wire extends RefCounted:
 	signal ctl(bytes: PackedByteArray)
 	signal inp(bytes: PackedByteArray)
+	signal voice(bytes: PackedByteArray)
 	var other: WeakRef
 	var queue: Array = []
 	var up := true
@@ -43,16 +44,19 @@ class Wire extends RefCounted:
 			hook.call()
 		if cut_at != "" and Proto.parse_ctl(b).get("t") == cut_at:
 			up = false
-		return _push(true, b)
+		return _push(ctl, b)
 
 	func send_input(b: PackedByteArray) -> bool:
-		return _push(false, b)
+		return _push(inp, b)
 
-	func _push(reliable: bool, b: PackedByteArray) -> bool:
+	func send_voice(b: PackedByteArray) -> bool:
+		return _push(voice, b)
+
+	func _push(channel: Signal, b: PackedByteArray) -> bool:
 		var to: Wire = other.get_ref() if other != null else null
 		if not is_open or not up or to == null:
 			return false
-		to.queue.append([reliable, b])
+		to.queue.append([channel.get_name(), b])
 		return true
 
 	func poll() -> void:
@@ -62,7 +66,7 @@ class Wire extends RefCounted:
 			if not is_open:
 				return
 			last_rx_ms = Time.get_ticks_msec()
-			(ctl if m[0] else inp).emit(m[1])
+			emit_signal(m[0], m[1])
 
 	func close() -> void:
 		is_open = false
@@ -128,6 +132,8 @@ func pair(host: Node, guest: Node) -> Array:
 	a.inp.connect(func(m: PackedByteArray) -> void: host._on_input_channel(a, m))
 	b.ctl.connect(func(m: PackedByteArray) -> void: guest._on_ctl_channel(b, m))
 	b.inp.connect(func(m: PackedByteArray) -> void: guest._on_input_channel(b, m))
+	a.voice.connect(func(m: PackedByteArray) -> void: host._on_voice_channel(a, m))
+	b.voice.connect(func(m: PackedByteArray) -> void: guest._on_voice_channel(b, m))
 	wires.append_array([a, b])
 	guest.set_meta("wire", b)
 	guest.set_meta("host_wire", a)
@@ -243,7 +249,7 @@ func close_all() -> void:
 		net.free()
 	nodes.clear()
 	for w: Wire in wires:
-		for sig: Signal in [w.ctl, w.inp]:
+		for sig: Signal in [w.ctl, w.inp, w.voice]:
 			for link: Dictionary in sig.get_connections():
 				sig.disconnect(link.callable)
 		w.hook = Callable()
@@ -270,9 +276,16 @@ func sizes() -> void:
 	for key: String in Proto.GEAR_KEYS:
 		gear[key] = "x".repeat(40)
 	var players := []
+	var custom := {"name": "\u4e00".repeat(16), "base": "b".repeat(32), "moveset": "m".repeat(32), "ultimate": "u".repeat(32),
+		"height_cm": 200, "width_pct": 112, "gear": gear, "stats": {}, "look": {}}
+	for i in 11:
+		custom.stats["attack_speed%d" % i] = 6
+	for i in 10:
+		custom.look["accessory%d" % i] = "v".repeat(16)
+	check(Proto.custom_shape_ok(custom), "a custom fighter with every field at its longest fits (%d bytes)" % JSON.stringify(custom).to_utf8_buffer().size())
 	for i in 6:
 		players.append({"slot": i, "id": "a".repeat(16), "name": "\u4e00".repeat(16), "char": "c".repeat(32), "rarity": "r".repeat(24),
-			"ready": false, "connected": false, "kind": "human", "team": 3, "difficulty": "nightmare", "gear": gear})
+			"ready": false, "connected": false, "kind": "human", "team": 3, "difficulty": "nightmare", "gear": gear, "voice": false, "custom": custom})
 	var settings := Proto.DEFAULT_SETTINGS.duplicate()
 	settings.arena = "a".repeat(32)
 	var lobby := {"code": "ABC234", "host_slot": 0, "settings": settings, "lounge": false, "players": players, "you": 5}

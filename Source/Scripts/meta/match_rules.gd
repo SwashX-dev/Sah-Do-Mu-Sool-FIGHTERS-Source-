@@ -2,21 +2,27 @@ extends RefCounted
 ## Shared setup rules. Only UI preferences are persisted; matches get fresh snapshots.
 
 const Proto := preload("res://Networking/protocol.gd")
-const DEFAULTS := Proto.DEFAULT_SETTINGS
+const Kit := preload("res://UI/Screens/select_kit.gd")
+const Custom := preload("res://Scripts/story/custom_fighter.gd")
+## Offline rules. Rooms start from Proto.DEFAULT_SETTINGS, where the host has to allow custom fighters.
+static var DEFAULTS: Dictionary = Proto.DEFAULT_SETTINGS.merged({"custom_fighters": true}, true)
 const MAX_PLAYERS := 6
 const LEVELS := ["easy", "normal", "hard", "expert", "nightmare"]
 const FORMATIONS := [["ffa", "Free-for-all"], ["ffa2", "1v1"], ["ffa3", "3-player FFA"],
 	["ffa4", "4-player FFA"], ["ffa5", "5-player FFA"], ["ffa6", "6-player FFA"],
 	["2v2", "2v2"], ["3v3", "3v3"], ["2v2v2", "2v2v2"]]
+## The default first. Excluding Master George is the normal state, so that is what "On" means.
+const GEORGE_MODES := [[1, "On - no Master George"], [2, "On - no Georges"], [0, "Off - all fighters"]]
+const CUSTOM_MODES := [[true, "Allowed"], [false, "Not allowed"]]
 const TEAMS := [[0, "Free-for-all"], [1, "Red team"], [2, "Blue team"], [3, "Gold team"]]
 
 
-static func normalize(settings: Dictionary) -> Dictionary:
-	return Proto.clean_settings(settings, DEFAULTS, Content.arena_ids())
+static func normalize(settings: Dictionary, online: bool = false) -> Dictionary:
+	return Proto.clean_settings(settings, Proto.DEFAULT_SETTINGS if online else DEFAULTS, Content.arena_ids())
 
 
-static func preset(id: String, settings: Dictionary = {}) -> Dictionary:
-	var out := normalize(settings)
+static func preset(id: String, settings: Dictionary = {}, online: bool = false) -> Dictionary:
+	var out := normalize(settings, online)
 	if id not in ["classic", "unarmed", "competitive", "chaos"]:
 		return out
 	out.merge({"weapons": true, "ultimates": true, "balanced": false, "bonuses": true, "friendly_fire": false}, true)
@@ -25,6 +31,7 @@ static func preset(id: String, settings: Dictionary = {}) -> Dictionary:
 	if id == "competitive":
 		out.balanced = true
 		out.bonuses = false
+		out.no_george = maxi(1, out.no_george)
 	return out
 
 
@@ -33,8 +40,12 @@ static func saved() -> Dictionary:
 	return normalize(rules if rules is Dictionary else {})
 
 
-static func remember(settings: Dictionary) -> bool:
-	var next := normalize(settings)
+## A room and the offline screens share one record. Custom fighters have different defaults there,
+## so a room never changes the offline choice.
+static func remember(settings: Dictionary, online: bool = false) -> bool:
+	var next := normalize(settings, online)
+	if online:
+		next.custom_fighters = saved().custom_fighters
 	if Save.profile.get("rules", {}) == next:
 		return true
 	var before := Save.profile.duplicate(true)
@@ -71,7 +82,44 @@ static func teams_for(id: String, count: int) -> Array[int]:
 	return out
 
 
-static func roster_error(players: Array) -> String:
+## "" when these rules allow the fighter, otherwise one sentence for the player. Rooms and the select
+## screens give the same answer: it looks at the body, never at a custom fighter's moveset or ultimate.
+static func fighter_error(player: Dictionary, rules: Dictionary) -> String:
+	var id := str(player.get("char", ""))
+	if id == "random" and player.get("kind", "human") == "cpu":
+		return "" # Rooms draw this one from the allowed fighters.
+	var build: Variant = player.get("custom", {})
+	var custom := {}
+	if not build is Dictionary or not build.is_empty():
+		custom = Custom.validated(build)
+		if custom.is_empty():
+			return "This custom fighter is not valid. Choose another fighter."
+	elif Content.character(id).is_empty():
+		return "Choose an available fighter."
+	return Kit.blocked(id, int(rules.get("no_george", 1)), bool(rules.get("custom_fighters", true)), custom)
+
+
+## Everything a match needs to know about one seat's fighter. `custom` only exists for a custom fighter.
+static func seat_fields(char_id: String, rarity: String, human: bool, custom: Dictionary = {}) -> Dictionary:
+	var build := Custom.validated(custom) if not custom.is_empty() else {}
+	if build.is_empty():
+		return Kit.player_fields(char_id, rarity, human)
+	return {"char": build.base, "rarity": "standard", "gear": build.gear.duplicate(true), "custom": build}
+
+
+## The equipped fighter, or the first owned one that these rules allow.
+static func allowed_loadout(rules: Dictionary) -> Dictionary:
+	var eq := Save.equipped()
+	var id := str(eq.get("char", "noel"))
+	if fighter_error({"char": id}, rules).is_empty():
+		return seat_fields(id, str(eq.get("rarity", "standard")), true)
+	var pool := Kit.choices(int(rules.get("no_george", 1)), false, true)
+	id = "noel" if pool.is_empty() else str(pool[0].key)
+	return seat_fields(id, Kit.preferred_rarity(id), true)
+
+
+## With rules, every fighter has to be allowed as well.
+static func roster_error(players: Array, rules: Dictionary = {}) -> String:
 	if players.size() < 2:
 		return "Add a CPU or invite another player."
 	if players.size() > MAX_PLAYERS:
@@ -81,14 +129,17 @@ static func roster_error(players: Array) -> String:
 		var p: Dictionary = players[i]
 		if not bool(p.get("connected", true)):
 			return "Waiting for a player to reconnect."
+		var problem := fighter_error(p, rules) if not rules.is_empty() else ""
+		if not problem.is_empty():
+			return "Slot %d: %s" % [i + 1, problem]
 		var team := int(p.get("team", 0))
 		sides["slot%d" % i if team == 0 else "team%d" % team] = true
 	return "Assign at least two opposing sides." if sides.size() < 2 else ""
 
 
-static func random_character(owned_only: bool = false) -> String:
-	var pool := Save.owned_characters() if owned_only else Content.character_ids()
-	return str(pool[randi() % pool.size()]) if not pool.is_empty() else "noel"
+static func random_character(owned_only: bool = false, rules: Dictionary = {}) -> String:
+	var pool := Kit.choices(int(rules.get("no_george", 1)), false, owned_only)
+	return str(pool[randi() % pool.size()].key) if not pool.is_empty() else "noel"
 
 
 static func resolve_arena(preference: String, seed_value: int) -> String:

@@ -40,6 +40,8 @@ var ultimate_fx: UltimateFx
 var hud_slot: CanvasLayer
 var hud: Node
 var online := false
+var _signatures := PackedInt32Array()
+var _ult_hits := PackedInt32Array()
 var local_slot := 0 ## the player on this machine, for the HUD and the result
 var paused := false
 ## Replaces device and AI input when set: func(tick: int, sim) -> PackedInt32Array. For tests and replays.
@@ -108,11 +110,6 @@ func _build() -> void:
 		push_error("Unknown arena '%s'" % arena_id)
 		return
 	var loadouts: Array[Dictionary] = content.call(&"loadouts_for", cfg)
-	if cfg.get("campaign", false) and not online:
-		for index in loadouts.size():
-			var seat: Dictionary = cfg.players[index]
-			if seat.has("story_build"):
-				loadouts[index] = load("res://Scripts/story/story_build.gd").compile_player(seat)
 	sim = Sim.new()
 	sim.setup(cfg, loadouts, arena)
 	if session == null:
@@ -137,6 +134,8 @@ func _build() -> void:
 	fx.dust_color = arena_view.dust
 	_world.add_child(fx)
 	var players: Array = cfg.get("players", [])
+	_signatures.resize(players.size())
+	_ult_hits.resize(players.size())
 	for i in players.size():
 		var pl: Dictionary = players[i]
 		var f := FighterView.new()
@@ -146,6 +145,8 @@ func _build() -> void:
 		# The compiled gear, so a rule that disables shop weapons also shows the signature weapon.
 		var worn: Variant = loadouts[i].get("gear", pl.get("gear", {})) if i < loadouts.size() else {}
 		f.set_gear(worn if worn is Dictionary else {})
+		if loadouts[i].has("custom") and f.has_method(&"set_custom"):
+			f.call(&"set_custom", loadouts[i].custom)
 		gear.append(f.gear)
 		f.set_player_color(_player_color(i))
 		f.enter_match(fx)
@@ -176,8 +177,8 @@ func _build() -> void:
 	_world.add_child(ultimate_fx)
 	ultimate_fx.setup(fighters, fx, cam, ol, q == "low", sim)
 	var shown: Array[Dictionary] = []
-	for worn in gear:
-		shown.append({"gear": worn})
+	for i in gear.size():
+		shown.append({"gear": gear[i], "id": loadouts[i].id, "ultimate_id": loadouts[i].get("ultimate_id", loadouts[i].id)})
 	ultimate_fx.set_loadouts(shown)
 	ultimate_fx.cue.connect(func(sound: StringName, at: Vector2, volume: float) -> void: _sfx(sound, at.x, volume))
 	overlay = Overlay.new()
@@ -200,7 +201,7 @@ func _build() -> void:
 	if _settings and _settings.has_signal(&"changed"):
 		_settings.connect(&"changed", _on_setting_changed)
 	if _audio:
-		_audio.call(&"play_arena_music", StringName(arena_id), StringName(str(arena.get("music", "dojo"))))
+		_audio.call(&"play_match_music", cfg, StringName(str(arena.get("music", "dojo"))))
 
 
 func _find_local_slot() -> int:
@@ -281,12 +282,20 @@ func _physics_process(_delta: float) -> void:
 		_finish("time" if _cur[C.H.R1] == 1 else "stocks", int(_cur[C.H.WINNER]))
 
 
+var menu_has_input := false
+
+
 func _gather_inputs() -> PackedInt32Array:
 	if input_override.is_valid():
 		return input_override.call(int(_cur[C.H.TICK]), sim)
 	var players: Array = cfg["players"]
 	var out := PackedInt32Array()
 	out.resize(players.size())
+	if online and menu_has_input:
+		# Keep the network clock running, but never turn a draft into attacks.
+		if _controls:
+			_controls.call(&"release_all")
+		return out
 	for i in players.size():
 		var kind := str(players[i].get("kind", "human"))
 		if str(cfg.get("mode", "")) == "training" and i > 0:
@@ -304,7 +313,7 @@ func _tick_fighters() -> void:
 	for i in fighters.size():
 		var b := C.H.SIZE + i * C.F.SIZE
 		fighters[i].tick(_cur, b, sim.move_def(i), sim.loadouts[i])
-		if fighters[i].char_id == "kaden" and _cur[b + C.F.ULT_AGE] >= 12 and _cur[b + C.F.ULT_AGE] < 34 and _prev[b + C.F.ULT_AGE] < 12:
+		if sim.loadouts[i].get("ultimate_id", sim.loadouts[i].id) == "kaden" and _cur[b + C.F.ULT_AGE] >= 12 and _cur[b + C.F.ULT_AGE] < 34 and _prev[b + C.F.ULT_AGE] < 12:
 			var launch := Vector2(float(_cur[b + C.F.X]), float(_cur[b + C.F.ULT_AUX])) / C.SUB
 			fx.sky_launch(launch)
 			cam.shake(0.23, Vector2.UP)
@@ -465,6 +474,11 @@ func _on_event(e: Array) -> void:
 	var i: int = e[1]
 	var at := Vector2(float(e[2]), float(e[3])) / C.SUB
 	var f: FighterView = fighters[i] if i >= 0 and i < fighters.size() else null
+	if f != null:
+		if type == C.Ev.SPECIAL:
+			_signatures[i] += 1
+		elif type == C.Ev.ULT_IMPACT and int(e[4]) >= 0:
+			_ult_hits[i] += 1
 	# The newer ultimates and a breaking weapon bring their own burst, shake and sound.
 	var cinematic := ultimate_fx.present_event(e, _cur)
 	# Play from confirmed match events so re-simulation never repeats a swing or cue.
@@ -472,12 +486,12 @@ func _on_event(e: Array) -> void:
 		var swing := type == C.Ev.SWING
 		if not swing or str(sim.loadouts[i].moves[int(e[4])].id).begins_with("weapon_"):
 			var kind := str(sim.loadouts[i].get("weapon", {}).get("kind", "staff"))
-			_sfx(&"swords" if kind in ["dual_swords", "sword"] else &"bamboo", at.x, 0.68 if swing else 0.9)
+			_sfx(&"swords" if kind in ["dual_swords", "sword", "steel_sword"] else &"bamboo", at.x, 0.68 if swing else 0.9)
 	elif type == C.Ev.WEAPON_SPAWN:
 		_sfx(&"ledge", at.x, 0.55)
 	elif type == C.Ev.DISCARD:
 		_sfx(&"whoosh_light", at.x, 0.45)
-	elif type == C.Ev.ULTIMATE and not cinematic and sim.loadouts[i].id != "logan":
+	elif type == C.Ev.ULTIMATE and not cinematic and sim.loadouts[i].get("ultimate_id", sim.loadouts[i].id) != "logan":
 		_sfx(&"burst", at.x)
 	elif type == C.Ev.MARK_USED:
 		_sfx(&"guard_break", at.x, 0.75)
@@ -491,15 +505,15 @@ func _on_event(e: Array) -> void:
 		C.Ev.ULTIMATE:
 			if cinematic:
 				arena_view.stir(0.62)
-			elif f.char_id != "logan":
+			elif f.ultimate_id != "logan":
 				arena_view.stir(0.62)
-				fx.ring_jump(at, UltimateFx.Callout.COLORS.get(f.char_id, Color.WHITE))
+				fx.ring_jump(at, UltimateFx.Callout.COLORS.get(f.ultimate_id, Color.WHITE))
 		C.Ev.ULT_IMPACT when cinematic:
 			_ultimate_wind(f, at, int(e[4]))
 		C.Ev.ULT_IMPACT:
-			var tint: Color = UltimateFx.Callout.COLORS.get(f.char_id, Color.WHITE)
+			var tint: Color = UltimateFx.Callout.COLORS.get(f.ultimate_id, Color.WHITE)
 			var victim := int(e[4])
-			if f.char_id == "kaden":
+			if f.ultimate_id == "kaden":
 				fx.ground_impact(at, 0.65, tint)
 				cam.shake(0.48, Vector2.DOWN)
 				arena_view.stir(1.4)
@@ -509,10 +523,10 @@ func _on_event(e: Array) -> void:
 						other.belt.add_gust(Vector2(signf(push.x) * 6800, -6400) * (1.0 - push.length() / 560.0))
 			elif victim >= 0 and victim < fighters.size():
 				var spot := _raw_pos(_cur, victim) - Vector2(0, fighters[victim].height * 0.55)
-				fx.finisher(spot, f.facing, f.char_id, tint)
-				if f.char_id == "isaiah":
+				fx.finisher(spot, f.facing, f.ultimate_id, tint)
+				if f.ultimate_id == "isaiah":
 					cam.shake(0.33, Vector2(f.facing, -0.18))
-			overlay.flash(tint.lightened(0.35), 0.09 if f.char_id == "noel" else 0.16)
+			overlay.flash(tint.lightened(0.35), 0.09 if f.ultimate_id == "noel" else 0.16)
 		C.Ev.WEAPON_BREAK:
 			f.belt.add_gust(Vector2(-f.facing * 1800.0, -900.0))
 			_rumble(i, 0.35, 0.5, 0.12)
@@ -613,7 +627,7 @@ func _on_event(e: Array) -> void:
 
 ## A football landing or a falling axe kick pushes belts and scenery around its landing point.
 func _ultimate_wind(f: FighterView, at: Vector2, victim: int) -> void:
-	var tint: Color = UltimateFx.Callout.COLORS.get(f.char_id, Color.WHITE)
+	var tint: Color = UltimateFx.Callout.COLORS.get(f.ultimate_id, Color.WHITE)
 	if victim >= 0:
 		overlay.flash(tint.lightened(0.35), 0.1)
 		return
@@ -643,7 +657,7 @@ func _on_hit(e: Array, i: int, f: FighterView, at: Vector2) -> void:
 	if att:
 		col = att.trail_color
 		if _cur[C.H.SIZE + a * C.F.SIZE + C.F.ULT_STAGE] >= 2:
-			col = UltimateFx.Callout.COLORS.get(att.char_id, col)
+			col = UltimateFx.Callout.COLORS.get(att.ultimate_id, col)
 			kind = "heavy"
 		var mv := sim.move_def(a)
 		var hits: Array = mv.get("hits", [])
@@ -706,6 +720,8 @@ func _on_ko(e: Array, i: int, f: FighterView, at: Vector2) -> void:
 		if o != f:
 			o.belt.add_gust((o.position - p).normalized() * 9000.0)
 	_sfx(&"ko", p.x)
+	if _audio and int(e[6]) == 1 and _sides_left() > 1:
+		_audio.call(&"play_final_stock")
 	_rumble(i, 1.0, 1.0, 0.45)
 	if last:
 		if _sides_left() <= 1:
@@ -778,6 +794,7 @@ func _make_result(reason: String, winner: int) -> Dictionary:
 			"max_combo": int(_cur[b + C.F.MAX_COMBO]), "stocks": int(_cur[b + C.F.STOCKS]),
 			"kind": pl.get("kind", "human"), "team": int(pl.get("team", 0)), "gear": gear[i].duplicate(true) if i < gear.size() else {},
 			"damage_taken": roundi(_cur[b + C.F.DMG_TAKEN] / 10.0), "damage_avoided": roundi(_cur[b + C.F.DMG_AVOIDED] / 10.0),
+			"signatures": _signatures[i], "ult_hits": _ult_hits[i], "custom": pl.get("custom", {}),
 			"combos": int(_cur[b + C.F.COMBOS]), "ult_uses": int(_cur[b + C.F.ULT_USES]), "pickups": int(_cur[b + C.F.PICKUPS])})
 	var team := int(players[winner].get("team", 0)) if winner >= 0 and winner < players.size() else 0
 	return {"mode": str(cfg.get("mode", "local")), "winner": winner, "winner_team": team, "local_slot": local_slot, "match_id": str(cfg.get("match_id", "")),
@@ -844,13 +861,16 @@ func reset_positions() -> void:
 		return
 	var s := sim.save_state()
 	var arena: Dictionary = sim.arena
+	# Arrow slots follow the fixed fighter records only in bow matches.
+	for k in range(C.H.SIZE + fighters.size() * C.F.SIZE, s.size()):
+		s[k] = 0
 	for i in fighters.size():
 		var b := C.H.SIZE + i * C.F.SIZE
 		for k: int in [C.F.VX, C.F.VY, C.F.KBX, C.F.KBY, C.F.HITLAG, C.F.HITSTUN, C.F.CHARGE, C.F.STATE_T, C.F.STATE_D, C.F.MOVE_T, C.F.COMBO_HITS, C.F.DAMAGE,
 				C.F.CD_N, C.F.CD_S, C.F.CD_U, C.F.CD_D, C.F.BUF_BTN, C.F.BUF_T, C.F.FLAGS, C.F.RECOVERY_USED, C.F.AIRDODGE_USED,
 				C.F.MARK, C.F.ULT_T, C.F.ULT_AGE, C.F.ULT_STAGE, C.F.ULT_AUX, C.F.ULT_AUX2, C.F.RATE_ACCUM, C.F.DRAW_T, C.F.DRAW_X, C.F.DRAW_Y,
 				C.F.INVULN, C.F.GRAB_T, C.F.GRAB_IMM, C.F.HIT_MASK, C.F.LAST_HIT_T, C.F.DROP_T, C.F.FASTFALL,
-				C.F.ULT_X, C.F.ULT_Y, C.F.ULT_MASK, C.F.SLOW_T, C.F.GUARD_T, C.F.WEAPON_DROP_DUR, C.F.WEAPON_DROP_MAX]:
+				C.F.ULT_X, C.F.ULT_Y, C.F.ULT_MASK, C.F.SLOW_T, C.F.GUARD_T, C.F.WIND_T, C.F.AIM, C.F.WEAPON_DROP_DUR, C.F.WEAPON_DROP_MAX]:
 			s[b + k] = 0
 		s[b + C.F.ULT_METER] = C.ULT_MAX if i == 0 and _refill_enabled() else 0
 		s[b + C.F.LAST_HIT_BY] = -1

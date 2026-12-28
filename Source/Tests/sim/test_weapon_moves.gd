@@ -4,7 +4,13 @@ extends "res://Tests/sim/sim_test.gd"
 
 const FIGHTERS := ["noel", "kyle", "kaden", "gavin", "isaiah", "logan"]
 const NEW_FIGHTERS := ["nolan", "mason", "owen", "jonathan"]
-const SHOP_WEAPONS := ["wood_staff", "batons", "reinforced", "practice_sword"]
+const INSTRUCTORS := ["jovanni", "natalie", "annemarie", "younggeorge", "mastergeorge"]
+const SHOP_WEAPONS := ["wood_staff", "batons", "reinforced", "practice_sword", "bamboo_staff", "extended_bamboo", "training_staff",
+	"dual_swords", "steel_sword", "spear", "fans", "training_cane", "cane", "short_bow", "longbow"]
+const BLADES := ["sword", "dual_swords", "steel_sword"]
+## Signature life in ticks, specialty included. Kyle has the shortest, Kaden the longest.
+const DURATIONS := {"kyle": 2700, "kaden": 3780, "gavin": 3465, "isaiah": 3300, "logan": 3465, "noel": 3465, "nolan": 3465, "mason": 3465,
+	"owen": 3465, "jonathan": 3150, "jovanni": 3402, "natalie": 3339, "annemarie": 3150, "younggeorge": 3528, "mastergeorge": 3465}
 const INPUTS := {
 	"light_side": C.IN_LIGHT | C.IN_RIGHT, "light_up": C.IN_LIGHT | C.IN_UP, "light_down": C.IN_LIGHT | C.IN_DOWN,
 	"heavy_side": C.IN_HEAVY, "heavy_up": C.IN_HEAVY | C.IN_UP, "heavy_down": C.IN_HEAVY | C.IN_DOWN,
@@ -12,27 +18,47 @@ const INPUTS := {
 	"air_u": C.IN_LIGHT | C.IN_UP, "air_d": C.IN_LIGHT | C.IN_DOWN}
 
 
+## Everything runs by default. "--part 1/4" runs one slice of the fighter and
+## weapon matrix, "--part 0/4" the checks outside it, so slices can run apart.
+## "--weapons spear,fans" limits the matrix to some weapons.
 func run() -> void:
+	var part := -1
+	var parts := 1
+	var args := OS.get_cmdline_user_args()
+	if args.has("--part"):
+		var spec := args[args.find("--part") + 1].split("/")
+		part = int(spec[0])
+		parts = int(spec[1])
+	var columns: Array = SHOP_WEAPONS
+	if args.has("--weapons"):
+		columns = Array(args[args.find("--weapons") + 1].split(","))
+		check(columns.all(func(w: String) -> bool: return SHOP_WEAPONS.has(w)), "known weapons %s" % [columns])
+	if part <= 0:
+		signatures()
+	if part != 0:
+		var pair := 0
+		for id: String in FIGHTERS + NEW_FIGHTERS + INSTRUCTORS:
+			for weapon: String in columns:
+				pair += 1
+				if part > 0 and pair % parts != part % parts:
+					continue
+				compiled(id, {"weapon": weapon})
+				combos(id, {"weapon": weapon})
+				directional_attacks(id, {"weapon": weapon})
+
+
+func signatures() -> void:
 	var length := {}
-	for id: String in FIGHTERS:
+	for id: String in FIGHTERS + NEW_FIGHTERS + INSTRUCTORS:
 		compiled(id)
 		length[id] = combos(id)
 		directional_attacks(id)
-	for id: String in FIGHTERS:
+	for id: String in length:
 		if id != "kyle":
-			check(length.kyle < length[id], "Kyle's staff combo finishes faster than %s's" % id)
+			check(length.kyle < length[id], "Kyle's staff combo finishes faster than %s's (%d vs %d)" % [id, length.kyle, length[id]])
 	reach_and_power()
 	close_crosscut()
 	styles()
-	for id: String in NEW_FIGHTERS:
-		compiled(id)
-		check(combos(id) > length.kyle, "Kyle's signature combo remains faster than %s's" % id)
-		directional_attacks(id)
-	for id: String in FIGHTERS + NEW_FIGHTERS:
-		for weapon: String in SHOP_WEAPONS:
-			compiled(id, {"weapon": weapon})
-			combos(id, {"weapon": weapon})
-			directional_attacks(id, {"weapon": weapon})
 	short_target_contacts()
 	duration_and_buff()
 	skipping_thrust()
@@ -73,7 +99,7 @@ func duel(id: String, gap: int, rarity: String = "standard", gear: Dictionary = 
 func compiled(id: String, gear: Dictionary = {}) -> void:
 	var bad := PackedStringArray()
 	var catalog: Dictionary = content.read_json("res://Animations/catalog.json")
-	for rarity: String in content.rarity_ids():
+	for rarity: String in content.rarities_for(id):
 		var l: Dictionary = content.loadout(id, rarity, false, gear)
 		var idx: Dictionary = l.move_index
 		for n in Loadout.MOVE_IDS.size():
@@ -85,9 +111,10 @@ func compiled(id: String, gear: Dictionary = {}) -> void:
 			if not idx.has(key):
 				continue
 			var m: Dictionary = l.moves[idx[key]]
-			if m.id != key or m.hits.is_empty() or m.hits == l.moves[n].hits or m.extra.get("weapon_action", "") == "":
+			var shot: Dictionary = m.extra.get("projectile", {})
+			if m.id != key or (m.hits.is_empty() and shot.is_empty()) or m.hits == l.moves[n].hits or m.extra.get("weapon_action", "") == "":
 				bad.append("%s %s missing attack" % [rarity, base])
-			if m.trail != ("sword" if l.weapon.kind in ["sword", "dual_swords"] else "staff"):
+			if m.trail != ("sword" if l.weapon.kind in BLADES else "staff") or m.extra.weapon_kind != l.weapon.kind:
 				bad.append("%s trail" % key)
 			for k: Array in m.keys:
 				if k[0] >= m.total or k[1] < 0 or k[1] >= catalog[m.anim].frames:
@@ -102,8 +129,15 @@ func compiled(id: String, gear: Dictionary = {}) -> void:
 							frame = k[1]
 					if frame != 1:
 						bad.append("%s %s contact %d" % [rarity, base, t])
+			if not shot.is_empty():
+				var drawn: Dictionary = m.extra.bow
+				if drawn.draw >= drawn.full or drawn.full >= drawn.release or drawn.release != shot.at or shot.at >= m.iasa or shot.life < 1:
+					bad.append("%s %s bow timing" % [rarity, base])
+				for k: Array in m.keys:
+					if m.hits.is_empty() and k[1] == 1 and k[0] != shot.at:
+						bad.append("%s %s release pose" % [rarity, base])
 			if base.begins_with("heavy_"):
-				if m.charge.at >= m.hits[0].from:
+				if m.charge.at >= (shot.at if m.hits.is_empty() else m.hits[0].from):
 					bad.append("%s late charge" % key)
 				for impulse: Dictionary in m.motion:
 					if impulse.at <= m.charge.at:
@@ -118,7 +152,7 @@ func compiled(id: String, gear: Dictionary = {}) -> void:
 func combos(id: String, gear: Dictionary = {}) -> int:
 	var length := 0
 	var bad := PackedStringArray()
-	for rarity: String in ["shattered", "cursed", "standard", "mythical", "transcendent"]:
+	for rarity: String in (["standard"] if id == "mastergeorge" else ["shattered", "cursed", "standard", "mythical", "transcendent"]):
 		for edge: bool in [false, true]:
 			var sim := duel(id, 75, rarity, gear)
 			var l: Dictionary = sim.loadouts[0]
@@ -163,27 +197,26 @@ func directional_attacks(id: String, gear: Dictionary = {}) -> void:
 
 
 func short_target_contacts() -> void:
-	for id: String in NEW_FIGHTERS:
+	for id: String in NEW_FIGHTERS + INSTRUCTORS:
 		var bad := []
 		for weapon: String in [""] + SHOP_WEAPONS:
 			for attack: String in ["light1", "light_side", "heavy_side"]:
 				var sim := duel(id, 65, "standard", {"weapon": weapon}, "mason")
 				sim._start_move(0, C.H.SIZE, sim.loadouts[0].move_index["weapon_" + attack])
-				go(sim, 0, 0, 40)
+				go(sim, 0, 0, 50)
 				if g(sim, 1, C.F.DAMAGE) <= 0:
 					bad.append("%s %s" % [weapon, attack])
 		check(bad.is_empty(), "%s signature and shop strikes connect with the shortest fighter %s" % [id, bad])
 
 
 func duration_and_buff() -> void:
-	var expected := {"kyle": 2700, "kaden": 3600}
-	for id: String in FIGHTERS + NEW_FIGHTERS:
-		for rarity: String in content.rarity_ids():
+	for id: String in DURATIONS:
+		for rarity: String in content.rarities_for(id):
 			var l: Dictionary = content.loadout(id, rarity, false)
-			check(l.duration == expected.get(id, 3300), "%s %s signature duration is fixed" % [id, rarity])
+			check(l.duration == DURATIONS[id], "%s %s signature duration is fixed (%d)" % [id, rarity, l.duration])
 	for weapon: String in SHOP_WEAPONS:
 		var l: Dictionary = content.loadout("noel", "standard", false, {"weapon": weapon})
-		check(l.duration > 2700 and l.duration < 3600, "%s duration stays between signature extremes" % weapon)
+		check(l.duration > DURATIONS.kyle and l.duration < DURATIONS.kaden, "%s duration stays between signature extremes" % weapon)
 		var sim := duel("noel", 500, "standard", {"weapon": weapon})
 		go(sim, 0)
 		check(g(sim, 0, C.F.DURABILITY_MAX) == l.duration and g(sim, 0, C.F.DURABILITY) == l.duration - 1,

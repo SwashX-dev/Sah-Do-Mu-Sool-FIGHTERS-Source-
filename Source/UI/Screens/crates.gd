@@ -7,6 +7,8 @@ const CrateArt = preload("res://UI/Screens/crates_art.gd")
 const Rarity = preload("res://UI/widgets/rarity.gd")
 const Stars = preload("res://UI/widgets/stars.gd")
 const Portrait = preload("res://UI/Screens/select_portrait.gd")
+## The room goes dark before these are shown.
+const SUSPENSE: Array[String] = ["mythical", "divine", "celestial", "ethereal", "transcendent", "grandmaster"]
 enum Phase { IDLE, CONFIRM, OPENING, SPIN, SUSPENSE, REVEAL }
 var phase: Phase = Phase.IDLE
 var _crate_id := "standard"
@@ -22,6 +24,7 @@ var _opened: Dictionary = {}
 var _title: Label
 var _description: Label
 var _guarantee: Label
+var _exclusive: Label
 var _pity: Label
 var _note: Label
 var _effects: Label
@@ -143,6 +146,9 @@ func _build_selection() -> void:
 	middle.add_child(_description)
 	_guarantee = _wrapped("", &"label", T.GOLD)
 	middle.add_child(_guarantee)
+	_exclusive = _wrapped("", &"small", T.PAPER)
+	_exclusive.focus_mode = Control.FOCUS_ALL
+	middle.add_child(_exclusive)
 	_pity = _wrapped("", &"small")
 	_pity.focus_mode = Control.FOCUS_ALL
 	middle.add_child(_pity)
@@ -173,7 +179,7 @@ func _build_selection() -> void:
 		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		button.add_theme_font_size_override(&"font_size", T.scaled(27))
 	right.add_child(tabs)
-	right.add_child(_wrapped("Fractions are exact. Percentages are rounded to 6 decimals. Fighter and rarity draws are independent; multiply their fractions for any exact pair.", &"small"))
+	right.add_child(_wrapped("Fractions are exact. Percentages are rounded to 6 decimals. All fighters share the same rarity odds, except Master George, who only exists as Grandmaster. Both lists show his one chance.", &"small"))
 	_odds_box = T.vbox(8)
 	right.add_child(_odds_box)
 
@@ -203,6 +209,9 @@ func _select_crate(id: String) -> void:
 func _populate_targets(picker: OptionButton, rows: Array, axis: String) -> void:
 	picker.clear()
 	for row: Dictionary in rows:
+		# No token can aim at Master George or his rarity.
+		if row.get("exclusive", false) == true:
+			continue
 		var id := str(row["id"])
 		picker.add_item(Kit.char_name(id) if axis == "character" else Rarity.label(id))
 		picker.set_item_metadata(picker.item_count - 1, id)
@@ -266,6 +275,10 @@ func _refresh() -> void:
 	_title.text = str(view["crate"]["name"]).to_upper()
 	_description.text = str(view["crate"]["description"])
 	_guarantee.text = "Guaranteed %s or better" % Rarity.label(str(view["minimum"]))
+	var special: Dictionary = view["exclusive"]
+	_exclusive.text = "Master George is not in this crate."
+	if not special.is_empty():
+		_exclusive.text = "%s (%s): %s%%, or %s, per opening. Tokens and guarantees never change this chance." % [Kit.char_name(special["character"]), Rarity.label(special["rarity"]), String.num(float(special["chance"]), 6), special["fraction"]]
 	var pity: Dictionary = view["pity"]
 	_pity.text = "Rare pity: %d / %d   |   Epic pity: %d / %d\nAt the limit, the next eligible crate guarantees that tier or better.%s" % [pity["rare"], pity["rare_limit"], pity["epic"], pity["epic_limit"], "\nFirst crate: Standard or better." if bool(view["first"]) else ""]
 	var short := maxi(0, int(view["price"]) - int(view["balance"]))
@@ -296,6 +309,8 @@ func _draw_probability_rows() -> void:
 		var name_text := Kit.char_name(id) if _show_characters else Rarity.label(id)
 		if _show_characters and bool(row.get("swat", false)):
 			name_text += " [SWAT]"
+		if row.get("exclusive", false) == true:
+			name_text += " [Grandmaster only]" if _show_characters else " [Master George only]"
 		var text := "%s   %.6f%%   (%s)" % [name_text, float(row["chance"]), row["fraction"]]
 		if not _show_characters:
 			text += "   /   %s coins" % Kit.comma(int(row["refund"]))
@@ -479,7 +494,7 @@ func _on_stopped() -> void:
 		return
 	var rar := str(_result["rarity"])
 	var calm := Kit.reduced_motion()
-	if rar in ["mythical", "celestial", "transcendent"] and not calm:
+	if rar in SUSPENSE and not calm:
 		# The room goes dark and holds its breath before the reveal.
 		phase = Phase.SUSPENSE
 		var tw := create_tween()
@@ -494,7 +509,7 @@ func _on_stopped() -> void:
 
 func _show_reveal(rar: String, calm: bool) -> void:
 	phase = Phase.REVEAL
-	_shake = 1.0 if rar in ["mythical", "celestial", "transcendent"] and not calm else 0.0
+	_shake = 1.0 if rar in SUSPENSE and not calm else 0.0
 	Kit.ui_sound(Rarity.reveal_sound(rar))
 	_economy().call("finish_crate")
 	var id := str(_result["char"])
@@ -510,6 +525,8 @@ func _show_reveal(rar: String, calm: bool) -> void:
 	_status.text = "Duplicate. %s coins returned." % Kit.comma(int(_result.get("refund", 0))) if dup else "New in your collection"
 	_status.add_theme_color_override(&"font_color", T.GOLD if dup else T.PAPER)
 	_compare.text = "Compared with Standard" if rar != "standard" else "Standard ratings"
+	if rar == "grandmaster":
+		_compare.text = "His only form. Ordinary rarities do not apply."
 	if c.get("rank", "") != "":
 		_compare.text = "%s   ·   %s" % [c["rank"], _compare.text]
 	_stars.reduced_motion = calm

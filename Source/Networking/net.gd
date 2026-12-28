@@ -22,6 +22,14 @@ signal rematch_changed(votes: Array) ## one entry per slot: true, false or null 
 signal returned_to_lobby()
 signal lounge_message(sender: int, message: Dictionary)
 signal match_aborted(reason: String)
+## This player's own choice (or a CPU the host picked) was refused or replaced. kind: no_george, no_custom, bad_custom.
+signal loadout_rejected(kind: String, message: String)
+## One line from somebody in the room, this player included. player_id stays the same for the whole visit, slots can move.
+signal room_text(sender: int, player_id: String, text: String, team_only: bool)
+## The own team line shown last reached nobody, because the teams or connections changed while it was on its way.
+signal room_text_refused(reason: String)
+## One opaque voice frame. seq counts 0..65535 and wraps. Frames can be missing, doubled or out of order.
+signal voice_packet(sender: int, player_id: String, seq: int, payload: PackedByteArray, team_only: bool)
 signal result_checked(agreed: bool, detail: Dictionary) ## both results compared after a match
 
 const Proto := preload("res://Networking/protocol.gd")
@@ -48,6 +56,15 @@ const LINGER_MS := 3000
 const PING_EVERY_MS := 400
 const MAX_CTL_PER_SECOND := 120
 const MAX_BAD_MESSAGES := 20
+## [per second, at once]. Senders keep to the first of each pair of limits, receivers allow for bunched arrivals.
+const TEXT_RATE := [1.0, 5.0]
+const TEXT_RATE_IN := [1.5, 8.0]
+const VOICE_RATE := [60.0, 30.0]
+const VOICE_BYTES := [24000.0, 12000.0]
+const VOICE_RATE_IN := [75.0, 60.0]
+const VOICE_BYTES_IN := [30000.0, 24000.0]
+## Far above the 130 packets a match needs, even when a stalled line delivers seconds of them together.
+const UNRELIABLE_RATE_IN := [1500.0, 3000.0]
 
 const TEXT := {
 	"network": "Could not reach the matchmaking network. Check your internet connection.",
@@ -59,6 +76,11 @@ const TEXT := {
 	"content": "Game files do not match the host's. Both players need the same, unmodified version.",
 	"connect_failed": "Found the room but could not connect directly. One of the networks blocks peer-to-peer traffic.",
 	"closed": "The host closed the room.",
+}
+const REJECTED := {
+	"no_george": ["", "Master George is not allowed in this room.", "Master George and Young George are not allowed in this room."],
+	"no_custom": "Custom fighters are not allowed in this room.",
+	"bad_custom": "This custom fighter is not complete. Open it in the creator and save it again.",
 }
 
 var state: int = S.OFFLINE
@@ -126,6 +148,9 @@ var _results: Dictionary = {}
 var _multi := false
 var _polling := false
 var _gear_catalog: Dictionary = {}
+var _budgets: Dictionary = {} # "kind:player id" -> [left, at ms]
+var _voice_on := false # the player's choice, kept from room to room
+var _voice_seq := 0
 
 
 func _ready() -> void:
@@ -212,16 +237,26 @@ func leave_room() -> void:
 	_set_state(S.OFFLINE)
 
 
-func set_loadout(char_id: String, rarity_id: String) -> void:
-	if state in [S.IN_MATCH, S.RESULTS] or not Proto.is_id(char_id, 32) or not Proto.is_id(rarity_id, 24):
+## With `custom` (CustomFighter.active()) the other two are ignored. What the room does not allow is refused
+## with loadout_rejected and the previous choice stays.
+func set_loadout(char_id: String, rarity_id: String, custom: Dictionary = {}) -> void:
+	if state in [S.IN_MATCH, S.RESULTS]:
 		return
-	_me.char = char_id
-	_me.rarity = rarity_id
-	_me["gear"] = _local_gear(char_id)
-	_check_ids(_me)
+	if custom.is_empty() and (not Proto.is_id(char_id, 32) or not Proto.is_id(rarity_id, 24)):
+		return
+	var next := {"name": _me.name, "char": char_id, "rarity": rarity_id, "gear": {}}
+	if custom.is_empty():
+		next.gear = _local_gear(char_id)
+	else:
+		next["custom"] = custom
+	var why := _check_ids(next) if lobby.is_empty() else _check_rules(next, _seat_rules())
+	if why != "":
+		loadout_rejected.emit(why, _rejection(why, _seat_rules()))
+		return
+	_me = next
 	if lobby.is_empty():
 		return
-	_apply_loadout(local_slot(), _me.name, _me.char, _me.rarity, _me.gear)
+	_apply_loadout(local_slot(), _me)
 	if _host:
 		_invalidate_start()
 		_sync_lobby()
@@ -252,6 +287,10 @@ func set_match_settings(settings: Dictionary) -> void:
 		return
 	_settings = next
 	lobby.settings = next.duplicate()
+	# A stricter rule can exclude somebody who is already seated. Guests answer the new lobby with a choice of their own.
+	for p: Dictionary in lobby.players:
+		_check_rules(p, _seat_rules())
+	_obey_rules()
 	_roster_changed()
 
 
@@ -334,6 +373,8 @@ func _load_identity(opts: Dictionary) -> void:
 	if not Proto.is_id(_me.rarity, 24):
 		_me.rarity = "standard"
 	_me["gear"] = _local_gear(_me.char)
+	if opts.get("custom") is Dictionary and not opts.custom.is_empty():
+		_me["custom"] = opts.custom
 	_check_ids(_me)
 
 
@@ -390,8 +431,10 @@ func _open_room() -> void:
 	_token = ""
 	lobby = {"code": _room.code, "host_slot": 0, "settings": _settings.duplicate(), "lounge": _lounge,
 		"players": [_new_player(0, _me)]}
+	lobby.players[0].voice = _voice_on
 	_mark("room_ms")
 	_set_state(S.WAITING)
+	_obey_rules()
 	room_created.emit(_room.code)
 	lobby_changed.emit(lobby)
 
@@ -575,6 +618,7 @@ func _make_link(as_host: bool, attempt: Dictionary = {}) -> bool:
 	link.closed.connect(func(_reason: String) -> void: _on_link_closed(link))
 	link.input_packet.connect(func(b: PackedByteArray) -> void: _on_input_channel(link, b))
 	link.ctl_packet.connect(func(b: PackedByteArray) -> void: _on_ctl_channel(link, b))
+	link.voice_packet.connect(func(b: PackedByteArray) -> void: _on_voice_channel(link, b))
 	if not link.open(NetConfig.ice_servers(config, _sig.turn if _sig != null else []), config.force_relay, as_host):
 		push_warning("Net: WebRTC is not available on this system.")
 		link.close()
@@ -992,6 +1036,8 @@ func _on_input_channel(link: RefCounted, b: PackedByteArray) -> void:
 	var sender := _slot_for(link) if _host else 0
 	if b.is_empty() or (_host and sender < 1) or (not _host and link != _link):
 		return
+	if not _spend("unreliable", _player_id(sender), 1.0, UNRELIABLE_RATE_IN):
+		return
 	match b[0]:
 		Proto.PK_PING:
 			if b.size() == 5:
@@ -1095,7 +1141,7 @@ func _on_hello(m: Dictionary, link: RefCounted = null) -> void:
 		return
 	var slot: int = lobby.players.size()
 	var player := _new_player(slot, m)
-	_check_ids(player)
+	_check_rules(player, _seat_rules()) # the guest sees the rules in the welcome and picks somebody else
 	lobby.players.append(player)
 	_peers[slot] = {"slot": slot, "link": link, "token": Box.random_hex(16), "cid": a.cid, "pub": a.pub, "nj": a.get("nj", ""),
 		"at": Time.get_ticks_msec(), "interrupted": false, "lost": 0, "ping": -1.0, "jitter": 0.0,
@@ -1128,6 +1174,10 @@ func _on_welcome(m: Dictionary) -> void:
 	else:
 		_set_state(S.LOBBY)
 		peer_joined.emit((lobby.players[0] as Dictionary).duplicate(true))
+	if lobby.players[_slot].voice != _voice_on:
+		_send({"t": "voice", "on": _voice_on})
+		lobby.players[_slot].voice = _voice_on
+	_obey_rules()
 	lobby_changed.emit(lobby)
 
 
@@ -1157,11 +1207,12 @@ func _on_message(m: Dictionary, sender: int = 0) -> void:
 		"lobby":
 			if not _host and m.lobby.players.size() >= 2 and int(m.lobby.get("you", _slot)) < m.lobby.players.size():
 				_take_lobby(m.lobby)
+				_obey_rules()
 				lobby_changed.emit(lobby)
 		"loadout":
 			if _host and _can_edit() and _peers.has(sender):
 				_invalidate_start()
-				_apply_loadout(sender, m.name, m.char, m.rarity, m.gear)
+				_apply_loadout(sender, m)
 				_sync_lobby()
 		"ready":
 			if _host and _can_edit() and not _lounge and _peers.has(sender):
@@ -1233,6 +1284,23 @@ func _on_message(m: Dictionary, sender: int = 0) -> void:
 			if _session != null and _session.match_id == m.mid and state in [S.IN_MATCH, S.RESULTS]:
 				if not _host or (_multi and m.why == "desync"):
 					_abort_match(m.why)
+		"say":
+			if _host and _peers.has(sender) and _spend("text", _player_id(sender), 1.0, TEXT_RATE_IN):
+				if not _pass_text(sender, Proto.clean_text(m.text), m.aud) and m.team:
+					_send_to(sender, {"t": "unsaid", "why": "changed"})
+		"said":
+			if not _host:
+				var from := _slot_of_player(m.id)
+				var line := Proto.clean_text(m.text)
+				if from != local_slot() and line != "" and _may_hear(from, local_slot(), m.aud) and _spend("text", m.id, 1.0, TEXT_RATE_IN):
+					room_text.emit(from, m.id, line, m.team)
+		"unsaid":
+			if not _host:
+				room_text_refused.emit(m.why)
+		"voice":
+			if _host and _peers.has(sender) and lobby.players[sender].voice != m.on:
+				lobby.players[sender].voice = m.on
+				_sync_lobby()
 		"lounge":
 			if _lounge:
 				lounge_message.emit(sender if _host else 0, m.message.duplicate(true))
@@ -1252,28 +1320,109 @@ func _take_lobby(l: Dictionary) -> void:
 	_lounge = l.get("lounge", false)
 
 
-func _apply_loadout(slot: int, who: Variant, char_id: String, rarity_id: String, gear: Dictionary = {}) -> void:
+func _apply_loadout(slot: int, wanted: Dictionary) -> void:
 	if slot < 0 or slot >= lobby.players.size():
 		return
 	var p: Dictionary = lobby.players[slot]
-	var before := [p.char, p.rarity, p.get("gear", {}).duplicate()]
-	p.name = Proto.clean_name(who)
-	p.char = char_id
-	p.rarity = rarity_id
-	p.gear = gear.duplicate()
-	_check_ids(p)
-	if before != [p.char, p.rarity, p.gear]:
-		p.ready = false
+	p.name = Proto.clean_name(wanted.name)
+	var next := {"kind": p.get("kind", "human")}
+	_copy_loadout(wanted, next)
+	# Refused: the seat keeps what it has. The sender finds out from the rules in the next lobby.
+	if _check_rules(next, _seat_rules()) != "" or _same_loadout(next, p):
+		return
+	_copy_loadout(next, p)
+	p.ready = false
 
 
-func _check_ids(p: Dictionary) -> void:
+static func _copy_loadout(from: Dictionary, to: Dictionary) -> void:
+	to["char"] = from.char
+	to["rarity"] = from.rarity
+	to["gear"] = from.get("gear", {}).duplicate()
+	if from.has("custom"):
+		to["custom"] = from.custom.duplicate(true)
+	else:
+		to.erase("custom")
+
+
+static func _same_loadout(a: Dictionary, b: Dictionary) -> bool:
+	return a.char == b.char and a.rarity == b.rarity and a.get("gear", {}) == b.get("gear", {}) and a.get("custom", {}) == b.get("custom", {})
+
+
+## Replaces everything unknown. "bad_custom" when a custom fighter was sent that breaks the budget or names
+## something that does not exist. Numbers in it never count unless the creator could have produced them.
+func _check_ids(p: Dictionary) -> String:
+	var why := ""
+	if p.has("custom"):
+		var build: Dictionary = {}
+		if p.custom is Dictionary and p.get("kind", "human") != "cpu":
+			build = load("res://Scripts/story/custom_fighter.gd").validated(p.custom)
+		p.erase("custom")
+		if not build.is_empty():
+			p["custom"] = build
+			p.char = build.base
+			p.rarity = "standard"
+			p["gear"] = build.gear.duplicate()
+			return ""
+		why = "bad_custom"
 	var chars := _content_ids("character_ids")
 	var rarities := _content_ids("rarity_ids")
 	if not chars.is_empty() and not chars.has(p.char) and not (p.char == "random" and p.get("kind") == "cpu"):
-		p.char = chars[0]
-	if not rarities.is_empty() and not rarities.has(p.rarity):
+		p.char = "noel" if chars.has("noel") else chars[0]
+	if p.char == Proto.GEORGES[0]:
+		p.rarity = Proto.GRANDMASTER
+	elif not rarities.is_empty() and not rarities.has(p.rarity):
 		p.rarity = "standard" if rarities.has("standard") else rarities[0]
 	p["gear"] = _clean_gear(p.get("gear", {}), p.char)
+	return why
+
+
+## A fighter the rules exclude is replaced as well. Returns why, or "" when the choice stands.
+func _check_rules(p: Dictionary, rules: Dictionary) -> String:
+	var why := _check_ids(p)
+	if p.has("custom") and not rules.custom_fighters:
+		why = "no_custom"
+	elif not Proto.character_allowed(p.char, rules.no_george):
+		why = "no_george"
+	if why != "":
+		p.erase("custom")
+		p.merge({"char": "random" if p.get("kind") == "cpu" else "noel", "rarity": "standard", "gear": {}}, true)
+	return why
+
+
+## Nobody fights in the lounge, so everybody may sit there.
+func _seat_rules(settings: Dictionary = {}) -> Dictionary:
+	if _lounge:
+		return {"no_george": 0, "custom_fighters": true}
+	var from: Dictionary = settings if not settings.is_empty() else lobby.get("settings", DEFAULT_SETTINGS)
+	return {"no_george": int(from.get("no_george", DEFAULT_SETTINGS.no_george)), "custom_fighters": from.get("custom_fighters") == true}
+
+
+static func _rejection(why: String, rules: Dictionary) -> String:
+	return REJECTED.no_george[clampi(rules.no_george, 1, 2)] if why == "no_george" else REJECTED[why]
+
+
+## The host has the last word on the rules, so a choice made before they were known may have to go.
+func _obey_rules() -> void:
+	if lobby.is_empty() or state not in [S.LOBBY, S.WAITING]:
+		return
+	var rules := _seat_rules()
+	var why := _check_rules(_me.duplicate(true), rules)
+	if why == "":
+		return
+	var next := {"name": _me.name, "char": "noel", "rarity": "standard"}
+	var save := get_node_or_null("/root/Save")
+	if save != null:
+		next.merge(save.equipped(), true)
+	next["gear"] = _local_gear(str(next.char))
+	if _check_rules(next, rules) != "":
+		next["gear"] = _local_gear(next.char)
+	_me = next
+	_apply_loadout(local_slot(), _me)
+	if not _host:
+		_send(_loadout_message())
+	var content := get_node_or_null("/root/Content")
+	var who: String = content.character(_me.char).get("name", "") if content != null else ""
+	loadout_rejected.emit(why, _rejection(why, rules) + (" You are playing %s now." % who if who != "" else ""))
 
 
 func _sync_lobby() -> void:
@@ -1318,13 +1467,18 @@ func _on_start(m: Dictionary) -> void:
 	for i in l.players.size():
 		var current: Dictionary = lobby.players[i]
 		var proposed: Dictionary = l.players[i]
-		for key: String in ["char", "rarity", "gear", "kind", "team", "difficulty"]:
+		for key: String in ["char", "rarity", "gear", "kind", "team", "difficulty", "custom"]:
 			if proposed.get(key) != current.get(key):
 				_send({"t": "start_fail", "mid": m.mid, "why": "loadout"})
 				return
-	var mine := {"char": _me.char, "rarity": _me.rarity, "gear": _me.get("gear", {})}
+		# The host's word is not enough: nobody is made to fight somebody the agreed rules exclude.
+		if _check_rules(proposed.duplicate(true), _seat_rules(l.settings)) != "":
+			_send({"t": "start_fail", "mid": m.mid, "why": "rules"})
+			return
+	var mine := {}
+	_copy_loadout(_me, mine)
 	_check_ids(mine)
-	if l.players[mine_slot].char != mine.char or l.players[mine_slot].rarity != mine.rarity or l.players[mine_slot].gear != mine.gear:
+	if not _same_loadout(l.players[mine_slot], mine):
 		_send({"t": "start_fail", "mid": m.mid, "why": "loadout"})
 		return
 	_start = {"mid": m.mid, "n": Box.random_hex(16), "commit": m.commit, "lobby": l.duplicate(true), "at": Time.get_ticks_msec()}
@@ -1362,8 +1516,8 @@ func _on_start_go(m: Dictionary) -> void:
 	# The host locked these fighters. A change made while the go-ahead was on its way comes too late,
 	# and keeping it would make this side refuse every rematch.
 	var agreed: Dictionary = _start.lobby.players[local_slot()]
-	_me.merge({"char": agreed.char, "rarity": agreed.rarity, "gear": agreed.gear.duplicate()}, true)
-	lobby.players[local_slot()].merge({"char": agreed.char, "rarity": agreed.rarity, "gear": agreed.gear.duplicate()}, true)
+	_copy_loadout(agreed, _me)
+	_copy_loadout(agreed, lobby.players[local_slot()])
 	_enter_match(cfg, m.mid)
 
 
@@ -1392,16 +1546,21 @@ func _build_cfg(l: Dictionary, rng_seed: int) -> Dictionary:
 		ids.sort()
 		arena = "dojo" if ids.is_empty() else str(ids[rng_seed % ids.size()])
 	var players := []
-	var chars := Array(_content_ids("character_ids"))
+	var rules := _seat_rules(l.settings)
+	var chars := Array(_content_ids("character_ids")).filter(func(id: String) -> bool: return Proto.character_allowed(id, rules.no_george))
 	chars.sort()
 	for p: Dictionary in l.players:
 		var cpu: bool = p.get("kind") == "cpu"
 		var char_id: String = p.char
 		if char_id == "random":
 			char_id = "noel" if chars.is_empty() else str(chars[(rng_seed + int(p.slot) * 7919) % chars.size()])
-		players.append({"name": p.name, "char": char_id, "rarity": p.rarity,
+		# A custom fighter only borrows the body. The tier belongs to Master George himself.
+		var rarity: String = "standard" if p.has("custom") else Proto.GRANDMASTER if char_id == Proto.GEORGES[0] else p.rarity
+		players.append({"name": p.name, "char": char_id, "rarity": rarity,
 			"kind": "cpu" if cpu else "human" if p.slot == local_slot() else "remote", "local_slot": 0,
 			"team": int(p.get("team", 0)), "difficulty": p.get("difficulty", "normal"), "gear": p.get("gear", {}).duplicate()})
+		if p.has("custom"):
+			players[-1]["custom"] = p.custom.duplicate(true)
 	var cfg := Proto.clean_settings(l.settings, DEFAULT_SETTINGS, _content_ids("arena_ids"))
 	cfg.merge({"seed": rng_seed, "arena": arena, "mode": "online", "players": players}, true)
 	return cfg
@@ -1410,9 +1569,10 @@ func _build_cfg(l: Dictionary, rng_seed: int) -> Dictionary:
 func _cfg_check(cfg: Dictionary) -> String:
 	var content := get_node_or_null("/root/Content")
 	var parts := [cfg.seed, cfg.arena, cfg.stocks, cfg.time, cfg.balanced, cfg.weapons, cfg.weapon_interval,
-		cfg.get("ultimates", true), cfg.get("bonuses", true), cfg.get("friendly_fire", false), cfg.get("difficulty", "normal")]
+		cfg.get("ultimates", true), cfg.get("bonuses", true), cfg.get("friendly_fire", false), cfg.get("difficulty", "normal"),
+		cfg.get("no_george", DEFAULT_SETTINGS.no_george), cfg.get("custom_fighters", false)]
 	for p: Dictionary in cfg.players:
-		parts.append([p.name, p.char, p.rarity, p.get("kind") == "cpu", p.get("team", 0), p.get("difficulty", "normal"), p.get("gear", {})])
+		parts.append([p.name, p.char, p.rarity, p.get("kind") == "cpu", p.get("team", 0), p.get("difficulty", "normal"), p.get("gear", {}), p.get("custom", {})])
 	if content != null:
 		parts.append(content.loadouts_for(cfg))
 	return JSON.stringify(parts, "", true).sha256_text()
@@ -1564,6 +1724,7 @@ func _reset() -> void:
 	_jitter = 0.0
 	_quality = 0
 	lobby = {}
+	_budgets.clear()
 	_host = false
 	_lounge = false
 	_multi = false
@@ -1607,15 +1768,23 @@ func _can_edit() -> bool:
 func add_cpu(char_id: String, difficulty: String, team: int = 0) -> void:
 	if not _can_edit() or _lounge or lobby.players.size() + _reserved_joins() >= Proto.MAX_PLAYERS:
 		return
-	if not Proto.is_id(char_id, 32) or difficulty not in Proto.DIFFICULTIES or team < 0 or team > 3:
+	if not Proto.is_id(char_id, 32) or difficulty not in Proto.DIFFICULTIES or team < 0 or team > 3 or not _cpu_allowed(char_id):
 		return
 	var p := _new_player(lobby.players.size(), {"name": "CPU", "char": char_id, "rarity": "standard"})
 	p.kind = "cpu"
 	p.difficulty = difficulty
 	p.team = team
-	_check_ids(p)
+	_check_rules(p, _seat_rules())
 	lobby.players.append(p)
 	_roster_changed()
+
+
+func _cpu_allowed(char_id: String) -> bool:
+	var rules := _seat_rules()
+	if Proto.character_allowed(char_id, rules.no_george):
+		return true
+	loadout_rejected.emit("no_george", _rejection("no_george", rules))
+	return false
 
 
 func remove_cpu(slot: int) -> void:
@@ -1628,13 +1797,14 @@ func remove_cpu(slot: int) -> void:
 func set_cpu(slot: int, char_id: String, difficulty: String, team: int) -> void:
 	if not _can_edit() or slot <= 0 or slot >= lobby.players.size() or lobby.players[slot].get("kind") != "cpu":
 		return
-	if not Proto.is_id(char_id, 32) or difficulty not in Proto.DIFFICULTIES or team < 0 or team > 3:
+	if not Proto.is_id(char_id, 32) or difficulty not in Proto.DIFFICULTIES or team < 0 or team > 3 or not _cpu_allowed(char_id):
 		return
 	var p: Dictionary = lobby.players[slot]
 	p.char = char_id
+	p.rarity = "standard" # a CPU that was Master George does not keep his tier
 	p.difficulty = difficulty
 	p.team = team
-	_check_ids(p)
+	_check_rules(p, _seat_rules())
 	_roster_changed()
 
 
@@ -1648,9 +1818,12 @@ func set_team(slot: int, team: int) -> void:
 
 
 func _new_player(slot: int, identity: Dictionary) -> Dictionary:
-	return {"slot": slot, "id": Box.random_hex(8), "name": Proto.clean_name(identity.get("name", "Player")), "char": identity.get("char", "noel"),
+	var p := {"slot": slot, "id": Box.random_hex(8), "name": Proto.clean_name(identity.get("name", "Player")), "char": identity.get("char", "noel"),
 		"rarity": identity.get("rarity", "standard"), "gear": identity.get("gear", {}).duplicate(), "kind": "human",
-		"team": 0, "difficulty": "normal", "ready": false, "connected": true}
+		"team": 0, "difficulty": "normal", "ready": false, "connected": true, "voice": false}
+	if identity.has("custom"):
+		p["custom"] = identity.custom.duplicate(true)
+	return p
 
 
 func _roster_changed() -> void:
@@ -1713,7 +1886,10 @@ func _clean_gear(raw: Variant, char_id: String) -> Dictionary:
 
 
 func _loadout_message() -> Dictionary:
-	return {"t": "loadout", "char": _me.char, "rarity": _me.rarity, "name": _me.name, "gear": _me.get("gear", {})}
+	var m := {"t": "loadout", "char": _me.char, "rarity": _me.rarity, "name": _me.name, "gear": _me.get("gear", {})}
+	if _me.has("custom"):
+		m["custom"] = _me.custom
+	return m
 
 
 func send_lounge(message: Dictionary, target: int = -1) -> void:
@@ -1731,6 +1907,194 @@ func send_lounge(message: Dictionary, target: int = -1) -> void:
 			lounge_message.emit(0, message.duplicate(true))
 	elif target in [-1, 0] and _welcomed:
 		_send(packet)
+
+
+# ---- Room text and voice ----
+# Both go through the host, who knows every sender by their connection. Nothing is stored or logged.
+
+## Everybody with a seat, without the CPUs: {slot, id, name, char, team, connected, voice, me}.
+func room_members() -> Array:
+	var out := []
+	for p: Dictionary in lobby.get("players", []):
+		if p.get("kind") != "cpu":
+			out.append({"slot": p.slot, "id": p.id, "name": p.name, "char": p.char, "team": p.team, "connected": p.connected,
+				"voice": p.voice, "me": p.slot == local_slot()})
+	return out
+
+
+func in_room() -> bool:
+	return not lobby.is_empty() and state in [S.WAITING, S.LOBBY, S.IN_MATCH, S.RESULTS] and (_host or (_welcomed and not _interrupted))
+
+
+## True when this player is in a team and one of the others in it is a connected person.
+func can_team_talk() -> bool:
+	for p: Dictionary in lobby.get("players", []):
+		if p.get("kind") != "cpu" and p.slot != local_slot() and _same_side(p.slot, local_slot()) and _present(p.slot):
+			return true
+	return false
+
+
+## Changes with every change of teams, connections or people. Take it when the player starts to write or speak to
+## the team and hand it to send_*: what was meant for the old team is then not sent to a new one.
+func team_audience() -> String:
+	return Proto.audience(lobby.get("players", []))
+
+
+## Returns "" when sent, otherwise offline, empty, no_team, changed or rate. The own line comes back through room_text.
+func send_room_text(text: String, team_only: bool = false, audience: String = "") -> String:
+	if not in_room():
+		return "offline"
+	var line := Proto.clean_text(text)
+	if line == "":
+		return "empty"
+	if team_only and not can_team_talk():
+		return "no_team"
+	var now := team_audience() if team_only else ""
+	if team_only and audience not in ["", now]:
+		return "changed"
+	var me := local_slot()
+	if not _spend("text", _player_id(me), 1.0, TEXT_RATE):
+		return "rate"
+	if _host:
+		_pass_text(me, line, now)
+	else:
+		_send({"t": "say", "text": line, "team": team_only, "aud": now})
+		room_text.emit(me, _player_id(me), line, team_only)
+	return ""
+
+
+## The player's own switch. While it is off nothing is sent, and the host sends this player no voice either.
+func set_voice(on: bool) -> void:
+	if _voice_on == on:
+		return
+	_voice_on = on
+	if lobby.is_empty() or local_slot() >= lobby.players.size():
+		return
+	lobby.players[local_slot()].voice = on
+	if _host:
+		_sync_lobby()
+	else:
+		_send({"t": "voice", "on": on})
+		lobby_changed.emit(lobby)
+
+
+## `payload`: one encoded frame, at most Proto.VOICE_MAX bytes. False when it was not sent.
+func send_voice(payload: PackedByteArray, team_only: bool = false, audience: String = "") -> bool:
+	if not _voice_on or payload.is_empty() or payload.size() > Proto.VOICE_MAX or not in_room() or not has_peer():
+		return false
+	var now := team_audience() if team_only else ""
+	if team_only and (not can_team_talk() or audience not in ["", now]):
+		return false
+	_voice_seq = (_voice_seq + 1) & 0xFFFF # a frame that is held back leaves a gap, like a lost one
+	if not _spend_voice(_player_id(local_slot()), payload.size(), VOICE_RATE, VOICE_BYTES):
+		return false
+	if _host:
+		return _pass_voice(0, payload, _voice_seq, now)
+	return _link.send_voice(Proto.encode_voice(payload, _voice_seq, now))
+
+
+## Host only. False when nobody but the sender may have it.
+func _pass_text(sender: int, line: String, aud: String) -> bool:
+	if line == "":
+		return false
+	var id := _player_id(sender)
+	var heard := false
+	for slot: int in _peers.keys():
+		if slot != sender and _may_hear(sender, slot, aud):
+			_send_to(slot, {"t": "said", "id": id, "text": line, "team": aud != "", "aud": aud})
+			heard = true
+	if sender == 0 or _may_hear(sender, 0, aud):
+		room_text.emit(sender, id, line, aud != "")
+		heard = heard or sender != 0
+	return heard
+
+
+func _pass_voice(sender: int, payload: PackedByteArray, seq: int, aud: String) -> bool:
+	var packet := Proto.encode_voice(payload, seq, aud, _player_id(sender))
+	var sent := false
+	for slot: int in _peers.keys():
+		if slot != sender and lobby.players[slot].voice and _may_hear(sender, slot, aud):
+			sent = _peers[slot].link.send_voice(packet) or sent
+	return sent
+
+
+## The one place that decides who gets what. Both ends have to be connected right now, and a team message
+## (`aud` not empty) only counts for exactly the roster it was written for.
+func _may_hear(sender: int, listener: int, aud: String) -> bool:
+	if not _present(sender) or not _present(listener):
+		return false
+	return aud == "" or (aud == team_audience() and _same_side(sender, listener))
+
+
+func _present(slot: int) -> bool:
+	var players: Array = lobby.get("players", [])
+	if slot < 0 or slot >= players.size() or players[slot].get("kind") == "cpu" or not players[slot].connected:
+		return false
+	if not _host:
+		return _welcomed and not _interrupted
+	return slot == 0 or (_peers.has(slot) and not _peers[slot].interrupted and _peers[slot].link != null)
+
+
+func _on_voice_channel(link: RefCounted, b: PackedByteArray) -> void:
+	if lobby.is_empty():
+		return
+	if _host:
+		var sender := _slot_for(link)
+		if sender < 1 or not lobby.players[sender].voice or not _spend_voice(_player_id(sender), b.size(), VOICE_RATE_IN, VOICE_BYTES_IN):
+			return
+		var frame := Proto.decode_voice(b, false)
+		if frame.is_empty():
+			return
+		_pass_voice(sender, frame.bytes, frame.seq, frame.aud)
+		if _voice_on and _may_hear(sender, 0, frame.aud):
+			voice_packet.emit(sender, _player_id(sender), frame.seq, frame.bytes, frame.team)
+		return
+	if link != _link or not _welcomed or not _voice_on:
+		return
+	var frame := Proto.decode_voice(b, true)
+	if frame.is_empty():
+		return
+	# By id and not by slot: this can overtake the lobby that moved everybody up.
+	var from := _slot_of_player(frame.id)
+	if from == local_slot() or not _may_hear(from, local_slot(), frame.aud):
+		return
+	if _spend_voice(frame.id, b.size(), VOICE_RATE_IN, VOICE_BYTES_IN):
+		voice_packet.emit(from, frame.id, frame.seq, frame.bytes, frame.team)
+
+
+func _player_id(slot: int) -> String:
+	var players: Array = lobby.get("players", [])
+	return str(players[slot].get("id", "")) if slot >= 0 and slot < players.size() else ""
+
+
+func _slot_of_player(id: String) -> int:
+	if id != "":
+		for p: Dictionary in lobby.get("players", []):
+			if p.get("id") == id and p.get("kind") != "cpu":
+				return p.slot
+	return -1
+
+
+func _same_side(a: int, b: int) -> bool:
+	var players: Array = lobby.get("players", [])
+	if a < 0 or b < 0 or a >= players.size() or b >= players.size():
+		return false
+	return a == b or (int(players[a].get("team", 0)) > 0 and players[a].team == players[b].get("team", 0))
+
+
+func _spend_voice(id: String, bytes: int, rate: Array, byte_rate: Array) -> bool:
+	return _spend("voice", id, 1.0, rate) and _spend("voice_bytes", id, bytes, byte_rate)
+
+
+## A budget that refills over time, one per kind and player. False when it is used up.
+func _spend(kind: String, id: String, cost: float, rate: Array) -> bool:
+	var key := kind + ":" + id
+	var now := Time.get_ticks_msec()
+	var budget: Array = _budgets.get(key, [rate[1], now])
+	var left: float = minf(rate[1], budget[0] + (now - budget[1]) * rate[0] / 1000.0)
+	_budgets[key] = [left - cost if left >= cost else left, now]
+	return left >= cost
+
 
 func _attempt_live(a: Dictionary, as_host: bool) -> bool:
 	return _attempts.get(a.nj, {}).get("link") == a.get("link") if as_host else _attempt.get("link") == a.get("link")

@@ -1,7 +1,7 @@
 <h1 align="center">Sah Do Mu Sool: FIGHTERS</h1>
 
 <p align="center">
-  A free platform fighter with ten martial artists and 22 maps, for one to six players.<br>
+  A free platform fighter with 15 martial artists and 22 maps, for one to six players.<br>
   Take on the computer, share a keyboard, or invite friends online.
 </p>
 
@@ -43,12 +43,23 @@
 
 Switch tabs with **Q / E**, the **left and right arrows**, or the controller **shoulder buttons**. Each tab remembers where you left off.
 
-| Fight | Collection | More |
-| --- | --- | --- |
-| Online, solo, local and custom matches | Fighters and equipped gear | The Velvet Lounge |
-| Tutorial and training | Crates, shop and statistics | Settings and exit |
+| Play | Dojo | Collection | More |
+| --- | --- | --- | --- |
+| Story Mode, online and solo | Dojo Hall, Grandmaster Trial and mastery | My Fighters, creator and daily reward | The Velvet Lounge, text and voice chat |
+| Local multiplayer and custom matches | Tutorial, training and statistics | Crates and shop | Patch notes, settings and exit |
 
-![Main menu showing the Fight, Collection and More tabs](Documentation/screenshots/menu.jpg)
+![Main menu showing Play, Dojo, Collection and More](Documentation/screenshots/menu.jpg)
+
+## The Legacy Update · 2.0
+
+Open **Play → Story Mode** to begin your first day at the dojo. Pick a sparring partner, learn the ropes and fight for a place in the championship. The three chapters include **45 missions**, from team defenses and recovery drills to an instructor gauntlet. Replay missions to improve your stars.
+
+- **Dojo** houses the walkable hall, Grandmaster Trial, tutorial, training and fighter mastery.
+- **Collection → Create Fighter** lets you save five builds. Distribute 44 stars, then choose your appearance, moveset and ultimate independently.
+- **Collection → Daily Reward** gives you 1,000 coins once per UTC day. Missing a day costs nothing.
+- **More** includes patch notes, optional text chat, private voice and settings. Voice starts off. Open the Audio tab to choose music.
+
+Hosts can restrict custom fighters and either version of George. Competitive play excludes Master George. His Grandmaster rarity has a separate 1 in 10,000 roll in eligible crates. [See crate odds and equipment](Documentation/COSMETICS.md).
 
 ## Completion & Stability Update · 1.1.2
 
@@ -73,7 +84,7 @@ Switch tabs with **Q / E**, the **left and right arrows**, or the controller **s
 
 The [changelog](CHANGELOG.md) has the full list.
 
-## The ten fighters
+## The fighters
 
 | Fighter | Fights with | Ultimate |
 | :--- | :--- | :--- |
@@ -86,7 +97,12 @@ The [changelog](CHANGELOG.md) has the full list.
 | **Nolan** · Black Belt | Quick hands and a sidestep, bamboo staff | **Slur** staggers nearby opponents and slows their attacks for 8 seconds. |
 | **Mason** · SWAT Instructor | Stop kicks and counters, bamboo staff | **The Holy Rosary** removes up to 25 damage points and protects Mason for 15 seconds. |
 | **Owen** · SWAT Instructor | Shoulder checks and power, bamboo staff | **Touchdown** tackles one opponent out of the arena. A football follows, even after a miss. |
-| **Jonathan** · SWAT Instructor | The longest reach, bamboo staff | **Judgment Axe** leaps, follows an opponent and comes down with an axe kick. |
+| **Jonathan** · SWAT Instructor | Long reach, paired short staffs | **Judgment Axe** leaps, follows an opponent and comes down with an axe kick. |
+| **Jovanni** · SWAT Instructor | Six-star agility, steel sword | **Flashstep** strings together five dashes and a spinning finish. |
+| **Natalie** · High Honor SWAT Instructor | Balanced defense, spear | **High Honor** opens with a guard and sweeps opponents away. |
+| **Anne Marie** · SWAT Instructor | Quick attacks, twin fans | **Twin Tempest** disrupts opponents' air control. |
+| **Young George** · SWAT Instructor | Six-star power, training cane | **Rising Master** finishes with a cane strike. |
+| **Master George** · Grandmaster | Seven-star power, curved cane | **Absolute Authority** plants the cane before a decisive palm strike. |
 
 **Look for your weapon on the stage.** Press **Q** near it to pick it up, and **Q** again to drop it. Each weapon wears out after a while in your hands, and losing a stock disarms you. The match rules let you change how often weapons appear, or turn them off.
 
@@ -126,13 +142,13 @@ The game looks for a new release on GitHub each time it starts. Choose **Update 
 
 ## Your first match
 
-Choose **Fight → Single Player** to start as **Noel** against another Noel on Easy. Each hit raises your opponent’s damage percentage, which makes the next hit send them farther. Knock them out of the arena to take a stock. Take their last stock to win.
+Choose **Play → Single Player** to start as **Noel** against another Noel on Easy. Each hit raises your opponent’s damage percentage, which makes the next hit send them farther. Knock them out of the arena to take a stock. Take their last stock to win.
 
 **Off the edge?** Jump back toward the stage, then use **Up + Special** (`W` + `L` on the keyboard) to gain height. In **Training**, turn on **Show hit areas** and **Show frame data** to practice timing.
 
 New to platform fighters? Start with the **Tutorial**. All 16 lessons together pay 100 coins.
 
-Finish a match against the computer or online of at least 20 seconds to earn coins, even if you lose. Your first win of the day adds 200 coins, enough for one **Standard Crate**. A crate gives you a fighter in one of twelve rarities. Noel is yours from the start. [COSMETICS.md](Documentation/COSMETICS.md) lists every shop price, the exact crate odds, the guarantees and what duplicates pay back.
+Finish a match against the computer or online of at least 20 seconds to earn coins, even if you lose. Your first win of the day adds 200 coins, enough for one **Standard Crate**. There are 19 ordinary rarities, plus Grandmaster for Master George. Noel is yours from the start. [COSMETICS.md](Documentation/COSMETICS.md) lists every shop price, the exact crate odds, the guarantees and what duplicates pay back.
 
 ### Play with friends
 

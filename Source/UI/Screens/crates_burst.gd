@@ -1,6 +1,6 @@
 extends Control
 ## Reveal behind a new character: layered brush strokes sweep in, a slow light passes over the ink and embers rise.
-## Strength follows the rarity. Mythical blooms from red to gold and opens with one short flash.
+## Strength follows the rarity. Mythical and Grandmaster bloom from red to gold and open with one short flash.
 ## Do not use rays, spokes or a round glow here. In red and gold they read as the Rising Sun flag.
 
 const T = preload("res://UI/theme/ui_theme.gd")
@@ -76,12 +76,15 @@ func fire(id: String, at: Vector2, text_x := 0.0) -> void:
 		_stroke("ink_splash_03.webp", Vector2(20, 0) * u, Vector2(1160, 1160) * u, -24.0, col, 0.22, 0.0)
 	if tier >= Rarity.tier("legendary"):
 		_stroke("ink_splash_02.webp", Vector2(120, 210) * u, Vector2(1300, 720) * u, 176.0, col.lightened(0.12), 0.32, 0.0)
-	if id in ["mythical", "celestial", "transcendent"]:
+	# A second colour spreads through the strokes of the highest tiers. Exalted and Ascendant only get a gold edge.
+	var blooms := {"exalted": 0.45, "ascendant": 0.7, "mythical": 1.0, "divine": 1.0, "celestial": 1.0, "ethereal": 1.0, "transcendent": 1.0, "grandmaster": 1.0}
+	if blooms.has(id):
 		# The wide band stays deep red so the fighter reads against it. Gold only moves through the strokes.
 		for i in range(1, _strokes.size()):
-			(_strokes[i]["mat"] as ShaderMaterial).set_shader_parameter("bloom", 1.0)
-			(_strokes[i]["mat"] as ShaderMaterial).set_shader_parameter("tint_b", Color("eaa733") if id == "mythical" else (Color("45d9f4") if id == "celestial" else Color("b586ff")))
-	var particles := {"shattered": 3, "cursed": 8, "weakened": 0, "worn": 3, "standard": 0, "uncommon": 10, "rare": 18, "epic": 34, "legendary": 64, "mythical": 110, "celestial": 96, "transcendent": 120}
+			(_strokes[i]["mat"] as ShaderMaterial).set_shader_parameter("bloom", float(blooms[id]))
+			(_strokes[i]["mat"] as ShaderMaterial).set_shader_parameter("tint_b", Color("eaa733") if id == "mythical" else Rarity.accent(id))
+	var particles := {"shattered": 3, "cursed": 8, "weakened": 0, "worn": 3, "standard": 0, "refined": 5, "uncommon": 10, "enhanced": 14, "rare": 18, "elite": 26, "epic": 34, "exalted": 48,
+		"legendary": 64, "ascendant": 84, "mythical": 110, "divine": 100, "celestial": 96, "ethereal": 108, "transcendent": 120, "grandmaster": 140}
 	var n := int(particles.get(id, 0))
 	for i in roundi(float(n) * Kit.particles()) if not Kit.reduced_motion() else 0:
 		_embers.append({"x": randf_range(-0.42, 0.62), "l": randf_range(2.4, 5.2), "o": randf(), "s": randf_range(1.6, 4.2), "w": randf_range(12.0, 46.0), "g": randf()})
@@ -153,8 +156,8 @@ func _draw_front() -> void:
 		var fade := sin(life * PI) * clampf(_t / 0.6, 0.0, 1.0)
 		var p := Vector2(centre.x + float(e["x"]) * size.y + sin(_t * 1.3 + float(e["o"]) * 20.0) * float(e["w"]), size.y * (1.02 - life * 1.0))
 		fade *= clampf((_text_x - 24.0 - p.x) / 90.0, 0.0, 1.0)
-		var c := Rarity.RED.lerp(Rarity.GOLD, float(e["g"])) if rarity == "mythical" else col.lightened(0.25 * float(e["g"]))
+		var c := Rarity.RED.lerp(Rarity.GOLD, float(e["g"])) if rarity in ["mythical", "grandmaster"] else col.lightened(0.25 * float(e["g"]))
 		_front.draw_circle(p, float(e["s"]) * 2.4, Color(c, 0.13 * fade), true, -1.0, true)
 		_front.draw_circle(p, float(e["s"]), Color(c.lightened(0.3), 0.9 * fade), true, -1.0, true)
-	if rarity == "mythical" and _t < 0.22 and not Kit.reduced_motion() and not bool(T.setting("reduce_flashing", false)):
+	if rarity in ["mythical", "grandmaster"] and _t < 0.22 and not Kit.reduced_motion() and not bool(T.setting("reduce_flashing", false)):
 		_front.draw_rect(Rect2(Vector2.ZERO, _front.size), Color(1.0, 0.9, 0.74, 0.5 * (1.0 - _t / 0.22)))

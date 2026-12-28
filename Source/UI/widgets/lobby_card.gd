@@ -11,6 +11,7 @@ var empty_hint := "Add a CPU"
 var _info: Dictionary = {}
 var _local := false
 var _host := false
+var _problem := ""
 var _ping := 0
 var _quality := -1
 var _art: Art
@@ -52,17 +53,29 @@ func _ready() -> void:
 	mouse_exited.connect(_redraw)
 
 
-func show_player(info: Dictionary, local: bool, host: bool) -> void:
+## `problem` says why the match rules reject this fighter. The seat is marked until another one is chosen.
+func show_player(info: Dictionary, local: bool, host: bool, problem: String = "") -> void:
 	_info = info.duplicate(true)
 	_local = local
 	_host = host
+	_problem = problem
 	var id := str(info.get("char", ""))
 	if _art != null and _art.char_id != id:
 		_art.show_character(id, "bust")
 	tooltip_text = "Open slot. " + empty_hint if info.is_empty() else "%s: %s. %s" % [
-		str(info.get("name", "Player")), Badge.describe(id, str(info.get("rarity", "standard"))),
-		team_text(int(info.get("team", 0)))]
+		str(info.get("name", "Player")), _fighter_text(),
+		problem if not problem.is_empty() else team_text(int(info.get("team", 0)))]
 	_redraw()
+
+
+func _fighter_text() -> String:
+	var id := str(_info.get("char", ""))
+	if id == "random":
+		return "Random fighter"
+	var custom: Variant = _info.get("custom", {})
+	if custom is Dictionary and not custom.is_empty():
+		return "%s, Custom fighter" % str(custom.get("name", "Custom"))
+	return Badge.describe(id, str(_info.get("rarity", "standard")))
 
 
 ## The same words as in the match and the results. The colour of a team can change with the settings.
@@ -122,10 +135,13 @@ func _draw_front() -> void:
 	_front.draw_rect(Rect2(0, plate_y, w, h - plate_y), Color(T.INK, 0.94))
 	_front.draw_line(Vector2(20, plate_y), Vector2(w - 20, plate_y), T.LINE, 1.0)
 	_text(str(_info.get("name", "Player")), Vector2(22, plate_y + 40), &"h3", T.PAPER, w - 44)
-	_text(Badge.describe(str(_info.get("char", "")), str(_info.get("rarity", "standard"))), Vector2(22, plate_y + 71), &"small", T.PAPER_DIM, w - 44)
+	_text(_fighter_text(), Vector2(22, plate_y + 71), &"small", T.PAPER_DIM, w - 44)
 	var connected := bool(_info.get("connected", true))
 	var ready := bool(_info.get("ready", false))
 	var state := "RECONNECTING" if not connected else ("CPU READY" if cpu else ("READY" if ready else "NOT READY"))
 	var col := T.PAPER if connected and ready else T.PAPER_MUTE
+	if not _problem.is_empty():
+		state = "NOT ALLOWED BY THE RULES"
+		col = T.RED_HOT
 	_front.draw_rect(Rect2(22, h - 41, 7, 18), tint if connected and ready else T.LINE)
 	_text(state, Vector2(39, h - 24), &"small", col, w - 61)

@@ -1,6 +1,6 @@
 {
-  "schema": 2,
-  "_doc": "multiplier is the headline value. damping (percent) is how much of it reaches each stat, so 1.35 with damping 25 becomes 1.0875. Body size never changes. balanced matches ignore all of it.",
+  "schema": 3,
+  "_doc": "multiplier is the headline value. damping (percent) is how much of it reaches each stat, so 1.35 with damping 25 becomes 1.0875. Body size never changes. balanced matches ignore all of it. chance is the Standard Crate without a token or guarantee. grandmaster belongs to Master George alone and is not an ordinary tier.",
   "damping": {
     "speed": 25,
     "power": 55,
@@ -61,80 +61,162 @@
       "name": "Standard",
       "order": 4,
       "multiplier": 1,
-      "chance": 30,
+      "chance": 16.5,
       "color": "#f2f2f2",
       "color2": "#b9bcc2",
       "animated": false
     },
     {
+      "id": "refined",
+      "name": "Refined",
+      "order": 5,
+      "multiplier": 1.025,
+      "chance": 13.5,
+      "color": "#c3ccd6",
+      "color2": "#7e8a99",
+      "animated": false
+    },
+    {
       "id": "uncommon",
       "name": "Uncommon",
-      "order": 5,
+      "order": 6,
       "multiplier": 1.05,
-      "chance": 25,
+      "chance": 13,
       "color": "#3fbf5f",
       "color2": "#1f7a3a",
       "animated": false
     },
     {
+      "id": "enhanced",
+      "name": "Enhanced",
+      "order": 7,
+      "multiplier": 1.075,
+      "chance": 12,
+      "color": "#7fe8bf",
+      "color2": "#2c9c78",
+      "animated": false
+    },
+    {
       "id": "rare",
       "name": "Rare",
-      "order": 6,
+      "order": 8,
       "multiplier": 1.1,
-      "chance": 18,
+      "chance": 10,
       "color": "#3d8bff",
       "color2": "#1c4fae",
       "animated": false
     },
     {
+      "id": "elite",
+      "name": "Elite",
+      "order": 9,
+      "multiplier": 1.125,
+      "chance": 8,
+      "color": "#2f5fe0",
+      "color2": "#10277a",
+      "animated": false
+    },
+    {
       "id": "epic",
       "name": "Epic",
-      "order": 7,
+      "order": 10,
       "multiplier": 1.15,
-      "chance": 10,
+      "chance": 5.5,
       "color": "#a653ff",
       "color2": "#5f22a8",
       "animated": false
     },
     {
+      "id": "exalted",
+      "name": "Exalted",
+      "order": 11,
+      "multiplier": 1.2,
+      "chance": 4.5,
+      "color": "#b765ff",
+      "color2": "#ffcf5a",
+      "animated": false
+    },
+    {
       "id": "legendary",
       "name": "Legendary",
-      "order": 8,
+      "order": 12,
       "multiplier": 1.25,
-      "chance": 5,
+      "chance": 3,
       "color": "#ffbe2e",
       "color2": "#b87400",
       "animated": false
     },
     {
+      "id": "ascendant",
+      "name": "Ascendant",
+      "order": 13,
+      "multiplier": 1.3,
+      "chance": 2,
+      "color": "#ff8a2a",
+      "color2": "#ffd45e",
+      "animated": false
+    },
+    {
       "id": "mythical",
       "name": "Mythical",
-      "order": 9,
+      "order": 14,
       "multiplier": 1.35,
-      "chance": 1.5,
+      "chance": 0.9,
       "color": "#ff3b2f",
       "color2": "#ffc837",
       "animated": true
     },
     {
+      "id": "divine",
+      "name": "Divine",
+      "order": 15,
+      "multiplier": 1.375,
+      "chance": 0.6,
+      "color": "#fff8e6",
+      "color2": "#ffcf5a",
+      "animated": true
+    },
+    {
       "id": "celestial",
       "name": "Celestial",
-      "order": 10,
+      "order": 16,
       "multiplier": 1.4,
-      "chance": 0.4,
+      "chance": 0.25,
       "color": "#e9ffff",
       "color2": "#45d9f4",
       "animated": true
     },
     {
+      "id": "ethereal",
+      "name": "Ethereal",
+      "order": 17,
+      "multiplier": 1.425,
+      "chance": 0.15,
+      "color": "#b9dcff",
+      "color2": "#cdbcff",
+      "animated": true
+    },
+    {
       "id": "transcendent",
       "name": "Transcendent",
-      "order": 11,
+      "order": 18,
       "multiplier": 1.45,
       "chance": 0.1,
       "color": "#ffd267",
       "color2": "#b586ff",
       "animated": true
     }
-  ]
+  ],
+  "grandmaster": {
+    "id": "grandmaster",
+    "name": "Grandmaster",
+    "order": 99,
+    "multiplier": 1.45,
+    "chance": 0.01,
+    "color": "#e01b2f",
+    "color2": "#ffd46a",
+    "animated": true,
+    "exclusive": true,
+    "character": "mastergeorge"
+  }
 }

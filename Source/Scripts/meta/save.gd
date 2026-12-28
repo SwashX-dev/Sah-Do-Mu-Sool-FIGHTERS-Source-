@@ -10,19 +10,34 @@ signal recovered(source: String)
 
 const Files = preload("res://Scripts/meta/user_files.gd")
 
-const SCHEMA := 3
+const SCHEMA := 4
 const FORMAT := "sdms-profile"
 const FILE := "profile.sav"
-const MIGRATION_BACKUP := ".pre-1.1.1"
+## The exact file from before the first save of this version. Never rotated or overwritten.
+const MIGRATION_BACKUP := ".pre-2.0.0"
+## Read only when the main file and every rotating backup are lost. Newest first.
+const ARCHIVES: Array[String] = [".pre-2.0.0", ".pre-1.1.1"]
 const AUTOSAVE_SECONDS := 20.0
 const NAME_MAX := 16
 const STARTER := {"char": "noel", "rarity": "standard"}
-const RARITY_ORDER: Array[String] = ["shattered", "cursed", "weakened", "worn", "standard", "uncommon", "rare", "epic", "legendary", "mythical", "celestial", "transcendent"]
+## The 19 ordinary rarities, weakest first. Saves hold the ids, never a position in this list.
+const RARITY_ORDER: Array[String] = [
+	"shattered", "cursed", "weakened", "worn", "standard", "refined", "uncommon", "enhanced", "rare", "elite", "epic",
+	"exalted", "legendary", "ascendant", "mythical", "divine", "celestial", "ethereal", "transcendent",
+]
+## Master George exists only in this form, and nobody else can have it.
+const GRANDMASTER := "grandmaster"
+const GRANDMASTER_CHAR := "mastergeorge"
 const COUNTERS: Array[String] = [
 	"matches", "wins", "losses", "draws", "kos", "falls", "damage", "hits", "playtime_ticks",
 	"max_combo", "streak", "best_streak", "damage_taken", "damage_avoided", "combos", "ult_uses", "pickups",
 ]
-const GEAR_KEYS: Array[String] = ["outfit", "weapon", "skin", "animation", "style", "attribute", "effect", "victory", "banner"]
+const GEAR_KEYS: Array[String] = [
+	"outfit", "weapon", "skin", "animation", "style", "attribute", "effect", "victory", "banner",
+	"intro", "defeat", "trail", "knockout", "frame", "title", "hair", "accessory", "icon",
+]
+## Sections owned by other services. Save only guarantees that each one is a Dictionary.
+const SECTIONS: Array[String] = ["lounge", "rules", "story", "boss", "custom_fighters", "mastery", "daily_login", "social", "voice", "patch_notes"]
 const COIN_LIMIT := 999_999_999
 ## JSON numbers must round-trip exactly, including monotonic receipt/revision counters.
 const COUNTER_LIMIT := 9_007_199_254_740_991
@@ -166,6 +181,12 @@ func load_profile() -> void:
 		if not found.is_empty() and (best.is_empty() or _nonnegative(found.get("revision")) > _nonnegative(best.get("revision"))):
 			best = found
 			source = FILE + suffix
+	if best.is_empty():
+		for suffix: String in ARCHIVES:
+			best = _read_document(path + suffix)
+			if not best.is_empty():
+				source = FILE + suffix
+				break
 	profile = _clean(_migrate(best)) if not best.is_empty() else _new_profile()
 	load_status = "recovered" if not best.is_empty() else ("reset" if damaged else "new")
 	_disk_revision = _nonnegative(profile.get("revision"))
@@ -340,6 +361,7 @@ static func _new_profile() -> Dictionary:
 		"stats": {"total": _counters(), "online": _counters(), "solo": _counters(), "chars": {}, "difficulty_wins": {}},
 		"gear": {}, "loadouts": {}, "owned_items": {}, "tokens": {}, "pity": {"rare": 0, "epic": 0},
 		"favorites": {}, "tutorial": {"completed": [], "rewarded": false}, "lounge": {}, "rules": {},
+		"story": {}, "boss": {}, "custom_fighters": {}, "mastery": {}, "daily_login": {}, "social": {}, "voice": {}, "patch_notes": {},
 	}
 
 
@@ -372,8 +394,8 @@ static func _migrate(data: Dictionary) -> Dictionary:
 			# A partially upgraded save may already have the new flag. Never reset it.
 			data["first_crate_opened"] = data.get("first_crate_opened") == true or data["first_crate"] == true
 			data.erase("first_crate")
-	# Schema 3 adds empty extension containers. _clean merges defaults without
-	# replacing values already saved by shop, crates, tutorial or lounge services.
+	# Schemas 3 and 4 only add empty sections and new ids. _clean merges the defaults and never
+	# replaces a value saved by another service. No migration adds coins, rewards or fighters.
 	if _version(data) <= SCHEMA:
 		data["schema"] = SCHEMA
 	return data
@@ -402,7 +424,7 @@ static func _clean(data: Dictionary) -> Dictionary:
 			if not char_id is String or char_id == "" or not data["inventory"][char_id] is Array:
 				continue
 			for rarity: Variant in data["inventory"][char_id]:
-				if rarity is String and rarity in RARITY_ORDER:
+				if rarity is String and rarity_allowed(char_id, rarity):
 					_add_item(out["inventory"], char_id, rarity)
 	out["equipped"] = STARTER.duplicate()
 	if data.get("equipped") is Dictionary:
@@ -445,7 +467,7 @@ static func _clean(data: Dictionary) -> Dictionary:
 				completed.append(chapter)
 	out["tutorial"]["completed"] = completed
 	out["tutorial"]["rewarded"] = out["tutorial"].get("rewarded") == true
-	for key: String in ["lounge", "rules"]:
+	for key: String in SECTIONS:
 		out[key] = _dictionary(data.get(key))
 	return out
 
@@ -569,9 +591,16 @@ func owned_characters() -> PackedStringArray:
 	return PackedStringArray(_dictionary(profile.get("inventory")).keys())
 
 
-## Adds a character. Returns false for an exact duplicate. The caller commits.
+## Whether this fighter can exist in this rarity.
+static func rarity_allowed(char_id: String, rarity_id: String) -> bool:
+	if char_id == GRANDMASTER_CHAR or rarity_id == GRANDMASTER:
+		return char_id == GRANDMASTER_CHAR and rarity_id == GRANDMASTER
+	return char_id != "" and rarity_id in RARITY_ORDER
+
+
+## Adds a character. Returns false for an exact duplicate or an impossible rarity. The caller commits.
 func grant(char_id: String, rarity_id: String) -> bool:
-	if char_id == "" or not rarity_id in RARITY_ORDER:
+	if not rarity_allowed(char_id, rarity_id):
 		return false
 	if not profile.get("inventory") is Dictionary:
 		profile["inventory"] = {}

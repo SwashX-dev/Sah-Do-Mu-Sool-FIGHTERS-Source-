@@ -37,12 +37,15 @@ func run() -> void:
 	var save := root.get_node("Save")
 	root.size = Vector2i(1920, 1080)
 	ids = content.call("character_ids")
-	t.check(ids.size() == 10, "all ten fighters installed")
+	t.check(ids.size() == 15, "all fifteen fighters installed")
 	root.get_node("Settings").call("set_value", "reduce_motion", true)
 	var profile: Dictionary = save.get("profile")
 	for id in ids:
-		save.call("grant", id, "standard")
-		save.call("grant", id, "uncommon")
+		if id == "mastergeorge":
+			save.call("grant", id, "grandmaster")
+		else:
+			save.call("grant", id, "standard")
+			save.call("grant", id, "uncommon")
 		profile.gear[id] = {"outfit":"tank", "weapon":"batons", "skin":"emerald", "effect":"lotus", "victory":"bow", "animation":"defensive", "style":"kick", "attribute":"guard", "banner":"dragon"}
 		for key: String in profile.gear[id]:
 			profile.owned_items[key + ":" + str(profile.gear[id][key])] = true
@@ -84,11 +87,12 @@ func run() -> void:
 	screen.call("_pick_variant", "standard")
 	t.check(screen._preview.equipment_mode == "ultimate" and screen._preview._view.rarity_id == "standard", "Gear keeps its preview mode across rarity changes")
 	screen.call("_preview_gear", "weapon")
+	var batons: Dictionary = (content.weapons.weapons as Array).filter(func(w: Dictionary) -> bool: return w.id == "batons")[0]
 	for id in ids:
 		screen.call("_pick", id)
 		preview = screen._preview
 		t.check(preview._view.char_id == id and preview._view.gear == profile.gear[id] and preview._view._solo_weapon, "gear tab renders actual pickup on " + id)
-		t.check(screen._skill_titles.weapon.text == "Short Practice Batons" and screen._skill_details.weapon.text.contains("50 s") and screen._skill_details.weapon.text.contains("Emerald"), "weapon guide reflects equipped gear on " + id)
+		t.check(screen._skill_titles.weapon.text == batons.name and screen._skill_details.weapon.text.contains("%d s" % int(batons.duration_seconds)) and screen._skill_details.weapon.text.contains("Emerald"), "weapon guide reflects equipped gear on " + id)
 		preview.preview_equipment("ultimate", true)
 		preview.preview_equipment("victory", true)
 		t.check(preview._view.anim == "victory" and not preview._cast.visible and preview._view.is_processing(), "cast stops cleanly for victory on " + id)

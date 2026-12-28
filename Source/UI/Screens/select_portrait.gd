@@ -53,15 +53,17 @@ func _ready() -> void:
 	resized.connect(queue_redraw)
 
 
-func show_character(id: String, locked := false) -> void:
+## `key` is a character id or a roster key. A custom fighter shows the artwork of its body.
+func show_character(key: String, locked := false) -> void:
+	var id := Kit.art_id(key)
 	if id == _char and locked == _locked:
 		return
 	var changed := id != _char
 	_char = id
 	_locked = locked
-	_tex = T.portrait(id, kind) if id != "" else null
-	if _tex == null and id != "":
-		_tex = T.portrait(id, "bust")
+	_tex = Kit.portrait(id, kind)
+	if _tex == null:
+		_tex = Kit.portrait(id, "bust")
 	_mat.set_shader_parameter("locked", 1.0 if locked and _tex != null else 0.0)
 	_mat.set_shader_parameter("dir", -1.0 if mirrored else 1.0)
 	queue_redraw()

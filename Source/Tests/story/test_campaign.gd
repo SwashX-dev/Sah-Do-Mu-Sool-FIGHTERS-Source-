@@ -6,9 +6,12 @@ const Harness = preload("res://Tests/meta/harness.gd")
 const Files = preload("res://Scripts/meta/user_files.gd")
 const SaveScript = preload("res://Scripts/meta/save.gd")
 const Story = preload("res://Scripts/story/story_progress.gd")
+const Setup = preload("res://Scripts/story/story_setup.gd")
+const Session = preload("res://Scripts/story/story_session.gd")
+const Match = preload("res://Scripts/story/story_match.gd")
 const PER_CHAPTER := 15
 const TOTAL := 45
-const TEXT_FIELDS := ["id", "title", "kind", "arena", "bonus", "objective"]
+const TEXT_FIELDS := ["id", "title", "kind", "arena", "bonus", "bonus_rule", "objective"]
 
 var t := Harness.new()
 var save: Node
@@ -36,12 +39,15 @@ func run() -> void:
 	dir = Files.base() + "campaign/"
 	economy.connect("coins_changed", func(balance: int, delta: int) -> void: coin_events.append([balance, delta]))
 	check_chapters(content)
+	check_variety(content)
 	var missions := Story.missions()
 	t.check(missions.size() == TOTAL, "campaign lists 45 missions (found %d)" % missions.size())
 	if missions.size() >= 3:
 		check_locks(missions)
 		check_reward_and_replay(missions)
 		check_failed_save(missions)
+		check_choices()
+		check_extras()
 		check_campaign(missions)
 	else:
 		t.check(false, "progress checks need at least three missions")
@@ -88,63 +94,134 @@ func positive_whole(value: Variant) -> bool:
 
 
 func check_chapters(content: Node) -> void:
-	t.check(Story.CHAPTERS.size() == 3, "three chapters")
-	var seen := {}
-	for i: int in Story.CHAPTERS.size():
-		var path: String = Story.CHAPTERS[i]
+	var chapters := Story.chapters()
+	t.check(chapters.size() == 3, "three chapters, found by scanning the story folder")
+	var missions := Story.missions()
+	var used := {}
+	for i: int in chapters.size():
 		var label := "chapter %d" % (i + 1)
-		var chapter: Variant = Files.parse(Files.read_text(path))
-		if not chapter is Dictionary or not (chapter as Dictionary).get("missions") is Array:
-			t.check(false, label + " exists and is valid JSON with a missions list")
-			continue
-		var rows: Array = chapter["missions"]
-		t.check(filled(chapter.get("title")), label + " has a title")
-		t.check(rows.size() == PER_CHAPTER, "%s has 15 missions (found %d)" % [label, rows.size()])
+		for field: String in ["id", "title", "tagline", "summary"]:
+			t.check(filled(chapters[i].get(field)), "%s has a %s" % [label, field])
+		t.check(filled(chapters[i].get("badge", {}).get("name")) and not (content.call("arena", chapters[i]["arena"]) as Dictionary).is_empty(), label + " has a completion badge and artwork")
+		var rows := missions.filter(func(m: Dictionary) -> bool: return int(m["chapter"]) == i + 1)
+		t.check(rows.size() == PER_CHAPTER and int(chapters[i]["count"]) == PER_CHAPTER, "%s has 15 missions (found %d)" % [label, rows.size()])
 		var problems: Array[String] = []
 		for n: int in rows.size():
 			var expected := "c%dm%02d" % [i + 1, n + 1]
-			if not rows[n] is Dictionary:
-				problems.append(expected + ": not an object")
-				continue
-			var id := str(rows[n].get("id", ""))
-			if id != expected:
-				problems.append("%s: id is '%s'" % [expected, id])
-			if seen.has(id):
-				problems.append(expected + ": repeated id")
-			seen[id] = true
-			for problem: String in mission_problems(rows[n], content):
+			if rows[n]["id"] != expected:
+				problems.append("%s: id is '%s'" % [expected, rows[n]["id"]])
+			for problem: String in mission_problems(rows[n], content, used):
 				problems.append(expected + ": " + problem)
 		for problem: String in problems:
 			print("  ", problem)
-		t.check(problems.is_empty(), "%s missions are complete and resolve to available sparring bodies and arenas (%d problems)" % [label, problems.size()])
+		t.check(problems.is_empty(), "%s missions are complete and use real fighters and arenas (%d problems)" % [label, problems.size()])
+	var absent: Array[String] = []
+	for id: String in content.call("character_ids"):
+		if not used.has(id):
+			absent.append(id)
+	t.check((content.call("character_ids") as PackedStringArray).size() == 15 and absent.is_empty(), "the campaign involves all 15 fighters (absent: %s)" % ", ".join(absent))
 
 
-func mission_problems(mission: Dictionary, content: Node) -> Array[String]:
+func mission_problems(mission: Dictionary, content: Node, used: Dictionary) -> Array[String]:
 	var out: Array[String] = []
 	for field: String in TEXT_FIELDS:
 		if not filled(mission.get(field)):
 			out.append("no " + field)
-	for field: String in ["goal", "reward"]:
+	for field: String in ["goal", "reward", "bonus_goal"]:
 		if not positive_whole(mission.get(field)):
 			out.append(field + " is not a positive whole number")
 	if (content.call("arena", str(mission.get("arena", ""))) as Dictionary).is_empty():
 		out.append("unknown arena " + str(mission.get("arena")))
-	var opponents: Variant = mission.get("opponents")
-	if not opponents is Array or (opponents as Array).is_empty():
-		out.append("no opponents")
-	else:
-		for id: Variant in opponents:
-			var body: String = load("res://Scripts/story/story_build.gd").resolve(str(id))
-			if (content.call("character", body) as Dictionary).is_empty():
-				out.append("unknown opponent " + str(id))
-	var lines: Variant = mission.get("dialogue")
-	if not lines is Array or (lines as Array).is_empty():
-		out.append("no dialogue")
-	else:
-		for line: Variant in lines:
-			if not line is Dictionary or not filled(line.get("speaker")) or not filled(line.get("text")):
-				out.append("a dialogue line has no speaker or text")
+	if not Setup.known(str(mission.get("kind"))):
+		out.append("unknown kind " + str(mission.get("kind")))
+	var steps := Setup.steps(mission)
+	if steps.is_empty() != Setup.MATCH_KINDS.has(str(mission.get("kind"))):
+		out.append("objective steps do not fit the kind")
+	for step: Dictionary in steps:
+		if not Session.DOES.has(step["do"]) or not filled(step["text"]):
+			out.append("unknown step " + str(step))
+	# Every version of the mission that an earlier choice can produce.
+	var versions: Array = [Story.resolved(mission)]
+	for key: String in mission.get("variants", {}):
+		for value: String in mission["variants"][key]:
+			var version := mission.duplicate(true)
+			version.erase("variants")
+			version.merge(mission["variants"][key][value], true)
+			versions.append(Story.resolved(version))
+	for version: Dictionary in versions:
+		if not Match.BONUSES.has(version["bonus_rule"]):
+			out.append("unknown bonus rule " + str(version["bonus_rule"]))
+		var cast: Array = version["opponents"].duplicate()
+		if cast.is_empty():
+			out.append("no opponents")
+		if Setup.ALLY_KINDS.has(version["kind"]):
+			cast.append(version["ally"])
+		if version.has("hero"):
+			cast.append(version["hero"])
+		for id: Variant in cast:
+			used[str(id)] = true
+			if (content.call("character", str(id)) as Dictionary).is_empty():
+				out.append("unknown fighter " + str(id))
+			if cast.count(id) > 1:
+				out.append("%s is on both sides" % id)
+		for field: String in ["dialogue", "after"]:
+			if field == "dialogue" and version[field].is_empty():
+				out.append("no dialogue")
+			for line: Dictionary in version[field]:
+				if not filled(line.get("speaker")) or not filled(line.get("text")) or str(line).contains("$") or str(line["text"]).contains("{"):
+					out.append("a line is incomplete or keeps a placeholder: " + str(line))
+	for option: Dictionary in mission.get("choice", {}).get("options", []):
+		if not filled(option.get("value")) or not filled(option.get("label")) or (option.get("reply", []) as Array).is_empty():
+			out.append("a choice is incomplete")
 	return out
+
+
+func check_variety(_content: Node) -> void:
+	var kinds := {}
+	var objectives := {}
+	var bosses := 0
+	for mission: Dictionary in Story.missions():
+		kinds[mission["kind"]] = int(kinds.get(mission["kind"], 0)) + 1
+		objectives[mission["objective"]] = true
+		bosses += int(mission.get("boss") == true)
+	t.check(kinds.size() >= 18, "at least 18 kinds of mission (found %d)" % kinds.size())
+	t.check(int(kinds.get("duel", 0)) <= 8, "ordinary duels are the exception (%d of 45)" % int(kinds.get("duel", 0)))
+	t.check(objectives.size() == TOTAL, "every mission has its own objective")
+	t.check(bosses >= 4, "trials and bosses are marked (%d)" % bosses)
+
+
+func check_choices() -> void:
+	fresh()
+	var team := Story.mission("c2m03")
+	t.check(Story.flag("partner") == "kyle" and not Story.answered("partner") and Story.resolved(team)["ally"] == "kyle", "an unanswered choice uses its first option")
+	t.check(Story.set_flag("partner", "jonathan") and Story.answered("partner"), "a choice is saved")
+	save.load_profile()
+	t.check(Story.flag("partner") == "jonathan" and Story.resolved(team)["ally"] == "jonathan", "the chosen partner fights beside you after a reload")
+	var spoken := str(Story.resolved(team)["dialogue"])
+	t.check(spoken.contains("Jonathan") and not spoken.contains("$partner"), "the chosen partner speaks")
+	t.check(str(Story.resolved(Story.mission("c2m07"))["objective"]).contains("Jonathan"), "objectives name the chosen partner")
+	t.check(Story.resolved(Story.mission("c2m10"))["opponents"] == ["annemarie"], "backing Jonathan means facing Anne Marie")
+	t.check(Story.set_flag("side", "fans") and Story.resolved(Story.mission("c2m10"))["opponents"] == ["jonathan"], "backing Anne Marie means facing Jonathan")
+	t.check(Story.set_flag("coach", "logan") and Story.resolved(Story.mission("c3m12"))["bonus_rule"] == "air", "the coach sets the championship bonus")
+	t.check(not Story.set_flag("partner", "mastergeorge") and not Story.set_flag("unknown", "kyle") and Story.flag("partner") == "jonathan", "an impossible answer is refused")
+
+
+func check_extras() -> void:
+	fresh()
+	var extras := Story.extras()
+	t.check(extras.size() >= 5, "the dojo offers extra challenges (%d)" % extras.size())
+	var late: Dictionary = extras[-1]
+	var before: Dictionary = save.profile.duplicate(true)
+	t.check(not Story.unlocked(late["id"]) and not Story.complete(late, 3) and save.profile == before, "a dojo challenge stays locked until enough missions are cleared")
+	for mission: Dictionary in Story.missions():
+		Story.complete(mission, 1)
+	var held := coins()
+	t.check(Story.complete(late, 2) and coins() == held + int(late["reward"]) and Story.stars(late["id"]) == 2, "a dojo challenge pays once")
+	t.check(Story.complete(late, 3) and coins() == held + int(late["reward"]), "a repeated dojo challenge pays nothing")
+	t.check(Story.next_id() == "" and Story.missions().size() == TOTAL and Story.cleared() == TOTAL, "dojo challenges do not count toward the campaign")
+	t.check(not Story.beat_the_master() and Story.complete(Story.missions()[-1], 1, true) and Story.beat_the_master(), "beating the master is remembered on a replay")
+	save.load_profile()
+	t.check(Story.beat_the_master() and coins() == held + int(late["reward"]), "the secret victory survives a reload and pays no coins twice")
 
 
 func check_locks(missions: Array) -> void:
@@ -227,3 +304,6 @@ func check_campaign(missions: Array) -> void:
 	var copy := Story.missions()
 	copy[0]["reward"] = 999999
 	t.check(int(Story.missions()[0]["reward"]) == int(missions[0]["reward"]), "callers cannot change the mission list")
+	fresh()
+	var start := coins()
+	t.check(Story.complete(copy[0], 1) and coins() == start + int(missions[0]["reward"]), "an edited reward is not paid")

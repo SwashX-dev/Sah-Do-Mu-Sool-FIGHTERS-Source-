@@ -2,6 +2,7 @@ extends SceneTree
 ## Headless structure / preview isolation checks. Actual visual review belongs to the integration runner.
 const Harness := preload("res://Tests/meta/harness.gd")
 const Files := preload("res://Scripts/meta/user_files.gd")
+const Custom := preload("res://Scripts/story/custom_fighter.gd")
 var t := Harness.new()
 
 
@@ -31,7 +32,7 @@ func run() -> void:
 	screen.call("enter", {"char":"noel"})
 	await process_frame
 	await process_frame
-	t.check(screen.shop.categories().size() == 10 and screen._category.item_count == 10, "all ten categories are reachable")
+	t.check(screen.shop.categories().size() == 19 and screen._category.item_count == 19, "all nineteen categories are reachable")
 	t.check(screen._character.item_count == root.get_node("Content").call("character_ids").size(), "all installed fighters can be previewed")
 	t.check(screen._rail_scroll.visible and not screen._category.visible, "wide screen shows category rail")
 	t.check(screen._preview.fighter.char_id == "noel" and screen._preview.fighter.rarity_id == "standard", "preview uses shared fighter and rarity rendering")
@@ -43,7 +44,28 @@ func run() -> void:
 	screen.call("_show_category", "token")
 	t.check(screen._item_buttons.size() == 9 and screen._animation.disabled and not screen._default.visible, "token catalog has all consumables and no equip controls")
 	screen.call("_show_category", "weapon")
-	t.check(screen._preview.mode == "weapon" and screen._comparison.text.contains("54s"), "weapon preview displays central durability and weapon mode")
+	screen.call("_select_item", "wood_staff")
+	var weapon: Dictionary = root.get_node("Content").loadout("noel", "standard", false, {"weapon":"wood_staff"}).weapon
+	var duration := String.num(float(weapon.duration) / 60.0, 2)
+	t.check(screen._preview.mode == "weapon" and screen._comparison.text.contains(duration + "s"), "weapon preview displays central durability with specialty and weapon mode")
+	for row: Dictionary in screen.shop.items("weapon"):
+		screen.call("_select_item", row.id)
+		screen._preview.play_mode("weapon_attack")
+		t.check(screen._preview._kit.weapon.id == row.id and not screen._preview._move.is_empty(), "compiled attack preview " + row.id)
+		for step in 8:
+			screen._preview._sample_attack(0.125)
+	for category: Dictionary in screen.shop.categories():
+		screen.call("_show_category", category.id)
+		var mismatch := false
+		for row: Dictionary in screen.shop.items(category.id, "noel"):
+			if not screen.shop.eligible(category.id, row.id, "noel"):
+				continue
+			screen.call("_select_item", row.id)
+			if row.has("mastery"):
+				mismatch = mismatch or not screen._buy.disabled or not screen._buy.text.contains("Mastery")
+			if category.id != "token":
+				mismatch = mismatch or screen.shop.effective_id("noel", category.id, screen._preview.gear) != row.id
+		t.check(not mismatch, "previews every eligible item and protects mastery rewards in " + category.id)
 	screen.call("_show_category", "outfit")
 	screen.call("_select_item", "quarter_zip")
 	t.check(screen._buy.disabled and screen._availability.text.contains("exclusive"), "Kyle-exclusive default is clearly unavailable on Noel")
@@ -59,7 +81,24 @@ func run() -> void:
 	screen.size = Vector2(1280, 720)
 	screen.call("_layout")
 	t.check(not screen._rail_scroll.visible and screen._category.visible, "compact viewport swaps rail for category selector")
+	screen.call("_select_item", "ceremonial_gold")
+	var george := (root.get_node("Content").call("character_ids") as PackedStringArray).find("mastergeorge")
+	screen.call("_change_character", george)
+	t.check(screen._preview.fighter.rarity_id == "grandmaster" and screen._variants.item_count == 1 and screen._preview.gear.get("outfit") == "ceremonial_gold", "swapping fighters keeps an eligible preview and uses only Grandmaster on Master George")
+	t.check(screen._item_buttons.has("mastery_mastergeorge") and not screen._item_buttons.has("mastery_noel"), "fighter-specific mastery rows switch with the fighter")
 	t.check(save.get("profile") == before, "category, fighter, item and comparison browsing never changes profile")
+	var draft := {"name":"Blue Jay", "base":"noel", "moveset":"kaden", "ultimate":"isaiah", "gear":{}, "stats":Custom.preset("Balanced Fighter")}
+	save.profile.custom_fighters = {"active":0, "slots":[draft]}
+	var custom_before: Dictionary = save.profile.duplicate(true)
+	screen.call("enter", {"char":"custom:0", "category":"weapon"})
+	t.check(screen._character.item_count == root.get_node("Content").call("character_ids").size() + 1 and screen._custom_slot == 0, "saved custom slots join the fitting room")
+	t.check(screen._preview.fighter.char_id == "noel" and screen._preview.fighter.ultimate_id == "isaiah" and screen._preview.fighter.weapon.loadout_id() == "dual_swords", "custom art, ultimate and weapon donor stay independent")
+	screen.call("_select_item", "longbow")
+	t.check(screen._preview._kit.weapon.id == "longbow" and screen._preview._move.extra.has("projectile"), "custom bow preview draws and shoots with compiled data")
+	screen.call("_show_category", "accessory")
+	screen.call("_select_item", "glasses")
+	t.check(screen._preview.gear.accessory == "glasses" and save.profile == custom_before, "trying an accessory leaves the creation untouched")
+	save.profile = before
 	screen.call("leave")
 	t.check(not screen._preview.fighter.is_processing(), "leaving shop stops preview work")
 	screen.free()

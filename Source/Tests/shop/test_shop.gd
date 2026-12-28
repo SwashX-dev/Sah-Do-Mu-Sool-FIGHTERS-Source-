@@ -2,6 +2,7 @@ extends SceneTree
 ## Purchase idempotency, save failure atomicity, eligibility and durable three-slot loadouts.
 const Harness := preload("res://Tests/meta/harness.gd")
 const Shop := preload("res://Scripts/meta/shop_service.gd")
+const Custom := preload("res://Scripts/story/custom_fighter.gd")
 const SaveScript := preload("res://Scripts/meta/save.gd")
 const Files := preload("res://Scripts/meta/user_files.gd")
 
@@ -38,13 +39,22 @@ func run() -> void:
 	memory = MemorySave.new()
 	shop = Shop.new()
 	shop.save = memory
-	t.check(shop.errors.is_empty() and shop.categories().size() == 10, "catalog validates with all ten categories")
+	t.check(shop.errors.is_empty() and shop.categories().size() == 19, "catalog validates with all nineteen categories")
 	var catalog_count := 0
 	for category: Dictionary in shop.categories():
 		var rows := shop.items(str(category.id))
 		t.check(not rows.is_empty(), "%s has items" % category.id)
 		catalog_count += rows.size()
-	t.check(catalog_count == 55, "all 55 published items are in the centralized catalog")
+	t.check(catalog_count == 211, "the 55 original entries, 66 additions and 90 mastery rewards are catalogued")
+	t.check(shop.items("weapon").size() == 15 and shop.items("skin", "kyle").size() == 21, "all fifteen weapons and twenty finishes plus the fighter's mastery finish")
+	var signature := shop.purchase("weapon", "dual_swords", shop.new_transaction_id(), "kaden")
+	t.check(signature.get("owned", false) and shop.coins() == 100_000 and not shop.owns("weapon", "dual_swords", "noel"), "signature weapons are free for their owner only")
+	for fighter: String in ["natalie", "jovanni", "mastergeorge", "annemarie", "younggeorge"]:
+		var weapon := shop.effective_id(fighter, "weapon", {})
+		t.check(shop.owns("weapon", weapon, fighter) and weapon not in ["", "bamboo_staff"], "included signature for " + fighter)
+		var reward := "mastery_" + fighter
+		t.check(shop.eligible("outfit", reward, fighter) and not shop.eligible("outfit", reward, "noel")
+			and not shop.purchase("outfit", reward, shop.new_transaction_id(), fighter).ok, "mastery rewards cannot be bought or passed to Noel")
 	var row := shop.item("outfit", "tank")
 	row.price = 1
 	t.check(int(shop.item("outfit", "tank").price) == 300, "catalog callers cannot mutate prices")
@@ -118,6 +128,7 @@ func run() -> void:
 	t.check(memory.profile.shop_transactions.size() == 256 and not shop.purchase("token", "char_gold", tx).ok, "bounded ledger rejects evicted stale confirmations")
 	t.check(memory.profile.inventory == {"noel":["standard"], "kyle":["epic"]} and memory.profile.equipped == {"char":"kyle", "rarity":"epic"}, "purchases and loadouts never downgrade fighters or rarity")
 	_test_disk()
+	_test_custom()
 	_test_everything()
 	memory.free()
 	t.finish(self)
@@ -125,6 +136,27 @@ func run() -> void:
 
 func COIN_TOO_LARGE() -> int:
 	return Shop.COIN_LIMIT + 1
+
+
+func _test_custom() -> void:
+	var store := MemorySave.new()
+	store.profile = SaveScript._new_profile()
+	store.profile.coins = 10_000
+	var hero := {"name":"Heron", "base":"noel", "moveset":"kaden", "ultimate":"gavin", "gear":{}, "stats":Custom.preset("Balanced Fighter")}
+	store.profile.custom_fighters = {"active":0, "slots":[hero, hero.duplicate(true)]}
+	shop.save = store
+	var before := store.profile.duplicate(true)
+	t.check(not shop.equip_custom(1, "weapon", "longbow").ok and not shop.equip_custom(1, "outfit", "quarter_zip").ok and store.profile == before, "custom fighter cannot take unowned or ineligible gear")
+	t.check(shop.equip_custom(1, "weapon", "dual_swords").ok and not shop.equip_custom(1, "weapon", "training_staff").ok, "custom signature follows the moveset donor")
+	for category: String in ["outfit", "weapon", "skin", "hair", "accessory", "frame", "intro", "title", "icon"]:
+		var item_id := str(shop.items(category, "noel")[2 if category == "outfit" else 0].id)
+		var buyer := "kaden" if category == "weapon" else "noel"
+		t.check(shop.purchase(category, item_id, shop.new_transaction_id(), buyer).ok and shop.equip_custom(1, category, item_id).ok and store.profile.custom_fighters.slots[1].gear.get(category) == item_id, "one purchase equips custom " + category)
+	t.check(store.profile.custom_fighters.active == 0 and store.profile.custom_fighters.slots[0] == hero and store.profile.gear.is_empty(), "custom gear does not switch story heroes or overwrite roster gear")
+	before = store.profile.duplicate(true)
+	store.fail = true
+	t.check(not shop.equip_custom(1, "outfit", "").ok and store.profile == before, "failed custom equip rolls back")
+	store.free()
 
 
 func _test_disk() -> void:
@@ -155,9 +187,9 @@ func _test_everything() -> void:
 	var store := MemorySave.new()
 	store.profile = SaveScript._new_profile()
 	var fighters: PackedStringArray = root.get_node("/root/Content").call("character_ids")
-	t.check(fighters.size() == 10, "all ten fighters are installed")
+	t.check(fighters.size() == 15, "all fifteen fighters are installed")
 	for id: String in fighters:
-		store.profile.inventory[id] = ["rare"]
+		store.profile.inventory[id] = ["grandmaster" if id == "mastergeorge" else "rare"]
 	store.profile.coins = 100_000
 	store.profile.first_crate_opened = true
 	shop.save = store
@@ -166,6 +198,9 @@ func _test_everything() -> void:
 	for category: Dictionary in shop.categories():
 		for row: Dictionary in shop.items(str(category.id)):
 			if int(row.price) == 0:
+				if row.has("mastery"):
+					t.check(not shop.purchase(row.category, row.id).ok, "no sale of " + row.category + ":" + row.id)
+					store.profile.owned_items[row.category + ":" + row.id] = true
 				continue
 			var bought := shop.purchase(row.category, row.id, shop.new_transaction_id())
 			spent += int(row.price)
@@ -179,7 +214,7 @@ func _test_everything() -> void:
 			var wanted := {}
 			for key: String in Shop.GEAR_KEYS:
 				var rows := shop.items(key).filter(func(row: Dictionary) -> bool: return shop.eligible(key, str(row.id), id))
-				wanted[key] = str(rows[(slot + fighters.find(id)) % rows.size()].id)
+				wanted[key] = str(rows[-1 if slot == 2 else (slot + fighters.find(id)) % rows.size()].id)
 				if not shop.equip(id, key, wanted[key]).ok:
 					failed.append("%s %s:%s" % [id, key, wanted[key]])
 			if not shop.save_loadout(id, slot).ok or shop.gear_for(id) != wanted:
@@ -207,7 +242,7 @@ func _test_everything() -> void:
 		for slot: int in [fighters.find(id) % 2]:
 			if not shop.apply_loadout(id, slot).ok or shop.gear_for(id) != sets[id][slot] or save.gear_for(id) != sets[id][slot]:
 				failed.append("%s set %d" % [id, slot])
-	t.check(failed.is_empty() and shop.coins() == 100_000 - spent, "after a restart all thirty sets are intact, apply for free, and the match reads the same gear " + str(failed))
+	t.check(failed.is_empty() and shop.coins() == 100_000 - spent, "after a restart all 45 sets are intact, apply for free, and the match reads the same gear " + str(failed))
 	# The tokens sold here are the tokens the crates accept.
 	var economy: Node = (load("res://Scripts/meta/economy.gd") as GDScript).new()
 	economy.set("save", save)

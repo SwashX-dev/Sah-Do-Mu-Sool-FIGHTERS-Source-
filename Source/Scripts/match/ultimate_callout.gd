@@ -10,7 +10,9 @@ const LENGTH := 36.0
 const COLORS := {
 	"kyle": Color("ffd961"), "kaden": Color("69ddff"), "isaiah": Color("ff784d"),
 	"logan": Color("daa6ff"), "gavin": Color("51ffad"), "noel": Color("e1e3ea"),
-	"nolan": Color("ff8eae"), "mason": Color("ffe4a0"), "owen": Color("ffae66"), "jonathan": Color("a4d9ff")
+	"nolan": Color("ff8eae"), "mason": Color("ffe4a0"), "owen": Color("ffae66"), "jonathan": Color("a4d9ff"),
+	"jovanni": Color("73caff"), "natalie": Color("c58eff"), "annemarie": Color("78e4ff"),
+	"younggeorge": Color("ff895f"), "mastergeorge": Color("ff4355"),
 }
 
 var _icons: Array[Texture2D] = []
@@ -50,7 +52,7 @@ func _draw() -> void:
 		if t < 0.0 or t >= LENGTH:
 			continue
 		var f := _fighters[i]
-		var col: Color = COLORS.get(f.char_id, T.PAPER)
+		var col: Color = COLORS.get(f.ultimate_id, T.PAPER)
 		var a := smoothstep(0.0, 5.0, t + 1.0) * (1.0 - smoothstep(LENGTH - 9.0, LENGTH, t))
 		var place := layout(screen, i, _fighters.size())
 		var side: float = place.side
@@ -80,10 +82,14 @@ func _draw() -> void:
 		draw_line(Vector2(236, -64), Vector2(630, -64), Color(col, 0.52 * a), 1.0, true)
 		draw_line(Vector2(190, 65), Vector2(529, 65), Color(col, 0.52 * a), 1.0, true)
 		draw_set_transform(edge, -side * 0.036, Vector2.ONE * scale_by)
-		var who := "P%d   /   %s" % [i + 1, str(f.def.get("name", f.char_id)).to_upper()]
+		var who := "P%d   /   %s" % [i + 1, f.display_name.to_upper()]
 		_letter(who, T.font(&"display"), 29, 267, -22, side, Color(col, a))
-		var title := str(f.def.get("ultimate", "")).to_upper()
-		if f.char_id == "nolan":
+		var source := f.def
+		var content := get_node_or_null(^"/root/Content")
+		if f.ultimate_id != f.char_id and content:
+			source = content.call(&"character", f.ultimate_id)
+		var title := str(source.get("ultimate", "")).to_upper()
+		if f.ultimate_id == "nolan":
 			title = "@#$%!"
 		_letter(title, T.font(&"poster"), 48, 247, 40, side, Color(T.PAPER, a))
 	draw_set_transform(Vector2.ZERO)

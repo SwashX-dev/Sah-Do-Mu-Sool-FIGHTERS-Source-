@@ -132,7 +132,7 @@ func movement() -> void:
 
 
 func kaden() -> void:
-	# One full jump: only Kaden gets on the high platform of Dojo and Temple.
+	# One full jump: only the two six-star jumpers get on the high platform of Dojo and Temple.
 	for a: Array in [["dojo", 0, -345], ["temple", -325, -350]]:
 		for c: String in content.character_ids():
 			for r: String in ["cursed", "standard", "mythical"]:
@@ -143,7 +143,7 @@ func kaden() -> void:
 					go(probe, C.IN_JUMP)
 					if g(probe, 0, C.F.GROUNDED) == 1 and g(probe, 0, C.F.Y) == a[2] * 256:
 						reached = true
-				if (c == "kaden") != reached:
+				if (c in ["kaden", "mastergeorge"]) != reached:
 					check(false, "%s %s single jump to the high platform of %s: %s" % [r, c, a[0], reached])
 		check(true, "%s: checked who reaches the high platform with one jump" % a[0])
 		var sim2 := make(["noel", "kyle"], {"arena": a[0]})

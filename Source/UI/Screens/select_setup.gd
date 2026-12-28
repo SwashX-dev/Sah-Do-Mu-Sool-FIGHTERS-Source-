@@ -4,6 +4,7 @@ extends Control
 const T = preload("res://UI/theme/ui_theme.gd")
 const Kit = preload("res://UI/Screens/select_kit.gd")
 const Bank = preload("res://Scripts/match/sprite_bank.gd")
+const Model = preload("res://Scripts/meta/match_rules.gd")
 
 signal changed()
 signal start_pressed()
@@ -18,7 +19,8 @@ var mode := "solo"
 var focus := 0
 var _arenas: PackedStringArray = []
 var _v := {"arena": "dojo", "stocks": 3, "time": 420, "balanced": false, "difficulty": "normal",
-	"weapons": true, "weapon_interval": 20, "ultimates": true, "bonuses": true, "friendly_fire": false}
+	"weapons": true, "weapon_interval": 20, "ultimates": true, "bonuses": true, "friendly_fire": false,
+	"no_george": 1, "custom_fighters": true}
 var _rows: Array[String] = []
 var _hover := -1
 var _page := 0
@@ -34,10 +36,18 @@ func setup(m: String, args: Dictionary) -> void:
 	if not _arenas.is_empty() and not _arenas.has(_v["arena"]):
 		_v["arena"] = _arenas[0]
 	_v["difficulty"] = str(args.get("difficulty", "normal"))
+	if mode == "online":
+		_v["custom_fighters"] = false # until the room says otherwise
+	else:
+		_v["no_george"] = Kit.clean_no_george(Model.saved().get("no_george", 1))
 	apply(args.get("settings", {}))
 	_rows.assign(["weapons", "arena"] if mode != "online" else ["arena"])
 	if mode == "solo":
 		_rows.append("difficulty")
+	_rows.append("no_george")
+	# Alone, your own fighters are always welcome.
+	if mode in ["local", "online"]:
+		_rows.append("custom_fighters")
 	if mode != "training":
 		_rows.append_array(["stocks", "time"])
 	else:
@@ -59,6 +69,8 @@ func apply(s: Dictionary) -> void:
 	for k: String in _v:
 		if s.has(k):
 			_v[k] = int(s[k]) if k in ["stocks", "time", "weapon_interval"] else s[k]
+	_v["no_george"] = Kit.clean_no_george(_v["no_george"])
+	_v["custom_fighters"] = bool(_v["custom_fighters"])
 	if not _arenas.is_empty() and not _arenas.has(str(_v["arena"])):
 		_v["arena"] = _arenas[0]
 	_reveal_arena()
@@ -85,6 +97,8 @@ func _text(k: String) -> String:
 		"time": return "No time limit" if int(_v["time"]) == 0 else Kit.clock(int(_v["time"]))
 		"balanced": return "On" if _v["balanced"] else "Off"
 		"bonuses", "ultimates": return "On" if _v[k] else "Off"
+		"no_george": return Kit.no_george_text(_v[k])
+		"custom_fighters": return "Allowed" if _v[k] else "Not allowed"
 		"weapons": return "On" if _v["weapons"] else "Off · all fighters"
 		"weapon_interval": return "%d s" % _v["weapon_interval"] if _v["weapons"] else "Disabled"
 		"difficulty": return str(_v["difficulty"]).capitalize()
@@ -118,7 +132,8 @@ func _change(k: String, dir: int) -> void:
 		"stocks": _v[k] = STOCKS[posmod(STOCKS.find(_v[k]) + dir, STOCKS.size())]
 		"time": _v[k] = TIMES[posmod(maxi(0, TIMES.find(_v[k])) + dir, TIMES.size())]
 		"difficulty": _v[k] = LEVELS[posmod(LEVELS.find(_v[k]) + dir, LEVELS.size())]
-		"balanced", "bonuses", "ultimates", "weapons": _v[k] = not _v[k]
+		"balanced", "bonuses", "ultimates", "weapons", "custom_fighters": _v[k] = not _v[k]
+		"no_george": _v[k] = posmod(int(_v[k]) + dir, Kit.GEORGE_RULES.size())
 		"weapon_interval":
 			if not _v["weapons"]:
 				return
@@ -129,6 +144,11 @@ func _change(k: String, dir: int) -> void:
 	Kit.ui_sound(&"move")
 	changed.emit()
 	queue_redraw()
+
+
+## Changes one rule from outside the panel, for example with the shortcut in the fighter step.
+func step_rule(k: String, dir: int) -> void:
+	_change(k, dir)
 
 
 func _list_rect() -> Rect2:
@@ -227,7 +247,8 @@ func _draw() -> void:
 	var center := Vector2((_page_rect(false).end.x + _page_rect(true).position.x) * 0.5, size.y - 52.0)
 	var pages := page_label()
 	Kit.text_c(self, T.font(&"num"), center, pages, Kit.fit_px(T.font(&"num"), pages, 24, _page_rect(true).position.x - _page_rect(false).end.x - 16.0), T.PAPER_DIM)
-	var labels := {"arena": "Arena", "difficulty": "Difficulty", "stocks": "Stocks", "time": "Time", "balanced": "Base rarity stats", "bonuses": "Gear bonuses", "ultimates": "Ultimates", "weapons": "Weapons (all)", "weapon_interval": "Spawn interval"}
+	var labels := {"arena": "Arena", "difficulty": "Difficulty", "stocks": "Stocks", "time": "Time", "balanced": "Base rarity stats", "bonuses": "Gear bonuses", "ultimates": "Ultimates", "weapons": "Weapons (all)", "weapon_interval": "Spawn interval",
+		"no_george": "No George Mode", "custom_fighters": "Custom fighters"}
 	for i in _rows.size():
 		var r := _row_rect(i)
 		var on := i == focus
