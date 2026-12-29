@@ -1,19 +1,24 @@
 {
   "schema": 1,
-  "version": "2.1.0",
-  "minimum_version": "2.1.0",
-  "title": "Sah Do Mu Sool: FIGHTERS \u2014 Rivals & Legacy",
-  "notes": "Sah Do Mu Sool: FIGHTERS \u2014 Rivals & Legacy\n\n- Continue your student's story in Friendly Competition, The Instructor Games and The Master's Standard. Each chapter adds 15 missions.\n- Compete in King of the Dojo, Dodgeball, The Floor Is Lava and Staff Frenzy with friends or CPUs.\n- Claim the OG Founders collection and 50,000 gold during the first 168 hours after release. Open the event from the main menu to check the deadline. Claiming requires an internet connection.\n- Track achievements on your profile, pin three favorites, earn new solo and co-op Grandmaster rewards, and find exclusive items in the shop.\n- Gift in-game gold to another player in your private room. Review the recipient and amount before confirming. Promotional rewards can be redeemed from the shop or settings.\n- Switch between tank tops and sleeveless uniforms with new arm artwork for all 15 fighters and custom students. Favorite gear, filter recent unlocks and save up to eight sets of match rules.\n- Mason and Nolan gain faster movement and opening attacks. Noel starts his front kick sooner. Natalie and Anne Marie get quicker spear and fan openings.\n- Kyle's Holy Spin Kick launches about 35% harder. His follow-up hits deal 50% more damage until the marked rival has lost two stocks. Steer Kaden's Heavenfall and catch near misses with an expanding 680-pixel shockwave.\n- Mason's blessing lasts 18 seconds and rescues him from one lethal launch. Nolan's pulse reaches 550 pixels. Owen still guarantees a knockout on a tackle, with 12 more recovery frames when he misses. Anne Marie pulls from farther away and Natalie can counter from a grounded block.\n- Review the match MVP, recoveries, combos and progress toward your next rewards on the results screen.\n- Version 2.1.0 is required for online play. Earlier profiles migrate automatically with a backup.",
+  "version": "2.2.0",
+  "minimum_version": "2.2.0",
+  "title": "Sah Do Mu Sool: FIGHTERS \u2014 Beyond the Dojo",
+  "notes": "Sah Do Mu Sool: FIGHTERS \u2014 Beyond the Dojo\n\n- Join the team in The Invitation and follow the road to the regional tournament. Six chapters add 90 missions, bringing the campaign to 180. The final evaluation has a secret ending.\n- Play Story Mode and Grandmaster Trials with an online partner. Each player keeps their own save. Exchange friend codes and send invitations directly from the game.\n- Design an original fighter with Create Custom Base, or keep an existing fighter as your starting point. Try your student in practice before saving. The editor now offers Back and Return to Main Menu.\n- Survive Endless Dojo alone or with a partner. Choose an upgrade after each wave, fight bosses every five waves and earn permanent milestone cosmetics. Suspend solo runs between waves.\n- Visit 18 new arenas, including the Suspended Bridge, Midnight Subway and the Original Dojo. Vote for the next arena in multiplayer rooms.\n- Find modes, fighters, competition, shop, social features and settings in the redesigned main menu.\n- Linux x86-64 joins Windows and macOS. Online play requires 2.2.0. The first upgrade keeps a backup of your previous profile.",
   "files": {
     "windows": {
       "name": "SahDoMuSoolFighters-Windows.zip",
-      "size": 1102053531,
-      "sha256": "cc483ea312d744577073672b7603a12a78de247f68cb475344553def537565cd"
+      "size": 1224751563,
+      "sha256": "c0822b560632a6ae6c6e29f72ca72ee76ef93614cb9cf2db52a1ad8db844cbb5"
     },
     "macos": {
       "name": "SahDoMuSoolFighters-macOS.zip",
-      "size": 1124222155,
-      "sha256": "c603588a9788eeb6092cbe61e73b8773c4a790cb98f18b05abb265b09eacafd6"
+      "size": 1246838865,
+      "sha256": "366d7479e0e161c68113ed18537f3a689bc51f53c6dc1480a1b083b78cc75009"
+    },
+    "linux": {
+      "name": "SahDoMuSoolFighters-Linux.zip",
+      "size": 1215160597,
+      "sha256": "7f5be726741860b7db481082e8a31eeabdb2f02b45ff2cd4be93d1dd73d59e31"
     }
   }
 }
