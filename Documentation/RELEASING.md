@@ -15,7 +15,7 @@ git tag v2.2.0
 git push origin v2.2.0
 ```
 
-The Release workflow does the rest. You can also run it by hand from the Actions tab. With **publish** unticked it only builds and tests. The default Mac build uses Intel to produce a universal app. Choose `macos-26` as **mac_runner** to require Apple silicon for the full suite and DMG launch. On push builds a separate Apple silicon workflow also checks the exact DMG and source revision after a successful Release run. That follow-up depends on runner availability and is outside the publish gate.
+The Release workflow does the rest. You can also run it by hand from the Actions tab. With **publish** unticked it only builds and tests. The default Mac build uses Intel to produce a universal app. Choose `macos-26` as **mac_runner** to require Apple silicon for the full suite and DMG launch. For both manual and push builds, a separate Apple silicon workflow also checks the exact DMG and source revision after a successful Release run. That follow-up depends on runner availability and is outside the publish gate.
 
 ## Import cache
 

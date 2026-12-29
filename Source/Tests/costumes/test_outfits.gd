@@ -106,7 +106,7 @@ func check_roster() -> void:
 			for source: String in sheets:
 				var sets: Dictionary = Outfit.manifest(id).outfits
 				check(sets.white.has(source) and sets[fabric[0]].has(source), "%s %s has both mask sheets" % [row.id, source])
-		check(seen.size() == 35, "twelve shop fabrics, twenty-two exclusives and one mastery outfit for " + id)
+		check(seen.size() == 47, "twelve shop fabrics, thirty-four exclusives and one mastery outfit for " + id)
 		check(Outfit.normalized_id(id, {"outfit": "quarter_zip"}) == ("quarter_zip" if id == "kyle" else "classic"), id + " quarter zip rule")
 		Bank.clear()
 		Outfit.clear()

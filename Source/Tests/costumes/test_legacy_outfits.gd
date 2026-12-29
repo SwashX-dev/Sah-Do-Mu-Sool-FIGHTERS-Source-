@@ -45,7 +45,7 @@ func run() -> void:
 					valid = valid and (worn.tex != pose.tex) == fitted
 					if not valid or worn.get("outfit_id") != row.id or worn.belt != pose.belt or worn.rect != pose.rect or worn.pivot != pose.pivot or pose.has("fabric"):
 						errors.append(row.id + "/" + str(pose.get("pose_id", "")))
-		t.check(seen.size() == 44 and tested > 4400 and errors.is_empty(), "%s, %d distinct outfits across %d pose checks, %s" % [id, seen.size(), tested, str(errors.slice(0, 4))])
+		t.check(seen.size() == 56 and tested > 4400 and errors.is_empty(), "%s, %d distinct outfits across %d pose checks, %s" % [id, seen.size(), tested, str(errors.slice(0, 4))])
 		view.set_gear({"outfit": "quarter_zip"})
 		t.check(view._mat.get_shader_parameter("cloth_style") == 0 and not view.current_frame().has("fabric"), id + " cannot wear Kyle's exclusive")
 		view.free()

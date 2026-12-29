@@ -1449,6 +1449,13 @@ func _stays_safe(move: Moves.Move, face: int) -> bool:
 	if absi(travel) < 40 and _ground:
 		return true
 	var end := _x + travel * face
+	# A low horizontal charge can hit the far wall of an internal gap
+	# before the move ends, even if its full travel would reach dry land.
+	if not _ground and not move.sets_y and absi(travel) >= 40 and _solids.size() > 4:
+		var floor_y := _floor_below(_x, _y)
+		if floor_y < 9000 and _fall_time(_y, floor_y) < move.free_at:
+			if _floor_below((_x + end) / 2, _y) > 9000 or _floor_below(end, _y) > 9000:
+				return false
 	if not _ground and not move.sets_x:
 		end += _vx * 14 / SUB
 	if _floor_below(end + 30 * (1 if end > _x else -1), _y - 4) < 9000:
@@ -2016,7 +2023,8 @@ func _weapon() -> int:
 	# A nearly broken drop is worth taking within reach, but not a long detour.
 	if int(item.durability) > 0 and int(item.durability) < distance * SUB / maxi(1, _me.run) + 45:
 		return -1
-	if distance > 600 or rise > _me.jump_height + _me.djump_height + C.PICKUP_RADIUS:
+	# Stop measuring the detour at the edge of the pickup radius.
+	if distance > 600 + C.PICKUP_RADIUS or rise > _me.jump_height + _me.djump_height + C.PICKUP_RADIUS:
 		return -1
 	if _ground:
 		if absi(rise) > 70:
