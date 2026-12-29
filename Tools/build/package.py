@@ -310,26 +310,41 @@ def cmd_smoke(args) -> None:
     try:
         log = Path(folder) / "smoke.log"
         display = [] if args.window else ["--headless"]
-        if args.window and sys.platform == "darwin" and os.environ.get("GITHUB_ACTIONS") == "true":
-            # The hosted Intel Mac renders entirely on its CPU. Exercise all
-            # screens at a small window size with a deterministic frame clock.
-            # This verifies packaged rendering, not real-time performance.
-            display = ["--windowed", "--resolution", "480x270", "--fixed-fps", "60"]
+        sample = args.window and sys.platform == "darwin" and os.environ.get("GITHUB_ACTIONS") == "true"
+        if sample:
+            # The hosted Mac has a software renderer. Draw selected frames of the
+            # normal smoke test instead of trying to measure real-time performance.
+            display = ["--windowed", "--resolution", "960x540", "--fixed-fps", "60", "--disable-render-loop"]
+            frames = Path(os.environ.get("SDMS_FRAME_DIR", folder))
+            frames.mkdir(parents=True, exist_ok=True)
+            observer = Path(__file__).with_name("mac_frames.gd").resolve()
+            override = Path(exe).with_name("override.cfg")
+            with override.open("x", encoding="utf-8") as cfg:
+                cfg.write(f'[autoload]\nFrameObserver="{observer.as_posix()}"\n')
         command = [exe, *display, "--log-file", str(log), "--", "--smoke-test"]
         env = dict(os.environ, HOME=folder, USERPROFILE=folder, APPDATA=folder, LOCALAPPDATA=folder,
                    XDG_DATA_HOME=folder, XDG_CONFIG_HOME=folder, XDG_CACHE_HOME=folder)
+        if sample:
+            env["SDMS_FRAME_DIR"] = str(frames)
         try:
             # Intel hosted Macs use Apple's software renderer for windowed checks.
             limit = 1500 if args.window and sys.platform == "darwin" else 480
             code = subprocess.run(command, env=env, timeout=limit, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode
         except subprocess.TimeoutExpired:
             code = "time limit"
+        finally:
+            if sample:
+                override.unlink()
         text = log.read_text(encoding="utf-8", errors="replace") if log.exists() else "(no log)"
     finally:
         shutil.rmtree(folder, ignore_errors=True)
     print(text)
     if code != 0 or "SMOKE PASS" not in text.splitlines() or "SCRIPT ERROR" in text or "SMOKE FAIL" in text:
         fail(f"smoke test failed, exit code {code}", text)
+    if sample:
+        for screen in ("story", "creator", "friends", "endless", "fight2", "fight6"):
+            if f"MAC FRAME {screen} " not in text:
+                fail(f"the window test did not render {screen}", text)
     if args.arch:
         platform = {"win32": "Windows", "darwin": "macOS", "linux": "Linux"}[sys.platform]
         expected = f"SMOKE start: version {project_version()}, {platform} {args.arch}, release"

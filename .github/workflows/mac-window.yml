@@ -48,9 +48,19 @@ jobs:
           path: dist
           github-token: ${{ github.token }}
           run-id: ${{ steps.candidate.outputs.id }}
-      - name: Open the shipped app and complete the full graphical startup check
+      - name: Exercise the shipped app with sampled graphics on the software renderer
+        env:
+          SDMS_FRAME_DIR: ${{ runner.temp }}/frames
         run: |
           ditto -x -k dist/SahDoMuSoolFighters-macOS.zip unpacked
           app="unpacked/SahDoMuSoolFighters.app"
           codesign --verify --all-architectures --deep --strict "$app"
           python3 Tools/build/package.py smoke --window --arch x86_64 --exe "$(ls -d "$app/Contents/MacOS/"*)"
+          codesign --verify --all-architectures --deep --strict "$app"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: sampled-mac-frames
+          path: ${{ runner.temp }}/frames/
+          retention-days: 7
+          if-no-files-found: warn
