@@ -73,6 +73,9 @@ export/android/java_sdk_path = "{os.environ['JAVA_HOME']}"
                     "-alias", "test", "-keyalg", "RSA", "-dname", "CN=Ephemeral QA"], check=True)
     subprocess.run([sdk / "build-tools/36.0.0/apksigner", "sign", "--ks", "temporary.p12",
                     "--ks-pass", "pass:temporary", "qa.apk"], check=True)
+    # Godot shuts the adb daemon down on editor exit. Wait for the new
+    # daemon to reattach to the existing emulator before the first install.
+    subprocess.run(["adb", "wait-for-device"], check=True, timeout=90)
     subprocess.run(["adb", "install", "qa.apk"], check=True)
 
 
