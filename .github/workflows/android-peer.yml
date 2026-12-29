@@ -60,6 +60,7 @@ jobs:
             /Tools/build/
             /Tools/android/
             /Source/project.godot
+            /Source/Assets/Branding/logo_official.png
             /Source/export_presets.cfg
             /Source/Tests/net/
             /Source/addons/

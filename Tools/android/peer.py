@@ -22,6 +22,7 @@ if os.getenv("GITHUB_ACTIONS") != "true":
 
 def build():
     WORK.mkdir()
+    shutil.copy2(SRC / "Assets/Branding/logo_official.png", WORK / "icon.png")
     for directory in ["Scripts/sim", "Scripts/ai", "Networking", "addons", "Data", "Arenas", "Characters"]:
         shutil.copytree(SRC / directory, WORK / directory,
                         ignore=shutil.ignore_patterns("*.webp", "*.png", "*.import", "*.ogg", "*.mp3", "*.wav"))
@@ -33,6 +34,7 @@ def build():
     (WORK / "project.godot").write_text(f'''config_version=5
 [application]
 config/name="FightersNetworkQA"
+config/icon="res://icon.png"
 config/version="{version}"
 run/main_scene="res://test.tscn"
 [autoload]
@@ -50,7 +52,7 @@ textures/vram_compression/import_etc2_astc=true
         peer = peer.replace(token, "get_tree()." + token)
     # Android truncates individual Godot log lines. Only emit the fields the
     # verifier consumes, split well below the limit, with an explicit end.
-    peer = peer.replace('out["diagnostics"] = net.diagnostics', '''var report := JSON.stringify({"errors":out.errors, "sim":out.get("sim"), "rounds":out.rounds, "result_agreed":out.get("result_agreed"), "back_in_lobby":out.get("back_in_lobby")})
+    peer = peer.replace('out["diagnostics"] = net.diagnostics', '''var report := JSON.stringify({"errors":out.errors, "states":out.states, "sim":out.get("sim"), "rounds":out.rounds, "result_agreed":out.get("result_agreed"), "back_in_lobby":out.get("back_in_lobby")})
 \tfor pos in range(0, report.length(), 640):
 \t\tprint("REPORTPART ", report.substr(pos, 640))
 \tprint("REPORTDONE")''')
