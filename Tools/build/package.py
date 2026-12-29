@@ -314,7 +314,7 @@ def cmd_smoke(args) -> None:
         if sample:
             # The hosted Mac has a software renderer. Draw selected frames of the
             # normal smoke test instead of trying to measure real-time performance.
-            display = ["--windowed", "--resolution", "960x540", "--fixed-fps", "60", "--disable-render-loop"]
+            display = ["--windowed", "--resolution", "960x540", "--max-fps", "60", "--disable-render-loop"]
             frames = Path(os.environ.get("SDMS_FRAME_DIR", folder))
             frames.mkdir(parents=True, exist_ok=True)
             observer = Path(__file__).with_name("mac_frames.gd").resolve()
