@@ -3,7 +3,7 @@ name: Tests
 on:
   push:
     # The Release workflow runs all three suites on release-check.
-    branches-ignore: ["release-check", "peer-check"]
+    branches-ignore: ["release-check", "peer-check", "upgrade-check"]
     paths-ignore: ["**/*.md", "Documentation/**"]
   pull_request:
   workflow_dispatch:

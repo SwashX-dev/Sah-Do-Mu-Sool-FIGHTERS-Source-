@@ -32,7 +32,7 @@ Tests, Release and Apple silicon verification share the local `import-assets` ac
 - The app is signed ad hoc, passes `codesign --verify --deep --strict`, and passes its self-check when copied out of the finished disk image on the chosen Mac architecture, and out of the zip on Intel.
 - The portable Windows game and the installed Windows game pass the self-check, and the uninstaller removes the game. The same self-check runs on macOS and Linux. It checks all 12 chapters and 180 missions, story and patch artwork, the new screens and exclusive rewards, and runs two- and six-player matches.
 - The updater updates a real test game on all three systems, and keeps the old version after damaged, interrupted and wrong downloads.
-- The published 2.1.0, 2.0.0, 1.1.2, 1.1.1, 1.1.0 and 1.0.0 games on Windows, and 2.1.0, 2.0.0 and 1.1.2 on Intel Mac, update themselves to the unpublished ZIPs. Only the feed address changes for rehearsal. The old game must display the correct title, download and verify the ZIP, install it and acknowledge the restart.
+- The published 2.1.0, 2.0.0, 1.1.2, 1.1.1, 1.1.0 and 1.0.0 games on Windows update themselves to the unpublished ZIP. Intel Mac rehearses 2.1.0 and 1.1.2. Only the feed address changes for rehearsal. The old game must display the correct title, download and verify the ZIP, install it and acknowledge the restart.
 - Migration to schema 6 keeps a byte-for-byte copy of each original save in `profile.sav.pre-2.2.0`. The 2.0.0 client also saves a custom fighter and a three-star mission win before updating. The observer checks the fighter, gear, stars and next mission along with the original inventory, balance, records, settings and controls.
 - The files GitHub received have the size and SHA-256 of the files that were tested.
 
@@ -82,3 +82,8 @@ Builds are not signed with a paid certificate, which is why Windows and macOS wa
 - **Windows:** a code signing certificate or a signing service (paid). Sign the game's exe and the installer. SmartScreen can still warn until the certificate has a reputation.
 
 Keep certificates in GitHub Actions secrets, never in this repository.
+
+
+## Internet multiplayer checks
+
+Run **Internet peer matrix** from Actions to exercise each pair of supported operating systems on separate hosted runners. A push to `peer-check` also runs it. Run all jobs together so the peers start with the same single-use test codes. Each pair plays a match and a rematch over the public brokers, then uses two disposable profiles to exchange a friend request and accept a new invitation to Grandmaster Trials. Compare both reported checksums at ticks 840 and 300 and the cooperative checksum at tick 600. An outage or blocked public route can cause this diagnostic to fail even when the private relay tests pass.
