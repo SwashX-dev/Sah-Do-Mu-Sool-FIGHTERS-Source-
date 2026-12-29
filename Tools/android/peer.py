@@ -48,7 +48,12 @@ textures/vram_compression/import_etc2_astc=true
     peer = peer.replace('OS.get_cmdline_user_args()', 'str(Engine.get_singleton("AndroidRuntime").getActivity().getIntent().getStringExtra("pair")).split(",")')
     for token in ["process_frame", "create_timer(", "physics_frame", "root.get_node", "quit("]:
         peer = peer.replace(token, "get_tree()." + token)
-    peer = peer.replace('out["diagnostics"] = net.diagnostics', '''print("CHECKED ", JSON.stringify({"errors":out.errors, "sim":out.get("sim"), "rounds":out.rounds, "result_agreed":out.get("result_agreed"), "back_in_lobby":out.get("back_in_lobby")}))''')
+    # Android truncates individual Godot log lines. Only emit the fields the
+    # verifier consumes, split well below the limit, with an explicit end.
+    peer = peer.replace('out["diagnostics"] = net.diagnostics', '''var report := JSON.stringify({"errors":out.errors, "sim":out.get("sim"), "rounds":out.rounds, "result_agreed":out.get("result_agreed"), "back_in_lobby":out.get("back_in_lobby")})
+\tfor pos in range(0, report.length(), 640):
+\t\tprint("REPORTPART ", report.substr(pos, 640))
+\tprint("REPORTDONE")''')
     (WORK / "mobile.gd").write_text(peer)
     (WORK / "test.tscn").write_text('[gd_scene format=3]\n[ext_resource type="Script" path="res://mobile.gd" id="1"]\n[node name="QA" type="Node"]\nscript = ExtResource("1")\n')
     preset = (SRC / "export_presets.cfg").read_text().split("[preset.3]")[1]
@@ -103,8 +108,9 @@ def play(pair):
         for _ in range(75):
             time.sleep(2)
             log = adb("logcat", "-d", "-s", "godot:I", "AndroidRuntime:E")
-            if "CHECKED " in log:
-                data = json.loads(log.split("CHECKED ")[1].splitlines()[0])
+            if "REPORTDONE" in log:
+                data = json.loads("".join(line.split("REPORTPART ", 1)[1] for line in log.splitlines()
+                                          if "REPORTPART " in line))
                 break
             if "SCRIPT ERROR" in log or "FATAL EXCEPTION" in log:
                 for line in log.splitlines():
