@@ -84,7 +84,11 @@ jobs:
           api=34
           if [ "$CLIENT" = AndroidB ]; then api=30; fi
           image="system-images;android-$api;google_apis;x86_64"
-          "$sdk/sdkmanager" "emulator" "platform-tools" "build-tools;36.0.0" "$image" >/dev/null
+          for attempt in 1 2 3; do
+            if "$sdk/sdkmanager" "emulator" "platform-tools" "build-tools;36.0.0" "$image" >/dev/null; then break; fi
+            if [ "$attempt" = 3 ]; then exit 1; fi
+            sleep 5
+          done
           export ANDROID_AVD_HOME="$RUNNER_TEMP/avd"
           mkdir -p "$ANDROID_AVD_HOME"
           echo no | "$sdk/avdmanager" create avd -n qa -k "$image" -p "$ANDROID_AVD_HOME/qa.avd"
