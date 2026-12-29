@@ -5,6 +5,12 @@
   Take on the computer, share a keyboard, or invite friends online.
 </p>
 
+<h3 align="center"><a href="https://github.com/SwashX-dev/Sah-Do-Mu-Sool-FIGHTERS-Source-/releases/latest/download/SahDoMuSoolFighters-Android.apk">↓ Download for Android</a></h3>
+<p align="center">
+  Android 7.0+ · ARM64 or x86-64 · 1.25 GB APK<br>
+  <a href="Documentation/ANDROID.md">Install on your phone, learn the touch controls and join a desktop room</a>
+</p>
+
 <table align="center">
   <tr>
     <td align="center" width="300">
@@ -183,6 +189,8 @@ The Crimson Courtyard, Bamboo Sanctuary, The Frozen Monastery, The Suspended Bri
 
 ## Installation
 
+**Android** — Open the APK from **Downloads**, confirm **Install**, then tap **Open**. The [illustrated Android guide](Documentation/ANDROID.md) covers permissions, device compatibility, online play and updates.
+
 **Windows** — Open `SahDoMuSoolFighters-Setup.exe`, follow the installer and select **Play now**. You can launch the game again from the Start menu. For a portable copy, [download the Windows ZIP](https://github.com/SwashX-dev/Sah-Do-Mu-Sool-FIGHTERS-Source-/releases/latest/download/SahDoMuSoolFighters-Windows.zip), extract the entire folder and run `SahDoMuSoolFighters.exe` inside it.
 
 **Mac** — Open `SahDoMuSoolFighters-macOS.dmg`, drag the game into **Applications**, then open it from there. The same download runs on Apple silicon and Intel Macs.
@@ -201,10 +209,10 @@ The Windows installer is unsigned. The Mac app is signed locally and has not bee
 
 ### How updates work
 
-The game looks for a new release on GitHub each time it starts. Choose **Update now**, and then **Install and restart** when the download is done. Nothing is installed until you choose it.
+The game looks for a new release on GitHub each time it starts. Choose **Update now**, then **Install and restart** on desktop. On Android, tap **Install** and confirm **Update** in the system installer. Keep your existing installation to preserve your progress.
 
 - Each download is checked against the release’s SHA-256 hash. If the connection drops, the download continues where it stopped.
-- If the new version does not start, the game puts the old one back.
+- The desktop updater restores the previous version if the new one fails to start. Android handles installation through its system installer.
 - Your fighters, coins, settings and buttons are stored apart from the game, so they stay.
 - You can skip an update and play offline. Online, everyone in the room needs the same version.
 
@@ -269,7 +277,7 @@ Hold a direction while attacking to change the move. You can change every button
 
 ## Development
 
-Open [Source/project.godot](Source/project.godot) in [Godot 4.7.2](https://godotengine.org/download/archive/4.7.2-stable/) and press **F5**. The project uses GDScript and includes the WebRTC libraries for Windows, macOS and Linux x86-64.
+Open [Source/project.godot](Source/project.godot) in [Godot 4.7.2](https://godotengine.org/download/archive/4.7.2-stable/) and press **F5**. The project uses GDScript and includes the WebRTC libraries for Windows, macOS, Linux x86-64 and Android. See the [Android build notes](Tools/android/README.md) for release packaging.
 
 | Task | Where to start |
 | :--- | :--- |

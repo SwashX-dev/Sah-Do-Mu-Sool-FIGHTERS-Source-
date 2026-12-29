@@ -1,0 +1,15 @@
+{
+  "schema": 1,
+  "version": "2.2.0",
+  "minimum_version": "2.2.0",
+  "title": "Sah Do Mu Sool: FIGHTERS for Android",
+  "notes": "Beyond the Dojo on Android\n\nPlay the same 2.2.0 campaign and online rooms with touch controls or a gamepad. This Android build keeps your local profile and does not require a desktop update.",
+  "files": {
+    "android": {
+      "name": "SahDoMuSoolFighters-Android.apk",
+      "sha256": "23834409fb5fdaad0c5d4bb1dacb5b02814aabfc0970565c6f9f95d4e90fcbf4",
+      "size": 1249915737,
+      "version_code": 2020001
+    }
+  }
+}

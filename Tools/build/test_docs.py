@@ -30,7 +30,8 @@ class Documents(unittest.TestCase):
             for link in re.findall(r"\]\(([^)\s]+)\)|(?:href|src)=\"([^\"]+)\"", text):
                 target = urllib.parse.unquote(link[0] or link[1])
                 if target.startswith(RELEASES):
-                    self.assertIn(target.removeprefix(RELEASES), [*package.PUBLISHED, "SHA256SUMS.txt"], page.name)
+                    self.assertIn(target.removeprefix(RELEASES), [*package.PUBLISHED, package.ANDROID_APK,
+                                                                  "SHA256SUMS.txt"], page.name)
                 if re.match(r"[a-z]+:", target):
                     continue
                 path, _, part = target.partition("#")
@@ -42,9 +43,14 @@ class Documents(unittest.TestCase):
 
     def test_every_screenshot_is_used(self):
         readme = (REPO / "README.md").read_text(encoding="utf-8")
-        for picture in (REPO / "Documentation" / "screenshots").iterdir():
-            self.assertIn(picture.name, readme)
-            self.assertLess(picture.stat().st_size, 1_000_000, picture.name)
+        android = (REPO / "Documentation" / "ANDROID.md").read_text(encoding="utf-8")
+        folder = REPO / "Documentation" / "screenshots"
+        for picture in [*folder.iterdir(), *(folder / "android").iterdir()]:
+            if picture.is_file():
+                mobile = picture.parent == folder / "android"
+                self.assertIn(picture.relative_to(folder).as_posix(), android if mobile else readme)
+                # Original lossless Android screencaps are larger than the desktop JPEGs.
+                self.assertLess(picture.stat().st_size, 2_000_000 if mobile else 1_000_000, picture.name)
 
     def test_release_notes(self):
         version = package.project_version()
