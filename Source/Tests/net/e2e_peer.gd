@@ -82,7 +82,7 @@ func _initialize() -> void:
 			_done())
 	physics_frame.connect(_tick)
 	if opt.role == "host":
-		net.create_room({"char": "gavin", "rarity": "standard"})
+		net.create_room({"char": "gavin", "rarity": "standard", "code": opt.code})
 	else:
 		net.join_room(opt.code)
 		net.set_loadout("kaden" if opt.mixed == "1" else "logan", "standard")

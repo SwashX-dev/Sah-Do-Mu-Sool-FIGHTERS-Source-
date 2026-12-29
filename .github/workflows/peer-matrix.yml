@@ -1,0 +1,93 @@
+name: Internet peer matrix
+
+on:
+  push:
+    branches: [peer-check]
+  workflow_dispatch:
+
+permissions:
+  actions: read
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  prepare:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Choose three single-use room codes
+        run: |
+          python3 - <<'PY'
+          import json, secrets
+          rooms = {}
+          for pair in ("Windows-Linux", "Linux-macOS", "macOS-Windows"):
+              rooms[pair] = "".join(secrets.choice("ABCDEFGHJKMNPQRSTUVWXYZ23456789") for _ in range(6))
+          with open("rooms.json", "w") as file:
+              json.dump(rooms, file)
+          PY
+      - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: rooms.json
+          key: rooms-${{ github.run_id }}-${{ github.run_attempt }}
+          enableCrossOsArchive: true
+  peer:
+    needs: prepare
+    name: Client ${{ matrix.client }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 70
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - client: Windows
+            runner: windows-2025
+          - client: Linux
+            runner: ubuntu-24.04
+          - client: macOS
+            runner: macos-26-intel
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            .github/actions
+            Tools/build
+            Source
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: rooms.json
+          key: rooms-${{ github.run_id }}-${{ github.run_attempt }}
+          enableCrossOsArchive: true
+          fail-on-cache-miss: true
+      - name: Install Godot
+        run: |
+          python3 Tools/build/setup_godot.py --dir "$RUNNER_TEMP/godot" | tee setup.log
+          echo "GODOT=$(tail -1 setup.log | tr -d '\r')" >> "$GITHUB_ENV"
+      - uses: ./.github/actions/import-assets
+      - name: Windows and Linux
+        if: runner.os != 'macOS'
+        id: wl
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 Tools/build/cross_platform.py Windows Linux
+      - name: Linux and macOS
+        if: runner.os != 'Windows'
+        id: lm
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 Tools/build/cross_platform.py Linux macOS
+      - name: macOS and Windows
+        if: runner.os != 'Linux'
+        id: mw
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 Tools/build/cross_platform.py macOS Windows
+      - name: Require both pairings
+        if: steps.wl.outcome == 'failure' || steps.lm.outcome == 'failure' || steps.mw.outcome == 'failure'
+        run: exit 1
