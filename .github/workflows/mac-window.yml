@@ -1,0 +1,56 @@
+name: Verify the packaged Mac window
+
+on:
+  push:
+    branches: [window-check]
+  workflow_dispatch:
+    inputs:
+      release_run:
+        description: Release workflow run with the candidate ZIP and metadata
+        required: true
+        type: string
+
+permissions:
+  actions: read
+  contents: read
+
+jobs:
+  verify:
+    runs-on: macos-26-intel
+    timeout-minutes: 35
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /CHANGELOG.md
+            /Source/project.godot
+            /Tools/build/
+      - name: Locate the release candidate
+        id: candidate
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ inputs.release_run }}
+        run: |
+          if [[ -z "$RUN_ID" ]]; then
+            RUN_ID=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/release.yml/runs?event=workflow_dispatch&per_page=1" --jq '.workflow_runs[0].id')
+          fi
+          [[ "$RUN_ID" =~ ^[0-9]+$ ]]
+          test "$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID" --jq '.path')" = ".github/workflows/release.yml"
+          echo "id=$RUN_ID" >> "$GITHUB_OUTPUT"
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: dist-macos-zip
+          path: dist
+          github-token: ${{ github.token }}
+          run-id: ${{ steps.candidate.outputs.id }}
+      - name: Open the shipped app and complete the full graphical startup check
+        run: |
+          ditto -x -k dist/SahDoMuSoolFighters-macOS.zip unpacked
+          app="unpacked/SahDoMuSoolFighters.app"
+          codesign --verify --all-architectures --deep --strict "$app"
+          python3 Tools/build/package.py smoke --window --arch x86_64 --exe "$(ls -d "$app/Contents/MacOS/"*)"
