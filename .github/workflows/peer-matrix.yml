@@ -18,13 +18,14 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
-      - name: Choose three single-use room codes
+      - name: Choose single-use room codes and test identities
         run: |
           python3 - <<'PY'
           import json, secrets
           rooms = {}
           for pair in ("Windows-Linux", "Linux-macOS", "macOS-Windows"):
-              rooms[pair] = "".join(secrets.choice("ABCDEFGHJKMNPQRSTUVWXYZ23456789") for _ in range(6))
+              rooms[pair] = ["".join(secrets.choice("ABCDEFGHJKMNPQRSTUVWXYZ23456789") for _ in range(6)) for _ in range(2)]
+              rooms[pair].append(str(secrets.randbelow(90000) + 10000))
           with open("rooms.json", "w") as file:
               json.dump(rooms, file)
           PY

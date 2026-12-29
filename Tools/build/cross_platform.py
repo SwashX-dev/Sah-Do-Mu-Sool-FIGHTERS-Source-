@@ -65,7 +65,7 @@ def main():
         raise SystemExit("This test needs two disposable Actions runners")
     pair = sys.argv[1:3]
     role = "host" if os.environ["RUNNER_OS"] == pair[0] else "guest"
-    code = json.loads(Path("rooms.json").read_text())["-".join(pair)]
+    code, party_code, tag = json.loads(Path("rooms.json").read_text())["-".join(pair)]
     start = rendezvous(pair) + (5 if role == "guest" else 0)
     with tempfile.TemporaryDirectory() as folder:
         root = Path(folder)
@@ -83,7 +83,29 @@ def main():
             raise SystemExit("Peer did not finish")
         if proc.returncode or b"SCRIPT ERROR:" in proc.stdout:
             raise SystemExit("Peer process failed")
+        # Use a fresh room and a separately named test profile. Joining the
+        # second room is possible only by accepting a real friend invitation.
+        override = Path("Source/override.cfg")
+        with override.open("x", encoding="utf-8") as cfg:
+            cfg.write('[application]\nconfig/custom_user_dir_name="QA_party_' + tag + '"\n')
+        party = [*args[:6], "-s", str(Path(__file__).with_name("peer_party.gd").resolve()), "--",
+                 role, party_code, tag, "--profile=" + role]
+        try:
+            # Both sides finish the rematch at about the same time. Give the
+            # host a head start on room creation while the guest starts up.
+            if role == "guest":
+                time.sleep(5)
+            result = subprocess.run(party, env=env, timeout=200, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+        except subprocess.TimeoutExpired:
+            raise SystemExit("Invitation or cooperative match timed out")
+        finally:
+            override.unlink()
+        for line in result.stdout.decode("utf-8", errors="replace").splitlines():
+            if line.startswith(("PASS ", "FAIL ", "SCRIPT ERROR:")):
+                print(line)
         check(json.loads((root / (role + ".json")).read_text()))
+        if result.returncode or b"SCRIPT ERROR:" in result.stdout or b"PASS paired trial" not in result.stdout:
+            raise SystemExit("Friend invitation or paired trial failed")
 
 
 if __name__ == "__main__":
