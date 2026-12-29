@@ -309,7 +309,13 @@ def cmd_smoke(args) -> None:
     folder = tempfile.mkdtemp(prefix="sdms-smoke-")
     try:
         log = Path(folder) / "smoke.log"
-        command = [exe] + ([] if args.window else ["--headless"]) + ["--log-file", str(log), "--", "--smoke-test"]
+        display = [] if args.window else ["--headless"]
+        if args.window and sys.platform == "darwin" and os.environ.get("GITHUB_ACTIONS") == "true":
+            # The hosted Intel Mac renders entirely on its CPU. Exercise all
+            # screens at a small window size with a deterministic frame clock.
+            # This verifies packaged rendering, not real-time performance.
+            display = ["--windowed", "--resolution", "480x270", "--fixed-fps", "60"]
+        command = [exe, *display, "--log-file", str(log), "--", "--smoke-test"]
         env = dict(os.environ, HOME=folder, USERPROFILE=folder, APPDATA=folder, LOCALAPPDATA=folder,
                    XDG_DATA_HOME=folder, XDG_CONFIG_HOME=folder, XDG_CACHE_HOME=folder)
         try:
