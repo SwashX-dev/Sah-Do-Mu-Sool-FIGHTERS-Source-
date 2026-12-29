@@ -43,6 +43,10 @@ func until(label: String, condition: Callable) -> bool:
 func play(code: String, tag: String) -> bool:
 	if not await until("identity", func(): return friends.friend_code() != ""):
 		return false
+	# Headless startup disables public discovery. Only this dedicated CI
+	# client, in a fresh test directory, opts in to the real broker routes.
+	if OS.get_environment("GITHUB_ACTIONS") == "true" and str(ProjectSettings.get_setting("application/config/custom_user_dir_name")).begins_with("QA_party_"):
+		friends._cfg = net.config
 	friends.set_option("enabled", true)
 	if not await until("presence transport", friends.is_online):
 		return false
