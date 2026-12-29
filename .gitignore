@@ -27,3 +27,12 @@ Thumbs.db
 .env
 # Temporary copy Godot makes of a loaded library
 ~*.dll
+# Android signing material and build outputs
+*.keystore
+*.jks
+*.p12
+*.pfx
+*.apk
+*.aab
+*.idsig
+/Source/android/

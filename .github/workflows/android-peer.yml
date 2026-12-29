@@ -1,0 +1,127 @@
+name: Android Internet peers
+
+on:
+  push:
+    branches: [android-peer-check]
+  workflow_dispatch:
+
+permissions:
+  actions: read
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  prepare:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Choose single-use room codes and test identities
+        run: |
+          python3 - <<'PY'
+          import json, secrets
+          rooms = {}
+          for pair in ("AndroidA-AndroidB", "AndroidA-macOS", "macOS-AndroidB"):
+              rooms[pair] = ["".join(secrets.choice("ABCDEFGHJKMNPQRSTUVWXYZ23456789") for _ in range(6)) for _ in range(2)]
+              rooms[pair].append(str(secrets.randbelow(90000) + 10000))
+          with open("rooms.json", "w") as file:
+              json.dump(rooms, file)
+          PY
+      - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: rooms.json
+          key: rooms-${{ github.run_id }}-${{ github.run_attempt }}
+          enableCrossOsArchive: true
+  peer:
+    needs: prepare
+    name: Client ${{ matrix.client }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 70
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - client: AndroidA
+            runner: ubuntu-24.04
+          - client: AndroidB
+            runner: ubuntu-24.04
+          - client: macOS
+            runner: macos-26-intel
+    env:
+      CLIENT: ${{ matrix.client }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /Tools/build/
+            /Tools/android/
+            /Source/project.godot
+            /Source/export_presets.cfg
+            /Source/Tests/net/
+            /Source/addons/
+            /Source/Scripts/
+            /Source/Networking/
+            /Source/Data/
+            /Source/Arenas/*/arena.json
+            /Source/Characters/*/character.json
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: rooms.json
+          key: rooms-${{ github.run_id }}-${{ github.run_attempt }}
+          enableCrossOsArchive: true
+          fail-on-cache-miss: true
+      - name: Start a clean Android emulator
+        if: runner.os == 'Linux'
+        run: |
+          sudo chmod 666 /dev/kvm
+          sdk="$ANDROID_HOME/cmdline-tools/latest/bin"
+          api=34
+          if [ "$CLIENT" = AndroidB ]; then api=30; fi
+          image="system-images;android-$api;google_apis;x86_64"
+          "$sdk/sdkmanager" "emulator" "platform-tools" "build-tools;36.0.0" "$image" >/dev/null
+          echo no | "$sdk/avdmanager" create avd -n qa -k "$image"
+          nohup "$ANDROID_HOME/emulator/emulator" -avd qa -no-window -no-snapshot -no-audio -no-boot-anim -gpu swiftshader_indirect -no-metrics > "$RUNNER_TEMP/avd.log" 2>&1 &
+          timeout 240 adb wait-for-device || { tail -30 "$RUNNER_TEMP/avd.log"; exit 1; }
+      - name: Build and install networking fixture
+        run: |
+          opt=()
+          if [ "$RUNNER_OS" = Linux ]; then
+            opt+=(--templates)
+            for n in {1..120}; do
+              if adb shell getprop sys.boot_completed | grep -q 1; then break; fi
+              sleep 2
+            done
+            adb shell input keyevent 82
+          fi
+          python3 Tools/build/setup_godot.py --dir "$RUNNER_TEMP/godot" "${opt[@]}" | tee setup.log
+          export GODOT="$(tail -1 setup.log)"
+          echo "GODOT=$GODOT" >> "$GITHUB_ENV"
+          python3 Tools/android/peer.py build
+      - name: AndroidA and AndroidB
+        if: matrix.client == 'AndroidA' || matrix.client == 'AndroidB'
+        id: pair0
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 Tools/android/peer.py AndroidA AndroidB
+      - name: AndroidA and macOS
+        if: matrix.client == 'AndroidA' || matrix.client == 'macOS'
+        id: pair1
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 Tools/android/peer.py AndroidA macOS
+      - name: macOS and AndroidB
+        if: matrix.client == 'macOS' || matrix.client == 'AndroidB'
+        id: pair2
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 Tools/android/peer.py macOS AndroidB
+      - name: Check both matches
+        if: steps.pair0.outcome == 'failure' || steps.pair1.outcome == 'failure' || steps.pair2.outcome == 'failure'
+        run: exit 1

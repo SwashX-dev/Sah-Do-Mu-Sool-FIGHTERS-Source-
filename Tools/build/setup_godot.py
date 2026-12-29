@@ -27,7 +27,7 @@ SHA512 = {
     f"Godot_v{VERSION}-stable_export_templates.tpz": "ca4d71c4d7b81dfc15d1a98baa07534aa95b03fdda78a0075b06672e1648d2e5f40980c9adc28d23e1b92e732ee7bf3461997aa804af74ec2fcd7a93ccb84079",
 }
 TEMPLATES = ["version.txt", "windows_release_x86_64.exe", "windows_release_x86_64_console.exe", "macos.zip",
-             "linux_release.x86_64"]
+             "linux_release.x86_64", "android_release.apk", "android_debug.apk"]
 
 
 def fetch(name: str, folder: Path) -> Path:
