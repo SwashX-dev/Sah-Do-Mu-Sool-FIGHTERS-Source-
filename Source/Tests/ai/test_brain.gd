@@ -78,6 +78,7 @@ func run() -> void:
 
 	for level: String in Brain.LEVELS:
 		_reaction(level)
+	_check_overhangs()
 	_weapons(ids, arenas)
 	_ultimates(arenas)
 	_recovery(ids, arenas)
@@ -159,6 +160,30 @@ func _reaction(level: String) -> void:
 				touched += 1
 				break
 	check(earliest >= delay and reacted > 0, "%s reacts no sooner than %d ticks (earliest %d, reacted in %d of %d, touched first in %d)" % [level, delay, earliest, reacted, TRIALS, touched])
+
+
+## Once the CPU has passed the last platform, release the crossing input
+## while still rising. A real gap between two landing sites keeps that input.
+func _check_overhangs() -> void:
+	for arena: String in ["celestial", "forgotten", "monastery", "lotus"]:
+		var sim := make(["owen", "noel"], arena)
+		var brain := Brain.new()
+		brain.setup(0, "nightmare", 5)
+		brain.think(sim)
+		for side: int in [-1, 1]:
+			var outer := 0
+			for pl: Array in content.call("arena", arena)["platforms"]:
+				outer = maxi(outer, (int(pl[0]) + (int(pl[2]) if side > 0 else 0)) * side)
+			var gap := arena == "lotus"
+			brain._x = side * (320 if gap else outer + 1)
+			brain._y = -100
+			brain._vy = -C.SUB
+			brain._cross = side
+			brain._cross_y = 0
+			brain._hold_jump_until = 0
+			var bits := brain._leap()
+			check((bits != 0) == gap and brain._cross == (side if gap else 0),
+				"cross only toward a landing on %s, direction %d" % [arena, side])
 
 
 ## The middle of the stage, or beside the gap on this side when the middle is open air.

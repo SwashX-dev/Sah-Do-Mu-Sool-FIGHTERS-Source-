@@ -2356,7 +2356,7 @@ func _leap() -> int:
 	var bits := RIGHT if _cross > 0 else LEFT
 	if _tick < _hold_jump_until:
 		return bits | JUMP
-	if _y > _cross_y + 30 or (_vy >= 0 and not _is_off()):
+	if _y > _cross_y + 30 or (_vy >= 0 and not _is_off()) or not _floor_ahead(_cross):
 		_cross = 0
 		return 0
 	if _vy >= 0 and _y > _cross_y - 60 and _s[_b + JUMPS] > 0 and _tick >= _next_jump:
@@ -2364,6 +2364,14 @@ func _leap() -> int:
 		_hold_jump_until = _tick + 10
 		return bits | JUMP
 	return bits
+
+
+## False beyond the outermost floor. A platform that reaches past the stage edge can be overshot.
+func _floor_ahead(dir: int) -> bool:
+	for i: int in range(0, _floors.size(), 4):
+		if ((_floors[i + 1] if dir > 0 else _floors[i]) - _x) * dir > 0:
+			return true
+	return false
 
 
 func _change_height(target_x: int, rise: int) -> int:
