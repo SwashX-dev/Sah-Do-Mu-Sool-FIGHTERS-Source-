@@ -8,6 +8,14 @@ var age := 0
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
+	# Release exports may ignore the editor's --disable-render-loop switch.
+	# Drive the renderer here and leave physics and UI processing untouched.
+	RenderingServer.render_loop_enabled = false
+	var window := get_window()
+	window.mode = Window.MODE_WINDOWED
+	window.min_size = Vector2i(480, 270)
+	window.size = Vector2i(960, 540)
+	print("MAC sampling active ", not RenderingServer.render_loop_enabled)
 
 
 func _process(_dt: float) -> void:
@@ -26,7 +34,10 @@ func _process(_dt: float) -> void:
 		current = key
 		age = 0
 	age += 1
-	if age < 8 or app.is_blocked():
+	if app.is_blocked() or (is_instance_valid(app._wipe) and app._wipe.visible):
+		age = 0
+		return
+	if age < (1 if is_instance_valid(view) else 3):
 		return
 	RenderingServer.force_draw(true, 1.0 / 60.0)
 	var img := get_viewport().get_texture().get_image()
