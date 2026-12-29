@@ -311,6 +311,12 @@ func _endless() -> void:
 		nodes[v.local_slot].send_coop({"op": "pick", "mid": v.session.match_id, "id": id, "rolls": rolls})
 	check(await until(func() -> bool: return not boards[0].session.following.is_empty() and boards[0].session.following == boards[1].session.following), "both upgrades agree")
 	if await _start(true):
+		# These views run outside App, so attach the online presentation explicitly.
+		for view: Node in boards:
+			load("res://Scripts/coop/coop_hud.gd").attach(view, view.session)
+			check(view.get_children().any(func(node: Node) -> bool:
+				return node.get_script() == load("res://Scripts/endless/endless_fx.gd")),
+				"co-op upgrades show their effects on seat %d" % view.local_slot)
 		var run: Dictionary = boards[1].session.run
 		check(api.wave(run).number == 2 and run.heroes[1].rerolls == 1 and run.heroes[0].rerolls == 2 and boards[0].session.run == run, "next wave loads with both choices")
 		check(boards[0].sim.save_state() == boards[1].sim.save_state(), "same wave-start simulation with both upgrades")

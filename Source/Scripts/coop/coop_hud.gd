@@ -22,6 +22,8 @@ static func attach(view: Node, active: RefCounted) -> void:
 		return
 	var h: Node = load("res://Scripts/coop/coop_hud.gd").new()
 	h.session = active
+	if active.options.mode == "endless":
+		preload("res://Scripts/endless/endless_fx.gd").attach(view)
 	view.add_child(h)
 
 
