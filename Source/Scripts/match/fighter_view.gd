@@ -114,6 +114,7 @@ var stamina := 1.0
 var ledge_point := Vector2.ZERO
 
 var _mat: ShaderMaterial
+var _studio_mat := ShaderMaterial.new()
 var _belt_mat: ShaderMaterial
 var _ledge_grip := Vector2.INF
 var _high_hurt_frame := 0
@@ -209,6 +210,7 @@ func _init() -> void:
 	_body = _canvas(&"_draw_body", 3)
 	_mat = ShaderMaterial.new()
 	_mat.shader = BODY_SHADER
+	_studio_mat.shader = preload("res://Scripts/match/custom_studio.gdshader")
 	_body.material = _mat
 	belt = Belt.new()
 	_belt_mat = ShaderMaterial.new()
@@ -344,6 +346,8 @@ func set_gear(value: Dictionary) -> void:
 
 
 func _uses_painted_weapon() -> bool:
+	if _custom_look.studio != null:
+		return false
 	return bool(weapon.call(&"uses_painted_poses")) if weapon.has_method(&"uses_painted_poses") else true
 
 
@@ -429,6 +433,8 @@ func _update_line() -> void:
 	lc.a = clampf(_line_strength * (1.6 if _high_contrast else 1.0), 0.0, 1.0)
 	_mat.set_shader_parameter(&"line_color", lc)
 	_mat.set_shader_parameter(&"line_px", _line_px)
+	_studio_mat.set_shader_parameter(&"line_color", Color(lc,lc.a*(0.86 if _high_contrast else 0.38)))
+	_studio_mat.set_shader_parameter(&"line_px", _line_px*0.7)
 	_mat.set_shader_parameter(&"aura_a", Color(_rar_a, 1.0))
 	_mat.set_shader_parameter(&"aura_b", Color(_rar_b if _rar_level >= 4 else Color(1.0, 0.97, 0.8), 1.0))
 	var strength := 0.85 if _rar_level >= 3 else 0.0
@@ -994,8 +1000,16 @@ func _present(delta: float, pos: Vector2, jitter: Vector2) -> void:
 	if anim == "victory" and _ult_stage == 0 and bank.anims.has("victory"):
 		_victory_pose(cosmetic, pose_time)
 	var seq := Bank.resolve(bank, str(cosmetic.anim))
-	_cur = Outfit.apply(char_id, gear, seq[posmod(int(cosmetic.index), seq.size())])
-	_cur = WeaponSkin.apply_skin(char_id, gear, _cur)
+	var source: Dictionary = seq[posmod(int(cosmetic.index), seq.size())]
+	var studio := _custom_look.studio
+	var key: Array = []
+	if studio != null:
+		# Only the animation clock and pivot belong to the shared bank.
+		_cur = source.duplicate()
+		key = studio.prepare(self,_cur,bank.ppu)
+	else:
+		_cur = Outfit.apply(char_id, gear, source)
+		_cur = WeaponSkin.apply_skin(char_id, gear, _cur)
 	# squash spring
 	_squash_v += (-_squash * 420.0 - _squash_v * 24.0) * minf(delta, 0.033)
 	_squash = clampf(_squash + _squash_v * minf(delta, 0.033), -0.25, 0.25)
@@ -1024,7 +1038,7 @@ func _present(delta: float, pos: Vector2, jitter: Vector2) -> void:
 	if state == C.St.ATTACK and _charge > 0.01 and _hitlag == 0:
 		jitter += Vector2(sin(_time * 71.0), cos(_time * 57.0)) * 1.3 * _charge
 	var ppu: float = bank["ppu"]
-	_running_mesh = anim == "run" and running and (_run_weight > 0.001 or not _solo) and seq.size() == 6
+	_running_mesh = studio == null and anim == "run" and running and (_run_weight > 0.001 or not _solo) and seq.size() == 6
 	if _running_mesh:
 		# Keep a continuous centre of mass across the six drawings. At
 		# contact the pelvis sinks, then the weight rolls over the foot.
@@ -1041,7 +1055,9 @@ func _present(delta: float, pos: Vector2, jitter: Vector2) -> void:
 	# frame pixels -> fighter space
 	_xf = Transform2D(0.0, jitter + hip) * Transform2D(angle, Vector2.ZERO) * Transform2D(0.0, Vector2(sx, sy), 0.0, Vector2.ZERO) \
 		* Transform2D(0.0, -hip) * Transform2D(0.0, Vector2(facing / ppu, 1.0 / ppu) * _custom_look.rig_scale, 0.0, Vector2.ZERO) * Transform2D(0.0, -(_cur["pivot"] as Vector2))
-	if not _solo and state == C.St.LEDGE and _ledge_grip.is_finite():
+	if studio != null and not _solo and state == C.St.LEDGE:
+		_xf.origin += ledge_point - _xf * (_cur.pivot + Vector2(key[3],key[4])*ppu)
+	elif not _solo and state == C.St.LEDGE and _ledge_grip.is_finite():
 		# Anchor the painted hand after stretch, lean and facing, before solving the belt.
 		_xf.origin += ledge_point - _xf * _ledge_grip
 	var knot := _xf * (_cur["belt"] as Vector2)
@@ -1063,6 +1079,8 @@ func _present(delta: float, pos: Vector2, jitter: Vector2) -> void:
 			weapon.pickup_from((_draw_origin - pos).lerp(Vector2(grip_x * facing, 0), catch), 0.0)
 		elif _draw_left > 0:
 			weapon.pickup_from(_draw_origin - pos, float(C.DRAW_TICKS - _draw_left) / (C.DRAW_TICKS - 1))
+	if studio != null:
+		studio.pose_frame(self,key,delta)
 	_body.visible = not hidden_body
 	_far_arm.visible = _body.visible and char_id == "kaden" and _cur.get("source_pose", "") == "a4"
 	if _far_arm.visible:
@@ -1078,7 +1096,7 @@ func _present(delta: float, pos: Vector2, jitter: Vector2) -> void:
 	var marks: Array = _cur.get("patches", [])
 	# Menu previews mirror the whole node instead of setting `facing`.
 	var mirrored := facing * global_transform.determinant() < 0.0
-	var badge := str(gear.get("badge", ""))
+	var badge := str(gear.get("badge", "")) if studio == null else ""
 	LegacyGear.bind_badge(_mat, char_id, _cur, badge, mirrored)
 	if not badge.is_empty() or LegacyGear.FABRICS.has(gear.get("outfit", "")):
 		_mat.set_shader_parameter(&"cloth_time", 0.0 if _reduce_motion else _time)
@@ -1098,6 +1116,11 @@ func _present(delta: float, pos: Vector2, jitter: Vector2) -> void:
 		pulse = Color(0.92, 0.96, 1.0, 0.24 + 0.16 * sin(_time * (6.0 if _reduce_flash else 20.0)))
 	_mat.set_shader_parameter(&"stage_light", light)
 	_mat.set_shader_parameter(&"flash", pulse)
+	if studio != null:
+		_studio_mat.set_shader_parameter(&"stage_light", light)
+		_studio_mat.set_shader_parameter(&"flash", pulse)
+		_studio_mat.set_shader_parameter(&"rim_color", rim)
+		_studio_mat.set_shader_parameter(&"rim_dir", Vector2(_rim_dir.x*facing,_rim_dir.y))
 	_belt_mat.set_shader_parameter(&"stage_light", light)
 	_belt_mat.set_shader_parameter(&"flash", pulse)
 	for g in _ghosts:
@@ -1187,6 +1210,10 @@ func add_ghost(col: Color, life: float) -> void:
 			best = g
 	best.frame = _cur
 	best.xf = Transform2D(0.0, position) * _xf
+	var studio := _custom_look.studio
+	if studio != null:
+		best.frame = {"layers":studio.layers}
+		best.xf = Transform2D(0.0, position) * studio.space
 	best.t = 0.0
 	best.life = life
 	best.col = col
@@ -1264,6 +1291,10 @@ func current_frame() -> Dictionary:
 	return _cur
 
 
+func fighter_icon() -> Texture2D:
+	return _custom_look.studio.portrait() if _custom_look.studio != null else Bank.icon(char_id)
+
+
 # ---------------------------------------------------------------- drawing
 func _draw_frame(ci: CanvasItem, f: Dictionary, xf: Transform2D, col: Color, pad: float) -> void:
 	var r: Rect2 = f["rect"]
@@ -1291,6 +1322,13 @@ func _draw_far_arm(ci: Canvas) -> void:
 
 func _draw_body(ci: Canvas) -> void:
 	if _cur.is_empty():
+		return
+	var studio := _custom_look.studio
+	if studio != null and studio.atlas != null:
+		if reflection > 0.0 and floor_y < INF and position.y > floor_y - 60.0:
+			var mirror := Transform2D(Vector2(1,0),Vector2(0,-0.42),Vector2(0,(floor_y-position.y)*1.42))
+			studio.draw(ci,mirror*studio.space,studio.layers,Color(1,1,1,reflection*0.4))
+		studio.draw(ci,studio.space,studio.layers)
 		return
 	if reflection > 0.0 and floor_y < INF and position.y > floor_y - 60.0:
 		var m := Transform2D(Vector2(1, 0), Vector2(0, -0.42), Vector2(0, (floor_y - position.y) * 1.42))
@@ -1397,7 +1435,11 @@ func _draw_ghosts(ci: Canvas) -> void:
 	for g in _ghosts:
 		if g.t < g.life and not g.frame.is_empty():
 			var a := 1.0 - g.t / g.life
-			_draw_frame(ci, g.frame, inv * g.xf, Color(g.col, 0.5 * a), 0.0)
+			if g.frame.has("layers"):
+				if _custom_look.studio != null:
+					_custom_look.studio.draw(ci,inv*g.xf,g.frame.layers,Color(g.col,0.5*a))
+			elif _custom_look.studio == null:
+				_draw_frame(ci, g.frame, inv * g.xf, Color(g.col, 0.5 * a), 0.0)
 
 
 func _draw_showcase(ci: Canvas) -> void:
@@ -1486,6 +1528,9 @@ func _draw_shadow(ci: Canvas) -> void:
 
 
 func _draw_front(ci: Canvas) -> void:
+	var studio := _custom_look.studio
+	if studio != null and weapon.visible and not hidden_body and weapon.z_index >= _body.z_index:
+		studio.draw(ci,studio.space,studio.hands,_light.lerp(_flash_col,clampf(_flash,0,1)*0.88))
 	if not weapon.visible and anim.begins_with("weapon_") and frame_index in [1, 4] \
 			and not _reduce_motion and _density > 0.0 and (fx == null or fx.density > 0.0):
 		weapon.draw_painted_trails(ci, _cur, _xf)

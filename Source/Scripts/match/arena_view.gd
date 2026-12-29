@@ -14,6 +14,8 @@ extends Node2D
 
 const Atlas = preload("res://Scripts/match/fx_atlas.gd")
 const Bank = preload("res://Scripts/match/sprite_bank.gd")
+const Catalog = preload("res://Scripts/match/arena_catalog.gd")
+const EnvironmentFX = preload("res://Scripts/match/arena_environment.gd")
 
 
 class Part:
@@ -59,6 +61,7 @@ var outline := 0.55
 var density := 1.0
 var missing_art := false
 var zoom_home := 1.15
+var environment: EnvironmentFX
 
 var _layers: Array[Dictionary] = []
 var _parts: Array[Part] = []
@@ -95,6 +98,10 @@ func setup(arena: Dictionary, arena_dir: String) -> void:
 	reflection = float(li.get("reflection", 0.0))
 	outline = float(li.get("outline", 0.55))
 	_points = li.get("points", [])
+	if arena.get("id") in Catalog.NEW:
+		environment = EnvironmentFX.new()
+		add_child(environment)
+		environment.setup(arena, density)
 	_build_layers()
 	_build_clouds()
 	_build_stage()
@@ -151,6 +158,8 @@ func _build_layers() -> void:
 			m.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
 			sp.material = m
 		add_child(sp)
+		if environment and environment.layer_file == str(l["file"]):
+			_part(environment.draw_scenery, 1, 1.0, false, sp)
 		for w: Dictionary in l.get("water", []):
 			_part(_draw_water.bind(w), 1, 1.0, true, sp)
 		for p: Dictionary in l.get("props", []):
@@ -195,6 +204,8 @@ func update(delta: float, cam_center: Vector2, zoom: float, view: Vector2) -> vo
 	_t += delta
 	_gust = maxf(0.0, _gust - delta * 1.4)
 	_wind = sin(_t * 0.37) * 0.5 + sin(_t * 0.83 + 1.0) * 0.3 + _gust * 2.0
+	if environment:
+		environment.advance(delta, _gust)
 	if view != _cover_for:
 		_fit_layers(view)
 	var rel := cam_center - _bounds.get_center()
@@ -232,6 +243,8 @@ func stir(k: float) -> void:
 ## Colour cast by local lights at a world position, added on top of `tint`.
 func light_at(pos: Vector2) -> Color:
 	var c := tint
+	if environment:
+		c *= environment.light
 	for p: Dictionary in _points:
 		var d := pos.distance_to(_v2(p.get("pos", [0, 0])))
 		var r := float(p.get("radius", 300))

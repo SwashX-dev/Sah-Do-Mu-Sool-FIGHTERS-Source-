@@ -40,7 +40,7 @@ func transfer(kind: String = "give") -> Dictionary:
 
 
 func wire_formats() -> void:
-	check(Proto.PROTOCOL == 6, "protocol 6")
+	check(Proto.PROTOCOL == 7, "protocol 7")
 	var crypto := Crypto.new()
 	var key := crypto.generate_rsa(2048)
 	var signature := crypto.sign(HashingContext.HASH_SHA256, "local test".sha256_buffer(), key)

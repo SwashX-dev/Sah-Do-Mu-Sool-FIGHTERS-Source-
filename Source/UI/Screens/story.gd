@@ -4,10 +4,15 @@ extends "res://UI/widgets/screen.gd"
 const StoryProgress := preload("res://Scripts/story/story_progress.gd")
 const Stars := preload("res://UI/widgets/stars.gd")
 const Cycler := preload("res://UI/widgets/cycler.gd")
+const Catalog := preload("res://Scripts/match/arena_catalog.gd")
 const Custom := preload("res://Scripts/story/custom_fighter.gd")
 const Setup := preload("res://Scripts/story/story_setup.gd")
 const PLATES := "res://Assets/Story/rivals.png"
-const MUSIC := {4: &"friendly_rivalry", 5: &"high_honor", 6: &"instructors_trial"}
+const PLATE_SHEETS := [PLATES, "res://Assets/Story/road.png", "res://Assets/Story/legacy.png"]
+const REEDBANK_PORTRAITS := "res://Assets/Story/reedbank.png"
+const CUSTOM_PORTRAIT := "res://Scripts/match/custom_portrait.gd"
+const MUSIC := {4: &"friendly_rivalry", 5: &"high_honor", 6: &"instructors_trial",
+	7: &"evening_practice", 8: &"high_honor", 9: &"friendly_rivalry", 10: &"high_honor", 11: &"friendly_rivalry", 12: &"instructors_trial"}
 const MISSION_TYPES := {
 	"duel": "Duel", "sudden": "One-fall match", "hits": "Strike drill", "damage": "Damage target", "survive": "Survival",
 	"combo": "Combo drill", "recovery": "Recovery", "weapon": "Weapons match", "unarmed": "Unarmed match", "armed": "Weapon training",
@@ -18,7 +23,7 @@ const MISSION_TYPES := {
 	"rotation": "Rotating Opponents", "limited_jump": "Limited Jump Challenge", "landing": "Precision Landing",
 	"demo": "Instructor Demonstration", "riposte": "Counterattack Trial", "team_survival": "Team Survival",
 	"tournament": "Sudden Death Tournament", "no_ultimate": "No Ultimate Challenge", "mirror": "Opponent Moveset Challenge",
-	"assist": "Partner drill",
+	"assist": "Partner drill", "squad": "Three against three", "championship": "Best of three",
 }
 
 static var _level := "normal"
@@ -36,6 +41,8 @@ var _browser: VBoxContainer
 var _list: VBoxContainer
 var _scroll: ScrollContainer
 var _resume: Button
+var _online: Button
+var _student_bust: Texture2D
 var _art: Control
 var _kind: Label
 var _title: Label
@@ -58,7 +65,7 @@ var _advance: Button
 var _line := 0
 var _lines: Array = []
 var _portrait := ""
-var _scenery: Array[Texture2D] = []
+var _scenery: Texture2D
 var _arena_id := ""
 var _epilogue := false
 var _answered := false
@@ -70,6 +77,7 @@ var _return_line := 0
 var _caption: VBoxContainer
 var _plate := -1
 var _wipe := 0.0
+var _ceremony := 0.0
 var _transition: Tween
 
 
@@ -79,9 +87,13 @@ func _ready() -> void:
 
 func enter(args: Dictionary) -> void:
 	_next = StoryProgress.next_id()
+	if ResourceLoader.exists(CUSTOM_PORTRAIT) and not Custom.active().is_empty():
+		_student_bust = load(CUSTOM_PORTRAIT).texture(Custom.active())
 	var target := str(args.get("id", _next))
 	var missions := StoryProgress.missions()
 	_books = StoryProgress.chapters()
+	if target.is_empty() and not missions.is_empty():
+		target = missions[-1].id
 	for i in _books.size():
 		_chapters.append([])
 	var cleared := 0
@@ -100,14 +112,14 @@ func enter(args: Dictionary) -> void:
 		button.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		_heading.add_child(button)
 	var content := body(0, 166)
-	_browser = T.vbox(18)
+	_browser = T.vbox(12)
 	content.add_child(_browser)
 	_browser_prompts()
 	if _chapters.is_empty():
 		_browser.add_child(T.label("No story missions available.", &"h3"))
 		return
 	var chapters := GridContainer.new()
-	chapters.columns = 3
+	chapters.columns = 4
 	chapters.add_theme_constant_override(&"h_separation", 10)
 	chapters.add_theme_constant_override(&"v_separation", 6)
 	_browser.add_child(chapters)
@@ -117,13 +129,14 @@ func enter(args: Dictionary) -> void:
 		for m: Dictionary in group:
 			count += int(StoryProgress.stars(m.id) > 0)
 		var chapter_title := str(_books[i].title)
-		var tab := _choice("%02d   %s" % [i + 1, chapter_title.to_upper()], 26, 16, 146)
+		var tab := _choice("%02d   %s" % [i + 1, chapter_title.to_upper()], 26, 13, 113)
+		tab.resized.connect(_fit_tab.bind(tab))
 		tab.name = "Chapter%d" % (i + 1)
-		tab.custom_minimum_size.y = 54
+		tab.custom_minimum_size.y = 45
 		tab.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		var bosses: Array = group[-1].get("opponents", [])
-		var boss := str(bosses[0]) if not bosses.is_empty() else ""
-		tab.draw.connect(_draw_badge.bind(tab, count, group.size(), boss))
+		# The last encounter may depend on a choice. Resolve it before
+		# asking for a portrait, just as we do for the fight itself.
+		tab.draw.connect(_draw_badge.bind(tab, count, group.size(), i))
 		tab.pressed.connect(_open_chapter.bind(i))
 		chapters.add_child(tab)
 		_tabs.append(tab)
@@ -139,15 +152,34 @@ func enter(args: Dictionary) -> void:
 	var rating := T.label("3 STARS    /    Clear  •  No stocks lost  •  Bonus", &"small", T.PAPER_DIM)
 	rating.add_theme_font_size_override(&"font_size", mini(26, T.scaled(22)))
 	nav.add_child(rating)
+	var shortcuts := T.hbox(12)
+	nav.add_child(shortcuts)
 	_resume = Btn.make("Continue Story", &"secondary", _continue_story)
 	_resume.visible = not _next.is_empty() and cleared < missions.size()
-	nav.add_child(_resume)
+	_online = Btn.make("Online Co-op", &"secondary", _cooperative)
+	for shortcut: Button in [_resume, _online]:
+		shortcut.add_theme_font_size_override(&"font_size", mini(30, T.scaled(28)))
+		shortcut.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		shortcuts.add_child(shortcut)
 	_build_brief(columns)
 	_build_conversation()
 	if not _find_mission(target) and not _find_mission(_next):
 		_open_chapter(0, 0, false)
 	if args.get("after") == true and not _mission.is_empty():
 		_begin_epilogue(args.get("secret") == true)
+
+
+func _cooperative() -> void:
+	var id := str(_mission.id) if StoryProgress.unlocked(_mission.id) else _next
+	App.goto(&"coop", {"mode": "story", "mission": id, "id": id, "difficulty": _level})
+
+
+func _fit_tab(tab: Button) -> void:
+	var px := mini(T.scaled(25), 27)
+	var font := tab.get_theme_font(&"font")
+	while px > 16 and font.get_string_size(tab.text, HORIZONTAL_ALIGNMENT_LEFT, -1, px).x > tab.size.x - 132:
+		px -= 1
+	tab.add_theme_font_size_override(&"font_size", px)
 
 
 func _browser_prompts() -> void:
@@ -187,17 +219,24 @@ func _paint_choice(b: Button, active: bool) -> void:
 	b.queue_redraw()
 
 
-func _draw_badge(b: Button, count: int, total: int, boss: String) -> void:
+func _draw_badge(b: Button, count: int, total: int, chapter: int) -> void:
+	var trial: Dictionary = _chapters[chapter][-1]
+	var names: Array = trial.get("opponents", [])
+	if chapter == 11 and not trial.get("stages", []).is_empty():
+		names = trial.stages[-1].opponents
+	var boss := str(names[0]) if not names.is_empty() else ""
+	if boss.begins_with("$"):
+		boss = StoryProgress.flag(boss.substr(1))
 	var full := count == total
 	var color := T.GOLD if full else T.PAPER_DIM
 	var side := b.size.y - 6
-	_draw_bust(b, boss, Rect2(b.size.x - 143, 3, side, side))
-	var badge := Rect2(b.size.x - 94, b.size.y * 0.5 - 17, 80, 34)
+	_draw_bust(b, boss, Rect2(b.size.x - 110, 3, side, side))
+	var badge := Rect2(b.size.x - 70, b.size.y * 0.5 - 15, 65, 30)
 	b.draw_rect(badge, Color(T.INK, 0.52))
 	if full:
 		b.draw_rect(badge, color, false, 1.5)
 	var caption := "CLEAR" if full else "%d / %d" % [count, total]
-	b.draw_string(T.font(&"num"), badge.position + Vector2(0, 25), caption, HORIZONTAL_ALIGNMENT_CENTER, 80, 21, color)
+	b.draw_string(T.font(&"num"), badge.position + Vector2(0, 22), caption, HORIZONTAL_ALIGNMENT_CENTER, 65, 18, color)
 	b.draw_rect(Rect2(0, b.size.y - 4, b.size.x * count / float(total), 4), color)
 
 
@@ -251,9 +290,10 @@ func _open_chapter(index: int, row: int = -1, focus: bool = true) -> void:
 		b.focus_neighbor_top = b.get_path_to(_rows[i - 1] if i > 0 else _tabs[index])
 		if i + 1 < _rows.size():
 			b.focus_neighbor_bottom = b.get_path_to(_rows[i + 1])
-		elif _resume.visible:
-			b.focus_neighbor_bottom = b.get_path_to(_resume)
+		else:
+			b.focus_neighbor_bottom = b.get_path_to(_resume if _resume.visible else _online)
 		b.focus_neighbor_right = b.get_path_to(_difficulty)
+	_online.focus_neighbor_top = _online.get_path_to(_rows[-1])
 	if _resume.visible:
 		_resume.focus_neighbor_top = _resume.get_path_to(_rows[-1])
 	if focus:
@@ -309,14 +349,16 @@ func _select(index: int) -> void:
 		opponents.append(str(fighter.get("name", id.capitalize())))
 	_title.text = str(_mission.title).to_upper()
 	var kind := str(MISSION_TYPES.get(_mission.kind, str(_mission.kind).capitalize()))
-	if index == _rows.size() - 1:
+	if index == _rows.size() - 1 and _mission.kind != "championship":
 		kind = "Chapter trial"
 	elif _mission.get("boss") == true:
 		kind = "Boss match"
 	_kind.text = "MISSION %02d    /    %s" % [index + 1, kind.to_upper()]
 	_venue.text = str(Content.arena(arena).get("name", arena.capitalize()))
 	if str(_mission.ally) != "" and Setup.ALLY_KINDS.has(_mission.kind):
-		_venue.text += "    /    with " + str(Content.character(_mission.ally).get("name", ""))
+		_venue.text += "    /    with " + str(Content.character(_mission.ally).get("name", str(_mission.ally).capitalize()))
+		if _mission.has("ally2"):
+			_venue.text += " & " + str(Content.character(_mission.ally2).get("name", str(_mission.ally2).capitalize()))
 	if not opponents.is_empty():
 		_venue.text += "    /    " + ", ".join(opponents)
 	_objective.text = str(_mission.objective)
@@ -329,19 +371,24 @@ func _select(index: int) -> void:
 	if index == _rows.size() - 1:
 		var badge: Dictionary = _books[_chapter].badge
 		_reward.text += "  /  Badge: %s" % badge.name
-		if int(_mission.get("secret_falls", 0)) > 0 or _mission.id == "c6m15":
+		if _mission.id == "c12m15" and not StoryProgress.beat_the_master(_mission.id):
+			if score == 0:
+				_reward.text += "  /  Unlocks Full Duel"
+		elif StoryProgress.ENDINGS.has(_mission.id):
 			_reward.text += "  /  " + ("You beat the master" if StoryProgress.beat_the_master(_mission.id) else "Secret: beat him outright")
 	_read.visible = score > 0 and not _mission.get("dialogue", []).is_empty()
 	_ending.visible = score > 0 and not _mission.secret_after.is_empty() and StoryProgress.beat_the_master(_mission.id)
-	_trial.visible = score > 0 and _mission.id == "c6m15"
+	_trial.visible = score > 0 and _mission.id in ["c6m15", "c12m15"]
+	_trial.text = "Full Duel" if _mission.id == "c12m15" else "%ds Trial" % Setup.SECRET_SECONDS
+	_trial.tooltip_text = "Beat Master George with all abilities and no clock. Your exam rating stays intact." if _mission.id == "c12m15" else "Score three KOs in 150 seconds. Your exam rating stays intact."
 	# The final exam has up to four actions in the same space as the usual two.
 	for action: Button in [_read, _ending, _trial, _play]:
 		if _trial.visible:
-			action.add_theme_font_size_override(&"font_size", mini(32 if _ending.visible else 40, T.scaled(32)))
+			action.add_theme_font_size_override(&"font_size", mini(27 if _ending.visible else 34, T.scaled(32)))
 		else:
 			action.remove_theme_font_size_override(&"font_size")
 	if _trial.visible and not _ending.visible:
-		_reward.text += "  /  %ds trial: 3 KOs" % Setup.SECRET_SECONDS
+		_reward.text += "  /  Beat George in a 3-stock duel" if _mission.id == "c12m15" else "  /  %ds trial: 3 KOs" % Setup.SECRET_SECONDS
 	_play.disabled = not available
 	_play.text = "Replay Mission" if score > 0 else "Start Mission"
 	if not available:
@@ -350,7 +397,9 @@ func _select(index: int) -> void:
 	_read.focus_neighbor_left = _read.get_path_to(_rows[index])
 	_difficulty.focus_neighbor_top = _difficulty.get_path_to(_rows[index])
 	_difficulty.focus_neighbor_bottom = _difficulty.get_path_to(_play if available else _rows[index])
-	_tabs[_chapter].focus_neighbor_bottom = _tabs[_chapter].get_path_to(_rows[index])
+	for i in _tabs.size():
+		var down: Button = _tabs[i + 4] if i + 4 < _tabs.size() else _rows[index]
+		_tabs[i].focus_neighbor_bottom = _tabs[i].get_path_to(down)
 	_load_scenery(arena)
 	_art.queue_redraw()
 
@@ -384,7 +433,7 @@ func first_focus() -> Control:
 
 
 func _build_brief(columns: HBoxContainer) -> void:
-	var detail := T.vbox(10)
+	var detail := T.vbox(8)
 	detail.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	columns.add_child(detail)
 	_art = _illustration(false)
@@ -398,11 +447,11 @@ func _build_brief(columns: HBoxContainer) -> void:
 	_kind = T.label("", &"small", T.PAPER_DIM)
 	caption.add_child(_kind)
 	_title = _wrapped(&"h2")
-	_title.add_theme_font_size_override(&"font_size", mini(51, T.scaled(48)))
+	_title.add_theme_font_size_override(&"font_size", mini(44, T.scaled(42)))
 	caption.add_child(_title)
 	_venue = _wrapped(&"small", T.PAPER_DIM)
 	caption.add_child(_venue)
-	var notes := T.vbox(10)
+	var notes := T.vbox(8)
 	var panel := PanelContainer.new()
 	panel.add_theme_stylebox_override(&"panel", T.flat(Color(T.INK_2, 0.96), 24, 16))
 	panel.add_child(notes)
@@ -419,7 +468,6 @@ func _build_brief(columns: HBoxContainer) -> void:
 	_ending = Btn.make("Secret Ending", &"secondary", _begin_epilogue.bind(true))
 	actions.add_child(_ending)
 	_trial = Btn.make("%ds Trial" % Setup.SECRET_SECONDS, &"secondary", _launch.bind(true))
-	_trial.tooltip_text = "Fight the last round alone. Score three KOs in 150 seconds to unlock the secret ending. Your exam rating stays intact."
 	actions.add_child(_trial)
 	_play = Btn.make("Start Mission", &"primary", _start)
 	_play.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -452,17 +500,31 @@ func _illustration(dialogue: bool) -> Control:
 	canvas.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	canvas.clip_contents = true
 	canvas.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	canvas.custom_minimum_size.y = 160
+	canvas.custom_minimum_size.y = 174
 	canvas.resized.connect(canvas.queue_redraw)
 	canvas.draw.connect(_draw_art.bind(canvas, dialogue))
 	return canvas
 
 
 func _draw_bust(canvas: Control, id: String, rect: Rect2) -> bool:
+	if id == "student" and _student_bust:
+		canvas.draw_texture_rect(_student_bust, rect, false)
+		return true
+	if Setup.REEDBANK.has(id):
+		var atlas := T.art(REEDBANK_PORTRAITS)
+		if not atlas:
+			return false
+		var column := ["tae", "mira", "sol"].find(id)
+		var smile := canvas == _scene and (_epilogue or _answered or not _return_lines.is_empty())
+		var cell := atlas.get_size() / Vector2(3, 2)
+		canvas.draw_texture_rect_region(atlas, rect, Rect2(cell * Vector2(column, int(smile)), cell).grow(-3))
+		return true
 	if id.is_empty():
 		return false
 	var folder := Content.character_dir(id)
-	var portrait := T.art(folder + "/portraits/bust.webp") if not folder.is_empty() else T.portrait(id)
+	if folder.is_empty():
+		return false
+	var portrait := T.art(folder + "/portraits/bust.webp")
 	if portrait:
 		canvas.draw_texture_rect(portrait, rect, false)
 		return true
@@ -473,23 +535,9 @@ func _load_scenery(arena: String) -> void:
 	if _arena_id == arena:
 		return
 	_arena_id = arena
-	_scenery.clear()
-	if Content.arena_dir(arena).is_empty():
-		arena = "dojo"
-	var folder := Content.arena_dir(arena) + "/"
-	var data := Content.arena(arena)
-	var thumbnail := T.art(folder + str(data.get("thumbnail", "thumbnail.webp")))
-	if thumbnail:
-		_scenery.append(thumbnail)
-		return
-	# Original stages have no thumbnail. Keep their full-resolution layers local
-	# so that browsing the campaign doesn't pin every stage in the theme cache.
-	for layer: Dictionary in data.get("layers", []):
-		var path := folder + str(layer.file)
-		if int(layer.get("z", 0)) < 0 and ResourceLoader.exists(path):
-			var texture := load(path) as Texture2D
-			if texture:
-				_scenery.append(texture)
+	_scenery = Catalog.thumbnail(Content, arena)
+	if _scenery == null:
+		_scenery = Catalog.thumbnail(Content, "dojo")
 
 
 func _draw_art(canvas: Control, dialogue: bool) -> void:
@@ -497,7 +545,8 @@ func _draw_art(canvas: Control, dialogue: bool) -> void:
 		return
 	var bounds := Rect2(Vector2.ZERO, canvas.size)
 	canvas.draw_rect(bounds, T.INK_3)
-	for image in _scenery:
+	if _scenery:
+		var image := _scenery
 		var ratio := maxf(canvas.size.x / image.get_width(), canvas.size.y / image.get_height())
 		var crop := canvas.size / ratio
 		canvas.draw_texture_rect_region(image, bounds, Rect2((image.get_size() - crop) * 0.5, crop))
@@ -515,8 +564,11 @@ func _draw_art(canvas: Control, dialogue: bool) -> void:
 		return
 	var id := _portrait
 	if dialogue and not _lines.is_empty():
-		id = _speaker_id(str(_lines[_line].speaker))
-	var width := minf(corner.x * 0.41, corner.y * 1.4)
+		id = "student" if str(_lines[_line].speaker) == "You" and _student_bust else _speaker_id(str(_lines[_line].speaker))
+	if not dialogue and _chapter == 9 and _selected >= 12:
+		_draw_bracket(canvas)
+		return
+	var width := minf(corner.x * 0.41, corner.y * (1.0 if Setup.REEDBANK.has(id) else 1.4))
 	var pos := Vector2(corner.x - width, maxf(0, corner.y - width))
 	if not _draw_bust(canvas, id, Rect2(pos, Vector2.ONE * width)):
 		var logo := T.logo()
@@ -527,18 +579,56 @@ func _draw_art(canvas: Control, dialogue: bool) -> void:
 	T.draw_double(canvas, Vector2(0, corner.y - 2), Vector2(corner.x, corner.y - 2), T.RED, -6)
 
 
+## The singles path follows the bracket from the player's quarterfinal.
+func _draw_bracket(canvas: Control) -> void:
+	var at := Vector2(canvas.size.x - 356, (canvas.size.y - 160) * 0.5)
+	var advanced := StoryProgress.stars("c10m14") > 0
+	var finished := StoryProgress.stars("c10m15") > 0
+	var right := at + Vector2(0, 18)
+	var names := ["Natalie", "Owen", "Mira"]
+	for i in 3:
+		var passed := advanced if i < 2 else finished
+		var ink := T.GOLD if passed else T.PAPER_DIM
+		var rival := right + Vector2(0, 52 + 10 * i)
+		var turn := (right + rival) * 0.5 + Vector2(98, 0)
+		for pos: Vector2 in [right, rival]:
+			var mine := pos == right
+			var title: String = ("You" if i == 0 or advanced else "TBD") if mine else str(names[i])
+			var rect := Rect2(pos - Vector2(0, 16), Vector2(86, 32))
+			canvas.draw_rect(rect, Color(T.INK, 0.94))
+			canvas.draw_rect(rect, T.GOLD if mine and title != "TBD" else ink, false, 1.0)
+			canvas.draw_string(T.font(&"strong"), pos + Vector2(0, 7), title, HORIZONTAL_ALIGNMENT_CENTER, 86, 19, T.PAPER)
+			canvas.draw_polyline(PackedVector2Array([pos + Vector2(86, 0), Vector2(turn.x, pos.y), turn]), ink, 2.0)
+		right = turn + Vector2(13, 0)
+		canvas.draw_line(turn, right, ink, 2.0)
+	Stars.star(canvas, right, 11, T.GOLD if finished else T.PAPER_MUTE)
+
+
 ## The four panels are separated by hard cuts. Inset the source by two pixels
 ## to keep linear filtering from sampling a neighboring scene.
 func _draw_plate(canvas: Control) -> bool:
-	var sheet := T.art(PLATES)
+	var sheet := T.art(PLATE_SHEETS[int(_plate / 4.0)])
 	if not sheet:
 		return false
 	var cell := sheet.get_size() * 0.5
-	var source := Rect2(cell * Vector2(_plate % 2, int(_plate >= 2)), cell).grow(-2)
+	var source := Rect2(cell * Vector2(_plate % 2, int(_plate % 4 >= 2)), cell).grow(-2)
 	var width := minf(canvas.size.x * 0.55, canvas.size.y * 1.5)
 	var area := Rect2(canvas.size.x - width, (canvas.size.y - width / 1.5) * 0.5, width, width / 1.5)
 	canvas.draw_rect(Rect2(Vector2.ZERO, canvas.size), Color(T.INK, 0.72))
 	canvas.draw_texture_rect_region(sheet, area, source)
+	if _plate == 8 and _ceremony > 0.0 and _ceremony < 1.0:
+		# Short, deterministic fall over the team photograph. Pause on the
+		# unobstructed image when the ribbons settle.
+		for i in 38:
+			var fall := _ceremony * 1.65 - fmod(i * 0.17, 0.56)
+			if fall <= 0.0 or fall >= 1.0:
+				continue
+			var x := area.position.x + 34 + fmod(i * 133.3, area.size.x - 68) + 21 * sin(i + 6.0 * fall)
+			var y := area.position.y + area.size.y * fall
+			var color: Color = [T.GOLD, T.RED_HOT, T.PAPER][i % 3]
+			color.a = 0.85 * smoothstep(0.0, 0.1, fall) * (1.0 - smoothstep(0.85, 1.0, fall))
+			var tilt := Vector2.from_angle(i * 0.88 + 5.0 * fall)
+			canvas.draw_line(Vector2(x, y), Vector2(x, y) + tilt * 13.0, color, 2.0 + 4.0 * absf(sin(i + fall * 12)), true)
 	if _wipe > 0.0:
 		canvas.draw_rect(Rect2(area.end.x - width * _wipe, area.position.y, width * _wipe, area.size.y), T.INK_2)
 	canvas.draw_rect(Rect2(area.position.x, area.position.y, 6, area.size.y), T.RED)
@@ -554,9 +644,17 @@ func _show_plate(index: int) -> void:
 	if _transition:
 		_transition.kill()
 	_wipe = 0.0
+	_ceremony = 0.0
 	if index >= 0 and not T.reduced_motion():
 		_transition = create_tween().set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 		_transition.tween_method(_reveal_plate, 1.0, 0.0, 0.48)
+		if index == 8:
+			_transition.tween_method(_celebrate, 0.0, 1.0, 4.5).set_trans(Tween.TRANS_LINEAR)
+
+
+func _celebrate(amount: float) -> void:
+	_ceremony = amount
+	_scene.queue_redraw()
 
 
 func _reveal_plate(remaining: float) -> void:
@@ -565,12 +663,26 @@ func _reveal_plate(remaining: float) -> void:
 
 
 func _panel_for_line() -> int:
-	if not _epilogue or _answered:
+	if _answered or not _return_lines.is_empty():
+		return -1
+	if not _epilogue:
+		match str(_mission.id):
+			"c7m02": return 4 if _line < 3 else -1
+			"c8m01": return 3 if _line == 0 else -1
+			"c9m01": return 6 if _line == 0 else -1
+			"c10m01", "c10m15": return 7 if _line == 0 else -1
+			"c12m02": return 10 if _line == 0 else -1
 		return -1
 	match str(_mission.id):
 		"c4m15": return 0 if _line < 3 else 1
 		"c5m15": return 2
 		"c6m15": return 3 if _line >= _lines.size() - 3 else -1
+		"c7m15": return 3 if _line >= _lines.size() - 2 else -1
+		"c8m15": return 5
+		"c9m15": return 6 if _line < _lines.size() - 1 else 7
+		"c10m15": return 8
+		"c11m15": return 9
+		"c12m15": return 11 if _lines == _mission.secret_after and _line < _lines.size() - 2 else 10
 	return -1
 
 
@@ -758,6 +870,8 @@ func _answer(choice: Dictionary, option: Dictionary) -> void:
 	_selected = -1
 	_select(current)
 	_answered = true
+	for tab in _tabs:
+		tab.queue_redraw()
 	for answer: Dictionary in _mission.choice.options:
 		if answer.value == option.value:
 			_open_lines(answer.reply)

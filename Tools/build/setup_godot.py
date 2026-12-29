@@ -3,7 +3,7 @@
 
     python Tools/build/setup_godot.py --dir <folder> [--templates]
 
-Prints the path of the editor binary on the last line. Works on Windows and macOS.
+Prints the path of the editor binary on the last line. Works on Windows, macOS and Linux x86_64.
 """
 import argparse
 import hashlib
@@ -21,11 +21,13 @@ VERSION = "4.7.2"
 BASE = f"https://github.com/godotengine/godot/releases/download/{VERSION}-stable/"
 # From SHA512-SUMS.txt of the official release. Change these together with VERSION.
 SHA512 = {
+    f"Godot_v{VERSION}-stable_linux.x86_64.zip": "9aa00f7a605200940bce3027a567b782f49bd8e940dd06ae9e987bd65aee1b1467edd56ed84fcdcbdd44354bf613bdbb4e5d2913e925850368e150c59ed54c65",
     f"Godot_v{VERSION}-stable_win64.exe.zip": "83decd58fdf67b9d657958a1ae6bf1929c20785315a81effe245874cdc57acb709bf868e00778a96984338c1b29dafdb453c6847747694621c6ecf5da2259993",
     f"Godot_v{VERSION}-stable_macos.universal.zip": "38aa16e5bba2083941fc5b3e54be0089bd4cc35e32415f5b9fd9a8a6a7b9818255d44532ea8ef94b5aef56c4b407c2d634fa4f657e4ebe681ebbf59b7bac69ca",
     f"Godot_v{VERSION}-stable_export_templates.tpz": "ca4d71c4d7b81dfc15d1a98baa07534aa95b03fdda78a0075b06672e1648d2e5f40980c9adc28d23e1b92e732ee7bf3461997aa804af74ec2fcd7a93ccb84079",
 }
-TEMPLATES = ["version.txt", "windows_release_x86_64.exe", "windows_release_x86_64_console.exe", "macos.zip"]
+TEMPLATES = ["version.txt", "windows_release_x86_64.exe", "windows_release_x86_64_console.exe", "macos.zip",
+             "linux_release.x86_64"]
 
 
 def fetch(name: str, folder: Path) -> Path:
@@ -62,8 +64,10 @@ def template_folder() -> Path:
         base = Path(os.environ["APPDATA"]) / "Godot"
     elif sys.platform == "darwin":
         base = Path.home() / "Library" / "Application Support" / "Godot"
+    elif sys.platform == "linux":
+        base = Path(os.environ.get("XDG_DATA_HOME") or Path.home() / ".local/share") / "godot"
     else:
-        sys.exit("Only Windows and macOS are supported.")
+        sys.exit("Only Windows, macOS and Linux are supported.")
     return base / "export_templates" / f"{VERSION}.stable"
 
 
@@ -79,11 +83,19 @@ def main() -> None:
         subprocess.run(["ditto", "-x", "-k", str(archive), str(folder)], check=True)
         godot = folder / "Godot.app" / "Contents" / "MacOS" / "Godot"
         godot.chmod(godot.stat().st_mode | stat.S_IXUSR)
-    else:
+    elif sys.platform == "linux":
+        binary = f"Godot_v{VERSION}-stable_linux.x86_64"
+        archive = fetch(binary + ".zip", folder)
+        with zipfile.ZipFile(archive) as z:
+            godot = Path(z.extract(binary, folder))
+        godot.chmod(0o755)
+    elif sys.platform == "win32":
         archive = fetch(f"Godot_v{VERSION}-stable_win64.exe.zip", folder)
         with zipfile.ZipFile(archive) as z:
             z.extractall(folder)
         godot = folder / f"Godot_v{VERSION}-stable_win64_console.exe"
+    else:
+        sys.exit("Only Windows, macOS and Linux are supported.")
     archive.unlink()
     if args.templates:
         archive = fetch(f"Godot_v{VERSION}-stable_export_templates.tpz", folder)
@@ -92,6 +104,8 @@ def main() -> None:
         with zipfile.ZipFile(archive) as z:
             for name in TEMPLATES:
                 (target / name).write_bytes(z.read("templates/" + name))
+        if sys.platform == "linux":
+            (target / "linux_release.x86_64").chmod(0o755)
         archive.unlink()
         print("templates installed in", target)
     print(godot.as_posix())

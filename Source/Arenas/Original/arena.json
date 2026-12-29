@@ -1,0 +1,223 @@
+{
+  "schema": 1,
+  "id": "original",
+  "name": "The Original Dojo",
+  "order": 39,
+  "description": "Practice footwork on the mats, then spring from the balance beam to either high pad.",
+  "thumbnail": "thumbnail.webp",
+  "solids": [
+    [
+      -665,
+      0,
+      1330,
+      122
+    ]
+  ],
+  "platforms": [
+    [
+      -222,
+      -142,
+      444
+    ],
+    [
+      -484,
+      -292,
+      306
+    ],
+    [
+      178,
+      -292,
+      306
+    ]
+  ],
+  "ledges": [
+    [
+      -665,
+      0,
+      -1
+    ],
+    [
+      665,
+      0,
+      1
+    ]
+  ],
+  "blast": [
+    -1395,
+    -1182,
+    1395,
+    660
+  ],
+  "camera": [
+    -1175,
+    -972,
+    1175,
+    450
+  ],
+  "spawns": [
+    [
+      -135,
+      0
+    ],
+    [
+      135,
+      0
+    ],
+    [
+      -351,
+      0
+    ],
+    [
+      351,
+      0
+    ],
+    [
+      -564,
+      0
+    ],
+    [
+      564,
+      0
+    ]
+  ],
+  "respawn": [
+    0,
+    -545
+  ],
+  "music": "dojo",
+  "layers": [
+    {
+      "file": "sky.webp",
+      "parallax": 0.036,
+      "z": -100,
+      "glows": [
+        [
+          554,
+          160,
+          141
+        ],
+        [
+          960,
+          119,
+          168
+        ],
+        [
+          1366,
+          160,
+          141
+        ]
+      ]
+    },
+    {
+      "file": "mid.webp",
+      "parallax": 0.177,
+      "z": -80
+    },
+    {
+      "file": "near.webp",
+      "parallax": 0.298,
+      "z": -60
+    }
+  ],
+  "shafts": [
+    {
+      "pos": [
+        1010,
+        -488
+      ],
+      "angle": 52,
+      "size": [
+        327,
+        1490
+      ],
+      "color": "#fff3cb39",
+      "parallax": 0.27,
+      "speed": 0.32
+    },
+    {
+      "pos": [
+        925,
+        -516
+      ],
+      "angle": 52,
+      "size": [
+        144,
+        1250
+      ],
+      "color": "#ffe29b2f",
+      "parallax": 0.33,
+      "speed": 0.35
+    }
+  ],
+  "ambient": [
+    {
+      "kind": "fireflies",
+      "rate": 25,
+      "color": "#ffecb475",
+      "parallax": 0.45,
+      "z": -37,
+      "area": [
+        -490,
+        -500,
+        1650,
+        960
+      ]
+    },
+    {
+      "kind": "mist",
+      "rate": 3,
+      "color": "#ffdebb28",
+      "parallax": 0.24,
+      "z": -64,
+      "area": [
+        -180,
+        -270,
+        1350,
+        400
+      ]
+    }
+  ],
+  "light": {
+    "tint": "#fff7ed",
+    "rim": "#ffe1aa",
+    "rim_strength": 0.21,
+    "outline": 0.51,
+    "key": [
+      0.77,
+      -0.64
+    ],
+    "shadow": 0.68,
+    "dust": "#dfc4a3",
+    "reflection": 0.19,
+    "points": [
+      {
+        "pos": [
+          -430,
+          -320
+        ],
+        "color": "#ffd18a",
+        "radius": 405,
+        "energy": 0.09,
+        "flicker": 0.04
+      },
+      {
+        "pos": [
+          514,
+          -140
+        ],
+        "color": "#fff1c8",
+        "radius": 450,
+        "energy": 0.17,
+        "flicker": 0.02
+      }
+    ]
+  },
+  "stage_art": [
+    {
+      "file": "stage.webp"
+    },
+    {
+      "file": "platform.webp"
+    }
+  ]
+}

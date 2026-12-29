@@ -1,0 +1,26 @@
+{
+  "stage": {
+    "size": [
+      1671,
+      175
+    ],
+    "top_y": 21,
+    "left": 27,
+    "right": 1644
+  },
+  "platform": {
+    "size": [
+      776,
+      97
+    ],
+    "top_y": 12,
+    "left": 26,
+    "right": 749
+  },
+  "layers": [
+    "sky.webp",
+    "mid.webp",
+    "near.webp"
+  ],
+  "light": "#fff0b0"
+}

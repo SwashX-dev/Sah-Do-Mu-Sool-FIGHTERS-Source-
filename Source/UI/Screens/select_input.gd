@@ -50,8 +50,21 @@ func read(e: InputEvent) -> Array:
 		return []
 	if e is InputEventJoypadButton:
 		var b := e as InputEventJoypadButton
-		if b.pressed and PAD.has(b.button_index):
-			return ["pad%d" % b.device if split else "any", PAD[b.button_index]]
+		if not b.pressed:
+			return []
+		var device := "pad%d" % b.device if split else "any"
+		# Prefer the actual device profile, including swapped confirm/cancel.
+		# An unbound physical A or B must not shadow a different assignment.
+		if not Controls.device_for_event(b).is_empty():
+			match Controls.menu_action_for_event(b):
+				&"ui_cancel":
+					return [device, "cancel"]
+				&"ui_accept":
+					return [device, "accept"]
+			if b.button_index in [JOY_BUTTON_A, JOY_BUTTON_B]:
+				return []
+		if PAD.has(b.button_index):
+			return [device, PAD[b.button_index]]
 		return []
 	if e is InputEventJoypadMotion:
 		var m := e as InputEventJoypadMotion

@@ -11,13 +11,13 @@ signal recovered(source: String)
 const Files = preload("res://Scripts/meta/user_files.gd")
 const Exclusive = preload("res://Scripts/meta/exclusive.gd")
 
-const SCHEMA := 5
+const SCHEMA := 6
 const FORMAT := "sdms-profile"
 const FILE := "profile.sav"
 ## The exact file from before the first save of this version. Never rotated or overwritten.
-const MIGRATION_BACKUP := ".pre-2.1.0"
+const MIGRATION_BACKUP := ".pre-2.2.0"
 ## Read only when the main file and every rotating backup are lost. Newest first.
-const ARCHIVES: Array[String] = [MIGRATION_BACKUP, ".pre-2.0.0", ".pre-1.1.1"]
+const ARCHIVES: Array[String] = [MIGRATION_BACKUP, ".pre-2.1.0", ".pre-2.0.0", ".pre-1.1.1"]
 const AUTOSAVE_SECONDS := 20.0
 const NAME_MAX := 16
 const STARTER := {"char": "noel", "rarity": "standard"}
@@ -40,7 +40,7 @@ const GEAR_KEYS: Array[String] = [
 ## Sections owned by other services. Save only guarantees that each one is a Dictionary.
 const SECTIONS: Array[String] = [
 	"lounge", "rules", "story", "boss", "custom_fighters", "mastery", "daily_login", "social", "voice", "patch_notes",
-	"achievements", "promotions", "gifts", "minigames", "showcase", "rule_presets",
+	"achievements", "promotions", "gifts", "minigames", "showcase", "rule_presets", "endless", "arenas",
 ]
 const COIN_LIMIT := 999_999_999
 ## JSON numbers must round-trip exactly, including monotonic receipt/revision counters.
@@ -411,7 +411,7 @@ static func _migrate(data: Dictionary) -> Dictionary:
 			# A partially upgraded save may already have the new flag. Never reset it.
 			data["first_crate_opened"] = data.get("first_crate_opened") == true or data["first_crate"] == true
 			data.erase("first_crate")
-	# Schemas 3 through 5 are additive. Leave existing receipts and gear intact.
+	# Schemas 3 through 6 are additive. Leave existing receipts and gear intact.
 	# Only the granting service knows when a reward was earned or claimed.
 	if _version(data) <= SCHEMA:
 		data["schema"] = SCHEMA
@@ -492,6 +492,8 @@ static func _clean(data: Dictionary) -> Dictionary:
 	out["tutorial"]["rewarded"] = out["tutorial"].get("rewarded") == true
 	for key: String in SECTIONS:
 		out[key] = _dictionary(data.get(key))
+	if not out.arenas.is_empty():
+		out.arenas = preload("res://Scripts/meta/arena_book.gd").clean(out.arenas)
 	return out
 
 

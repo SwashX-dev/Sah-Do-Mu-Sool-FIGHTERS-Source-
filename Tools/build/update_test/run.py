@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Tests the real updater end to end on this computer (Windows or macOS).
+"""Tests the real updater end to end on this computer (Windows, macOS or Linux x86_64).
 
 Builds two small games (1.0.0 and 1.0.1) that contain the real Scripts/update files, installs 1.0.0, serves 1.0.1 from a
 local web server that can misbehave, and checks which files end up in the game folder.
@@ -28,8 +28,11 @@ from pathlib import Path
 REPO = Path(__file__).resolve().parents[3]
 UPDATE_SCRIPTS = REPO / "Source" / "Scripts" / "update"
 MAC = sys.platform == "darwin"
+LINUX = sys.platform == "linux"
 NAME = "SahDoMuSoolFighters"
-PACKAGE = "Test-macOS.zip" if MAC else "Test-Windows.zip"
+SYSTEM = "macOS" if MAC else "Linux" if LINUX else "Windows"
+PACKAGE = f"{NAME}-{SYSTEM}.zip"
+EXECUTABLE = f"{NAME}.x86_64" if LINUX else f"{NAME}.exe"
 
 PROJECT = """config_version=5
 [application]
@@ -79,10 +82,11 @@ def build(godot: str, work: Path, version: str, features: str) -> Path:
         '[node name="Main" type="Node"]\nscript = ExtResource("1")\n', encoding="utf-8")
     (project / "project.godot").write_text(PROJECT.format(version=version), encoding="utf-8")
     (project / "export_presets.cfg").write_text(PRESET.format(
-        platform="macOS" if MAC else "Windows Desktop", arch="universal" if MAC else "x86_64", features=features), encoding="utf-8")
+        platform="Windows Desktop" if SYSTEM == "Windows" else SYSTEM, arch="universal" if MAC else "x86_64",
+        features=features), encoding="utf-8")
     out = work / f"game-{label}"
     out.mkdir()
-    target = out / (f"{NAME}.zip" if MAC else f"{NAME}.exe")
+    target = out / (f"{NAME}.zip" if MAC else EXECUTABLE)
     result = subprocess.run([godot, "--headless", "--path", str(project), "--export-release", "Test", str(target)],
                             capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=300)
     if result.returncode or not target.exists() or "SCRIPT ERROR" in result.stdout + result.stderr:
@@ -97,6 +101,10 @@ def build(godot: str, work: Path, version: str, features: str) -> Path:
             sys.exit(f"no game data in {label}:\n{result.stdout}\n{result.stderr}")
         subprocess.run(["codesign", "--force", "--deep", "-s", "-", str(app)], check=True)
     else:
+        if not (out / f"{NAME}.pck").is_file():
+            sys.exit(f"no game data in {label}")
+        if LINUX:
+            target.chmod(0o755)
         (out / "Licenses").mkdir()
         (out / "Licenses" / "version.txt").write_text(version)
     return out
@@ -121,7 +129,7 @@ def sha256(path: Path) -> str:
 
 
 def fingerprint(folder: Path) -> dict:
-    """Relative path -> content hash, plus link targets and executable bits on macOS."""
+    """Relative path -> content hash, plus link targets and executable bits on macOS and Linux."""
     out = {}
     for f in sorted(folder.rglob("*")):
         rel = f.relative_to(folder).as_posix()
@@ -130,7 +138,7 @@ def fingerprint(folder: Path) -> dict:
         if f.is_symlink():
             out[rel] = "link:" + os.readlink(f)
         elif f.is_file():
-            out[rel] = sha256(f) + (":x" if MAC and os.access(f, os.X_OK) else "")
+            out[rel] = sha256(f) + (":x" if (MAC or LINUX) and os.access(f, os.X_OK) else "")
     return out
 
 
@@ -144,7 +152,7 @@ class Server:
         if fault == "wrong_hash":
             digest = "0" * 64
         self.manifest = json.dumps({"schema": 1, "version": version, "minimum_version": minimum, "files": {
-            "macos" if MAC else "windows": {"name": PACKAGE, "size": size, "sha256": digest}}}).encode()
+            SYSTEM.lower(): {"name": PACKAGE, "size": size, "sha256": digest}}}).encode()
         outer = self
 
         class Handler(http.server.BaseHTTPRequestHandler):
@@ -237,7 +245,7 @@ SCENARIOS = {
 
 
 def set_read_only(folder: Path, on: bool) -> None:
-    if MAC:
+    if MAC or LINUX:
         folder.chmod(stat.S_IRUSR | stat.S_IXUSR if on else stat.S_IRWXU)
         return
     # Use the Everyone SID on this disposable directory. CI can run as a local
@@ -262,19 +270,32 @@ def run_scenario(name: str, work: Path, games: dict, packages: dict) -> list:
                     "1.0.0" if fault == "up_to_date" else "1.0.1", "1.0.1" if fault == "mandatory" else "1.0.0")
     if fault == "offline":
         server.close()
-    env = dict(os.environ, SDMS_LOG=str(log), SDMS_UPDATE_BASE=server.base, APPDATA=str(home), HOME=str(home))
-    exe = install / (f"{NAME}.app/Contents/MacOS" if MAC else f"{NAME}.exe")
+    env = dict(os.environ, SDMS_LOG=str(log), SDMS_UPDATE_BASE=server.base, APPDATA=str(home), LOCALAPPDATA=str(home),
+               USERPROFILE=str(home), HOME=str(home), XDG_DATA_HOME=str(home), XDG_CONFIG_HOME=str(home), XDG_CACHE_HOME=str(home))
+    exe = install / (f"{NAME}.app/Contents/MacOS" if MAC else EXECUTABLE)
     if MAC:
         exe = next(exe.iterdir())
     before = fingerprint(install)
-    lock = None
-    if fault == "locked":
-        lock = open(install / f"{NAME}.pck", "rb") if not MAC else None
+    lock = peer = None
     if fault == "read_only":
         set_read_only(install, True)
     began = time.time()
     diagnostics = b""
     try:
+        if fault == "locked":
+            if LINUX:
+                marker = place / "peer.log"
+                peer = subprocess.Popen([exe, "--headless", "--", "--hold"], env=dict(env, SDMS_LOG=str(marker)),
+                                        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                until = time.monotonic() + 15
+                while peer.poll() is None and time.monotonic() < until:
+                    if marker.exists() and "1.0.0 holding" in marker.read_text(encoding="utf-8"):
+                        break
+                    time.sleep(0.1)
+                else:
+                    raise RuntimeError("The second copy of the Linux game did not start")
+            else:
+                lock = open(install / f"{NAME}.pck", "rb")
         if fault == "read_only":
             try:
                 (install / "probe").mkdir()
@@ -301,6 +322,12 @@ def run_scenario(name: str, work: Path, games: dict, packages: dict) -> list:
                 text = log.read_text(encoding="utf-8")
             time.sleep(1.5)
     finally:
+        if peer is not None:
+            if peer.poll() is not None:
+                problems.append("the second copy closed before the swap was attempted")
+            else:
+                peer.terminate()
+                peer.wait(timeout=10)
         if lock:
             lock.close()
         if fault == "read_only":
@@ -318,6 +345,10 @@ def run_scenario(name: str, work: Path, games: dict, packages: dict) -> list:
     if expected == "1.0.0" and after != before:
         problems.append("the installed files changed")
     if expected == "1.0.1":
+        if "1.0.1 started after update" not in text or "1.0.1 closing" not in text:
+            problems.append("the upgraded executable did not acknowledge and complete its own relaunch")
+        if LINUX and stat.S_IMODE(exe.stat().st_mode) != 0o755:
+            problems.append("the updater did not restore mode 0755 on the Linux executable")
         if after != fingerprint(games["new"]):
             problems.append("the installed files are not the new version")
         if (install / ".sdms-update").exists():
@@ -346,6 +377,10 @@ def main() -> None:
     parser.add_argument("--jobs", type=int, default=4)
     args = parser.parse_args()
     names = [n for n in args.only.split(",") if n] or list(SCENARIOS)
+    # Godot can show a modal startup alert for a corrupt PCK even in headless mode.
+    if not os.environ.get("GITHUB_ACTIONS") and not args.only:
+        names.remove("new_version_broken")
+        print("Skipping corrupt startup outside CI. Use --only new_version_broken on a dedicated desktop.")
     if MAC:  # an open file does not stop a rename on macOS
         names = [n for n in names if n != "file_in_use"]
     godot = str(Path(args.godot).resolve())

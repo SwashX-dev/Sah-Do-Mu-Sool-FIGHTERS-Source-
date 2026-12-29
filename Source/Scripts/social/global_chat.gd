@@ -9,6 +9,7 @@ const Link := preload("res://Networking/peer_link.gd")
 const Box := preload("res://Networking/crypto_box.gd")
 const Proto := preload("res://Networking/protocol.gd")
 const Policy := preload("res://Scripts/social/chat_policy.gd")
+const FriendWire := preload("res://Scripts/social/friend_wire.gd")
 const Config := preload("res://Networking/net_config.gd")
 const TOPIC := "sdmsf/social/global/1"
 const MAX_LINKS := 8
@@ -30,6 +31,7 @@ signal received(player: Dictionary, text: String, mid: String)
 var me := {}
 var failure := ""
 var blocked: Callable
+var contact: Callable
 var _cfg := {}
 var _sig: RefCounted
 var _thread: Thread
@@ -164,7 +166,14 @@ func poll() -> void:
 			_disconnect_peer(id)
 		elif link.is_open:
 			if now >= a.badge_at:
-				link.send_ctl(Proto.encode_ctl({"t": "badge", "name": me.name, "char": me.char}))
+				var badge := {"t": "badge", "name": me.name, "char": me.char}
+				# Optional, session-bound proof for this direct peer only. Never
+				# added to public discovery or included in relayed text messages.
+				if contact.is_valid() and (not a.has("player") or not _is_blocked(a.player)):
+					var card: Dictionary = contact.call(me.id)
+					if not card.is_empty():
+						badge["contact"] = card
+				link.send_ctl(Proto.encode_ctl(badge))
 				a.badge_at = now + 8000
 		elif a.has("sdp") and now >= a.send_at and _online:
 			_send_description(id, a)
@@ -379,7 +388,11 @@ func _packet(bytes: PackedByteArray, from: String) -> void:
 	var player := {"id": from, "name": Proto.clean_name(m.name), "char": m.char, "self": false}
 	if m.t == "badge":
 		a.last = Time.get_ticks_msec()
-		if not a.has("player"):
+		if parser.data.get("contact") is Dictionary and _allow("profile" + from, 2, 0.5):
+			var id := FriendWire.verify_card(parser.data.contact, "global/" + from)
+			if id != "":
+				player["friend_code"] = id
+		if not a.has("player") or a.player != player:
 			a.player = player
 			_known[from].erase("via")
 			changed.emit()

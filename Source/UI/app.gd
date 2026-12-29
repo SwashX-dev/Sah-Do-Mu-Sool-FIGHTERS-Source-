@@ -15,6 +15,13 @@ signal match_ended(result: Dictionary)
 signal training_options_changed(options: Dictionary)
 
 const T := preload("res://UI/theme/ui_theme.gd")
+# These are referenced by several screens. Hold one main-thread instance so
+# concurrent screen loads cannot race while populating Godot's resource cache.
+const SHELL_ART := [
+	preload("res://UI/theme/brush.gdshader"),
+	preload("res://UI/theme/breathe.gdshader"),
+	preload("res://Assets/VFX/fx.png"),
+]
 const SCREEN_DIR := "res://UI/Screens/%s.tscn"
 const Bank := preload("res://Scripts/match/sprite_bank.gd")
 const MATCH_SCENE := "res://Scripts/match/match_view.tscn"
@@ -24,7 +31,8 @@ const PARENT: Dictionary = {
 	&"minigames": &"menu", &"profile": &"menu", &"achievements": &"menu",
 	&"events": &"menu", &"redeem": &"shop", &"gifts": &"menu",
 	&"boss": &"menu", &"mastery": &"menu", &"social": &"menu", &"voice": &"menu",
-	&"story": &"menu", &"creator": &"story", &"dojo_hub": &"menu", &"story_match": &"story",
+	&"story": &"menu", &"creator": &"menu", &"friends": &"menu",
+	&"coop": &"menu", &"endless": &"menu", &"endless_run": &"endless", &"map_vote": &"lobby", &"dojo_hub": &"menu", &"story_match": &"story",
 	&"daily": &"menu", &"patch_notes": &"menu",
 	&"menu": &"title", &"online": &"menu", &"lobby": &"online", &"select": &"menu", &"results": &"menu",
 	&"collection": &"menu", &"crates": &"menu", &"training": &"menu", &"stats": &"menu", &"settings": &"menu",
@@ -76,6 +84,7 @@ func _ready() -> void:
 	if Controls.has_method(&"apply_menu_bindings"):
 		Controls.call(&"apply_menu_bindings")
 	Net.match_starting.connect(_on_match_starting)
+	Net.arena_vote_opened.connect(func(_vote: Dictionary) -> void: goto(&"map_vote"))
 	Net.match_aborted.connect(_on_match_aborted)
 	Net.peer_left.connect(_on_peer_left)
 	Net.room_error.connect(_on_room_error)
@@ -267,6 +276,12 @@ func back() -> void:
 	AudioDirector.play_ui(&"back")
 	if not _history.is_empty():
 		var h: Array = _history.pop_back()
+		# A room can disappear while the editor is open. Keep the draft until
+		# the player chooses how to leave, then avoid a stale online cursor.
+		if current == &"creator" and h[0] == &"select" and h[1].get("mode") == "online" and Net.state == Net.S.OFFLINE:
+			clear_history()
+			await _change(&"online", {}, true)
+			return
 		await _change(h[0], h[1], true)
 	elif PARENT.has(current):
 		await _change(PARENT[current], {}, true)
@@ -278,6 +293,10 @@ func clear_history() -> void:
 
 
 func _change(id: StringName, args: Dictionary, going_back: bool) -> void:
+	# Room codes, invitations and history can all lead back to the same room.
+	if id == &"lobby" and Net.lobby.has("coop"):
+		id = &"coop"
+		args = {"mode": Net.lobby.coop.mode}
 	var path := SCREEN_DIR % id
 	if not ResourceLoader.exists(path):
 		push_warning("Screen not available: %s" % id)
@@ -318,8 +337,7 @@ func _change(id: StringName, args: Dictionary, going_back: bool) -> void:
 	await get_tree().process_frame
 	_busy = false
 	# A remembered row would override the mission or reward selected by a direct link.
-	if id == &"story" or (id == &"mastery" and args.has("char")) or (
-			id == &"achievements" and args.has("id") and not going_back):
+	if not going_back and (id in [&"story", &"creator", &"friends"] or (id != &"menu" and not args.is_empty())):
 		_focus_memory.erase(id)
 	_restore_focus()
 	if first:
@@ -341,7 +359,13 @@ func _push_history(target: StringName) -> void:
 		if _history[i][0] == target:
 			_history.resize(i)
 			return
-	_history.append([current, _args])
+	var resume := _args.duplicate()
+	if current == &"online":
+		# Back must never accept the same invitation twice.
+		resume.erase("join")
+	if target == &"creator" and screen.has_method(&"creator_return_args"):
+		resume = screen.call(&"creator_return_args", resume)
+	_history.append([current, resume])
 	if _history.size() > 12:
 		_history.pop_front()
 
@@ -690,6 +714,9 @@ func _on_match_finished(result: Dictionary) -> void:
 		return
 	_match_over = true
 	close_pause()
+	if match_cfg.has("coop"):
+		load("res://Scripts/coop/coop_flow.gd").finish(match_view, Net.create_session(), match_cfg, result)
+		return
 	match_ended.emit(result)
 	var award: Dictionary = {}
 	if String(match_cfg.get("mode", "")) != "training":
@@ -709,6 +736,12 @@ func quit_match() -> void:
 		return
 	_match_over = true
 	close_pause()
+	if match_cfg.has("coop"):
+		var mode: String = match_cfg.coop.mode
+		Net.leave_room()
+		clear_history()
+		await goto(&"coop", {"mode": mode})
+		return
 	if _match_online:
 		# Leaving is a loss. The view builds the final result, and leave_room tells the other player.
 		if match_view.has_method(&"forfeit"):
@@ -788,6 +821,9 @@ func _on_peer_left(reason: String) -> void:
 		return
 	if match_view == null or not _match_online or _match_over:
 		return
+	if match_cfg.has("coop"):
+		await _on_match_aborted(reason)
+		return
 	# A short pause, so a match that ends at the same moment keeps its real result.
 	var view := match_view
 	var me := Net.local_slot()
@@ -809,7 +845,7 @@ func _on_peer_left(reason: String) -> void:
 func _on_room_error(kind: String, message: String) -> void:
 	if current == &"lobby" and Net.state == Net.S.OFFLINE:
 		_close_room_dialogs()
-	if current in [&"online", &"lobby", &"lounge", &"minigames"]:
+	if current in [&"online", &"lobby", &"map_vote", &"coop", &"lounge", &"minigames"]:
 		return # Those screens show the message in place.
 	if current == &"select" and _args.get("mode") == "online" and Net.state == Net.S.OFFLINE:
 		clear_history()

@@ -1,0 +1,315 @@
+{
+  "schema": 1,
+  "id": "seoul",
+  "name": "Seoul After Dark",
+  "order": 28,
+  "description": "Twin neon terraces flank an open lane above the river. Take the roof edges to slip past a guard.",
+  "thumbnail": "thumbnail.webp",
+  "solids": [
+    [
+      -738,
+      0,
+      1476,
+      150
+    ]
+  ],
+  "platforms": [
+    [
+      -605,
+      -176,
+      458
+    ],
+    [
+      147,
+      -176,
+      458
+    ]
+  ],
+  "ledges": [
+    [
+      -738,
+      0,
+      -1
+    ],
+    [
+      738,
+      0,
+      1
+    ]
+  ],
+  "blast": [
+    -1440,
+    -1160,
+    1440,
+    640
+  ],
+  "camera": [
+    -1220,
+    -935,
+    1220,
+    440
+  ],
+  "spawns": [
+    [
+      -355,
+      0
+    ],
+    [
+      355,
+      0
+    ],
+    [
+      -120,
+      0
+    ],
+    [
+      120,
+      0
+    ],
+    [
+      -615,
+      0
+    ],
+    [
+      615,
+      0
+    ]
+  ],
+  "respawn": [
+    0,
+    -535
+  ],
+  "music": "rooftop",
+  "layers": [
+    {
+      "file": "sky.webp",
+      "parallax": 0.04,
+      "z": -100,
+      "water": [
+        {
+          "rect": [
+            600,
+            661,
+            542,
+            71
+          ],
+          "speed": 0.5,
+          "color": "#ffb1d44e"
+        },
+        {
+          "rect": [
+            1070,
+            698,
+            414,
+            78
+          ],
+          "speed": 0.4,
+          "color": "#88f1ff55"
+        },
+        {
+          "rect": [
+            355,
+            595,
+            220,
+            31
+          ],
+          "speed": 0.35,
+          "color": "#ffce9455"
+        }
+      ],
+      "glows": [
+        [
+          1368,
+          118,
+          64
+        ],
+        [
+          1369,
+          258,
+          88
+        ],
+        [
+          1440,
+          294,
+          38
+        ],
+        [
+          905,
+          628,
+          98
+        ],
+        [
+          1288,
+          650,
+          84
+        ]
+      ]
+    },
+    {
+      "file": "mid.webp",
+      "parallax": 0.17,
+      "z": -80,
+      "offset": [
+        0,
+        -155
+      ],
+      "glows": [
+        [
+          80,
+          723,
+          48
+        ],
+        [
+          256,
+          723,
+          48
+        ],
+        [
+          432,
+          723,
+          48
+        ],
+        [
+          608,
+          723,
+          48
+        ],
+        [
+          784,
+          723,
+          48
+        ],
+        [
+          960,
+          723,
+          48
+        ],
+        [
+          1136,
+          723,
+          48
+        ],
+        [
+          1312,
+          723,
+          48
+        ],
+        [
+          1488,
+          723,
+          48
+        ],
+        [
+          1664,
+          723,
+          48
+        ],
+        [
+          1840,
+          723,
+          48
+        ]
+      ]
+    },
+    {
+      "file": "near.webp",
+      "parallax": 0.31,
+      "z": -60,
+      "glows": [
+        [
+          1766,
+          88,
+          107
+        ]
+      ]
+    }
+  ],
+  "stage_art": [
+    {
+      "file": "stage.webp"
+    },
+    {
+      "file": "platform.webp"
+    }
+  ],
+  "ambient": [
+    {
+      "kind": "rain",
+      "rate": 55,
+      "color": "#b6cbf573",
+      "parallax": 1,
+      "z": 31
+    },
+    {
+      "kind": "city",
+      "rate": 49,
+      "color": "#ffc6959a",
+      "parallax": 0.05,
+      "z": -92,
+      "area": [
+        -920,
+        -64,
+        1840,
+        270
+      ]
+    },
+    {
+      "kind": "mist",
+      "rate": 5,
+      "color": "#76bddd34",
+      "parallax": 0.15,
+      "z": -83,
+      "area": [
+        -1270,
+        10,
+        2540,
+        360
+      ]
+    }
+  ],
+  "light": {
+    "tint": "#e1eaff",
+    "rim": "#7ceeff",
+    "rim_strength": 0.29,
+    "outline": 0.55,
+    "key": [
+      0.45,
+      -0.9
+    ],
+    "shadow": 0.68,
+    "dust": "#aacce4",
+    "reflection": 0.22,
+    "points": [
+      {
+        "pos": [
+          -500,
+          -90
+        ],
+        "color": "#fe5bbc",
+        "radius": 425,
+        "energy": 0.23,
+        "flicker": 0.13
+      },
+      {
+        "pos": [
+          495,
+          -120
+        ],
+        "color": "#55ebff",
+        "radius": 430,
+        "energy": 0.23,
+        "flicker": 0.08
+      },
+      {
+        "pos": [
+          0,
+          25
+        ],
+        "color": "#ff57ad",
+        "radius": 290,
+        "energy": 0.12,
+        "flicker": 0.05
+      }
+    ]
+  }
+}

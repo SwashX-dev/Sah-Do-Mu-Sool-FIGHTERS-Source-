@@ -58,6 +58,9 @@ var _weapon_kind := ""
 var _banner: Dictionary = {}
 
 
+var _student: Texture2D
+
+
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	custom_minimum_size = SIZE
@@ -79,6 +82,9 @@ func setup(p: Dictionary, col: Color, stocks: int, player_slot := 0, rules: Dict
 	ability.enabled = bool(rules.get("ultimates", true))
 	var data := Kit.character(char_id) if Kit.content() != null else {}
 	var custom: Dictionary = p.get("custom", {}) if p.get("custom") is Dictionary else {}
+	if custom.is_empty() and kit.get("custom") is Dictionary:
+		custom = kit.custom
+	_student = preload("res://Scripts/match/custom_portrait.gd").texture(custom)
 	ultimate_id = str(kit.get("ultimate_id", custom.get("ultimate", kit.get("id", char_id))))
 	var signature := Kit.character(ultimate_id) if Kit.content() != null else {}
 	ability.setup(ultimate_id, str(signature.get("ultimate", "Ultimate")))
@@ -193,7 +199,7 @@ func _draw() -> void:
 	var a := PackedVector2Array([Vector2(SLANT, 6), Vector2(104 + SLANT * 0.5, 6), Vector2(104 - SLANT * 0.5, 106), Vector2(0, 106)])
 	draw_colored_polygon(a, Color("1c1418"))
 	draw_colored_polygon(a, Color(color, 0.35))
-	var tex := T.portrait(char_id, "icon")
+	var tex := _student if _student != null else T.portrait(char_id, "icon")
 	if tex == null:
 		tex = T.portrait(char_id, "bust")
 	if tex != null:
@@ -307,7 +313,7 @@ func _draw_compact() -> void:
 	if team > 0:
 		_tag(Rect2(w - 46, 5, 38, 23), "T%d" % team, team_color(), 20)
 	var r := Rect2(10, 34, 60, 68)
-	var tex := T.portrait(char_id, "icon")
+	var tex := _student if _student != null else T.portrait(char_id, "icon")
 	if tex == null:
 		tex = T.portrait(char_id, "bust")
 	if tex != null:

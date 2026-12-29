@@ -1,0 +1,247 @@
+{
+  "schema": 1,
+  "id": "subway",
+  "name": "Midnight Subway",
+  "order": 30,
+  "description": "Race the length of the station or change levels on the four staggered route signs.",
+  "thumbnail": "thumbnail.webp",
+  "solids": [
+    [
+      -941,
+      0,
+      1882,
+      263
+    ]
+  ],
+  "platforms": [
+    [
+      -835,
+      -160,
+      312
+    ],
+    [
+      -398,
+      -301,
+      284
+    ],
+    [
+      24,
+      -168,
+      329
+    ],
+    [
+      502,
+      -287,
+      280
+    ]
+  ],
+  "ledges": [
+    [
+      -941,
+      0,
+      -1
+    ],
+    [
+      941,
+      0,
+      1
+    ]
+  ],
+  "blast": [
+    -1655,
+    -1260,
+    1655,
+    690
+  ],
+  "camera": [
+    -1435,
+    -1030,
+    1435,
+    490
+  ],
+  "spawns": [
+    [
+      -405,
+      0
+    ],
+    [
+      405,
+      0
+    ],
+    [
+      -135,
+      0
+    ],
+    [
+      135,
+      0
+    ],
+    [
+      -744,
+      0
+    ],
+    [
+      744,
+      0
+    ]
+  ],
+  "respawn": [
+    0,
+    -580
+  ],
+  "music": "rooftop",
+  "layers": [
+    {
+      "file": "sky.webp",
+      "parallax": 0.04,
+      "z": -100,
+      "glows": [
+        [
+          77,
+          428,
+          144
+        ],
+        [
+          961,
+          418,
+          138
+        ],
+        [
+          1840,
+          420,
+          134
+        ],
+        [
+          776,
+          384,
+          125
+        ],
+        [
+          707,
+          614,
+          156
+        ]
+      ]
+    },
+    {
+      "file": "mid.webp",
+      "parallax": 0.17,
+      "z": -80
+    },
+    {
+      "file": "near.webp",
+      "parallax": 0.21,
+      "z": -60,
+      "glows": [
+        [
+          296,
+          258,
+          180
+        ],
+        [
+          1556,
+          282,
+          175
+        ]
+      ]
+    }
+  ],
+  "stage_art": [
+    {
+      "file": "stage.webp"
+    },
+    {
+      "file": "platform.webp"
+    }
+  ],
+  "ambient": [
+    {
+      "kind": "mist",
+      "rate": 4,
+      "color": "#a7b7e634",
+      "parallax": 0.24,
+      "z": -66,
+      "area": [
+        -1350,
+        277,
+        2700,
+        277
+      ]
+    }
+  ],
+  "light": {
+    "tint": "#ebeefa",
+    "rim": "#90e6ff",
+    "rim_strength": 0.25,
+    "outline": 0.55,
+    "key": [
+      -0.23,
+      -0.98
+    ],
+    "shadow": 0.73,
+    "dust": "#b2c6dd",
+    "reflection": 0.095,
+    "points": [
+      {
+        "pos": [
+          -645,
+          -105
+        ],
+        "color": "#6cfbff",
+        "radius": 443,
+        "energy": 0.19,
+        "flicker": 0.08
+      },
+      {
+        "pos": [
+          625,
+          -110
+        ],
+        "color": "#ffaf70",
+        "radius": 435,
+        "energy": 0.15,
+        "flicker": 0.12
+      },
+      {
+        "pos": [
+          0,
+          -266
+        ],
+        "color": "#a9cafc",
+        "radius": 364,
+        "energy": 0.12,
+        "flicker": 0.08
+      }
+    ]
+  },
+  "shafts": [
+    {
+      "pos": [
+        -254,
+        -168
+      ],
+      "angle": 12,
+      "size": [
+        153,
+        570
+      ],
+      "color": "#fff6c722",
+      "parallax": 0.1,
+      "speed": 0.482
+    },
+    {
+      "pos": [
+        517,
+        -231
+      ],
+      "angle": -2,
+      "size": [
+        358,
+        560
+      ],
+      "color": "#95e5ff12",
+      "parallax": 0.1,
+      "speed": 0.498
+    }
+  ]
+}

@@ -1,0 +1,245 @@
+{
+  "schema": 1,
+  "id": "construction",
+  "name": "Construction Heights",
+  "order": 32,
+  "description": "Climb from the open steel deck to the crane beam. Two routes converge above a central crossbar.",
+  "thumbnail": "thumbnail.webp",
+  "solids": [
+    [
+      -643,
+      0,
+      1286,
+      120
+    ]
+  ],
+  "platforms": [
+    [
+      -557,
+      -165,
+      252
+    ],
+    [
+      305,
+      -165,
+      252
+    ],
+    [
+      -214,
+      -325,
+      428
+    ],
+    [
+      -490,
+      -480,
+      244
+    ],
+    [
+      246,
+      -480,
+      244
+    ],
+    [
+      -127,
+      -636,
+      254
+    ]
+  ],
+  "ledges": [
+    [
+      -643,
+      0,
+      -1
+    ],
+    [
+      643,
+      0,
+      1
+    ]
+  ],
+  "blast": [
+    -1490,
+    -1425,
+    1490,
+    661
+  ],
+  "camera": [
+    -1270,
+    -1195,
+    1270,
+    461
+  ],
+  "spawns": [
+    [
+      -320,
+      0
+    ],
+    [
+      320,
+      0
+    ],
+    [
+      -106,
+      0
+    ],
+    [
+      106,
+      0
+    ],
+    [
+      -534,
+      0
+    ],
+    [
+      534,
+      0
+    ]
+  ],
+  "respawn": [
+    0,
+    -779
+  ],
+  "music": "rooftop",
+  "layers": [
+    {
+      "file": "sky.webp",
+      "parallax": 0.04,
+      "z": -100,
+      "glows": [
+        [
+          1340,
+          575,
+          312
+        ]
+      ]
+    },
+    {
+      "file": "mid.webp",
+      "parallax": 0.17,
+      "z": -80,
+      "sway": [
+        3,
+        11
+      ]
+    },
+    {
+      "file": "near.webp",
+      "parallax": 0.23,
+      "z": -60,
+      "glows": [
+        [
+          1718,
+          50,
+          79
+        ],
+        [
+          219,
+          582,
+          86
+        ]
+      ]
+    }
+  ],
+  "stage_art": [
+    {
+      "file": "stage.webp"
+    },
+    {
+      "file": "platform.webp"
+    }
+  ],
+  "ambient": [
+    {
+      "kind": "embers",
+      "rate": 16,
+      "color": "#ffbd69b0",
+      "parallax": 0.68,
+      "z": -55,
+      "area": [
+        -990,
+        -830,
+        1920,
+        1230
+      ]
+    },
+    {
+      "kind": "mist",
+      "rate": 5,
+      "color": "#fec09f3b",
+      "parallax": 0.22,
+      "z": -74,
+      "area": [
+        -1290,
+        189,
+        2580,
+        373
+      ]
+    }
+  ],
+  "light": {
+    "tint": "#ffefe5",
+    "rim": "#ffb45c",
+    "rim_strength": 0.29,
+    "outline": 0.55,
+    "key": [
+      0.81,
+      -0.58
+    ],
+    "shadow": 0.67,
+    "dust": "#dda074",
+    "reflection": 0.055,
+    "points": [
+      {
+        "pos": [
+          -459,
+          -130
+        ],
+        "color": "#ffa857",
+        "radius": 360,
+        "energy": 0.15,
+        "flicker": 0.07
+      },
+      {
+        "pos": [
+          413,
+          -455
+        ],
+        "color": "#ffb056",
+        "radius": 615,
+        "energy": 0.26,
+        "flicker": 0.03
+      }
+    ]
+  },
+  "shafts": [
+    {
+      "pos": [
+        356,
+        -281
+      ],
+      "angle": 44,
+      "size": [
+        493,
+        1020
+      ],
+      "color": "#ffd28026",
+      "parallax": 0.08,
+      "speed": 0.386
+    }
+  ],
+  "clouds": {
+    "count": 4,
+    "y": [
+      -409,
+      -165
+    ],
+    "speed": 8,
+    "color": "#ffdec535",
+    "parallax": 0.09,
+    "scale": [
+      0.28,
+      0.51
+    ],
+    "z": -91
+  }
+}

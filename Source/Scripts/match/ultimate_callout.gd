@@ -28,7 +28,7 @@ func setup(fighters: Array[Fighter]) -> void:
 	ages.fill(-1.0)
 	_icons.clear()
 	for f in fighters:
-		_icons.append(Bank.icon(f.char_id))
+		_icons.append(f.fighter_icon())
 	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 
 

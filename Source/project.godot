@@ -5,7 +5,7 @@ config_version=5
 
 config/name="Sah Do Mu Sool: FIGHTERS"
 config/description="Online platform fighter built around Sah Do Mu Sool."
-config/version="2.1.0"
+config/version="2.2.0"
 run/main_scene="res://UI/Main.tscn"
 config/features=PackedStringArray("4.7", "GL Compatibility")
 config/use_custom_user_dir=true
@@ -25,6 +25,7 @@ AudioDirector="*res://Audio/audio_director.gd"
 Net="*res://Networking/net.gd"
 Gifts="*res://Scripts/gifts/gifts.gd"
 Social="*res://Scripts/social/social.gd"
+Friends="*res://Scripts/social/friends.gd"
 Voice="*res://Scripts/voice/voice.gd"
 Updater="*res://Scripts/update/updater.gd"
 App="*res://UI/app.gd"

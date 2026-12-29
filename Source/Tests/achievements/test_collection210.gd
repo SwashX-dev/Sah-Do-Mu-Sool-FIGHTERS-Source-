@@ -41,10 +41,15 @@ func _collection(scale: float) -> void:
 		return
 	var profile: Dictionary = save.profile.duplicate(true)
 	root.add_child(screen)
-	screen.enter({"id": "coop"})
+	var target := "coop" if scale == 1.0 else ("chapter_7" if scale > 1.0 else "wave_200")
+	screen.enter({"id": target})
 	await process_frame
 	await process_frame
-	t.check(screen._rows.size() == 17 and screen.first_focus().name == &"Goal_coop", "Opens on the requested trial at " + str(scale))
+	t.check(screen._rows.size() == 33 and screen.first_focus().name == StringName("Goal_" + target),
+		"Opens on " + target + " at " + str(scale))
+	if target != "coop":
+		var source := "CHAPTER 7" if target == "chapter_7" else "WAVE 200"
+		t.check(source in screen.first_focus().accessibility_name, "Milestone source is readable for " + target)
 	var fits := true
 	var previews := 0
 	var equipped := false
@@ -71,7 +76,7 @@ func _collection(scale: float) -> void:
 			else:
 				print("Preview missing ", key)
 			fits = fits and entry.get_node(entry.focus_neighbor_left) == screen._entries[i]
-	t.check(previews == 29, "All reward previews use the selected shop gear at %s (%d)" % [scale, previews])
+	t.check(previews == 53, "All reward previews use the selected shop gear at %s (%d)" % [scale, previews])
 	t.check(fits, "No overflow and focus moves between both lists at " + str(scale))
 	t.check(dates and equipped, "Collection shows equipped reward and completion date")
 	t.check(save.profile == profile, "Browsing every reward does not grant or equip anything")

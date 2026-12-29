@@ -33,19 +33,56 @@
     {"id": "george_bracket", "char": "mastergeorge", "spot": 1, "from": 30, "until": 45, "lines": [
       ["Master George", "They argue less now that there is a bracket. They stretch more. I should have done this in the winter."],
       ["Master George", "Do not fight the name on the board. Fight the person in front of you."]]},
-    {"id": "owen_after", "char": "owen", "spot": 0, "from": 45, "lines": [
+    {"id": "owen_after", "char": "owen", "spot": 0, "from": 45, "until": 90, "lines": [
       ["Owen", "Champion! You still have to help carry the mats, though. I checked."],
       ["Owen", "The other dojo has a guy who does stairs for fun. I respect it. Endurance round?"]], "challenge": "h05"},
-    {"id": "george_after", "char": "mastergeorge", "spot": 1, "from": 45, "lines": [
+    {"id": "george_after", "char": "mastergeorge", "spot": 1, "from": 45, "until": 90, "lines": [
       ["Master George", "The dojo across the river sent another letter. Their handwriting is getting nervous."],
       ["Master George", "There is a door marked Grandmaster Trial on the main menu. It is there when you want it. It will wait."]]},
-    {"id": "younggeorge_photo", "char": "younggeorge", "spot": 3, "from": 43, "lines": [
+    {"id": "younggeorge_photo", "char": "younggeorge", "spot": 3, "from": 43, "until": 90, "lines": [
       ["Young George", "I'm only a demonstration, but I still say one more round."],
       ["Young George", "He tells people he was in a hurry. I was on time."]], "challenge": "h06"},
-    {"id": "kaden_after", "char": "kaden", "spot": 2, "from": 45, "lines": [
+    {"id": "kaden_after", "char": "kaden", "spot": 2, "from": 45, "until": 90, "lines": [
       ["Kaden", "The spring event has an aerial round. I may have suggested it."],
       ["You", "Did you suggest it more than once?"],
       ["Kaden", "I sent a drawing."]], "challenge": "h10"}
+    ,{"id": "nolan_selection", "char": "nolan", "spot": 0, "from": 90, "until": 105, "lines": [
+      ["Nolan", "I put a strip of tape under each shoe and walked the selection course."],
+      ["You", "And?"],
+      ["Nolan", "My first step always lands in the same place. Try changing yours each time."]], "challenge": "h11"},
+    {"id": "george_tags", "char": "mastergeorge", "spot": 1, "from": 90, "until": 120, "lines": [
+      ["Master George", "Have you written a warm-up on the back of your tag?"],
+      ["You", "I need a bigger tag."],
+      ["Master George", "Or a shorter warm-up. We have to catch the bus."]]},
+    {"id": "mountain_rain", "char": "annemarie", "spot": 2, "from": 105, "until": 120, "lines": [
+      ["Anne Marie", "I could hear the rain on the bridge half a mile before we reached it."],
+      ["Anne Marie", "There is a rhythm to it. Want to try the crossing against a watch?"]], "challenge": "h12"},
+    {"id": "other_corner", "char": "jonathan", "spot": 0, "from": 120, "until": 135, "lines": [
+      ["Jonathan", "Tae laid his staff across the doorway so I would remember to duck."],
+      ["You", "Did you?"],
+      ["Jonathan", "The second time. Help me work on a return?"]], "challenge": "h13"},
+    {"id": "sign_in", "char": "natalie", "spot": 2, "from": 120, "until": 150, "lines": [
+      ["Natalie", "I need a pencil. The ink on our team sheet ran in the rain."],
+      ["You", "Can you still make out our names?"],
+      ["Natalie", "Yes. Apparently we have three Gavins."]]},
+    {"id": "draw", "char": "mason", "spot": 3, "from": 135, "until": 150, "lines": [
+      ["Mason", "Look at the draw. Two one-stock rounds and whoever wins gets the last orange."],
+      ["You", "That sounds more serious than the finals."],
+      ["Mason", "It is a very good orange."]], "challenge": "h14"},
+    {"id": "footwork", "char": "jovanni", "spot": 1, "from": 150, "until": 165, "lines": [
+      ["Jovanni", "You can take two steps before the tape starts to peel."],
+      ["Jovanni", "Try it without leaving the floor. Kaden claims it is impossible."]], "challenge": "h15"},
+    {"id": "legacy_film", "char": "younggeorge", "spot": 3, "from": 150, "lines": [
+      ["Young George", "Stop the film there. See the empty space next to me?"],
+      ["Young George", "My partner used to step out of frame to get the whole class in."]]},
+    {"id": "open_floor", "char": "mastergeorge", "spot": 0, "from": 165, "lines": [
+      ["Master George", "There is a blank line at the end of tomorrow's schedule."],
+      ["You", "Should I leave it for the visitors?"],
+      ["Master George", "That one is yours. Bring your partner and show us your best team drill."]], "challenge": "h16"},
+    {"id": "passport", "char": "nolan", "spot": 2, "from": 180, "lines": [
+      ["Nolan", "I turned over the luggage tag. There is just room left for a country."],
+      ["You", "Which one?"],
+      ["Nolan", "We will find out together."]]}
   ],
   "challenges": [
     {"id": "h01", "from": 2, "title": "Logan's Rooftop Race", "kind": "traverse", "goal": 10, "seconds": 70, "opponents": ["logan"], "passive": true, "arena": "rooftop",
@@ -63,6 +100,18 @@
     {"id": "h07", "from": 8, "title": "Nolan's Copycat Test", "kind": "technique", "goal": 4, "seconds": 120, "opponents": ["nolan"], "arena": "harbor", "steps": [{"do": "light", "count": 2, "text": "Land 2 light attacks"}, {"do": "heavy", "count": 2, "text": "Land 2 heavy attacks"}, {"do": "air", "count": 2, "text": "Land 2 jumping attacks"}, {"do": "throw", "count": 1, "text": "Throw Nolan"}], "objective": "Show Nolan four techniques in 2 minutes.", "bonus": "Finish in 70 seconds", "bonus_rule": "time", "bonus_goal": 70, "reward": 300},
     {"id": "h08", "from": 15, "title": "Natalie's Floor Schedule", "kind": "gauntlet", "goal": 1, "skill": -1, "opponents": ["kyle", "noel", "gavin"], "arena": "palace", "objective": "Keep the schedule: beat Kyle, Noel and Gavin, one after another.", "bonus": "Finish in 150 seconds", "bonus_rule": "time", "bonus_goal": 150, "reward": 350},
     {"id": "h09", "from": 24, "title": "Feel the Floor", "kind": "damage", "goal": 100, "limit": 70, "opponents": ["jovanni"], "arena": "tide", "objective": "Deal 100% damage to Jovanni before you take 70%.", "bonus": "Dodge 2 attacks", "bonus_rule": "dodge", "bonus_goal": 2, "reward": 400},
-    {"id": "h10", "from": 45, "title": "Kaden's Drawing", "kind": "aerial", "goal": 10, "seconds": 150, "skill": 1, "opponents": ["kaden"], "arena": "aurora", "objective": "Land 10 jumping attacks on Kaden in 150 seconds.", "bonus": "Finish in 100 seconds", "bonus_rule": "time", "bonus_goal": 100, "reward": 600}
+    {"id": "h10", "from": 45, "title": "Kaden's Drawing", "kind": "aerial", "goal": 10, "seconds": 150, "skill": 1, "opponents": ["kaden"], "arena": "aurora", "objective": "Land 10 jumping attacks on Kaden in 150 seconds.", "bonus": "Finish in 100 seconds", "bonus_rule": "time", "bonus_goal": 100, "reward": 600},
+    {"id": "h11", "from": 90, "title": "Changing the Lead", "kind": "landing", "goal": 5, "seconds": 90, "opponents": ["nolan"], "arena": "original",
+      "objective": "Jump and land on five floor marks against Nolan.", "bonus": "Finish in 45 seconds", "bonus_rule": "time", "bonus_goal": 45, "reward": 550},
+    {"id": "h12", "from": 105, "title": "Rain on the Ropes", "kind": "traverse", "goal": 7, "seconds": 95, "opponents": ["annemarie"], "passive": true, "arena": "suspended",
+      "objective": "Cross the bridge through all seven markers in 95 seconds.", "bonus": "Finish in a minute", "bonus_rule": "time", "bonus_goal": 60, "reward": 600},
+    {"id": "h13", "from": 120, "title": "The Second Time", "kind": "riposte", "goal": 3, "opponents": ["tae"], "weapons": true, "arena": "bamboo",
+      "objective": "Block or dodge Tae, then hit back straight away. Do it three times.", "bonus": "Take less than 75% damage", "bonus_rule": "taken", "bonus_goal": 75, "reward": 650},
+    {"id": "h14", "from": 135, "title": "The Last Orange", "kind": "tournament", "goal": 2, "opponents": ["sol", "mason"], "arena": "gym",
+      "objective": "Defeat Sol and Mason in consecutive one-stock rounds.", "bonus": "Land a jumping strike", "bonus_rule": "air", "bonus_goal": 1, "reward": 700},
+    {"id": "h15", "from": 150, "title": "Inside the Tape", "kind": "hits", "goal": 12, "restriction": "grounded", "opponents": ["jovanni"], "arena": "forgotten",
+      "objective": "Land a dozen hits on Jovanni with jumping disabled.", "bonus": "Land a three-hit combo", "bonus_rule": "combo", "bonus_goal": 3, "reward": 700},
+    {"id": "h16", "from": 165, "title": "The Blank Line", "kind": "team_survival", "goal": 55, "stocks": 4, "ally": "$travel", "opponents": ["mira", "mastergeorge"], "arena": "hall",
+      "objective": "You and {travel} must both last 55 seconds against Mira and Master George.", "bonus": "Block five strikes", "bonus_rule": "block", "bonus_goal": 5, "reward": 850}
   ]
 }

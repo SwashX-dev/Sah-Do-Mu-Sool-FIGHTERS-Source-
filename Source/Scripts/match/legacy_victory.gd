@@ -27,6 +27,7 @@ static func draw(ci: CanvasItem, id: String, height: float, t: float, density: f
 	var accent := GOLD
 	match id:
 		"grandmaster_slayer", "brothers_in_arms": accent = RED
+		"rivalry_resolved": accent = Color("70cbff")
 		"obsidian": accent = VIOLET
 		"legend": accent = Color("ff7458")
 	Atlas.draw(ci, "glow", center, Vector2(1.32, 1.46) * height, Color(accent, 0.53 * alpha))
@@ -35,6 +36,8 @@ static func draw(ci: CanvasItem, id: String, height: float, t: float, density: f
 	match id:
 		"grandmaster_slayer": _cane(ci, t, alpha)
 		"brothers_in_arms": _twin_rings(ci, t, alpha)
+		"rivalry_resolved": _ribbons(ci, t, alpha)
+		"passing_torch": _lanterns(ci, t, alpha)
 		"og": _laurel(ci, t, alpha)
 		"legend": _wings(ci, t, alpha)
 		"obsidian": _glass(ci, t, alpha)
@@ -44,6 +47,37 @@ static func draw(ci: CanvasItem, id: String, height: float, t: float, density: f
 			var pos := Vector2((1 if j % 2 else -1) * (52 + 25 * sin(j * 2.37 + u)), 90 - 171 * u)
 			Atlas.draw(ci, "glint", pos, Vector2.ONE * (9 + j % 4 * 3), Color(accent.lerp(IVORY, 0.6), sin(PI * u) * alpha))
 	ci.draw_set_transform(Vector2.ZERO)
+
+
+static func _ribbons(ci: CanvasItem, t: float, alpha: float) -> void:
+	var settle := smoothstep(0.35, 1.25, t)
+	var colors := [RED, Color("63baff"), GOLD]
+	for i in 3:
+		var path := PackedVector2Array()
+		for j in 33:
+			var u := j / 32.0
+			var a := (u - 0.5) * PI * 1.42
+			var spread := lerpf(28, 7, settle) * (i - 1)
+			var radius := 64.0 + spread * cos(2.4 * a + i)
+			path.append(Vector2(sin(a), cos(a)) * radius)
+		ci.draw_polyline(path, Color(INK, alpha), 7, true)
+		ci.draw_polyline(path, Color(colors[i], alpha), 4, true)
+		var tip := path[roundi(settle * 32)]
+		Atlas.draw(ci, "glint", tip, Vector2.ONE * 17, Color(IVORY, alpha))
+
+
+static func _lanterns(ci: CanvasItem, t: float, alpha: float) -> void:
+	for i in 12:
+		var u := fposmod(i * 0.417 + t * 0.24, 1.0)
+		var side := -1.0 if i % 2 else 1.0
+		var p := Vector2(side * (47 + (i % 3) * 15 + sin(5 * u + i) * 6), 82 - 162 * u)
+		var glow := alpha * sin(PI * u)
+		Atlas.draw(ci, "glow", p, Vector2.ONE * 44, Color(GOLD, glow * 0.72))
+		ci.draw_circle(p, 7, Color(RED, glow), true, -1, true)
+		ci.draw_line(p - Vector2(0, 5), p + Vector2(0, 5), Color(IVORY, glow), 4, true)
+		for cap: float in [-6, 6]:
+			ci.draw_line(p + Vector2(-4, cap), p + Vector2(4, cap), Color(GOLD, glow), 2, true)
+		ci.draw_line(p + Vector2(0, 7), p + Vector2(1, 12), Color(GOLD, glow), 1.4, true)
 
 
 static func _cane(ci: CanvasItem, t: float, alpha: float) -> void:

@@ -4,15 +4,30 @@ extends RefCounted
 
 const C := preload("res://Scripts/sim/sim_const.gd")
 const Arrows := preload("res://Scripts/sim/arrows.gd")
+const RunMods := preload("res://Scripts/sim/run_mods.gd")
 
 ## Raise when any message, packet or signaling format changes.
 ## 3: six seats, host relay, teams, gear, lounge and expanded snapshots. 4: the welcome names the running match.
 ## 5: George and custom fighter rules, custom fighters in seats, room text and voice.
 ## 6: targeted gifts, minigame rooms, badges, nameplates and expanded combat snapshots.
-const PROTOCOL := 6
+## 7: arena voting and pools, cooperative rooms, friend codes, compact custom fighters and endless snapshots.
+const PROTOCOL := 7
 const DEFAULT_SETTINGS := {"stocks": 3, "time": 420, "arena": "dojo", "balanced": false, "weapons": true, "weapon_interval": 20,
 	"ultimates": true, "bonuses": true, "friendly_fire": false, "difficulty": "normal",
-	"no_george": 1, "custom_fighters": false}
+	"no_george": 1, "custom_fighters": false,
+	"arena_mode": "host", "arena_pool": "all", "arena_list": [], "arena_fresh": false, "arena_count": 0, "vote_time": 15}
+## host: `arena` as chosen. vote: everybody picks from the pool. random: drawn from the pool.
+const ARENA_MODES := ["host", "vote", "random"]
+## arena_list holds the ids for favorites (the host's own) and custom.
+const ARENA_POOLS := ["all", "favorites", "custom", "competitive"]
+const ARENA_COUNTS := [0, 3] ## 0 = the whole pool
+const VOTE_TIMES := [10, 15, 20, 30]
+## Settings that say how a room finds its arena. Offline matches do not use them.
+const ARENA_KEYS := ["arena_mode", "arena_pool", "arena_list", "arena_fresh", "arena_count", "vote_time"]
+const MAX_ARENAS := 64
+const RECENT_MAX := 8
+const COOP_SEATS := 2
+const FRIEND_CODE := 20 ## hex digits, see Friends
 ## no_george: 0 allows everybody, 1 excludes the first of these, 2 excludes both.
 const GEORGES := ["mastergeorge", "younggeorge"]
 const GRANDMASTER := "grandmaster"
@@ -28,9 +43,12 @@ const GEAR_KEYS := ["outfit", "weapon", "skin", "animation", "style", "attribute
 
 const CTL_MAX := 32768
 ## Limits by message type. A lobby can hold six custom fighters with a full set of gear.
-const CTL_LIMITS := {"lounge": CTL_MAX, "lobby": 24576, "start": 24576, "welcome": 24576}
+const CTL_LIMITS := {"lounge": CTL_MAX, "lobby": 24576, "start": 24576, "welcome": 24576, "coop": 8704}
 const CTL_MESSAGE_MAX := 8192 ## all other types
 const CUSTOM_MAX := 2048 ## one custom fighter as JSON
+const LOOK_MAX := 128 ## its appearance, packed into one string
+const COOP_MAX := 8192 ## one cooperative message
+const COOP_OPTIONS_MAX := 4096
 const TEXT_MAX := 240
 const VOICE_MAX := 960 ## one datagram on any usual route, envelope included
 const LOUNGE_MAX := 24576
@@ -58,7 +76,7 @@ const STATE_HEADER := 15
 const MAX_INPUTS_PER_PACKET := 64
 
 ## Reliable messages. ["s", max length], ["i", min, max], ["b"], ["h", hex length], ["id", max length],
-## ["ia", count max, min, max], ["d"] (checked by its own function).
+## ["ia", count max, min, max], ["ids", count max, may be empty], ["ba", count max], ["d"] (checked by its own function).
 const SCHEMA := {
 	"hello": {"name": ["s", 64], "char": ["id", 32], "rarity": ["id", 24], "ver": ["s", 24], "proto": ["i", 0, 99999], "hash": ["s", 128]},
 	"welcome": {"slot": ["i", 1, 5], "token": ["h", 32], "lobby": ["d"]},
@@ -87,6 +105,13 @@ const SCHEMA := {
 	"said": {"id": ["h", 16], "text": ["s", TEXT_MAX], "team": ["b"], "aud": ["s", 16]}, # from the host, id = who wrote it
 	"unsaid": {"why": ["id", 16]}, # from the host: the last team line reached nobody
 	"voice": {"on": ["b"]},
+	# Arena vote. Only the guest sends vote_cast, everything else comes from the host. "" is no pick.
+	"vote_open": {"vid": ["i", 1, 65535], "commit": ["h", 64], "ms": ["i", 0, 60000], "options": ["ids", MAX_ARENAS, false]},
+	"vote_cast": {"vid": ["i", 1, 65535], "arena": ["s", 32], "done": ["b"]},
+	"vote_state": {"vid": ["i", 1, 65535], "ms": ["i", 0, 60000], "picks": ["ids", MAX_PLAYERS, true], "done": ["ba", MAX_PLAYERS]},
+	"vote_end": {"vid": ["i", 1, 65535], "n": ["h", 32], "arena": ["id", 32], "picks": ["ids", MAX_PLAYERS, true]},
+	"vote_stop": {"vid": ["i", 1, 65535], "why": ["id", 16]},
+	"coop": {"message": ["c"]},
 }
 
 const TRANSFER := {"tx": ["h", 32], "from": ["h", 64], "to": ["h", 64], "amount": ["i", 1, 999999999], "sig": ["s", 344]}
@@ -180,7 +205,31 @@ static func character_allowed(id: String, no_george: int) -> bool:
 
 
 static func encode_ctl(msg: Dictionary) -> PackedByteArray:
-	return JSON.stringify(msg).to_utf8_buffer()
+	return JSON.stringify(_pack_custom(msg)).to_utf8_buffer()
+
+
+## Custom fighters are expanded inside the game and compact on the wire. The message itself is not changed.
+static func _pack_custom(msg: Dictionary) -> Dictionary:
+	if msg.get("custom") is Dictionary:
+		var out := msg.duplicate()
+		out.custom = _custom().to_wire(msg.custom)
+		return out
+	if not msg.get("lobby") is Dictionary or not msg.lobby.get("players") is Array:
+		return msg
+	var out := msg.duplicate()
+	out.lobby = msg.lobby.duplicate()
+	out.lobby.players = msg.lobby.players.map(func(p: Variant) -> Variant:
+		return _pack_custom(p) if p is Dictionary else p)
+	return out
+
+
+static func _unpack_custom(raw: Dictionary) -> Dictionary:
+	return _custom().from_wire(_whole_numbers(raw))
+
+
+## Loaded on demand: the catalog behind it is not needed by rooms without custom fighters.
+static func _custom() -> GDScript:
+	return load("res://Scripts/story/custom_fighter.gd")
 
 
 static func parse_ctl(bytes: PackedByteArray) -> Dictionary:
@@ -258,6 +307,18 @@ static func validate(data: Variant, schema: Dictionary, tag: String = "t") -> Di
 						return {}
 					ints.append(int(e))
 				v = ints
+			"ids":
+				if not _ids_ok(v, rule[1], rule[2]):
+					return {}
+				v = (v as Array).duplicate()
+			"ba":
+				if not (v is Array) or (v as Array).size() > rule[1] or not (v as Array).all(func(e: Variant) -> bool: return e is bool):
+					return {}
+				v = (v as Array).duplicate()
+			"c":
+				if not coop_ok(v):
+					return {}
+				v = _whole_numbers(v)
 			"d":
 				v = clean_lobby(v)
 				if (v as Dictionary).is_empty():
@@ -285,7 +346,11 @@ static func validate(data: Variant, schema: Dictionary, tag: String = "t") -> Di
 		if (data as Dictionary).has("custom"):
 			if not custom_shape_ok(data.custom):
 				return {}
-			out["custom"] = _whole_numbers(data.custom)
+			out["custom"] = _unpack_custom(data.custom)
+		if (data as Dictionary).has("friend_code"):
+			if not is_hex(data.friend_code, FRIEND_CODE):
+				return {}
+			out["friend_code"] = data.friend_code
 	if t == "start_go":
 		var nonces: Variant = data.get("nonces", [])
 		if not (nonces is Array) or nonces.size() > MAX_PLAYERS:
@@ -369,8 +434,11 @@ static func custom_shape_ok(raw: Variant) -> bool:
 		if not is_id(key, 24):
 			return false
 		var value: Variant = raw[key]
-		if value is Dictionary:
-			if value.size() > 32:
+		if key == "look" and value is String:
+			if value.length() > LOOK_MAX:
+				return false
+		elif value is Dictionary:
+			if value.size() > 40:
 				return false
 			for inner: Variant in value:
 				if not is_id(inner, 24) or not _custom_value_ok(value[inner]):
@@ -382,6 +450,33 @@ static func custom_shape_ok(raw: Variant) -> bool:
 
 static func _custom_value_ok(value: Variant) -> bool:
 	return value is bool or (value is String and value.length() <= 64) or is_int(value, -100000, 100000)
+
+
+## Bounds only, like the lounge. The cooperative screens check what the message means.
+static func coop_ok(raw: Variant) -> bool:
+	return raw is Dictionary and not raw.is_empty() and _json_ok(raw, 0, [0]) and JSON.stringify(raw).to_utf8_buffer().size() <= COOP_MAX
+
+
+static func _ids_ok(raw: Variant, count: int, may_be_empty: bool) -> bool:
+	if not (raw is Array) or (raw as Array).size() > count:
+		return false
+	return (raw as Array).all(func(id: Variant) -> bool: return is_id(id, 32) or (may_be_empty and id is String and id == ""))
+
+
+## Everybody works out the same winner from the same picks. Ties, and a vote without any picks, are settled by a
+## number the host fixed (and sent as a hash) before the first pick arrived.
+static func vote_winner(options: Array, picks: Array, nonce: String) -> Dictionary:
+	var votes := {}
+	var most := 0
+	for id: String in picks:
+		if id in options:
+			votes[id] = int(votes.get(id, 0)) + 1
+			most = maxi(most, votes[id])
+	var tied := options.filter(func(id: String) -> bool: return int(votes.get(id, 0)) == most)
+	if tied.is_empty():
+		return {}
+	var draw := (nonce + "," + ",".join(PackedStringArray(picks))).sha256_text().left(8).hex_to_int()
+	return {"arena": tied[draw % tied.size()], "tied": tied, "votes": most}
 
 
 static func lounge_ok(raw: Variant) -> bool:
@@ -484,7 +579,29 @@ static func clean_settings(raw: Variant, base: Dictionary, arenas: PackedStringA
 			out.no_george = int(d.no_george)
 		if d.get("custom_fighters") is bool:
 			out.custom_fighters = d.custom_fighters
+		if d.get("arena_mode") in ARENA_MODES:
+			out.arena_mode = d.arena_mode
+		if d.get("arena_pool") in ARENA_POOLS:
+			out.arena_pool = d.arena_pool
+		if _ids_ok(d.get("arena_list"), MAX_ARENAS, false):
+			out.arena_list = d.arena_list
+		if d.get("arena_fresh") is bool:
+			out.arena_fresh = d.arena_fresh
+		if _one_of(d.get("arena_count"), ARENA_COUNTS):
+			out.arena_count = int(d.arena_count)
+		if _one_of(d.get("vote_time"), VOTE_TIMES):
+			out.vote_time = int(d.vote_time)
+	# Never the caller's own array, and each installed arena once.
+	var list := []
+	for id: String in out.arena_list:
+		if id not in list and (arenas.is_empty() or arenas.has(id)):
+			list.append(id)
+	out.arena_list = list
 	return out
+
+
+static func _one_of(v: Variant, choices: Array) -> bool:
+	return is_int(v, 0, 1000) and int(v) in choices
 
 
 static func _valid_interval(v: Variant) -> bool:
@@ -511,6 +628,9 @@ static func clean_lobby(raw: Variant) -> Dictionary:
 		return {}
 	if not is_int(st.get("no_george"), 0, 2) or not (st.get("custom_fighters") is bool):
 		return {}
+	if st.get("arena_mode") not in ARENA_MODES or st.get("arena_pool") not in ARENA_POOLS or not _ids_ok(st.get("arena_list"), MAX_ARENAS, false) \
+			or not (st.get("arena_fresh") is bool) or not _one_of(st.get("arena_count"), ARENA_COUNTS) or not _one_of(st.get("vote_time"), VOTE_TIMES):
+		return {}
 	var players := []
 	var identities := {}
 	for p: Variant in pl:
@@ -530,22 +650,45 @@ static func clean_lobby(raw: Variant) -> Dictionary:
 			identities[identity] = true
 		if p.has("custom") and (kind == "cpu" or not custom_shape_ok(p.custom)):
 			return {}
+		if p.has("friend_code") and (kind == "cpu" or not is_hex(p.friend_code, FRIEND_CODE)):
+			return {}
 		players.append({"slot": int(p.slot), "name": clean_name(p.get("name")), "char": p.char, "rarity": p.rarity,
 				"ready": p.get("ready") == true, "connected": p.get("connected") == true, "kind": kind,
 				"id": p.get("id", "") if is_hex(p.get("id", ""), 16) else "",
 				"team": int(p.get("team", 0)), "difficulty": p.get("difficulty", "normal"), "gear": p.get("gear", {}).duplicate(),
 				"voice": p.get("voice") == true})
 		if p.has("custom"):
-			players[-1]["custom"] = _whole_numbers(p.custom)
+			players[-1]["custom"] = _unpack_custom(p.custom)
+		if p.has("friend_code"):
+			players[-1]["friend_code"] = p.friend_code
 	if not (d.get("lounge", false) is bool) or not (d.get("minigames", false) is bool) or (d.get("lounge", false) and d.get("minigames", false)):
 		return {}
 	var out := {"code": "", "host_slot": 0, "settings": clean_settings(st, {}, PackedStringArray()), "players": players,
 			"lounge": d.get("lounge", false), "minigames": d.get("minigames", false)}
+	if not _ids_ok(d.get("recent", []), RECENT_MAX, false):
+		return {}
+	out["recent"] = d.get("recent", []).duplicate()
+	if d.has("pick"):
+		if not is_id(d.pick, 32):
+			return {}
+		out["pick"] = d.pick
+	if d.has("coop"):
+		var coop := clean_coop(d.coop)
+		if coop.is_empty() or out.lounge or out.minigames or players.size() > COOP_SEATS or players.any(func(p: Dictionary) -> bool: return p.kind == "cpu"):
+			return {}
+		out["coop"] = coop
 	if d.has("you"):
 		if not is_int(d.you, 1, players.size() - 1) or players[int(d.you)].kind != "human":
 			return {}
 		out["you"] = int(d.you)
 	return out
+
+
+## What a cooperative room is about. The catalog decides, so an unknown mission never reaches a screen.
+static func clean_coop(raw: Variant) -> Dictionary:
+	if not (raw is Dictionary) or not _json_ok(raw, 0, [0]) or JSON.stringify(raw).to_utf8_buffer().size() > COOP_OPTIONS_MAX:
+		return {}
+	return load("res://Scripts/coop/coop_rules.gd").clean(_whole_numbers(raw))
 
 
 ## Source and target belong to Net, never to the opaque session payload.
@@ -807,7 +950,7 @@ static func state_ok(s: PackedInt64Array, reference: PackedInt64Array, loadouts:
 			return false
 		if s[o + C.F.GRAB_OTHER] < -1 or s[o + C.F.GRAB_OTHER] >= count or absi(s[o + C.F.LEDGE_ID]) > 64 or absi(s[o + C.F.PLATFORM]) > 64:
 			return false
-	return Arrows.valid(s, count)
+	return RunMods.valid(s, count, loadouts, rules)
 
 
 static func encode_ping(kind: int, stamp: int) -> PackedByteArray:

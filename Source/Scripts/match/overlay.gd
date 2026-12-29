@@ -175,7 +175,7 @@ func _bubble(f: Node2D, p: Vector2, q: Vector2, radius: float, slot: int) -> voi
 	var a := (p - q).angle()
 	draw_set_transform(q, 0.0, Vector2.ONE * s)
 	Atlas.draw(self, "bubble_fill", Vector2.ZERO, Vector2(136, 136), Color(0.07, 0.06, 0.08, 0.92))
-	var icon := Bank.icon(str(f.get(&"char_id")))
+	var icon: Texture2D = f.fighter_icon() if f.has_method(&"fighter_icon") else Bank.icon(str(f.get(&"char_id")))
 	if icon:
 		draw_texture_rect(icon, Rect2(-50, -52, 100, 100), false)
 	else:

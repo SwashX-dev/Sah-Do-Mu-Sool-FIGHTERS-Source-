@@ -40,6 +40,7 @@ var _setup_rules: Label
 var _free_button: Button
 var _limit: SpinBox
 var _room_button: Button
+var _friends_button: Button
 var _balance: Label
 var _status: Label
 var _notice: Label
@@ -126,6 +127,9 @@ func _build_header(root: VBoxContainer) -> void:
 	_room_button = L.button("Copy invite", _copy_code)
 	_room_button.visible = false
 	row.add_child(_room_button)
+	_friends_button = L.button("Friends", Friends.open_overlay)
+	_friends_button.visible = false
+	row.add_child(_friends_button)
 	row.add_child(L.button("Rules", _show_rules))
 	row.add_child(L.button("Leave", _back))
 	root.add_child(row)
@@ -740,6 +744,7 @@ func _refresh_balance() -> void:
 func _refresh_room() -> void:
 	var code_value := str(Net.lobby.get("code", ""))
 	_room_button.visible = _networked and not code_value.is_empty()
+	_friends_button.visible = _room_button.visible
 	_room_button.text = "INVITE  " + code_value
 	_room_button.tooltip_text = "Copy this private room code and send it to friends."
 

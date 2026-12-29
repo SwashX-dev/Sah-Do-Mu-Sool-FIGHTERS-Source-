@@ -5,20 +5,28 @@ extends RefCounted
 ##   new/  the unpacked update        old/  the replaced files        journal.json  what was swapped
 ## Windows allows a running .exe or .dll to be renamed but not overwritten, which is why nothing is
 ## ever written over an existing file. On macOS the whole .app bundle is one entry.
+## Published 2.0 and 2.1 games swap in this version with their own copy of this file, so the names in WORK_DIR
+## and the handshake argument must stay the same.
 
 const WORK_DIR := ".sdms-update"
 const EXE_NAME := "SahDoMuSoolFighters.exe"
+const LINUX_EXE_NAME := "SahDoMuSoolFighters.x86_64"
 const PCK_NAME := "SahDoMuSoolFighters.pck"
+const EXECUTABLE_MODE := 493 # 0755
+const IN_USE := "A game file is in use by another program. The current version was kept. Close other copies of the game and try again."
 const UNINSTALL_KEY := "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\{7E0B5C0B-54B7-4C2C-9E1E-6B0C7C0F5A11}_is1"
 
 var is_mac := false
+var is_linux := false
 var exe_path := ""
 var root := "" ## folder that holds the replaceable entries
 var bundle := "" ## macOS: name of the .app, whatever the player renamed it to
+var _unpacked := {} ## file name in new/ -> size, for the package that stage() is unpacking
 
 
 func _init() -> void:
 	is_mac = OS.get_name() == "macOS"
+	is_linux = OS.get_name() == "Linux"
 	exe_path = OS.get_executable_path().replace("\\", "/")
 	if is_mac:
 		var app := exe_path.get_base_dir().get_base_dir().get_base_dir()
@@ -33,6 +41,11 @@ func work() -> String:
 	return root.path_join(WORK_DIR)
 
 
+## Name of the executable inside a Windows or Linux package.
+func package_exe() -> String:
+	return LINUX_EXE_NAME if is_linux else EXE_NAME
+
+
 ## "" when this copy of the game can be replaced, otherwise what the player should do.
 func location_problem() -> String:
 	if is_mac:
@@ -40,12 +53,17 @@ func location_problem() -> String:
 			return "The game is not running from its app bundle, so it cannot update itself."
 		if exe_path.contains("/AppTranslocation/"):
 			return "Move the game to your Applications folder, open it from there, and it can update itself."
+	# Linux and macOS allow the folder of a running game to be moved. The old place must not be created again.
+	if not FileAccess.file_exists(exe_path):
+		return "The game was moved while it was running. Restart it and try again."
 	DirAccess.make_dir_recursive_absolute(work())
 	var probe := work().path_join("write_test")
 	var file := FileAccess.open(probe, FileAccess.WRITE)
 	if file == null:
 		if is_mac:
 			return "The game cannot change the folder it is in. Move it to your Applications folder, or download the new version."
+		if is_linux:
+			return "The game folder is read-only. Move the game to a folder you own, or download the new version."
 		return "The game folder is read-only. Move the game to a folder you own, or download the new installer."
 	file.close()
 	DirAccess.remove_absolute(probe)
@@ -57,14 +75,19 @@ func location_problem() -> String:
 func staged_version() -> String:
 	# A virus scanner or a cleaning tool can take files out again. Then the update has to be downloaded once more.
 	var info := _read_json(work().path_join("staged.json"))
-	return str(info.get("version", "")) if _is_staged() else ""
+	var files: Variant = info.get("files", {}) # 2.1 and older did not list them
+	return str(info.get("version", "")) if _is_staged(files if files is Dictionary else {}) else ""
 
 
-func _is_staged() -> bool:
+func _is_staged(files: Dictionary) -> bool:
 	var fresh := work().path_join("new")
 	if is_mac:
 		return not _find_app(fresh).is_empty()
-	return FileAccess.file_exists(fresh.path_join(EXE_NAME)) and FileAccess.file_exists(fresh.path_join(PCK_NAME))
+	for name: String in files:
+		if _size(fresh.path_join(name)) != int(files[name]):
+			return false
+	return FileAccess.file_exists(fresh.path_join(package_exe())) and FileAccess.file_exists(fresh.path_join(PCK_NAME)) \
+			and _can_run(fresh.path_join(package_exe()))
 
 
 static func file_sha256(path: String) -> String:
@@ -78,11 +101,12 @@ func stage(package: String, version: String) -> String:
 	var target := work().path_join("new")
 	if DirAccess.make_dir_recursive_absolute(target) != OK:
 		return "There is no space or no permission to unpack the update."
-	var problem := _unpack_mac(package, target) if is_mac else _unpack_windows(package, target)
+	_unpacked = {}
+	var problem := _unpack_mac(package, target) if is_mac else _unpack_zip(package, target)
 	if not problem.is_empty():
 		remove_tree(target)
 		return problem
-	if not _write_json(work().path_join("staged.json"), {"version": version}):
+	if not _write_json(work().path_join("staged.json"), {"version": version, "files": _unpacked}):
 		return "The disk is full."
 	return ""
 
@@ -107,15 +131,17 @@ func _find_app(folder: String) -> String:
 	return ""
 
 
-func _unpack_windows(package: String, target: String) -> String:
+## Windows and Linux.
+func _unpack_zip(package: String, target: String) -> String:
+	var exe := package_exe()
 	var zip := ZIPReader.new()
 	if zip.open(package) != OK:
 		return "The update could not be unpacked."
 	var names := zip.get_files()
 	var prefix := "?"
 	for name in names:
-		if name.get_file() == EXE_NAME:
-			prefix = name.left(name.length() - EXE_NAME.length())
+		if name.get_file() == exe:
+			prefix = name.left(name.length() - exe.length())
 	if prefix == "?" or not names.has(prefix + PCK_NAME):
 		return "The update does not contain the game."
 	for name in names:
@@ -127,15 +153,33 @@ func _unpack_windows(package: String, target: String) -> String:
 		var path := target.path_join(relative)
 		DirAccess.make_dir_recursive_absolute(path.get_base_dir())
 		var data := zip.read_file(name)
+		if data.is_empty() and relative in [exe, PCK_NAME]:
+			return "The update could not be unpacked." # An entry that cannot be read comes back empty.
 		var file := FileAccess.open(path, FileAccess.WRITE)
 		if file == null or not file.store_buffer(data):
 			return "The disk is full."
 		file.close()
 		# Writes are buffered, so a full disk can show only after closing.
-		var written := FileAccess.open(path, FileAccess.READ)
-		if written == null or written.get_length() != data.size():
+		if _size(path) != data.size():
 			return "The disk is full."
+		_unpacked[relative] = data.size()
+	# ZIPReader does not restore Unix permissions. A disk that cannot store them may still run every file.
+	if is_linux and OS.get_name() != "Windows":
+		FileAccess.set_unix_permissions(target.path_join(exe), EXECUTABLE_MODE)
+		if not _can_run(target.path_join(exe)):
+			return "The new version could not be made executable. Move the game to another folder and try again."
 	return ""
+
+
+func _can_run(path: String) -> bool:
+	if not is_linux or OS.get_name() == "Windows":
+		return true
+	return FileAccess.get_unix_permissions(path) & FileAccess.UNIX_EXECUTE_OWNER != 0
+
+
+static func _size(path: String) -> int:
+	var file := FileAccess.open(path, FileAccess.READ)
+	return file.get_length() if file != null else -1
 
 
 ## [[name in new/, name in the game folder]], executable last so that it only changes once the rest is there.
@@ -149,14 +193,31 @@ func _pairs() -> Array:
 	for name in DirAccess.get_files_at(fresh):
 		if name == PCK_NAME:
 			pairs.append([name, exe_path.get_file().get_basename() + ".pck"]) # Godot looks for <exe name>.pck
-		elif name != EXE_NAME:
+		elif name != package_exe():
 			pairs.append([name, name])
-	pairs.append([EXE_NAME, exe_path.get_file()])
+	pairs.append([package_exe(), exe_path.get_file()])
 	return pairs
+
+
+## Windows refuses to rename the game data while a second copy has it open. Linux does not, and that copy would
+## then read the new data with the old index. /proc shows only the player's own processes, which is enough here.
+func _other_copy_running() -> bool:
+	var proc := DirAccess.open("/proc") if is_linux and OS.get_name() == "Linux" else null
+	if proc == null:
+		return false
+	for pid in proc.get_directories():
+		if pid.is_valid_int() and pid.to_int() != OS.get_process_id() and proc.read_link("/proc/%s/exe" % pid) == exe_path:
+			return true
+	return false
 
 
 ## Moves the old files out and the new ones in. On failure everything is moved back. Returns "" or the problem.
 func swap() -> String:
+	# The player may have waited for days since stage().
+	if staged_version().is_empty():
+		return "Some files of the update are missing. Try again to download it once more."
+	if _other_copy_running():
+		return IN_USE
 	var fresh := work().path_join("new")
 	var old := work().path_join("old")
 	remove_tree(old)
@@ -176,7 +237,7 @@ func swap() -> String:
 			var back := rollback()
 			if not back.is_empty():
 				return back
-			return "A game file is in use by another program. The current version was kept. Close other copies of the game and try again."
+			return IN_USE
 	_write_json(work().path_join("journal.json"), {"phase": "swapped", "pairs": pairs})
 	return ""
 
@@ -238,7 +299,7 @@ func clean() -> bool:
 
 ## Keeps the version shown in Windows' list of installed apps correct for installed copies.
 func update_uninstall_entry(version: String) -> void:
-	if not is_mac and FileAccess.file_exists(root.path_join("unins000.exe")):
+	if not is_mac and not is_linux and FileAccess.file_exists(root.path_join("unins000.exe")):
 		OS.execute("reg", ["add", UNINSTALL_KEY, "/v", "DisplayVersion", "/t", "REG_SZ", "/d", version, "/f"])
 
 

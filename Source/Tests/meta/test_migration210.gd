@@ -8,7 +8,7 @@ const Custom = preload("res://Scripts/story/custom_fighter.gd")
 const LEGACY := "res://Tests/meta/fixtures/profile-2.0.0.sav"
 const PREVIOUS := "res://Tests/meta/fixtures/profile-1.1.2.sav"
 const STAMP := 1_800_000_000
-const SECTIONS := ["achievements", "gifts", "minigames", "promotions", "rule_presets", "showcase"]
+const SECTIONS := ["achievements", "gifts", "minigames", "promotions", "rule_presets", "showcase", "endless", "arenas"]
 
 var t := Harness.new()
 
@@ -44,7 +44,7 @@ func _upgrade(source: String) -> void:
 	Files.write_checked(path + source, original)
 	save.load_profile()
 	var label := "2.0.0 from profile.sav" + source
-	t.check(save.load_status == ("ok" if source == "" else "recovered") and save.profile.schema == 5
+	t.check(save.load_status == ("ok" if source == "" else "recovered") and save.profile.schema == SaveScript.SCHEMA
 		and save.profile.revision == old.revision + 1, label + " upgrades once")
 	var kept := save.profile.duplicate(true)
 	for key: String in SECTIONS:
@@ -59,7 +59,7 @@ func _upgrade(source: String) -> void:
 	var expected := save.profile.duplicate(true)
 	save.load_profile()
 	t.check(save.load_status == "ok" and save.profile == expected, label + " is stable on restart")
-	t.check(save.commit() and save.commit() and Files.read_text(path + ".pre-2.1.0") == original
+	t.check(save.commit() and save.commit() and Files.read_text(path + SaveScript.MIGRATION_BACKUP) == original
 		and Files.read_text(path + ".pre-2.0.0") == previous, label + " keeps both archives intact through backup rotation")
 	Files.remove_dir(save.dir)
 	save.free()

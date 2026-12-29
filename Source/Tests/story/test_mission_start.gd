@@ -3,6 +3,7 @@ extends SceneTree
 const Files = preload("res://Scripts/meta/user_files.gd")
 const Story = preload("res://Scripts/story/story_progress.gd")
 const Setup = preload("res://Scripts/story/story_setup.gd")
+const Markers = preload("res://Scripts/story/story_markers.gd")
 const C = preload("res://Scripts/sim/sim_const.gd")
 
 
@@ -38,11 +39,18 @@ func _run() -> void:
 			game.session.advance(inputs)
 		var player = sim.loadouts[0]
 		var cfg: Dictionary = game.view.cfg
-		var verified: bool = game.session.fight_ticks > 0
-		if mission.kind in ["bell", "landing"]:
+		var verified: bool = game.session.fight_ticks > 0 and cfg.arena == game.mission.arena
+		if mission.id == "c8m15":
+			var painted := false
+			for layer: Dictionary in game.view.arena_view._layers:
+				for sprite in layer.node.get_children():
+					if sprite is Sprite2D and sprite.texture.resource_path == Markers.SUMMIT:
+						painted = true
+			verified = verified and painted
+		if game.session.marker().is_finite():
 			verified = verified and game.view.objective_points == PackedVector2Array([game.session.marker()])
-		if mission.has("hero"):
-			verified = verified and player.id == mission.hero and not player.has("custom")
+		if game.mission.has("hero"):
+			verified = verified and player.id == game.mission.hero and not player.has("custom")
 		else:
 			# The body and the chosen ultimate are separate parts of the student.
 			verified = verified and player.stars.jump == 6 and player.id == "gavin" and player.ultimate_id == "owen" and cfg.players[0].char == "gavin" and player.has("custom")
@@ -52,12 +60,15 @@ func _run() -> void:
 		verified = verified and foes.size() == named.size()
 		for i in foes.size():
 			var foe: Dictionary = cfg.players[foes[i]]
+			if Setup.REEDBANK.has(named[i]):
+				verified = verified and foe.reedbank == named[i] and sim.loadouts[foes[i]].custom.name == str(named[i]).capitalize()
+				continue
 			verified = verified and foe.char == named[i] and sim.loadouts[foes[i]].id == named[i] and foe.rarity == ("grandmaster" if named[i] == "mastergeorge" else "standard")
 		print("Mission ",mission.id," seats ",inputs.size()," started ",verified)
 		count += int(verified)
 		game.leave()
 		game.queue_free()
 		await process_frame
-	print("Started ",count," of 90 with custom fighter")
+	print("Started ",count," of 180 with custom fighter")
 	Files.cleanup()
-	quit(0 if ok and count == 90 else 1)
+	quit(0 if ok and count == 180 else 1)

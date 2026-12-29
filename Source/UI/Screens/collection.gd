@@ -61,6 +61,7 @@ var _skill_details := {}
 var _bindings := {}
 var _equip: Button
 var _favorite: Button
+var _creator: Button
 var _filter: Button
 var _filter_mode := 0
 var _empty_list: Label
@@ -90,6 +91,9 @@ func enter(args: Dictionary) -> void:
 	add_child(_scroll)
 	_filter = _small_button("All fighters", _cycle_filter)
 	add_child(_filter)
+	_creator = _small_button("Custom fighters", func() -> void:
+		App.goto(&"creator", {"from": "collection"}))
+	add_child(_creator)
 	_empty_list = T.label("No favorites yet. Star an owned variant to find it here.", &"small", T.PAPER_DIM)
 	_empty_list.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_list.add_child(_empty_list)
@@ -203,6 +207,19 @@ func enter(args: Dictionary) -> void:
 	_pick(str(args.get("char", eq.get("char", ""))))
 	if char_id.is_empty() and not _chars.is_empty():
 		_pick(_chars[0].char_id)
+	if args.has("filter_mode"):
+		for i in int(args.filter_mode):
+			_cycle_filter()
+		_tabs.select(int(args.tab_index))
+		_scroll.set_deferred("scroll_vertical", int(args.list_scroll))
+
+
+func creator_return_args(args: Dictionary) -> Dictionary:
+	args["char"] = char_id
+	args["filter_mode"] = _filter_mode
+	args["tab_index"] = _tabs.current
+	args["list_scroll"] = _scroll.scroll_vertical
+	return args
 
 
 func first_focus() -> Control:
@@ -587,8 +604,10 @@ func _layout() -> void:
 	var sw := rx - sx - 24.0
 	_filter.position = Vector2(margin, top)
 	_filter.size = Vector2(lw, 48)
+	_creator.position = Vector2(margin, bottom - 48)
+	_creator.size = Vector2(lw, 48)
 	_scroll.position = Vector2(margin, top + 60)
-	_scroll.size = Vector2(lw, bottom - top - 60.0)
+	_scroll.size = Vector2(lw, bottom - top - 120.0)
 	var new_per_page := 5 if sw >= 780.0 else (4 if sw >= 620.0 else (3 if sw >= 420.0 else 2))
 	if new_per_page != _per_page:
 		_per_page = new_per_page

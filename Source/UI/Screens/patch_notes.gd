@@ -8,6 +8,12 @@ const Feed := preload("res://Scripts/update/release_feed.gd")
 const EventsLink := preload("res://UI/Screens/events_link.gd")
 const CommunityLink := preload("res://UI/widgets/community_link.gd")
 const SECTIONS := {
+	"beyond": "Story Mode   /   Chapters 7–12",
+	"partners": "Online co-op and invitations",
+	"creator": "Custom Base",
+	"endless": "Endless Dojo",
+	"arenas": "Arenas and voting",
+	"platforms": "Installation and updates",
 	"story": "Story Mode   /   Chapters 4–6",
 	"event": "OG Founders Event",
 	"minigames": "Four new minigames",

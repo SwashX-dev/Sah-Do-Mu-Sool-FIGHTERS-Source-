@@ -1,11 +1,11 @@
 extends Node
-## Checks GitHub Releases on launch and updates the game in place on Windows and macOS.
+## Checks GitHub Releases on launch and updates the game in place on Windows, macOS and Linux.
 ##
 ## The game never waits for this. The normal order is
 ##   CHECKING -> UP_TO_DATE, or AVAILABLE -> download() -> DOWNLOADING -> READY -> install_and_restart() -> INSTALLING.
 ## FAILED sets `error`, a sentence for the player. If `latest` is empty the check itself failed (usually offline),
 ## and there is nothing to show. After a failed download or install, download() tries again.
-## Other systems, and the game running from the editor, go to UNSUPPORTED and stay silent.
+## Other systems, other processors on Linux, and the game running from the editor, go to UNSUPPORTED and stay silent.
 
 const Feed = preload("res://Scripts/update/release_feed.gd")
 const Downloader = preload("res://Scripts/update/downloader.gd")
@@ -60,7 +60,14 @@ func _ready() -> void:
 
 
 static func is_supported() -> bool:
-	return OS.get_name() in ["Windows", "macOS"] and not OS.has_feature("editor")
+	return not platform_key(OS.get_name(), Engine.get_architecture_name()).is_empty() and not OS.has_feature("editor")
+
+
+## The entry of update.json for a system, or "" when no package is published for it.
+static func platform_key(system: String, architecture: String) -> String:
+	if system == "Linux":
+		return "linux" if architecture == "x86_64" else ""
+	return {"Windows": "windows", "macOS": "macos"}.get(system, "")
 
 
 func current_version() -> String:
@@ -84,7 +91,7 @@ func check() -> void:
 		_fail("Could not check for updates.")
 		return
 	var body: PackedByteArray = answer["body"]
-	var found := Feed.parse_manifest(body, "macos" if OS.get_name() == "macOS" else "windows")
+	var found := Feed.parse_manifest(body, platform_key(OS.get_name(), Engine.get_architecture_name()))
 	if found.has("error"):
 		_fail(found["error"])
 		return

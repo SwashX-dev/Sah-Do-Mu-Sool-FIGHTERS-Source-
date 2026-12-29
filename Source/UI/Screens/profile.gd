@@ -122,6 +122,7 @@ func _show_profile() -> void:
 		controls.add_child(_privacy)
 		_preview = _button("Public view", _toggle_view, true)
 		controls.add_child(_preview)
+		controls.add_child(_button("Add friend", Friends.open_overlay.bind("requests")))
 
 
 func _gear_row(labels: Dictionary, slots: Array) -> void:

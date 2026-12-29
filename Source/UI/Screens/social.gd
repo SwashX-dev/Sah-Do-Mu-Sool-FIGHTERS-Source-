@@ -331,7 +331,7 @@ func _render_people(joined: bool) -> void:
 			tag.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 			row.add_child(tag)
 		_people.add_child(row)
-	_people_hint.text = "Choose a name to mute, block or report. Players marked “Via peer” spoke recently through a shared connection." if _channel == "global" else "Choose a name to mute, block or report. F8 opens chat in the lobby."
+	_people_hint.text = "Choose a name for friend and chat controls. Only direct players sharing a code can be added." if _channel == "global" else "Choose a name for friend and chat controls. F8 opens chat in the lobby."
 
 
 func _display_name(p: Dictionary) -> String:

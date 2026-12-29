@@ -105,6 +105,8 @@ func enter(args: Dictionary) -> void:
 	_rematch = Btn.make("Rematch", &"primary", _on_rematch)
 	_return = Btn.make("Back to lobby" if online else ("Battle setup" if bool(cfg.get("custom", false)) else "Change fighters"), &"secondary", _on_return)
 	_buttons.assign([_rematch, _return, Btn.make("Main menu", &"secondary", _on_menu)])
+	if online:
+		_buttons.insert(2, Btn.make("Add friend", &"secondary", Friends.open_overlay.bind("recent")))
 	for button in _buttons:
 		button.clip_text = true
 		add_child(button)
@@ -140,16 +142,19 @@ func _show_star() -> void:
 	var player := _data.players[slot]
 	var id := str(player.char)
 	var gear: Dictionary = player.gear
+	var custom: Dictionary = player.custom if player.get("custom") is Dictionary else {}
 	# A last-stock win can be decided in the air, before a fighter can land
 	# and bow. Reprise the winner's own match outfit and pose on the score sheet.
 	if not _data.is_winner(slot) or (not gear.has("victory") and not gear.has("outfit")) or Kit.character(id).is_empty():
-		_portrait.show_character(id)
+		_portrait.show_character(id,false,custom)
 		return
 	_finisher = Fighter.new()
 	_finisher.preview_effects = false
 	_portrait.add_child(_finisher)
 	_finisher.setup(id, str(player.get("rarity", "standard")))
 	_finisher.set_gear(gear)
+	if not custom.is_empty():
+		_finisher.set_custom(custom)
 	_finisher.play("victory", false)
 	if Kit.reduced_motion():
 		_finisher.set_process(false)
@@ -244,9 +249,11 @@ func _layout() -> void:
 		button.add_theme_font_size_override(&"font_size", T.fs(&"button"))
 		natural_width += _button_width(button, T.fs(&"button"))
 	var gap := 12.0
+	var gaps := gap * (_buttons.size() - 1)
 	var button_font := T.fs(&"button")
-	if natural_width + gap * 2.0 > cw:
-		button_font = maxi(18, floori(float(button_font) * (cw - gap * 2.0 - 224.0) / maxf(1.0, natural_width - 224.0)))
+	if natural_width + gaps > cw:
+		var padding := 80.0 * _buttons.size()
+		button_font = maxi(18, floori(float(button_font) * (cw - gaps - padding) / maxf(1.0, natural_width - padding)))
 	natural_width = 0.0
 	for button in _buttons:
 		button.add_theme_font_size_override(&"font_size", button_font)
@@ -256,7 +263,7 @@ func _layout() -> void:
 	var by := size.y - footer_h - button_h - 12.0
 	var bx := x
 	for button in _buttons:
-		var bw := (cw - gap * 2.0) * _button_width(button, button_font) / maxf(1.0, natural_width)
+		var bw := (cw - gaps) * _button_width(button, button_font) / maxf(1.0, natural_width)
 		button.position = Vector2(bx, by)
 		button.size = Vector2(bw, button_h)
 		bx += bw + gap

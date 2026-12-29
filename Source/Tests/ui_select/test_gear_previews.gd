@@ -119,7 +119,7 @@ func run() -> void:
 		t.check(side.preview._view._solo_ultimate and side.preview._view.ultimate_id == id and side.preview._view._ult_stage > 0 and side.preview._view.scale.y <= side.preview.weapon_zoom_limit + 0.001, "selection shows the whole ultimate at a size that fits for " + id)
 		t.check(side._sheet.z_index > side.preview._view._aura.z_index and side._sheet.z_index < side.preview._view._body.z_index, "ultimate effects stay behind the sheet for " + id)
 	var arenas: PackedStringArray = content.call("arena_ids")
-	t.check(arenas.size() == 22 and arenas.has("market") and arenas.has("observatory") and arenas.has("skyline"), "all 22 arena definitions loaded")
+	t.check(arenas.size() == 40 and arenas.has("original") and arenas.has("crimson") and arenas.has("market") and arenas.has("observatory") and arenas.has("skyline"), "all 40 arena definitions loaded")
 	var setup: Control = screen._setup
 	for mode: String in ["solo", "training", "local", "online"]:
 		setup.setup(mode, {})

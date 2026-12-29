@@ -61,7 +61,8 @@ func run() -> void:
 	save.profile["founders_claimed_at"] = 123
 	save.profile["social"] = {"internal":"sensitive_field"}
 	save.profile["showcase"] = {"pins":[null, "solo", "solo", "locked", "veteran", "coop", "skybreaker", "legend_of_the_dojo"], "public_stats":"true"}
-	for group: String in ["og", "solo", "legend_of_the_dojo", "the_original_rival", "last_second", "developer"]:
+	for group: String in ["og", "solo", "legend_of_the_dojo", "the_original_rival", "last_second", "developer",
+			"chapter_7", "chapter_10", "chapter_12", "wave_200"]:
 		t.check(Exclusive.grant(Exclusive.items_for(group)), "synthetic grant " + group)
 	save.profile["gear"] = {"noel":{"outfit":"og", "badge":"og", "frame":"og", "title":"legend", "nameplate":"og", "banner":"rivalry", "icon":"broken_cane", "skin":"og"}}
 	var settings := root.get_node("Settings")
@@ -118,12 +119,19 @@ func run() -> void:
 	t.check(screen._card.data.has("stats") and screen.handle_back(), "public stats opt-in and return")
 	screen._privacy.pressed.emit()
 	t.check(not model.card(true).has("stats"), "revoking access hides statistics immediately")
-	for id: String in ["heartbeat", "crimson", "legend", "developers_choice"]:
+	for id: String in ["heartbeat", "crimson", "legend", "developers_choice", "golden_legacy", "infinite_dojo"]:
 		save.profile.gear.noel.frame = id
 		save.profile.gear.noel.banner = "original_player"
+		if id in ["golden_legacy", "infinite_dojo"]:
+			settings.set_value("reduce_motion", id == "golden_legacy")
+			save.profile.gear.noel.banner = "championship"
+			save.profile.gear.noel.title = "representing_dojo"
 		screen._card.show_card(model.card(false))
 		await process_frame
 		t.check(screen._card.data.gear.get("frame") == id, "equipped frame " + id)
+		if id in ["golden_legacy", "infinite_dojo"]:
+			t.check(screen._card.data.gear.get("banner") == "championship" and screen._card.data.labels.title == "Representing the Dojo"
+				and screen._card.is_processing() == (id == "infinite_dojo"), "Banner, title and motion preference with " + id)
 	screen.queue_free()
 	await process_frame
 	save.profile = before

@@ -88,6 +88,9 @@ func join(channel: String) -> bool:
 		_global.received.connect(_on_global_text)
 		_global.changed.connect(_global_changed)
 		_global.blocked = _blocked_profile
+		var friends := get_node_or_null("/root/Friends")
+		if friends != null:
+			_global.contact = Callable(friends, "chat_card")
 		_global.start(public_profile(), Net.config)
 		set_process(true)
 	else:
@@ -136,7 +139,10 @@ func players(channel: String) -> Array:
 	if Net.in_room():
 		for p: Dictionary in Net.lobby.get("players", []):
 			if p.get("kind") != "cpu" and p.get("connected", true) and Proto.is_hex(p.get("id"), 16):
-				out.append({"id": p.id, "name": Policy.safe_name(p.name), "char": p.char, "self": p.slot == Net.local_slot()})
+				var player := {"id": p.id, "name": Policy.safe_name(p.name), "char": p.char, "self": p.slot == Net.local_slot()}
+				if Proto.is_hex(p.get("friend_code"), 20):
+					player["friend_code"] = p.friend_code
+				out.append(player)
 	return out
 
 
@@ -263,6 +269,10 @@ func names(kind: String) -> Dictionary:
 func _listed(kind: String, player: Dictionary) -> bool:
 	if player.get("self", false):
 		return false
+	if kind == "blocked" and player.has("friend_code"):
+		var friends := get_node_or_null("/root/Friends")
+		if friends != null and friends.blocked(player.friend_code):
+			return true
 	return _by_id[kind].has(player.id) or names(kind).get(Policy.safe_name(player.name).to_lower()) == true
 
 
@@ -274,7 +284,11 @@ func _listed_id(kind: String, player_id: String) -> bool:
 	if _by_id[kind].has(player_id):
 		return true
 	if names(kind).is_empty():
-		return false
+		if kind != "blocked":
+			return false
+		var friends := get_node_or_null("/root/Friends")
+		if friends == null or friends.entries("blocked").is_empty():
+			return false
 	for p: Dictionary in players("room" if player_id.length() == 16 else "global"):
 		if p.id == player_id:
 			return _listed(kind, p)
@@ -314,6 +328,13 @@ func moderate(kind: String, player: Dictionary, on: bool) -> bool:
 			if ids[id] == display or id == player.id:
 				ids.erase(id)
 	Save.profile.social[kind] = saved
+	if kind == "blocked" and Proto.is_hex(player.get("friend_code"), 20):
+		var friends := get_node_or_null("/root/Friends")
+		if friends != null:
+			if on:
+				friends.end(player.friend_code, true, true, player)
+			else:
+				friends.unblock(player.friend_code)
 	_save()
 	return true
 

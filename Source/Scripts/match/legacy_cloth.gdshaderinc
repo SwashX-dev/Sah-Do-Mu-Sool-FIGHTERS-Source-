@@ -136,6 +136,61 @@ vec3 legacy_cloth(vec2 p, float jacket) {
 		float crown = y + 0.26 + abs(x - 0.12) * 0.78;
 		detail = fabric_line(crown, 0.011) + sewn_diamond(vec2(x - 0.12, y + 0.31), 0.045);
 		detail += facing + 0.7 * piping;
+	} else if (cloth_style == 33) {
+		float yoke = y + 0.33 - x * 0.31;
+		top = mix(top, edge, 1.0 - smoothstep(-0.01, 0.01, yoke));
+		top = mix(top, vec3(0.89, 0.08, 0.18), fabric_line(abs(yoke - 0.024) - 0.023, 0.009));
+		detail = 0.82 * facing + piping;
+	} else if (cloth_style == 34) {
+		float ridge = y + 0.29 - abs(x - 0.13) * 0.76;
+		top = mix(top, legs, smoothstep(-0.04, 0.04, ridge));
+		detail = fabric_line(ridge, 0.014) + 0.52 * fabric_line(ridge - 0.057, 0.006);
+		detail += piping * step(0.42, fract(y * 19.0));
+	} else if (cloth_style == 35) {
+		float reed = side + 0.042 * sin(y * 13.0);
+		top = mix(top, vec3(1.0, 0.95, 0.84), smoothstep(0.005, 0.023, reed));
+		detail = facing + fabric_line(reed, 0.013) + fabric_line(reed + 0.039, 0.004);
+	} else if (cloth_style == 36) {
+		float ribbon = x + 0.53 * (y + 0.19);
+		top = mix(top, legs, fabric_line(ribbon, 0.032));
+		float medal = length(p + vec2(0.0, 0.18));
+		detail = fabric_line(abs(ribbon) - 0.022, 0.005) * jacket;
+		detail += 1.0 - smoothstep(0.041, 0.051, medal);
+		detail += fabric_line(medal - 0.066, 0.005) + piping;
+	} else if (cloth_style == 37) {
+		float stripe = y + 0.30 - p.x * 0.51;
+		top = mix(top, vec3(0.95, 0.16, 0.23), fabric_line(stripe, 0.016));
+		top = mix(top, vec3(0.17, 0.55, 1.0), fabric_line(stripe - 0.053, 0.016));
+		detail = fabric_line(stripe - 0.106, 0.016) * jacket + 0.69 * piping;
+	} else if (cloth_style == 38) {
+		top = mix(top, legs, fabric_line(seam, 0.037));
+		detail = facing + fabric_line(abs(seam) - 0.04, 0.005) * jacket;
+		detail += sewn_diamond(vec2(side, mod(y, 0.095) - 0.0475), 0.057);
+	} else if (cloth_style == 39) {
+		float veil = 0.5 + 0.5 * sin(13.0 * y + sin(p.x * 9.0 + t) + t * 1.3);
+		top = mix(top, vec3(0.1, 0.78, 0.86), veil * veil);
+		vec2 sky = abs(fract(vec2(p.x + y * 0.36, y) * 6.0) - 0.5);
+		float star = 1.0 - smoothstep(0.031, 0.058, sky.x * sky.y + 0.12 * length(sky));
+		detail = facing + star * (0.42 + 0.58 * veil) + 0.74 * piping;
+	} else if (cloth_style >= 40 && cloth_style <= 42) {
+		// One, two and three stripes distinguish the metals even in grayscale.
+		float bar = y + 0.36 - x * 0.48;
+		top = mix(top, legs, 0.83 * smoothstep(-0.012, 0.012, -bar + 0.13));
+		detail = fabric_line(bar, 0.011);
+		if (cloth_style >= 41) { detail += fabric_line(bar - 0.052, 0.011); }
+		if (cloth_style == 42) { detail += fabric_line(bar - 0.104, 0.011); }
+		detail = detail * jacket + facing + piping * 0.71;
+	} else if (cloth_style == 43) {
+		float phase = p.x * 16.0 - t * 1.75;
+		float stream = y + 0.25 + 0.068 * sin(phase);
+		top = mix(top, vec3(0.06, 0.47, 0.58), 1.0 - smoothstep(0.01, 0.22, abs(stream)));
+		detail = facing + fabric_line(stream, 0.011) + fabric_line(stream - 0.105 * sin(phase), 0.006);
+		detail += 0.75 * fabric_line(side + 0.04 * sin(y * 20.0 - t * 1.75), 0.006);
+	} else if (cloth_style == 44) {
+		float tide = y * 6.0 + 0.35 * sin(12.0 * p.x + t);
+		float swell = length(vec2(fract(p.x * 5.0 + t * 0.15) - 0.5, fract(tide) - 0.86));
+		detail = facing + 0.75 * fabric_line(abs(swell - 0.37) * 0.17 - 0.015, 0.003);
+		detail += 0.65 * piping;
 	} else {
 		// Phantom and Specter. Smoked, curling hems in opposing colours.
 		float smoke = sin(x * 29.0 + sin(y * 27.0 + 0.94 * t));

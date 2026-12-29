@@ -26,12 +26,76 @@ const FABRICS := {
 	"golden_dragon": ["dragon", "efad32", "532936", "93232b", 30],
 	"midnight_sovereign": ["elite", "262052", "150f34", "b2acff", 31],
 	"emerald_specter": ["midnight", "116256", "092b35", "68ffcc", 32],
+	"selection_team": ["elite", "2054aa", "172544", "fff3dc", 33],
+	"mountain_retreat": ["hoodie", "206c66", "153749", "e3fff9", 34],
+	"rival_school": ["midnight", "172847", "101b35", "62dbb0", 35],
+	"regional_champion": ["elite", "c91139", "281627", "ffcf4b", 36],
+	"three_rivals": ["midnight", "292d41", "191724", "ffcc56", 37],
+	"legacy_ceremonial": ["dragon", "fff5da", "4c152b", "df962f", 38],
+	"prestige": ["dragon", "331b69", "1c123a", "f6ffff", 39],
+	"bronze_survivor": ["elite", "ac5f39", "31222a", "ffbe80", 40],
+	"silver_survivor": ["elite", "97aec5", "203247", "f2ffff", 41],
+	"golden_survivor": ["elite", "e39519", "472437", "fffab3", 42],
+	"endless_master": ["dragon", "111c42", "0c1531", "63ffdc", 43],
+	"eternal_tide": ["dragon", "762860", "2e1542", "ffc495", 44],
 }
 const BADGES := ["og", "grandmaster", "brothers_in_arms", "founder_approved"]
-const VICTORIES := ["grandmaster_slayer", "brothers_in_arms", "og", "legend", "obsidian"]
+const VICTORIES := ["grandmaster_slayer", "brothers_in_arms", "og", "legend", "obsidian", "rivalry_resolved", "passing_torch"]
 const GOLD := Color("ffc04e")
 const LIGHT := Color("fff5bb")
 static var _chest := {}
+
+
+## Match the painted cast's weaves on the modular torso, under lapels and patches.
+## These shapes are baked once into the same atlas as the fighter's own jacket.
+static func custom_stitch(ink: RefCounted) -> String:
+	var s := ""
+	match ink.motif:
+		33:
+			s += ink.p("t", "M-74 -144L-63 -166L-29 -179L15 -153L51 -172L72 -155L76 -139L13 -125Z")
+			s += ink.p("none", "M-74 -139L13 -120L76 -134M-74 -128L13 -110L74 -124", 5.0, "red")
+		34:
+			s += ink.p("a", "M-65 -95L-29 -124L3 -94L35 -130L69 -91L58 -73L36 -102L5 -65L-30 -98L-57 -74Z")
+			s += ink.p("t", "M-65 -95L-29 -124L3 -94L35 -130L69 -91L35 -116L28 -104L24 -109L4 -83L-26 -110L-32 -105L-37 -109Z")
+		35:
+			for sign_x in [-1, 1]:
+				var reed: String = ink.p("w", "M46 -167Q31 -110 57 -40L63 -57Q51 -91 69 -153Z")
+				reed += ink.p("none", "M42 -168Q24 -116 54 -39M31 -149Q25 -108 40 -63", 3.0, "t")
+				s += ink.group(reed, "scale(%d 1)" % sign_x)
+		36:
+			s += ink.p("none", "M-44 -173L-15 -91L40 -170", 17.0, "a")
+			s += ink.p("none", "M-44 -173L-15 -91L40 -170", 4.0, "t")
+			s += ink.dot("t", -15, -89, 17, 3)
+			s += ink.dot("none", -15, -89, 12, 2, "t1")
+			s += ink.p("w", "M-15 -99L-9 -89L-15 -79L-21 -89Z")
+		37:
+			s += ink.p("none", "M-72 -151L58 -78", 9.0, "red")
+			s += ink.p("none", "M-73 -136L55 -64", 9.0, "blue")
+			s += ink.p("none", "M-71 -120L52 -51", 9.0, "t")
+		38:
+			s += ink.p("none", "M-61 -163L-52 -37M65 -158L53 -35", 17.0, "a")
+			for i in 5:
+				var x := 61 - i * 2
+				s += ink.group(ink.p("none", "M0 -14L9 0L0 14L-9 0Z", 3.0, "t"), "translate(%d %d)" % [x, -147 + 24*i])
+				s += ink.group(ink.p("none", "M0 -14L9 0L0 14L-9 0Z", 3.0, "t"), "translate(%d %d)" % [-x, -147 + 24*i])
+		39:
+			s += ink.p("none", "M-65 -82Q-9 -155 56 -63", 21.0, "p3")
+			s += ink.p("none", "M-66 -96Q-13 -35 68 -137", 7.0, "t1")
+			for at in [Vector2i(-51,-115), Vector2i(-24,-77), Vector2i(24,-56), Vector2i(47,-102), Vector2i(3,-129)]:
+				s += ink.group(ink.p("t", "M0 -15L3 -3L10 0L3 3L0 15L-3 3L-10 0L-3 -3Z"), "translate(%d %d)" % [at.x, at.y])
+		40, 41, 42:
+			s += ink.p("a", "M-65 -164L4 -126L63 -164L65 -106L4 -66L-67 -106Z")
+			for i in range(ink.motif - 39):
+				s += ink.group(ink.p("none", "M-61 -152L4 -113L61 -152", 7.0, "t"), "translate(0 %d)" % (i * 16))
+		43:
+			s += ink.p("none", "M-68 -138C-16 -137 11 -14 62 -82M-61 -79C-25 -24 39 -160 71 -136", 13.0, "t2")
+			s += ink.p("none", "M-68 -143C-16 -142 11 -19 62 -87M-61 -84C-25 -29 39 -165 71 -141", 4.0, "t")
+		44:
+			for row in 3:
+				for col in 3:
+					var curl: String = ink.p("none", "M-19 11A19 19 0 0 1 19 11M-12 11A12 12 0 0 1 12 11", 3.5, "t")
+					s += ink.group(curl, "translate(%d %d)" % [col*38 - 38, row*27 - 123])
+	return s
 
 
 ## Each [x, y, degrees, width] is fitted to the visible upper jacket in the

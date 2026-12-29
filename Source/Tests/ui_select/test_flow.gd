@@ -226,12 +226,12 @@ func _solo(ids: PackedStringArray) -> void:
 	for i in arenas.size() + 1: # one more step for Random
 		var selected: String = s.call("build_config")["arena"]
 		seen[selected] = true
-		if selected in NEW_ARENAS:
+		if selected in NEW_ARENAS or selected in preload("res://Scripts/match/arena_catalog.gd").NEW:
 			var data: Dictionary = n("Content").call("arena", selected)
 			var dir: String = n("Content").call("arena_dir", selected)
 			ok(data.has("thumbnail") and setup.call("_arena_art", dir.path_join(data["thumbnail"])) is Texture2D, "solo: %s has a stage preview" % selected)
 		await key(KEY_RIGHT)
-	ok(arenas.size() == 22 and Array(arenas).all(func(id: String) -> bool: return seen.has(id)) and NEW_ARENAS.all(func(id: String) -> bool: return seen.has(id)), "solo: all 22 arenas are selectable")
+	ok(arenas.size() == 40 and Array(arenas).all(func(id: String) -> bool: return seen.has(id)) and NEW_ARENAS.all(func(id: String) -> bool: return seen.has(id)), "solo: all 40 arenas are selectable")
 	var cfg: Dictionary = s.call("build_config")
 	ok(cfg["mode"] == "solo" and cfg["difficulty"] == "hard" and cfg["players"].size() == 2 and cfg["players"][1]["kind"] == "cpu", "solo: match config is complete")
 	ok(JSON.parse_string(JSON.stringify(cfg)) is Dictionary, "solo: match config is JSON safe")

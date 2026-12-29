@@ -53,15 +53,18 @@ func _ready() -> void:
 	resized.connect(queue_redraw)
 
 
-## `key` is a character id or a roster key. A custom fighter shows the artwork of its body.
-func show_character(key: String, locked := false) -> void:
-	var id := Kit.art_id(key)
+## A remote build has no local roster key. Identify its portrait by texture,
+## so two different students sharing the neutral rig never share a cut-in.
+func show_character(key: String, locked := false, remote: Dictionary = {}) -> void:
+	var custom := Kit.custom_data(key) if remote.is_empty() else remote
+	var art := preload("res://Scripts/match/custom_portrait.gd").texture(custom)
+	var id := str(art.get_instance_id()) if art != null else Kit.art_id(key)
 	if id == _char and locked == _locked:
 		return
 	var changed := id != _char
 	_char = id
 	_locked = locked
-	_tex = Kit.portrait(id, kind)
+	_tex = art if art != null else Kit.portrait(id, kind)
 	if _tex == null:
 		_tex = Kit.portrait(id, "bust")
 	_mat.set_shader_parameter("locked", 1.0 if locked and _tex != null else 0.0)

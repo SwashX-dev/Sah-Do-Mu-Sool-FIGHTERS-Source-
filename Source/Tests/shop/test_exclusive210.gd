@@ -12,6 +12,22 @@ const GROUP_SIZES := {
 	"reality_fracture": 1, "unstoppable_force": 1, "last_second": 1, "perfect_discipline": 1,
 	"the_untouchable": 1, "master_of_arms": 1, "the_original_rival": 2, "high_honor": 1,
 	"the_completionist": 1, "centurion": 1, "veteran": 1, "legend_of_the_dojo": 4, "developer": 10,
+	"chapter_7": 2,
+	"chapter_8": 2,
+	"chapter_9": 2,
+	"chapter_10": 2,
+	"chapter_11": 2,
+	"chapter_12": 4,
+	"perfect_campaign": 1,
+	"wave_10": 1,
+	"wave_25": 1,
+	"wave_50": 1,
+	"wave_75": 1,
+	"wave_100": 1,
+	"wave_150": 1,
+	"wave_200": 1,
+	"wave_250": 1,
+	"wave_300": 1,
 }
 var t := Harness.new()
 var shop: Shop
@@ -74,7 +90,7 @@ func _check_catalog() -> void:
 			all_items.append(key)
 		items.clear()
 		t.check(valid and Exclusive.items_for(group).size() == GROUP_SIZES[group], group + " is preview-only before claiming")
-	t.check(all_items.size() == 48 and before == save.profile, "no preview, equip or sale granted anything")
+	t.check(all_items.size() == 72 and before == save.profile, "no preview, equip or sale granted anything")
 	var invalid := shop.item("badge", "og")
 	invalid.default_for = "except_kyle"
 	t.check(not Exclusive.valid_row("badge:og", invalid), "a reward cannot be a default")

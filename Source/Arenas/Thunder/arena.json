@@ -1,0 +1,236 @@
+{
+  "schema": 1,
+  "id": "thunder",
+  "name": "Thunder Peak",
+  "order": 27,
+  "description": "Climb four tiers of wet basalt to the narrow summit above the storm.",
+  "thumbnail": "thumbnail.webp",
+  "music": "temple",
+  "solids": [
+    [
+      -588,
+      0,
+      1176,
+      129
+    ]
+  ],
+  "platforms": [
+    [
+      -502,
+      -170,
+      263
+    ],
+    [
+      239,
+      -170,
+      263
+    ],
+    [
+      -183,
+      -340,
+      366
+    ],
+    [
+      -421,
+      -510,
+      232
+    ],
+    [
+      189,
+      -510,
+      232
+    ],
+    [
+      -115,
+      -680,
+      230
+    ]
+  ],
+  "ledges": [
+    [
+      -588,
+      0,
+      -1
+    ],
+    [
+      588,
+      0,
+      1
+    ]
+  ],
+  "blast": [
+    -1395,
+    -1520,
+    1395,
+    675
+  ],
+  "camera": [
+    -1170,
+    -1280,
+    1170,
+    450
+  ],
+  "spawns": [
+    [
+      -286,
+      0
+    ],
+    [
+      286,
+      0
+    ],
+    [
+      -486,
+      0
+    ],
+    [
+      486,
+      0
+    ],
+    [
+      -94,
+      0
+    ],
+    [
+      94,
+      0
+    ]
+  ],
+  "respawn": [
+    0,
+    -910
+  ],
+  "layers": [
+    {
+      "file": "sky.webp",
+      "parallax": 0.04,
+      "z": -100
+    },
+    {
+      "file": "mid.webp",
+      "parallax": 0.19,
+      "z": -80,
+      "props": [
+        {
+          "kind": "banner",
+          "file": "crane.webp",
+          "pos": [
+            326,
+            157
+          ],
+          "width": 122,
+          "len": 345,
+          "flip": false
+        },
+        {
+          "kind": "banner",
+          "file": "crane.webp",
+          "pos": [
+            1334,
+            379
+          ],
+          "width": 91,
+          "len": 258,
+          "flip": true
+        }
+      ]
+    },
+    {
+      "file": "near.webp",
+      "parallax": 0.32,
+      "z": -60
+    }
+  ],
+  "stage_art": [
+    {
+      "file": "stage.webp"
+    },
+    {
+      "file": "platform.webp"
+    }
+  ],
+  "ambient": [
+    {
+      "kind": "rain",
+      "rate": 119,
+      "color": "#cadff6ac",
+      "parallax": 1,
+      "z": 34,
+      "area": [
+        -1310,
+        -1180,
+        2620,
+        1720
+      ]
+    },
+    {
+      "kind": "rain",
+      "rate": 95,
+      "color": "#bcdeff7b",
+      "parallax": 0.45,
+      "z": -44
+    },
+    {
+      "kind": "mist",
+      "rate": 7,
+      "color": "#b7caff55",
+      "parallax": 0.16,
+      "z": -88,
+      "area": [
+        -1320,
+        -318,
+        2640,
+        634
+      ]
+    }
+  ],
+  "clouds": {
+    "count": 6,
+    "y": [
+      -650,
+      80
+    ],
+    "speed": 40,
+    "color": "#a5a3ec55",
+    "parallax": 0.13,
+    "scale": [
+      0.42,
+      1.05
+    ]
+  },
+  "light": {
+    "tint": "#e2e6ff",
+    "rim": "#a0eaff",
+    "rim_strength": 0.31,
+    "outline": 0.62,
+    "key": [
+      0.68,
+      -0.73
+    ],
+    "shadow": 0.7,
+    "dust": "#bdbaff",
+    "reflection": 0.29,
+    "points": [
+      {
+        "pos": [
+          420,
+          -592
+        ],
+        "color": "#97ccff",
+        "radius": 565,
+        "energy": 0.23,
+        "flicker": 0.28
+      },
+      {
+        "pos": [
+          -392,
+          -79
+        ],
+        "color": "#ad95ff",
+        "radius": 425,
+        "energy": 0.13,
+        "flicker": 0.08
+      }
+    ]
+  }
+}

@@ -7,6 +7,12 @@ var _max_progress := 0
 
 
 func _ready() -> void:
+	if OS.get_cmdline_user_args().has("--hold"):
+		# On Linux a second running process can still be using the old PCK after a rename.
+		_write("holding")
+		await get_tree().create_timer(130.0).timeout
+		get_tree().quit(0)
+		return
 	var updater := get_node("/root/Updater")
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--update-handshake="):

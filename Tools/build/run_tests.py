@@ -35,7 +35,8 @@ def run(godot: str, test: Path, limit: int) -> tuple:
     began = time.time()
     home = tempfile.mkdtemp(prefix="sdms-test-")
     try:
-        env = dict(os.environ, APPDATA=home, HOME=home)
+        env = dict(os.environ, APPDATA=home, LOCALAPPDATA=home, USERPROFILE=home, HOME=home,
+                   XDG_DATA_HOME=home, XDG_CONFIG_HOME=home, XDG_CACHE_HOME=home)
         output, ok, reason = "", True, ""
         try:
             for extra in PLAN["runs"].get(name, [[]]):

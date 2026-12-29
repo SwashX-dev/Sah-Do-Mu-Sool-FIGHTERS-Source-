@@ -1,0 +1,197 @@
+{
+  "schema": 1,
+  "id": "suspended",
+  "name": "The Suspended Bridge",
+  "order": 25,
+  "description": "One long timber crossing above the ravine leaves nowhere to hide.",
+  "thumbnail": "thumbnail.webp",
+  "music": "forest",
+  "solids": [
+    [
+      -960,
+      0,
+      1920,
+      146
+    ]
+  ],
+  "platforms": [],
+  "ledges": [
+    [
+      -960,
+      0,
+      -1
+    ],
+    [
+      960,
+      0,
+      1
+    ]
+  ],
+  "blast": [
+    -1680,
+    -1150,
+    1680,
+    675
+  ],
+  "camera": [
+    -1455,
+    -910,
+    1455,
+    450
+  ],
+  "spawns": [
+    [
+      -380,
+      0
+    ],
+    [
+      380,
+      0
+    ],
+    [
+      -770,
+      0
+    ],
+    [
+      770,
+      0
+    ],
+    [
+      -122,
+      0
+    ],
+    [
+      122,
+      0
+    ]
+  ],
+  "respawn": [
+    0,
+    -390
+  ],
+  "layers": [
+    {
+      "file": "sky.webp",
+      "parallax": 0.04,
+      "z": -100,
+      "water": [
+        {
+          "rect": [
+            201,
+            320,
+            28,
+            535
+          ],
+          "speed": 1.1,
+          "color": "#e1ffff8f",
+          "fall": true,
+          "drift": 46
+        },
+        {
+          "rect": [
+            1475,
+            316,
+            33,
+            562
+          ],
+          "speed": 1.3,
+          "color": "#d8ffff87",
+          "fall": true,
+          "drift": -117
+        }
+      ]
+    },
+    {
+      "file": "mid.webp",
+      "parallax": 0.19,
+      "z": -80,
+      "glows": [
+        [
+          1568,
+          633,
+          72
+        ]
+      ]
+    },
+    {
+      "file": "near.webp",
+      "parallax": 0.32,
+      "z": -60
+    }
+  ],
+  "stage_art": [
+    {
+      "file": "stage.webp"
+    },
+    {
+      "file": "platform.webp"
+    }
+  ],
+  "ambient": [
+    {
+      "kind": "mist",
+      "rate": 7,
+      "color": "#d9f6ff67",
+      "parallax": 0.26,
+      "z": -72,
+      "area": [
+        -1600,
+        110,
+        3200,
+        347
+      ]
+    },
+    {
+      "kind": "leaves",
+      "rate": 9,
+      "color": "#ced957cb",
+      "parallax": 1,
+      "z": 31,
+      "area": [
+        -1500,
+        -788,
+        3000,
+        1250
+      ]
+    }
+  ],
+  "clouds": {
+    "count": 6,
+    "y": [
+      -355,
+      240
+    ],
+    "speed": 16,
+    "color": "#fcffff77",
+    "parallax": 0.12,
+    "scale": [
+      0.42,
+      0.83
+    ]
+  },
+  "light": {
+    "tint": "#fff8ec",
+    "rim": "#fff0b0",
+    "rim_strength": 0.18,
+    "outline": 0.57,
+    "key": [
+      -0.49,
+      -0.87
+    ],
+    "shadow": 0.72,
+    "dust": "#eccea3",
+    "reflection": 0,
+    "points": [
+      {
+        "pos": [
+          100,
+          -335
+        ],
+        "color": "#fff2ae",
+        "radius": 674,
+        "energy": 0.1,
+        "flicker": 0.05
+      }
+    ]
+  }
+}

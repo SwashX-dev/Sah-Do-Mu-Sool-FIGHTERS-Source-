@@ -1,0 +1,855 @@
+{
+  "id": "c8",
+  "order": 8,
+  "title": "Away from Home",
+  "tagline": "Leave before six. Bring a dry uniform.",
+  "summary": "Trade warm-ups on the mountain road. Learn to find your footing on the long bridge, stay together in a storm and earn a round at daybreak.",
+  "arena": "thunder",
+  "badge": {
+    "name": "First Light",
+    "text": "Finished the retreat at Thunder Peak"
+  },
+  "missions": [
+    {
+      "id": "c8m01",
+      "title": "Departure",
+      "arena": "subway",
+      "kind": "traverse",
+      "goal": 8,
+      "opponents": ["kyle"],
+      "objective": "Reach 8 markers along the platform in 95 seconds. Kyle is running the drill.",
+      "bonus": "Finish both legs in 80 seconds",
+      "bonus_rule": "time",
+      "bonus_goal": 80,
+      "reward": 530,
+      "music": "neon_current",
+      "dialogue": [
+        {"speaker": "You", "text": "Five forty. Bags counted. Who are we missing?"},
+        {"speaker": "Natalie", "text": "Nobody. The bus is late."},
+        {"speaker": "Kyle", "text": "They painted a whole course down this end of the platform. Look at the arrows."},
+        {"speaker": "$travel", "text": "I thought we were taking a day off."},
+        {"speaker": "You", "text": "We are. Hand me the bag when we switch."}
+      ],
+      "after": [
+        {"speaker": "Kyle", "text": "There's the driver. Why is he waving at us?"},
+        {"speaker": "Natalie", "text": "Because his passengers have been running past the stairs for ten minutes."},
+        {"speaker": "$travel", "text": "Which seat do you want?"},
+        {"speaker": "You", "text": "Window. I want to see where the road starts going up."}
+      ],
+      "stocks": 4,
+      "seconds": 95,
+      "ultimates": false,
+      "stages": [
+        {
+          "kind": "assist",
+          "goal": 10,
+          "opponents": ["owen", "isaiah"],
+          "objective": "Finish the relay beside {travel}. Land 10 hits on Owen and Isaiah.",
+          "ally": "$travel",
+          "seconds": 125,
+          "stocks": 3,
+          "ultimates": false,
+          "say": ["$travel", "Take the other handle. My turn."]
+        }
+      ],
+      "variants": {
+        "travel": {
+          "nolan": {
+            "aside": [
+              {"speaker": "Nolan", "text": "I put our tags in the outside pocket."},
+              {"speaker": "You", "text": "Where the zipper sticks?"},
+              {"speaker": "Nolan", "text": "Give it a little tug backwards first. Same as the drill."}
+            ]
+          },
+          "noel": {
+            "aside": [
+              {"speaker": "Noel", "text": "Fourteen bags and a tube."},
+              {"speaker": "You", "text": "Thirteen when I counted."},
+              {"speaker": "Noel", "text": "You were sitting on one."}
+            ]
+          },
+          "logan": {
+            "aside": [
+              {"speaker": "Logan", "text": "I got here first."},
+              {"speaker": "You", "text": "Did you sleep here?"},
+              {"speaker": "Logan", "text": "Only since five."}
+            ]
+          }
+        }
+      }
+    },
+    {
+      "id": "c8m02",
+      "title": "The Mountain Road",
+      "arena": "bamboo",
+      "kind": "limited_jump",
+      "goal": 13,
+      "opponents": ["logan"],
+      "objective": "Keep your footing on the uphill trail. Land 13 hits with at most 6 jumps, including double jumps.",
+      "bonus": "Link a 4-hit combo along the trail",
+      "bonus_rule": "combo",
+      "bonus_goal": 4,
+      "reward": 565,
+      "music": "forest",
+      "dialogue": [
+        {"speaker": "Logan", "text": "Bus stops here. The trees get too close together higher up."},
+        {"speaker": "You", "text": "There's a wheel track."},
+        {"speaker": "Logan", "text": "That's the cart that takes the uniforms. Count how often you have to jump over a rut."},
+        {"speaker": "You", "text": "One, two... six before the bend."},
+        {"speaker": "Logan", "text": "Save some for the way back."}
+      ],
+      "after": [
+        {"speaker": "You", "text": "Did we beat the cart?"},
+        {"speaker": "Logan", "text": "It took the other road."},
+        {"speaker": "You", "text": "There's another road?"},
+        {"speaker": "Logan", "text": "Can you keep a secret until after breakfast?"}
+      ],
+      "seconds": 130,
+      "stocks": 4,
+      "jumps": 6,
+      "ultimates": false,
+      "stages": [
+        {
+          "kind": "landing",
+          "goal": 4,
+            "arena": "crimson",
+          "opponents": ["logan"],
+            "objective": "Cross the courtyard at the bend. Jump and land in 4 marked spots.",
+          "seconds": 135,
+          "stocks": 4,
+          "skill": -1,
+          "ultimates": false,
+            "say": ["Logan", "Out of the bamboo. Both feet in the light."]
+        }
+      ]
+    },
+    {
+      "id": "c8m03",
+      "title": "First Night Away",
+      "arena": "lotus",
+      "kind": "unarmed",
+      "goal": 1,
+      "opponents": ["$travel"],
+      "objective": "Win a lakeside spar against {travel}. Two stocks each, weapons off.",
+      "bonus": "Complete a throw by the lake",
+      "bonus_rule": "throw",
+      "bonus_goal": 1,
+      "reward": 575,
+      "music": "evening_practice",
+      "dialogue": [
+        {"speaker": "You", "text": "The water's so still I can read the sign upside down."},
+        {"speaker": "$travel", "text": "What's it say?"},
+        {"speaker": "You", "text": "'Quiet after sunset.'"},
+        {"speaker": "$travel", "text": "Better get our round in before then."},
+        {"speaker": "Natalie", "text": "When you're done, come tell us who you want on the early shift. There's room in both groups."}
+      ],
+      "after": [
+        {"speaker": "You", "text": "It's dark. I can still see the little lights across the lake."},
+        {"speaker": "Anne Marie", "text": "Fireflies. They're here for about a week."},
+        {"speaker": "Natalie", "text": "Pick a morning lesson. Anne Marie starts with the feet. I start with the hands."},
+        {"speaker": "$travel", "text": "Our alarm's set. You get to tell me why we're getting up."}
+      ],
+      "seconds": 210,
+      "stocks": 2,
+      "weapons": false,
+      "choice": {
+        "flag": "dawn",
+        "when": "after",
+        "ask": "Whose group will you wake up for?",
+        "options": [
+          {
+            "value": "annemarie",
+            "label": "Anne Marie. Work on landings.",
+            "reply": [
+              {"speaker": "Anne Marie", "text": "Leave your shoes at the bottom of the steps."},
+              {"speaker": "You", "text": "How will I find my way up?"},
+              {"speaker": "Anne Marie", "text": "Follow the lanterns. I'll leave one burning by the mat."}
+            ]
+          },
+          {
+            "value": "natalie",
+            "label": "Natalie. Learn to counter.",
+            "reply": [
+              {"speaker": "Natalie", "text": "I'll be in the courtyard before the kitchen opens."},
+              {"speaker": "You", "text": "We get breakfast afterwards?"},
+              {"speaker": "Natalie", "text": "We get the first batch. Save me a corner piece."}
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "c8m04",
+      "title": "Training Before Sunrise",
+      "arena": "monastery",
+      "kind": "landing",
+      "goal": 5,
+      "opponents": ["annemarie"],
+      "objective": "Tap jump for short hops. Land in 5 of Anne Marie's rings on the monastery floor.",
+      "bonus": "Take under 90% damage without a fall",
+      "bonus_rule": "taken",
+      "bonus_goal": 90,
+      "reward": 600,
+      "music": "midnight_training",
+      "dialogue": [
+        {"speaker": "You", "text": "I can see my breath."},
+        {"speaker": "$dawn", "text": "That's how I knew you'd come in. Your feet were quiet."},
+        {"speaker": "You", "text": "Did I wake anybody up on the stairs?"},
+        {"speaker": "$dawn", "text": "Listen to the door."},
+        {"speaker": "$travel", "text": "Hold it, please. My fingers are too cold for that latch."}
+      ],
+      "after": [
+        {"speaker": "$travel", "text": "How many steps back down?"},
+        {"speaker": "You", "text": "If we go around the kitchen there's only one."},
+        {"speaker": "$dawn", "text": "Wait. First I want you to take my tag. Try the same lesson again when the sun's up."},
+        {"speaker": "You", "text": "I'll need a bigger ring for all these."}
+      ],
+      "stocks": 4,
+      "seconds": 145,
+      "ultimates": false,
+      "skill": -1,
+      "stages": [
+        {
+          "kind": "aerial",
+          "goal": 5,
+          "opponents": ["annemarie"],
+          "objective": "Connect with 5 jumping attacks before Anne Marie can settle in.",
+          "stocks": 4,
+          "seconds": 130,
+          "ultimates": false,
+          "say": ["Anne Marie", "Start the kick on the way down."]
+        }
+      ],
+      "variants": {
+        "dawn": {
+          "annemarie": {
+            "aside": [
+              {"speaker": "Anne Marie", "text": "Hear that board creak?"},
+              {"speaker": "You", "text": "It's right where I want to land."},
+              {"speaker": "Anne Marie", "text": "If it creaks just once I'll know you stuck it."}
+            ]
+          },
+          "natalie": {
+            "kind": "riposte",
+            "goal": 4,
+            "opponents": ["natalie"],
+            "objective": "Block or dodge Natalie, then counter 4 times before breakfast.",
+            "bonus": "Finish both exercises within 100 seconds",
+            "bonus_rule": "time",
+            "bonus_goal": 100,
+            "stages": [
+              {
+                "kind": "precision",
+                "goal": 4,
+                "opponents": ["natalie"],
+                "objective": "Land 4 heavy attacks against Natalie's guard.",
+                "stocks": 4,
+                "seconds": 140,
+                "ultimates": false,
+                "say": ["Natalie", "Turn as soon as my foot lands."]
+              }
+            ],
+            "aside": [
+              {"speaker": "Natalie", "text": "Your hands are shaking. Here, hold this."},
+              {"speaker": "You", "text": "Tea?"},
+              {"speaker": "Natalie", "text": "Just hot water. We have to earn the tea."}
+            ]
+          }
+        }
+      }
+    },
+    {
+      "id": "c8m05",
+      "title": "The Suspended Bridge",
+      "arena": "suspended",
+      "kind": "bell",
+      "goal": 16,
+      "opponents": ["owen"],
+      "objective": "Hold the middle of the span for 16 seconds total while Owen tries to push you out.",
+      "bonus": "Block 6 attacks on the bridge",
+      "bonus_rule": "block",
+      "bonus_goal": 6,
+      "reward": 620,
+      "music": "jade_wind",
+      "dialogue": [
+        {"speaker": "Owen", "text": "You can feel somebody step on the far end all the way over here."},
+        {"speaker": "You", "text": "Is that why you've been marching up and down?"},
+        {"speaker": "Owen", "text": "I'm trying to find the spot where the boards move the least."},
+        {"speaker": "Mason", "text": "I've found it. You'll have to get past me to take a measurement."},
+        {"speaker": "You", "text": "Owen, I'll take the middle. You can tell me if I'm right."}
+      ],
+      "after": [
+        {"speaker": "Owen", "text": "You can tell when two people are coming too."},
+        {"speaker": "You", "text": "How?"},
+        {"speaker": "Owen", "text": "One set of steps stops while the other keeps coming."},
+        {"speaker": "Mason", "text": "That's because you left me back there with the breakfast basket."}
+      ],
+      "seconds": 150,
+      "stocks": 4,
+      "ultimates": false,
+      "stages": [
+        {
+          "kind": "team_survival",
+          "goal": 45,
+          "opponents": ["mason", "kyle"],
+          "objective": "Survive 45 seconds against Mason and Kyle. Keep Owen in play too.",
+          "ally": "owen",
+          "stocks": 3,
+          "ultimates": false,
+          "say": ["Owen", "Second set of footsteps. Ready?"]
+        }
+      ]
+    },
+    {
+      "id": "c8m06",
+      "title": "Logan's Shortcut",
+      "arena": "bamboo",
+      "kind": "traverse",
+      "goal": 9,
+      "opponents": ["logan"],
+      "objective": "Follow Logan through 9 markers in 100 seconds as the path climbs into the bamboo.",
+      "bonus": "Land 3 aerial attacks before reaching the cart",
+      "bonus_rule": "air",
+      "bonus_goal": 3,
+      "reward": 600,
+      "music": "forest_intensity",
+      "dialogue": [
+        {"speaker": "Logan", "text": "Remember the cart track? There's a cut through here that comes out above it."},
+        {"speaker": "You", "text": "I thought you wanted to keep this a secret."},
+        {"speaker": "Logan", "text": "I did. Then I left my lunch on the cart."},
+        {"speaker": "You", "text": "How will I know when to turn?"},
+        {"speaker": "Logan", "text": "Follow the ribbons. If you get to a white one, you're on the main road again."}
+      ],
+      "after": [
+        {"speaker": "You", "text": "That last ribbon was the cuff of your uniform."},
+        {"speaker": "Logan", "text": "Did you see what was under it?"},
+        {"speaker": "You", "text": "Two lunches."},
+        {"speaker": "Logan", "text": "You carried the bag this morning. I can carry lunch."}
+      ],
+      "seconds": 100,
+      "stocks": 5,
+      "skill": -1,
+      "ultimates": false,
+      "stages": [
+        {
+          "kind": "sudden",
+          "goal": 1,
+          "opponents": ["logan"],
+          "objective": "Race for the last bend. Win a one-stock bout starting at 85%.",
+          "seconds": 140,
+          "start_damage": 85,
+          "stocks": 1,
+          "weapons": false,
+          "ultimates": false,
+          "say": ["Logan", "I know a way around you, too."]
+        }
+      ],
+      "aside": [
+        {"speaker": "Logan", "text": "The cart's got a squeaky wheel. I can hear it on the other side."},
+        {"speaker": "You", "text": "How do you know it isn't Nolan?"},
+        {"speaker": "Logan", "text": "He only squeaks when there's somebody watching."}
+      ]
+    },
+    {
+      "id": "c8m07",
+      "title": "A Lesson in Balance",
+      "arena": "lotus",
+      "kind": "technique",
+      "goal": 3,
+      "opponents": ["jovanni"],
+      "objective": "On the lake, block twice, throw Jovanni, then survive for 20 seconds.",
+      "bonus": "Dodge 2 attacks on the water",
+      "bonus_rule": "dodge",
+      "bonus_goal": 2,
+      "reward": 610,
+      "music": "jade_wind",
+      "dialogue": [
+        {"speaker": "Jovanni", "text": "Can you tell which way that little dock is drifting?"},
+        {"speaker": "You", "text": "Left. Wait. That's the boat going right."},
+        {"speaker": "Jovanni", "text": "Pick a point on shore and look at it once in a while. See the white roof?"},
+        {"speaker": "You", "text": "Behind your head."},
+        {"speaker": "Jovanni", "text": "Let's see if it's still there when you let go of me."}
+      ],
+      "after": [
+        {"speaker": "You", "text": "I got a better view of the roof when I turned to throw you."},
+        {"speaker": "Jovanni", "text": "That's the part I keep missing when I go too fast."},
+        {"speaker": "You", "text": "You want me to do it again?"},
+        {"speaker": "Jovanni", "text": "I want to be the one who gets to look at the roof."}
+      ],
+      "seconds": 145,
+      "stocks": 4,
+      "ultimates": false,
+      "steps": [
+        {"do": "block", "count": 2, "text": "Block 2 strikes"},
+        {"do": "throw", "count": 1, "text": "Grab and throw", "say": ["Jovanni", "Find the roof as you turn."]},
+        {"do": "survive", "count": 20, "text": "Stay in play for 20 seconds", "say": ["Jovanni", "Here comes the other boat."]}
+      ],
+      "stages": [
+        {
+          "kind": "mirror",
+          "goal": 3,
+          "opponents": ["jovanni"],
+          "objective": "Borrow Jovanni's moveset and land 3 specials without taking 150% damage.",
+          "seconds": 145,
+          "stocks": 4,
+          "limit": 150,
+          "ultimates": false,
+          "say": ["Jovanni", "Try my footwork on the boards."]
+        }
+      ]
+    },
+    {
+      "id": "c8m08",
+      "title": "Anne Marie's Wind Trial",
+      "arena": "suspended",
+      "kind": "survive",
+      "goal": 38,
+      "opponents": ["annemarie"],
+      "objective": "Weather 38 seconds against Anne Marie on the bridge. Twin Tempest starts ready.",
+      "bonus": "Find 3 openings to counterattack",
+      "bonus_rule": "counter",
+      "bonus_goal": 3,
+      "reward": 635,
+      "music": "instructors_trial",
+      "dialogue": [
+        {"speaker": "Anne Marie", "text": "Hold the end of my sash. Tell me when you feel the breeze change."},
+        {"speaker": "You", "text": "Now."},
+        {"speaker": "Anne Marie", "text": "Look up."},
+        {"speaker": "You", "text": "You've had both fans open this whole time?"},
+        {"speaker": "Anne Marie", "text": "Just the one. I'll open the other as soon as you're ready."}
+      ],
+      "after": [
+        {"speaker": "You", "text": "The flags were blowing the other way when you pulled me in."},
+        {"speaker": "Anne Marie", "text": "There's a crosswind up here. Did you see what the birds did?"},
+        {"speaker": "You", "text": "Folded their wings and dropped."},
+        {"speaker": "Anne Marie", "text": "Let's walk down together. There's a place where you can watch them come back up."}
+      ],
+      "stocks": 4,
+      "first_ultimate": true,
+      "stages": [
+        {
+          "kind": "riposte",
+          "goal": 4,
+          "opponents": ["annemarie"],
+          "objective": "Read her turn. Block or dodge and strike back 4 times before time runs out.",
+          "seconds": 155,
+          "stocks": 4,
+          "ultimates": false,
+          "say": ["Anne Marie", "Come in as the fan closes."]
+        }
+      ],
+      "variants": {
+        "dawn": {
+          "annemarie": {
+            "aside": [
+              {"speaker": "Anne Marie", "text": "Did you get another chance to try the landing?"},
+              {"speaker": "You", "text": "On the lake. No creaks."},
+              {"speaker": "Anne Marie", "text": "The boards were floating."},
+              {"speaker": "You", "text": "I was hoping you'd count it anyway."}
+            ]
+          },
+          "natalie": {
+            "aside": [
+              {"speaker": "Natalie", "text": "See the hand she keeps low?"},
+              {"speaker": "You", "text": "The one with the closed fan?"},
+              {"speaker": "Natalie", "text": "That's the shoulder to watch. It's the only one you can still see when she turns."}
+            ]
+          }
+        }
+      }
+    },
+    {
+      "id": "c8m09",
+      "title": "Natalie's Mountain Challenge",
+      "arena": "monastery",
+      "kind": "rotation",
+      "goal": 8,
+      "opponents": ["kaden", "jonathan", "natalie"],
+      "objective": "Land 8 hits each on Kaden, Jonathan and Natalie. Carry your stocks and damage uphill.",
+      "bonus": "Send opponents tumbling 4 times",
+      "bonus_rule": "launch",
+      "bonus_goal": 4,
+      "reward": 655,
+      "music": "high_honor",
+      "dialogue": [
+        {"speaker": "Natalie", "text": "Years ago I got as far as this gate and sat down."},
+        {"speaker": "Kaden", "text": "Was it the climb?"},
+        {"speaker": "Natalie", "text": "I could hear the class on the other side. Everybody knew the count. I didn't even know the first move."},
+        {"speaker": "You", "text": "How long did you sit there?"},
+        {"speaker": "Natalie", "text": "Long enough for somebody to come out and start the class over with me. Kaden, will you take the gate?"}
+      ],
+      "after": [
+        {"speaker": "You", "text": "Was it Master George who came out?"},
+        {"speaker": "Natalie", "text": "Anne Marie. She'd been sent to see if it was still snowing."},
+        {"speaker": "Jonathan", "text": "How many times have you done this climb since?"},
+        {"speaker": "Natalie", "text": "I've lost count. I always check the steps on my way in."}
+      ],
+      "stocks": 4,
+      "seconds": 120,
+      "ultimates": false,
+      "stages": [
+        {
+          "kind": "no_ultimate",
+          "goal": 1,
+          "opponents": ["natalie"],
+          "objective": "Win a two-stock challenge inside the gate. No weapons or ultimates.",
+          "seconds": 215,
+          "stocks": 2,
+          "weapons": false,
+          "phases": [
+            {
+              "falls": 1,
+              "skill": 1,
+              "say": "Your count this time."
+            }
+          ],
+          "say": ["Natalie", "Come on in. We start together."]
+        }
+      ]
+    },
+    {
+      "id": "c8m10",
+      "title": "The Waterfall",
+      "arena": "falls",
+      "kind": "recovery",
+      "goal": 3,
+      "opponents": ["kaden"],
+      "objective": "Go off either outer edge and make 3 safe returns to the stage while Kaden presses.",
+      "bonus": "Finish both waterfall drills in 105 seconds",
+      "bonus_rule": "time",
+      "bonus_goal": 105,
+      "reward": 645,
+      "music": "cloud_temple",
+      "dialogue": [
+        {"speaker": "Kaden", "text": "See that ledge through the spray?"},
+        {"speaker": "You", "text": "I can see you pointing, if that helps."},
+        {"speaker": "Kaden", "text": "I'll point lower. We've got to come back to the bank three times."},
+        {"speaker": "You", "text": "I can't hear a thing once I get down there."},
+        {"speaker": "Kaden", "text": "Then watch for my hand."}
+      ],
+      "after": [
+        {"speaker": "You", "text": "When you pointed, was that where you wanted me to land?"},
+        {"speaker": "Kaden", "text": "No. That was where I was going to land."},
+        {"speaker": "You", "text": "Good thing I gave you room."},
+        {"speaker": "Kaden", "text": "Good thing you looked up."}
+      ],
+      "stocks": 5,
+      "seconds": 175,
+      "skill": -1,
+      "ultimates": false,
+      "stages": [
+        {
+          "kind": "aerial",
+          "goal": 5,
+          "opponents": ["kaden"],
+          "objective": "Catch Kaden in the spray with 5 jumping attacks.",
+          "seconds": 145,
+          "stocks": 4,
+          "ultimates": false,
+          "say": ["Kaden", "Meet me halfway up."]
+        }
+      ],
+      "aside": [
+        {"speaker": "Master George", "text": "What did he say?"},
+        {"speaker": "You", "text": "Something about the bank."},
+        {"speaker": "Master George", "text": "Here. You can borrow these."},
+        {"speaker": "You", "text": "Earplugs?"},
+        {"speaker": "Master George", "text": "I'm trying to make a point about hand signals."}
+      ]
+    },
+    {
+      "id": "c8m11",
+      "title": "Gavin's Strategy",
+      "arena": "bamboo",
+      "kind": "assist",
+      "goal": 15,
+      "opponents": ["gavin", "owen"],
+      "objective": "Land 15 hits against Gavin and Owen while {travel} covers the other side.",
+      "bonus": "Land 3 counters during the relay",
+      "bonus_rule": "counter",
+      "bonus_goal": 3,
+      "reward": 670,
+      "music": "forest_intensity",
+      "dialogue": [
+        {"speaker": "Gavin", "text": "At the falls I saw two of you waving and neither one coming in."},
+        {"speaker": "You", "text": "We couldn't hear each other."},
+        {"speaker": "Gavin", "text": "That's what it's like when the stands are full. Let your partner give the signal. No shouting."},
+        {"speaker": "$travel", "text": "What do we do if you figure it out?"},
+        {"speaker": "Gavin", "text": "I've read your tag. I'm counting on it."}
+      ],
+      "after": [
+        {"speaker": "Gavin", "text": "All right. Which part was the signal?"},
+        {"speaker": "You", "text": "Me looking at the wrong hand."},
+        {"speaker": "$travel", "text": "You were watching the right one so hard you went wherever it pointed."},
+        {"speaker": "Gavin", "text": "Good. I'd keep that part off the tag."}
+      ],
+      "ally": "$travel",
+      "stocks": 4,
+      "seconds": 160,
+      "ultimates": false,
+      "stages": [
+        {
+          "kind": "team",
+          "goal": 1,
+          "opponents": ["gavin", "owen"],
+          "objective": "Win the return bout with {travel}. One stock each, and both opponents start with full ultimate meters.",
+          "ally": "$travel",
+          "first_ultimate": true,
+          "stocks": 1,
+          "seconds": 180,
+          "weapons": false,
+          "skill": -1,
+          "say": ["Gavin", "Now try doing it under pressure."]
+        }
+      ],
+      "variants": {
+        "travel": {
+          "nolan": {
+            "aside": [
+              {"speaker": "Nolan", "text": "I'm going to take the shortest step I can."},
+              {"speaker": "You", "text": "I'll go on the squeak."},
+              {"speaker": "Nolan", "text": "I'll do it barefoot. You'll have to look."}
+            ]
+          },
+          "noel": {
+            "bonus": "Build a 4-hit combo without a call",
+            "bonus_rule": "combo",
+            "bonus_goal": 4,
+            "aside": [
+              {"speaker": "Noel", "text": "You know what I've been doing all morning?"},
+              {"speaker": "You", "text": "Drumming on your leg."},
+              {"speaker": "Noel", "text": "You saw it. We'll use that."}
+            ]
+          },
+          "logan": {
+            "bonus": "Connect with 5 jumping attacks in the relay",
+            "bonus_rule": "air",
+            "bonus_goal": 5,
+            "aside": [
+              {"speaker": "Logan", "text": "I think I can signal from a cartwheel."},
+              {"speaker": "You", "text": "Which way up will you be?"},
+              {"speaker": "Logan", "text": "I can give you two guesses."}
+            ]
+          }
+        }
+      }
+    },
+    {
+      "id": "c8m12",
+      "title": "The Storm Arrives",
+      "arena": "monastery",
+      "kind": "protect",
+      "goal": 55,
+      "opponents": ["isaiah", "jovanni"],
+      "objective": "Ride out 55 seconds of pressure from Isaiah and Jovanni. Keep {dawn} in play with you.",
+      "bonus": "Deal at least 145% damage under cover",
+      "bonus_rule": "dealt",
+      "bonus_goal": 145,
+      "reward": 680,
+      "music": "temple_intensity",
+      "dialogue": [
+        {"speaker": "Natalie", "text": "That's thunder. Everybody inside the gate. Leave the gear under the awning."},
+        {"speaker": "You", "text": "Is the summit round off?"},
+        {"speaker": "$dawn", "text": "Until it clears. We've got a covered court and two volunteers for the bad weather drill."},
+        {"speaker": "Isaiah", "text": "I take the straight line."},
+        {"speaker": "Jovanni", "text": "I take whatever's left."},
+        {"speaker": "You", "text": "{dawn}, we've done this one in the dark. Lead me in."}
+      ],
+      "after": [
+        {"speaker": "Master George", "text": "All present?"},
+        {"speaker": "Natalie", "text": "Everybody's in and dry."},
+        {"speaker": "Owen", "text": "The cart's back. I counted all the bags twice."},
+        {"speaker": "You", "text": "What about the long tube?"},
+        {"speaker": "Owen", "text": "I was hoping you had it."}
+      ],
+      "ally": "$dawn",
+      "stocks": 3,
+      "ultimates": false,
+      "aside": [
+        {"speaker": "You", "text": "Is this where you used to stay?"},
+        {"speaker": "Master George", "text": "Over the kitchen. You could hear them start the rice every morning."},
+        {"speaker": "You", "text": "Better than an alarm?"},
+        {"speaker": "Master George", "text": "I was the one making it."}
+      ]
+    },
+    {
+      "id": "c8m13",
+      "title": "Lost Equipment",
+      "arena": "forgotten",
+      "kind": "exchange",
+      "goal": 2,
+      "opponents": ["jonathan", "kaden"],
+      "objective": "Test the loaners. Land a hit with the bamboo staff against Jonathan and dual swords against Kaden.",
+      "bonus": "Finish the equipment check in 100 seconds",
+      "bonus_rule": "time",
+      "bonus_goal": 100,
+      "reward": 685,
+      "music": "legacy",
+      "dialogue": [
+        {"speaker": "Jonathan", "text": "The cart driver left us a note. He put the long case in the old practice hall to keep it dry."},
+        {"speaker": "You", "text": "This one says 'Loan equipment.' Where's ours?"},
+        {"speaker": "Kaden", "text": "Still looking. Help us check the spares in case we need them tonight."},
+        {"speaker": "Jonathan", "text": "Staff first. Then the pair in the cloth sleeves."},
+        {"speaker": "You", "text": "There's a little knot in the end of each sleeve."}
+      ],
+      "after": [
+        {"speaker": "Kaden", "text": "Found ours under the window. Dry as a bone."},
+        {"speaker": "You", "text": "Whose case did we just use?"},
+        {"speaker": "Jonathan", "text": "There's a stitched label inside. Reedbank School."},
+        {"speaker": "You", "text": "Let's leave them a note. I want to know what the knots are for."}
+      ],
+      "stocks": 4,
+      "seconds": 125,
+      "ultimates": false,
+      "stages": [
+        {
+          "kind": "armed",
+          "goal": 6,
+          "opponents": ["jonathan"],
+          "objective": "Take up a weapon and land 6 armed strikes before you return the case.",
+          "stocks": 4,
+          "seconds": 150,
+          "weapons": true,
+          "ultimates": false,
+          "say": ["Jonathan", "Take one more pass with your own grip."]
+        }
+      ],
+      "aside": [
+        {"speaker": "You", "text": "Look at the marks on the wall. Somebody used to measure the class here."},
+        {"speaker": "Kaden", "text": "The highest one is way over my head."},
+        {"speaker": "Jonathan", "text": "That row's for staffs. The names are on the other side."}
+      ]
+    },
+    {
+      "id": "c8m14",
+      "title": "The Midnight Exhibition",
+      "arena": "monastery",
+      "kind": "technique",
+      "goal": 3,
+      "opponents": ["younggeorge"],
+      "objective": "Rehearse the old mountain film. Land 2 lights, a heavy, then 2 jumping attacks.",
+      "bonus": "Launch your opponents 4 times tonight",
+      "bonus_rule": "launch",
+      "bonus_goal": 4,
+      "reward": 765,
+      "music": "midnight_training",
+      "dialogue": [
+        {"speaker": "Nolan", "text": "They run a projector on the wall at midnight. Look who's on the steps."},
+        {"speaker": "Young George", "text": "Can we leave the gate open? There's a whole class watching from out there."},
+        {"speaker": "Master George", "text": "I remember that night. Rain on the roof so loud they had to give us the count by hand."},
+        {"speaker": "You", "text": "Do you remember the routine?"},
+        {"speaker": "Master George", "text": "Let's see how far you can get before I have to tell you."}
+      ],
+      "after": [
+        {"speaker": "Master George", "text": "My partner made up that last turn while I was looking at the gate."},
+        {"speaker": "You", "text": "Did you ever get it right?"},
+        {"speaker": "Master George", "text": "We got it different every year. I'd recognize any one of them."},
+        {"speaker": "Natalie", "text": "I can see stars over the ridge. Summit path opens at five."},
+        {"speaker": "$travel", "text": "I'll put our names down. Leave the gate open for us."}
+      ],
+      "seconds": 150,
+      "stocks": 4,
+      "ultimates": false,
+      "steps": [
+        {"do": "light", "count": 2, "text": "Land 2 light attacks", "say": ["Young George", "Hands up where they can see them."]},
+        {"do": "heavy", "count": 1, "text": "Land a heavy attack", "say": ["Young George", "Step in on the count."]},
+        {"do": "air", "count": 2, "text": "Land 2 jumping attacks", "say": ["Young George", "Turn towards the gate."]}
+      ],
+      "stages": [
+        {
+          "kind": "team",
+          "goal": 1,
+          "opponents": ["annemarie", "natalie"],
+          "objective": "Perform with {travel} against Anne Marie and Natalie. Win the two-stock exhibition.",
+          "ally": "$travel",
+          "stocks": 2,
+          "seconds": 250,
+          "weapons": false,
+          "say": ["$travel", "Here comes our part."]
+        }
+      ]
+    },
+    {
+      "id": "c8m15",
+      "title": "Sunrise at the Summit",
+      "arena": "thunder",
+      "kind": "survive",
+      "goal": 40,
+      "opponents": ["$dawn"],
+      "objective": "Hold out against {dawn} for 40 seconds before first light. Three more rounds follow.",
+      "bonus": "Counter 5 attacks across the four rounds",
+      "bonus_rule": "counter",
+      "bonus_goal": 5,
+      "reward": 1150,
+      "music": "rising_master",
+      "dialogue": [
+        {"speaker": "You", "text": "I can just make out the tops of the flags."},
+        {"speaker": "$dawn", "text": "See the little ones between the bags? Those are our luggage tags. Everybody put a lesson on the line."},
+        {"speaker": "$travel", "text": "One side of ours still has a blank space. What are we going to teach?"},
+        {"speaker": "Master George", "text": "You've got until sunrise to fill it in. What would you like to show the other school?"},
+        {"speaker": "You", "text": "There's something we worked out by the waterfall."},
+        {"speaker": "$travel", "text": "Hold your hand up when you see me."}
+      ],
+      "after": [
+        {"speaker": "$travel", "text": "Your hand went up just as the light came over the ridge."},
+        {"speaker": "You", "text": "I was trying to keep the sun out of my eyes."},
+        {"speaker": "$travel", "text": "It worked. I knew where to go."},
+        {"speaker": "Master George", "text": "Have you got a name for your lesson?"},
+        {"speaker": "You", "text": "'Find me without a sound.' Will that fit?"},
+        {"speaker": "Natalie", "text": "It already does. Look who wrote it on the back."},
+        {"speaker": "$travel", "text": "There's room for two names underneath."},
+        {"speaker": "Master George", "text": "Sign it, then. Reedbank sent a bus up to meet us."}
+      ],
+      "boss": true,
+      "stocks": 4,
+      "first_ultimate": true,
+      "stages": [
+        {
+          "kind": "landing",
+          "goal": 5,
+          "opponents": ["kaden"],
+            "objective": "Use short hops to land on 5 summit marks as the sky brightens.",
+          "stocks": 4,
+          "seconds": 155,
+          "ultimates": false,
+          "skill": -1,
+          "say": ["Kaden", "Look for the pale strip on the stone."]
+        },
+        {
+          "kind": "assist",
+          "goal": 16,
+          "opponents": ["natalie", "annemarie"],
+          "objective": "Find {travel} in the morning light. Land 16 hits against the two instructors.",
+          "ally": "$travel",
+          "stocks": 4,
+          "seconds": 165,
+          "ultimates": false,
+          "say": ["$travel", "I can see your hand. Go!"]
+        },
+        {
+          "kind": "unarmed",
+          "goal": 1,
+          "opponents": ["$dawn"],
+          "objective": "Win a two-stock sunrise bout against {dawn}. No weapons.",
+          "stocks": 2,
+          "seconds": 240,
+          "weapons": false,
+          "phases": [
+            {
+              "falls": 1,
+              "skill": 1,
+              "ultimate": true,
+              "say": "Give them a reason to come up here next year."
+            }
+          ],
+          "say": ["$dawn", "The sun is up. One last round."]
+        }
+      ],
+      "aside": [
+        {"speaker": "You", "text": "Who got up early enough to put all these out?"},
+        {"speaker": "Master George", "text": "Somebody who knew how to get here without taking the long road."},
+        {"speaker": "Logan", "text": "It was dark. You'd be surprised how easy it is to take the long road anyway."}
+      ]
+    }
+  ]
+}

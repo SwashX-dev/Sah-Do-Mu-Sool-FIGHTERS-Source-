@@ -51,7 +51,7 @@ func run() -> void:
 	var content := root.get_node("Content")
 	var ids: PackedStringArray = content.call("character_ids")
 	t.check(ids.size() == 15, "all fifteen fighter definitions are installed")
-	t.check((content.call("arena_ids") as PackedStringArray).size() == 22, "all 22 arenas installed")
+	t.check((content.call("arena_ids") as PackedStringArray).size() == 40, "all 40 arenas installed")
 	t.check(Rarity.ids().size() == 19 and Rarity.tier("transcendent") == 18, "nineteen ordinary rarity ranks, Transcendent on top")
 	for id in Rarity.ids():
 		t.check(Rarity.info(id).get("multiplier", 0.0) > 0 and Rarity.color(id).a == 1.0, "rarity metadata and colour: " + id)

@@ -105,8 +105,17 @@ static func player_menu(social: Node, channel: String, player: Dictionary, excer
 	var modal := Modal.new()
 	var blurb := "Mute hides their text and voice. Block also stops direct global messages to them. Other players can still pass public messages along."
 	blurb += " Both choices apply to this display name on future visits."
-	modal.setup("Player controls", "", [["Unmute" if muted else "Mute", "muted"], ["Unblock" if blocked else "Block", "blocked"], ["Report", "report"], ["Back", false]], 1050)
+	var actions := [["Unmute" if muted else "Mute", "muted"], ["Unblock" if blocked else "Block", "blocked"], ["Report", "report"], ["Back", false]]
+	var friends := social.get_node_or_null("/root/Friends")
+	var id := str(player.get("friend_code", ""))
+	if friends != null and id != "":
+		blurb += " Block also removes this friend and stops requests and invitations from their code."
+		if not blocked and not friends.entries("friends").has(id):
+			actions.push_front(["Add friend", "friend"])
+	modal.setup("Player controls", "", actions, 1200)
 	modal.content.add_child(T.paragraph(title, 0, &"h3", T.GOLD))
+	if id != "":
+		modal.content.add_child(T.label(load("res://Scripts/social/friend_wire.gd").display(id), &"num"))
 	if not excerpt.is_empty():
 		var line := T.paragraph(excerpt, 0)
 		line.max_lines_visible = 3
@@ -117,7 +126,10 @@ static func player_menu(social: Node, channel: String, player: Dictionary, excer
 	var action: Variant = await modal.answered
 	App.close_modal(modal)
 	if action is String:
-		if action == "report":
+		if action == "friend":
+			var result: String = friends.request(id, player)
+			App.toast(result if result != "" else "Friend request queued.", &"error" if result != "" else &"info")
+		elif action == "report":
 			await _report(social, channel, player, title, excerpt)
 		elif not social.moderate(action, player, not (blocked if action == "blocked" else muted)):
 			App.toast("List full. Remove a name in Chat privacy.", &"error")

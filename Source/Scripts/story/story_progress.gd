@@ -4,7 +4,7 @@ extends RefCounted
 ## A chapter is one file, Data/Story/chapter*.json. Adding a file adds a chapter, no code change is needed.
 ## Mission ids never change, because Save.profile["story"] is keyed by them:
 ##   stars {mission id: 1..3}, advanced {mission id: true}, flags {choice: value},
-##   secret and standard_secret (separate victories over the master in chapters 3 and 6)
+##   secret, standard_secret and legacy_secret (independent wins in chapters 3, 6 and 12)
 ## A saved star count is also the receipt for the first-victory reward: both are written in one commit.
 ## Save is looked up at run time, so this script compiles without the autoloads.
 
@@ -18,6 +18,7 @@ const MAX_STARS := 3
 const COIN_LIMIT := 999_999_999
 ## Mission fields with text in which $choice and {choice} are replaced.
 const LINE_FIELDS: Array[String] = ["dialogue", "after", "aside", "secret_after"]
+const ENDINGS := {"c3m15": "secret", "c6m15": "standard_secret", "c12m15": "legacy_secret"}
 const RIVALS := ["kaden", "jonathan", "jovanni"]
 
 static var _chapters: Array = []
@@ -49,61 +50,64 @@ static func mission(id: String) -> Dictionary:
 
 
 ## The mission as it plays for this student: earlier choices swap partners, opponents and lines.
-static func resolved(source: Dictionary) -> Dictionary:
-	_load()
+static func resolved(source: Dictionary, host_choices: Variant = null) -> Dictionary:
+	var answers := choices(host_choices)
 	var out := source.duplicate(true)
 	var variants: Dictionary = out.get("variants", {})
 	for key: String in variants:
-		out.merge((variants[key] as Dictionary).get(flag(key), {}), true)
+		out.merge((variants[key] as Dictionary).get(answers.get(key, ""), {}), true)
 	out.erase("variants")
-	_dress(out)
+	_dress(out, answers)
 	for stage: Dictionary in out.get("stages", []):
-		_dress(stage)
+		_dress(stage, answers)
 	for field in LINE_FIELDS:
-		out[field] = _lines(out.get(field, []))
+		out[field] = _lines(out.get(field, []), answers)
 	if out.has("choice"):
 		var choice: Dictionary = out["choice"]
-		choice["ask"] = _names(str(choice["ask"]))
+		choice["ask"] = _names(str(choice["ask"]), answers)
 		for option: Dictionary in choice["options"]:
-			option["label"] = _names(str(option["label"]))
-			option["reply"] = _lines(option["reply"])
-	out["bonus"] = _names(str(out.get("bonus", "")))
+			option["label"] = _names(str(option["label"]), answers)
+			option["reply"] = _lines(option["reply"], answers)
+	out["bonus"] = _names(str(out.get("bonus", "")), answers)
 	return out
 
 
-static func _lines(lines: Array) -> Array:
+static func _lines(lines: Array, answers: Dictionary) -> Array:
 	for line: Dictionary in lines:
-		line["speaker"] = _speaker(str(line["speaker"]))
-		line["text"] = _names(str(line["text"]))
+		line["speaker"] = _speaker(str(line["speaker"]), answers)
+		line["text"] = _names(str(line["text"]), answers)
 	return lines
 
 
-static func _dress(part: Dictionary) -> void:
-	part["ally"] = _token(str(part.get("ally", "")))
+static func _dress(part: Dictionary, answers: Dictionary) -> void:
+	part["ally"] = _token(str(part.get("ally", "")), answers)
+	for field in ["ally2", "hero"]:
+		if part.has(field):
+			part[field] = _token(str(part[field]), answers)
 	var opponents: Array = []
 	for id: Variant in part.get("opponents", []):
-		opponents.append(_token(str(id)))
+		opponents.append(_token(str(id), answers))
 	part["opponents"] = opponents
-	part["objective"] = _names(str(part.get("objective", "")))
+	part["objective"] = _names(str(part.get("objective", "")), answers)
 	for entry: Dictionary in [part] + part.get("steps", []):
 		if entry.has("text"):
-			entry["text"] = _names(str(entry["text"]))
+			entry["text"] = _names(str(entry["text"]), answers)
 		if entry.has("say") and entry["say"].size() == 2:
-			entry["say"] = [_speaker(str(entry["say"][0])), _names(str(entry["say"][1]))]
+			entry["say"] = [_speaker(str(entry["say"][0]), answers), _names(str(entry["say"][1]), answers)]
 
 
-static func _token(id: String) -> String:
-	return flag(id.substr(1)) if id.begins_with("$") else id
+static func _token(id: String, answers: Dictionary) -> String:
+	return str(answers.get(id.substr(1), "")) if id.begins_with("$") else id
 
 
-static func _speaker(speaker: String) -> String:
-	return _name_of(_token(speaker)) if speaker.begins_with("$") else speaker
+static func _speaker(speaker: String, answers: Dictionary) -> String:
+	return _name_of(_token(speaker, answers)) if speaker.begins_with("$") else speaker
 
 
-static func _names(text: String) -> String:
+static func _names(text: String, answers: Dictionary) -> String:
 	for key: String in _choices:
 		if text.contains("{%s}" % key):
-			text = text.replace("{%s}" % key, _name_of(flag(key)))
+			text = text.replace("{%s}" % key, _name_of(answers[key]))
 	return text
 
 
@@ -170,7 +174,7 @@ static func complete(source: Dictionary, earned: int, secret := false, difficult
 		return false
 	var best := stars(id)
 	var rating := mini(earned, MAX_STARS)
-	var first_secret := secret and id in ["c3m15", "c6m15"] and not beat_the_master(id)
+	var first_secret := secret and ENDINGS.has(id) and (id != "c12m15" or best > 0) and not beat_the_master(id)
 	var first_advanced := difficulty in ["hard", "expert", "nightmare"] and not advanced(id) and not _find(id).has("from")
 	if rating <= best and not first_secret and not first_advanced:
 		return true
@@ -183,7 +187,7 @@ static func complete(source: Dictionary, earned: int, secret := false, difficult
 	ratings[id] = maxi(best, rating)
 	story["stars"] = ratings
 	if first_secret:
-		story["standard_secret" if id == "c6m15" else "secret"] = true
+		story[ENDINGS[id]] = true
 	if first_advanced:
 		var clears: Dictionary = story["advanced"] if story.get("advanced") is Dictionary else {}
 		clears[id] = true
@@ -206,13 +210,13 @@ static func complete(source: Dictionary, earned: int, secret := false, difficult
 
 
 static func beat_the_master(id := "c3m15") -> bool:
-	return _story().get("standard_secret" if id == "c6m15" else "secret") == true
+	return ENDINGS.has(id) and _story().get(ENDINGS[id]) == true
 
 
 ## Repeating only the final round never counts as a five-part exam clear.
-static func finish_secret_trial(victory: bool) -> bool:
-	var prior := stars("c6m15")
-	return victory and prior > 0 and complete(mission("c6m15"), prior, true)
+static func finish_secret_trial(victory: bool, id := "c6m15") -> bool:
+	var prior := stars(id)
+	return victory and id in ["c6m15", "c12m15"] and prior > 0 and complete(mission(id), prior, true)
 
 
 ## The mission for Continue Story: the first open one without a star. "" when everything is cleared.
@@ -227,15 +231,27 @@ static func next_id() -> String:
 # ---------------------------------------------------------------- choices
 ## The student's answer to a story choice, or its first option until they have answered.
 static func flag(key: String) -> String:
+	return str(choices().get(key, ""))
+
+
+## Omitted argument reads the local profile. A supplied map is a complete,
+## independent campaign snapshot, including defaults for missing answers.
+static func choices(raw: Variant = null) -> Dictionary:
 	_load()
-	var allowed: Array = _choices.get(key, [])
-	var flags: Variant = _story().get("flags")
-	var picked := str((flags as Dictionary).get(key, "")) if flags is Dictionary else ""
-	if allowed.has(picked):
-		return picked
-	if key == "honor" and _choices.has("rival"):
-		return flag("rival")
-	return str(allowed[0]) if not allowed.is_empty() else ""
+	if raw == null:
+		raw = _story().get("flags", {})
+	var flags: Dictionary = raw if raw is Dictionary else {}
+	var result := {}
+	for key: String in _choices:
+		var allowed: Array = _choices[key]
+		var picked: Variant = flags.get(key)
+		if picked is String and allowed.has(picked):
+			result[key] = picked
+		elif key == "honor" and result.has("rival"):
+			result[key] = result["rival"]
+		else:
+			result[key] = str(allowed[0]) if not allowed.is_empty() else ""
+	return result
 
 
 static func answered(key: String) -> bool:

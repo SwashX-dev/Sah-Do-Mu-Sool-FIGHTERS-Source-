@@ -3,11 +3,11 @@
 
 After publication, against the real release feed:
 
-    python3 Tools/build/previous_client/run.py --previous 2.0.0 --expected 2.1.0
+    python3 Tools/build/previous_client/run.py --previous 2.1.0 --expected 2.2.0
 
 Before publication, against finished but unpublished files. The folder holds the new zip and its update.json:
 
-    python3 Tools/build/previous_client/run.py --previous 2.0.0 --expected 2.1.0 --candidate dist
+    python3 Tools/build/previous_client/run.py --previous 2.1.0 --expected 2.2.0 --candidate dist
 
 Use windows-2025 or macos-26-intel. No editor, token or local install path is needed. Only the OLD zip is fetched
 here. The old client's boot screen, updater and installer do the rest. With --candidate the probe points the old
@@ -57,6 +57,10 @@ PREVIOUS = {
         "Windows": "c221b9338935af5299ae0d22c717f040f70ed4b0ee8ee6496a2d421a28dcf980",
         "macOS": "5d61e24c174fe773b9013764db6130633f4acc9e6b869672b1704439f5639e37",
     },
+    "2.1.0": {
+        "Windows": "cc483ea312d744577073672b7603a12a78de247f68cb475344553def537565cd",
+        "macOS": "c603588a9788eeb6092cbe61e73b8773c4a790cb98f18b05abb265b09eacafd6",
+    },
 }
 UPGRADES = {
     "1.1.0": ("1.0.0",),
@@ -64,6 +68,7 @@ UPGRADES = {
     "1.1.2": ("1.1.1", "1.1.0", "1.0.0"),
     "2.0.0": ("1.1.2", "1.1.1", "1.1.0", "1.0.0"),
     "2.1.0": ("2.0.0", "1.1.2", "1.1.1", "1.1.0", "1.0.0"),
+    "2.2.0": ("2.1.0", "2.0.0", "1.1.2", "1.1.1", "1.1.0", "1.0.0"),
 }
 
 

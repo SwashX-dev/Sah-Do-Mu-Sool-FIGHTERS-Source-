@@ -86,9 +86,11 @@ func enter(args: Dictionary) -> void:
 	_refresh_characters()
 	_preview.process_mode = Node.PROCESS_MODE_INHERIT
 	_refresh_variants(str(args.get("rarity", "")))
-	_filter.select(0)
+	_filter.select(maxi(0, FILTERS.keys().find(args.get("filter", "all"))))
 	_show_category(category, str(args.get("item", "")))
 	_layout()
+	if args.get("loadouts", false):
+		_show_loadouts()
 
 
 func _build() -> void:
@@ -282,6 +284,13 @@ func _owner() -> String:
 	return str(_custom.moveset) if category == "weapon" and not _custom.is_empty() else character_id
 
 
+func _current_id(gear: Dictionary) -> String:
+	# An original uniform is its own default. Classic is an optional overlay.
+	if category == "outfit" and Custom.Look.is_original(_custom.get("look")):
+		return str(gear.get(category, ""))
+	return shop.effective_id(_owner(), category, gear)
+
+
 func _can_equip() -> bool:
 	return not _custom.is_empty() or Save.owns(character_id)
 
@@ -371,6 +380,8 @@ func _toggle_favorite() -> void:
 func _filtered_rows() -> Array[Dictionary]:
 	var key := _filter_key()
 	var rows := shop.items(category, _owner())
+	if Custom.Look.is_original(_custom.get("look")):
+		rows = rows.filter(func(row: Dictionary) -> bool: return row.get("eligible", []).is_empty())
 	if key == "all":
 		return rows
 	var acquired: Dictionary = Save.profile.get("item_acquired", {})
@@ -413,7 +424,7 @@ func _show_category(id: String, preferred := "") -> void:
 	var rows := _filtered_rows()
 	var caption := _category.get_item_text(_category.selected) if _category.selected >= 0 else id
 	_count.text = "%s  /  %02d" % [caption.to_upper(), rows.size()]
-	var equipped_id := shop.effective_id(_owner(), category, _gear())
+	var equipped_id := _current_id(_gear())
 	selected = {}
 	var equipped := shop.item(category, equipped_id)
 	if _filter_key() != "recent" and equipped in rows:
@@ -497,7 +508,7 @@ func _status(row: Dictionary, equipped_id: String) -> String:
 
 
 func _refresh_rows() -> void:
-	var equipped_id := shop.effective_id(_owner(), category, _gear())
+	var equipped_id := _current_id(_gear())
 	for id: String in _item_buttons:
 		var row := shop.item(category, id)
 		_item_buttons[id].configure(row, _status(row, equipped_id), id == selected.get("id"), _is_favorite(id))
@@ -520,12 +531,14 @@ func _refresh_detail() -> void:
 	var next := current_gear.duplicate(true)
 	if eligible and category in Shop.GEAR_KEYS:
 		next[category] = id
-	var current_id := shop.effective_id(_owner(), category, current_gear)
+	var current_id := _current_id(current_gear)
 	var equipped_row := shop.item(category, current_id)
 	var equipped := current_id == id
 	_name.text = str(selected.name)
 	_description.text = str(selected.description)
 	_equipped.text = "In inventory: %d  /  Single use" % shop.token_count(id) if category == "token" else "Currently equipped: " + Kit.gear_name(category, current_id, character_id)
+	if category == "outfit" and current_id.is_empty() and Custom.Look.is_original(_custom.get("look")):
+		_equipped.text = "Currently equipped: " + str(_custom.look.uniform).capitalize()
 	var stat := str(selected.get("stat", ""))
 	_effect.text = "+%d%% %s" % [int(selected.get("percent", 0)), str(STAT_NAMES.get(stat, stat)).to_lower()] if not stat.is_empty() else ("Pickup loadout" if category == "weapon" else ("Single-use crate item" if category == "token" else "Cosmetic · no stat changes"))
 	_comparison.text = _comparison_text(current_gear, next)

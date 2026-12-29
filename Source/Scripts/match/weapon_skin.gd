@@ -29,6 +29,8 @@ const PALETTES := {
 	"og": ["512716", "f1a432", "fff6ac", "171326", "24152c"],
 	"engraved": ["132333", "638399", "ebf8fa", "ffd387", "162c3b"],
 	"crimson_lightning": ["2d092a", "be0d39", "ffd1de", "ff5967", "260d21"],
+	"bamboo_forest": ["0b3327", "629836", "e1ff9e", "f6cf6b", "26351c"],
+	"crimson_survivor": ["4f0c27", "e0133e", "ffceb7", "ffbf53", "270e21"],
 }
 
 
@@ -87,6 +89,17 @@ static func surface(skin: String, value: float, point: Vector2, colors: Dictiona
 			var cut := absf(fposmod(point.x, 21.0) - 10.5) + absf(fposmod(point.y, 12.0) - 6.0) * 1.75
 			col = col.lerp(p.shadow, (1.0 - smoothstep(0.4, 2.2, absf(cut - 9.0))) * 0.9)
 			col = col.lerp(p.accent, (1.0 - smoothstep(0.5, 1.7, absf(cut - 11.5))) * 0.94)
+		"bamboo_forest":
+			var joint := absf(fposmod(point.x + 0.38 * point.y, 27.0) - 13.5)
+			col = col.darkened(0.17 * absf(grain))
+			col = col.lerp(p.shadow, 1.0 - smoothstep(2.1, 3.5, joint))
+			col = col.lerp(p.accent, 1.0 - smoothstep(0.7, 1.8, joint))
+		"crimson_survivor":
+			col = col.darkened(0.11 * (0.5 + grain * 0.5))
+			var slash := absf(fposmod(point.x + point.y, 21.0) - 10.5)
+			var cross := absf(fposmod(point.x - point.y, 21.0) - 10.5)
+			col = col.lerp(p.accent, 1.0 - smoothstep(0.4, 2.2, minf(slash, cross)))
+			col = col.lerp(p.light, 1.0 - smoothstep(1.5, 3.7, slash + cross))
 		"crimson_lightning":
 			var arc := point.y + point.x * 0.23 + absf(fposmod(point.x, 22.0) - 11.0) * 0.73
 			var fork := absf(fposmod(arc - point.x * 0.6, 29.0) - 14.5)

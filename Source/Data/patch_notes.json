@@ -2,6 +2,40 @@
   "schema": 1,
   "releases": [
     {
+      "version": "2.2.0",
+      "display_version": "2.2",
+      "name": "BEYOND THE DOJO",
+      "published": true,
+      "release_date": "2026-12-29",
+      "artwork": "res://Assets/UI/beyond_dojo.png",
+      "beyond": [
+        "Master George has received an invitation. Earn a place on the team, train in the mountains and face a rival school before the regional tournament.",
+        "Six new chapters add 90 missions for a total of 180. Replay each mission for three stars and look for a second ending in the final evaluation."
+      ],
+      "partners": [
+        "Create an online campaign or take on Master George with a partner in Grandmaster Trials. The host picks the mission. Each player keeps their own fighter and save.",
+        "Exchange friend codes, invite a friend to a room or join with a room code. Both players need version 2.2.0."
+      ],
+      "creator": [
+        "Choose Create Custom Base to design an original student. Set the face, hair, build, uniform and colors separately from the moveset and ultimate.",
+        "Try your build against a training dummy. When you leave the editor, save your changes, discard them or keep editing."
+      ],
+      "endless": [
+        "Survive the next wave and choose one of three upgrades. Every fifth wave brings a boss. Upgrades last for the run, while milestone rewards stay in your collection.",
+        "Play solo, with a local partner or online. You can suspend a solo run between waves."
+      ],
+      "arenas": [
+        "Eighteen new arenas bring the total to 40. Fight over Lotus Lake, on a moving train or in the Grand Championship.",
+        "Hosts can let the room vote for the next arena. Choose a full vote or a quick ballot with three random arenas."
+      ],
+      "new_features": [
+        "The main menu groups fighters, modes, competition and social features. Open the patch archive from Settings to reread earlier updates."
+      ],
+      "platforms": [
+        "Linux x86-64 joins Windows and macOS. The game keeps an archive of the previous profile on upgrade."
+      ]
+    },
+    {
       "version": "2.1.0",
       "display_version": "2.1",
       "name": "RIVALS & LEGACY",

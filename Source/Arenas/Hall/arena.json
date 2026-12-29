@@ -1,0 +1,283 @@
+{
+  "schema": 1,
+  "id": "hall",
+  "name": "The Grandmaster's Hall",
+  "order": 38,
+  "description": "Face the grandmaster on an unbroken expanse of black stone before the dragon doors.",
+  "thumbnail": "thumbnail.webp",
+  "solids": [
+    [
+      -728,
+      0,
+      1456,
+      119
+    ]
+  ],
+  "platforms": [],
+  "ledges": [
+    [
+      -728,
+      0,
+      -1
+    ],
+    [
+      728,
+      0,
+      1
+    ]
+  ],
+  "blast": [
+    -1440,
+    -1133,
+    1440,
+    660
+  ],
+  "camera": [
+    -1220,
+    -923,
+    1220,
+    450
+  ],
+  "spawns": [
+    [
+      -220,
+      0
+    ],
+    [
+      220,
+      0
+    ],
+    [
+      -426,
+      0
+    ],
+    [
+      426,
+      0
+    ],
+    [
+      -628,
+      0
+    ],
+    [
+      628,
+      0
+    ]
+  ],
+  "respawn": [
+    0,
+    -505
+  ],
+  "music": "temple",
+  "layers": [
+    {
+      "file": "sky.webp",
+      "parallax": 0.055,
+      "z": -100,
+      "glows": [
+        [
+          118,
+          266,
+          244
+        ],
+        [
+          298,
+          368,
+          155
+        ],
+        [
+          497,
+          428,
+          136
+        ],
+        [
+          549,
+          474,
+          120
+        ],
+        [
+          1371,
+          474,
+          120
+        ],
+        [
+          1423,
+          428,
+          136
+        ],
+        [
+          1622,
+          368,
+          155
+        ],
+        [
+          1802,
+          266,
+          244
+        ]
+      ]
+    },
+    {
+      "file": "mid.webp",
+      "parallax": 0.196,
+      "z": -80,
+      "sway": [
+        3,
+        11
+      ],
+      "glows": [
+        [
+          254,
+          154,
+          273
+        ],
+        [
+          1666,
+          154,
+          273
+        ]
+      ]
+    },
+    {
+      "file": "near.webp",
+      "parallax": 0.338,
+      "z": -60,
+      "glows": [
+        [
+          262,
+          754,
+          290
+        ],
+        [
+          1658,
+          754,
+          290
+        ]
+      ]
+    }
+  ],
+  "shafts": [
+    {
+      "pos": [
+        -475,
+        -715
+      ],
+      "angle": -16,
+      "size": [
+        247,
+        1375
+      ],
+      "color": "#ffb34827",
+      "parallax": 0.37,
+      "speed": 0.45
+    },
+    {
+      "pos": [
+        475,
+        -715
+      ],
+      "angle": 16,
+      "size": [
+        247,
+        1375
+      ],
+      "color": "#ffb34827",
+      "parallax": 0.37,
+      "speed": 0.39
+    }
+  ],
+  "ambient": [
+    {
+      "kind": "embers",
+      "rate": 41,
+      "color": "#ffb454df",
+      "parallax": 0.98,
+      "z": 35,
+      "area": [
+        -1250,
+        -790,
+        2500,
+        1240
+      ]
+    },
+    {
+      "kind": "embers",
+      "rate": 38,
+      "color": "#ff671acc",
+      "parallax": 0.52,
+      "z": -31,
+      "area": [
+        -1250,
+        -390,
+        2500,
+        840
+      ]
+    },
+    {
+      "kind": "mist",
+      "rate": 4,
+      "color": "#fe5a3326",
+      "parallax": 0.33,
+      "z": -52,
+      "area": [
+        -1200,
+        50,
+        2400,
+        420
+      ]
+    }
+  ],
+  "light": {
+    "tint": "#ffede0",
+    "rim": "#ffbc56",
+    "rim_strength": 0.21,
+    "outline": 0.51,
+    "key": [
+      0.46,
+      -0.89
+    ],
+    "shadow": 0.68,
+    "dust": "#c28562",
+    "reflection": 0.29,
+    "points": [
+      {
+        "pos": [
+          -653,
+          -125
+        ],
+        "color": "#ff7e32",
+        "radius": 410,
+        "energy": 0.25,
+        "flicker": 0.19
+      },
+      {
+        "pos": [
+          653,
+          -125
+        ],
+        "color": "#ff7e32",
+        "radius": 410,
+        "energy": 0.25,
+        "flicker": 0.17
+      },
+      {
+        "pos": [
+          0,
+          -240
+        ],
+        "color": "#ffc577",
+        "radius": 535,
+        "energy": 0.13,
+        "flicker": 0.06
+      }
+    ]
+  },
+  "stage_art": [
+    {
+      "file": "stage.webp"
+    },
+    {
+      "file": "platform.webp"
+    }
+  ]
+}

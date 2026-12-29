@@ -1,0 +1,255 @@
+{
+  "schema": 1,
+  "id": "gym",
+  "name": "The School Gym",
+  "order": 31,
+  "description": "Two short side benches leave the center court open for tournament play.",
+  "thumbnail": "thumbnail.webp",
+  "solids": [
+    [
+      -692,
+      0,
+      1384,
+      157
+    ]
+  ],
+  "platforms": [
+    [
+      -535,
+      -156,
+      239
+    ],
+    [
+      296,
+      -156,
+      239
+    ]
+  ],
+  "ledges": [
+    [
+      -692,
+      0,
+      -1
+    ],
+    [
+      692,
+      0,
+      1
+    ]
+  ],
+  "blast": [
+    -1390,
+    -1124,
+    1390,
+    615
+  ],
+  "camera": [
+    -1170,
+    -884,
+    1170,
+    415
+  ],
+  "spawns": [
+    [
+      -327,
+      0
+    ],
+    [
+      327,
+      0
+    ],
+    [
+      -110,
+      0
+    ],
+    [
+      110,
+      0
+    ],
+    [
+      -568,
+      0
+    ],
+    [
+      568,
+      0
+    ]
+  ],
+  "respawn": [
+    0,
+    -525
+  ],
+  "music": "dojo",
+  "layers": [
+    {
+      "file": "sky.webp",
+      "parallax": 0.04,
+      "z": -100,
+      "glows": [
+        [
+          435,
+          69,
+          104
+        ],
+        [
+          1526,
+          71,
+          104
+        ],
+        [
+          960,
+          108,
+          78
+        ],
+        [
+          322,
+          238,
+          144
+        ],
+        [
+          740,
+          222,
+          137
+        ],
+        [
+          1168,
+          224,
+          137
+        ],
+        [
+          1550,
+          240,
+          120
+        ]
+      ]
+    },
+    {
+      "file": "mid.webp",
+      "parallax": 0.17,
+      "z": -80
+    },
+    {
+      "file": "near.webp",
+      "parallax": 0.21,
+      "z": -60,
+      "sway": [
+        2.8,
+        7.8
+      ],
+      "glows": [
+        [
+          354,
+          159,
+          148
+        ],
+        [
+          1544,
+          183,
+          148
+        ]
+      ]
+    }
+  ],
+  "stage_art": [
+    {
+      "file": "stage.webp"
+    },
+    {
+      "file": "platform.webp"
+    }
+  ],
+  "ambient": [
+    {
+      "kind": "city",
+      "rate": 24,
+      "color": "#ffe5b071",
+      "parallax": 0.27,
+      "z": -56,
+      "area": [
+        -970,
+        -355,
+        1880,
+        610
+      ]
+    }
+  ],
+  "light": {
+    "tint": "#fff5e7",
+    "rim": "#ffca75",
+    "rim_strength": 0.2,
+    "outline": 0.55,
+    "key": [
+      -0.61,
+      -0.79
+    ],
+    "shadow": 0.64,
+    "dust": "#e5ba77",
+    "reflection": 0.155,
+    "points": [
+      {
+        "pos": [
+          -533,
+          -100
+        ],
+        "color": "#ffbb62",
+        "radius": 435,
+        "energy": 0.19,
+        "flicker": 0.035
+      },
+      {
+        "pos": [
+          533,
+          -100
+        ],
+        "color": "#ffba6a",
+        "radius": 435,
+        "energy": 0.19,
+        "flicker": 0.035
+      }
+    ]
+  },
+  "shafts": [
+    {
+      "pos": [
+        -426,
+        -405
+      ],
+      "angle": 31,
+      "size": [
+        161,
+        879
+      ],
+      "color": "#ffe39c34",
+      "parallax": 0.1,
+      "speed": 0.418
+    },
+    {
+      "pos": [
+        116,
+        -408
+      ],
+      "angle": 33,
+      "size": [
+        223,
+        962
+      ],
+      "color": "#ffe6b336",
+      "parallax": 0.1,
+      "speed": 0.354
+    },
+    {
+      "pos": [
+        661,
+        -396
+      ],
+      "angle": 33,
+      "size": [
+        144,
+        846
+      ],
+      "color": "#ffefb827",
+      "parallax": 0.1,
+      "speed": 0.33799999999999997
+    }
+  ]
+}

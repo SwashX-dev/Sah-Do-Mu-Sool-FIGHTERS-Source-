@@ -62,7 +62,8 @@ enum Ev {
 	PROJECTILE_END, ## fighter = owner. a = arrow id, b = End reason, c = victim or -1
 	MARK_FADE, ## fighter = marked target. a = owner, b = remaining KOs after this fall
 	BLESSING, ## fighter = Mason, a = blast side
-	EVADE ## fighter = dodger, a = attacker whose contact was avoided
+	EVADE, ## fighter = dodger, a = attacker whose contact was avoided
+	BOON ## Endless Dojo modifiers (run_mods.gd). a = RunMods.Boon, b = value
 }
 ## Why an arrow stopped flying.
 enum End { FADED, TERRAIN, HIT, BLOCKED, DEFLECTED }

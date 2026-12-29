@@ -505,7 +505,7 @@ func _old_save(id: String, changes: Dictionary) -> String:
 	DirAccess.make_dir_recursive_absolute(save.dir)
 	Files.write_checked(_path(), text)
 	save.load_profile()
-	t.check(save.load_status == "ok" and save.profile.schema == 5 and Files.read_text(_path() + SaveScript.MIGRATION_BACKUP) == text, id + ": 2.0 profile migrates and its original is archived")
+	t.check(save.load_status == "ok" and save.profile.schema == SaveScript.SCHEMA and Files.read_text(_path() + SaveScript.MIGRATION_BACKUP) == text, id + ": 2.0 profile migrates and its original is archived")
 	return text
 
 

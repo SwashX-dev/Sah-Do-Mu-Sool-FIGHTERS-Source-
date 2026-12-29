@@ -69,7 +69,9 @@ func _run() -> void:
 	root.add_child(form)
 	form.call("load_rules", legacy, false)
 	var rows: Dictionary = form.get("_rows")
-	var wanted: Array = model.DEFAULTS.keys() + ["preset"]
+	# How a room finds its arena only matters online.
+	var arena_keys: Array = load("res://Networking/protocol.gd").ARENA_KEYS
+	var wanted: Array = model.DEFAULTS.keys().filter(func(key: String) -> bool: return key not in arena_keys) + ["preset"]
 	check(rows.size() == wanted.size() and rows.has_all(wanted), "every host rule and the preset have a row (%d)" % rows.size())
 	check(rows.values().all(func(c: Control) -> bool: return bool(c.get("disabled"))), "guests cannot edit any rule")
 	check(rows.time.call("value") == 240, "legacy custom duration is visible")

@@ -2,6 +2,8 @@ extends RefCounted
 ## Per-view state only. The sprite bank, atlas, gear and animation dictionaries
 ## are shared by mirrors and by two players who may use the same base fighter.
 const Look = preload("res://Scripts/story/custom_look.gd")
+const Rig = preload("res://Scripts/match/custom_rig.gd")
+var studio: Rig
 const HAIR := ["natural", "swept", "spiked", "waves", "topknot", "cropped", "braid"]
 const TRIM := ["natural", "cheek_tape", "war_paint", "stud", "headband", "glasses", "earrings"]
 static var _sockets := {}
@@ -17,6 +19,8 @@ var _tail := {}
 
 
 func clear(view: Node2D) -> void:
+	studio = null
+	view._body.material = view._mat
 	rig_scale = Vector2.ONE
 	_look = {}
 	_poses = {}
@@ -31,6 +35,13 @@ func apply(view: Node2D, data: Dictionary) -> void:
 	var cm: Variant = data.get("height_cm", original)
 	view.height = float(cm) if Look.valid_size(cm) else original
 	_look = data.get("look", {}).duplicate() if Look.valid(data.get("look", {})) else {}
+	if Look.is_original(_look):
+		_look = Look.normalized(_look)
+		if studio == null:
+			studio = Rig.new()
+	else:
+		studio = null
+	view._body.material = view._studio_mat if studio != null else view._mat
 	rig_scale = Vector2(Look.width_pct(_look) * 0.01, 1.0) * (view.height / original)
 	# The dynamic tails and painted knot must be the same dye. Capture the
 	# signature once so resetting a draft restores even a striped instructor belt.
@@ -40,13 +51,13 @@ func apply(view: Node2D, data: Dictionary) -> void:
 		_tail.edge = _tail.get("tail_edge", "#ffffff" if view.char_id == "noel" else "#3a3c46")
 		_tail.donbow_nim = view.char_id in ["gavin", "isaiah"]
 	var belt := _tail.duplicate()
-	var dye := _color("belt")
+	var dye := Look.color(_look,"belt")
 	if dye.a > 0.0:
 		belt.color = dye.to_html(false)
 		belt.edge = dye.lightened(0.22).to_html(false)
 		belt.donbow_nim = false
 	view.belt.configure(belt, float(hash(view.char_id) % 100) * 0.07 + view.slot)
-	equip(view, data.get("gear", view.gear))
+	equip(view, view.gear if studio != null and not view.gear.is_empty() else data.get("gear", view.gear))
 
 
 func _color(key: String) -> Color:
@@ -60,6 +71,11 @@ func _index(key: String) -> int:
 
 func equip(view: Node2D, gear: Dictionary) -> void:
 	var mat: ShaderMaterial = view._mat
+	if studio != null:
+		studio.configure(_look,gear)
+		_enabled = false
+		mat.set_shader_parameter(&"custom_enabled", false)
+		return
 	var hair := maxi(0, HAIR.find(gear.get("hair", _look.get("hair", "natural"))))
 	var accessory := maxi(0, TRIM.find(gear.get("accessory", _look.get("accessory", "natural"))))
 	_enabled = hair != 0 or accessory != 0 or not _look.is_empty()
@@ -109,6 +125,8 @@ func frame(mat: ShaderMaterial, cur: Dictionary) -> void:
 
 
 func eye_position(view: Node2D) -> Vector2:
+	if studio != null:
+		return studio.space * studio.eye
 	if _enabled and _eye.is_finite():
 		return view._xf * _eye
 	return Vector2(6, -view.height * 0.81)

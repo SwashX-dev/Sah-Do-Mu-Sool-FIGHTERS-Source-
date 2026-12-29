@@ -1,0 +1,331 @@
+{
+  "schema": 1,
+  "id": "celestial",
+  "name": "The Celestial Garden",
+  "order": 37,
+  "description": "Leap from the outer stones to the high lotus perch above the waterfalls.",
+  "thumbnail": "thumbnail.webp",
+  "solids": [
+    [
+      -570,
+      0,
+      1140,
+      117
+    ]
+  ],
+  "platforms": [
+    [
+      -742,
+      -142,
+      300
+    ],
+    [
+      442,
+      -142,
+      300
+    ],
+    [
+      -154,
+      -145,
+      308
+    ],
+    [
+      -489,
+      -286,
+      367
+    ],
+    [
+      122,
+      -286,
+      367
+    ],
+    [
+      -170,
+      -434,
+      340
+    ]
+  ],
+  "ledges": [
+    [
+      -570,
+      0,
+      -1
+    ],
+    [
+      570,
+      0,
+      1
+    ]
+  ],
+  "blast": [
+    -1500,
+    -1290,
+    1500,
+    660
+  ],
+  "camera": [
+    -1280,
+    -1080,
+    1280,
+    450
+  ],
+  "spawns": [
+    [
+      -112,
+      0
+    ],
+    [
+      112,
+      0
+    ],
+    [
+      -300,
+      0
+    ],
+    [
+      300,
+      0
+    ],
+    [
+      -492,
+      0
+    ],
+    [
+      492,
+      0
+    ]
+  ],
+  "respawn": [
+    0,
+    -620
+  ],
+  "music": "temple",
+  "layers": [
+    {
+      "file": "sky.webp",
+      "parallax": 0.052,
+      "z": -100,
+      "water": [
+        {
+          "rect": [
+            222,
+            475,
+            39,
+            340
+          ],
+          "speed": 0.65,
+          "drift": -7,
+          "fall": true,
+          "color": "#fffbe976"
+        },
+        {
+          "rect": [
+            440,
+            461,
+            20,
+            139
+          ],
+          "speed": 0.57,
+          "drift": 0,
+          "fall": true,
+          "color": "#fffbe976"
+        },
+        {
+          "rect": [
+            460,
+            651,
+            24,
+            88
+          ],
+          "speed": 0.5,
+          "drift": 0,
+          "fall": true,
+          "color": "#fffbe976"
+        },
+        {
+          "rect": [
+            1427,
+            546,
+            18,
+            132
+          ],
+          "speed": 0.61,
+          "drift": 0,
+          "fall": true,
+          "color": "#fffbe976"
+        },
+        {
+          "rect": [
+            1756,
+            515,
+            34,
+            314
+          ],
+          "speed": 0.69,
+          "drift": -5,
+          "fall": true,
+          "color": "#fffbe976"
+        },
+        {
+          "rect": [
+            1547,
+            520,
+            17,
+            272
+          ],
+          "speed": 0.58,
+          "drift": 0,
+          "fall": true,
+          "color": "#fffbe976"
+        }
+      ]
+    },
+    {
+      "file": "mid.webp",
+      "parallax": 0.174,
+      "z": -80,
+      "sway": [
+        15,
+        24
+      ]
+    },
+    {
+      "file": "near.webp",
+      "parallax": 0.306,
+      "z": -60,
+      "sway": [
+        4,
+        9
+      ]
+    }
+  ],
+  "shafts": [
+    {
+      "pos": [
+        -720,
+        -560
+      ],
+      "angle": -28,
+      "size": [
+        370,
+        1300
+      ],
+      "color": "#ffe8ae42",
+      "parallax": 0.24,
+      "speed": 0.32
+    },
+    {
+      "pos": [
+        -955,
+        -490
+      ],
+      "angle": -26,
+      "size": [
+        190,
+        1190
+      ],
+      "color": "#ffdf9c3e",
+      "parallax": 0.37,
+      "speed": 0.39
+    }
+  ],
+  "clouds": {
+    "count": 6,
+    "y": [
+      -55,
+      420
+    ],
+    "speed": 14,
+    "color": "#fff5ed7b",
+    "parallax": 0.16,
+    "scale": [
+      0.51,
+      1.23
+    ],
+    "z": -82
+  },
+  "ambient": [
+    {
+      "kind": "petals",
+      "rate": 26,
+      "color": "#ff97bfe1",
+      "parallax": 0.95,
+      "z": 35,
+      "area": [
+        -1250,
+        -790,
+        2500,
+        1240
+      ]
+    },
+    {
+      "kind": "petals",
+      "rate": 20,
+      "color": "#ffa1cfac",
+      "parallax": 0.4,
+      "z": -48,
+      "area": [
+        -1250,
+        -790,
+        2500,
+        1240
+      ]
+    },
+    {
+      "kind": "fireflies",
+      "rate": 20,
+      "color": "#ffebbdb0",
+      "parallax": 0.56,
+      "z": -33,
+      "area": [
+        -1250,
+        -790,
+        2500,
+        1240
+      ]
+    }
+  ],
+  "light": {
+    "tint": "#fff1f0",
+    "rim": "#ffdb93",
+    "rim_strength": 0.21,
+    "outline": 0.51,
+    "key": [
+      -0.67,
+      -0.74
+    ],
+    "shadow": 0.68,
+    "dust": "#f7d0e2",
+    "reflection": 0.05,
+    "points": [
+      {
+        "pos": [
+          -445,
+          -392
+        ],
+        "color": "#ffeaa0",
+        "radius": 540,
+        "energy": 0.16,
+        "flicker": 0.05
+      },
+      {
+        "pos": [
+          490,
+          -120
+        ],
+        "color": "#bcb2ff",
+        "radius": 385,
+        "energy": 0.14,
+        "flicker": 0.04
+      }
+    ]
+  },
+  "stage_art": [
+    {
+      "file": "stage.webp"
+    },
+    {
+      "file": "platform.webp"
+    }
+  ]
+}

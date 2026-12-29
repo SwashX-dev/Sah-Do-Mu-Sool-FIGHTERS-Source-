@@ -29,6 +29,8 @@ var _check_to := PackedInt32Array()
 var _serve_at := PackedInt64Array()
 var _serve_count := PackedInt32Array()
 var _recovery_floor := 0
+var _match_seed := 1
+var _levels := {} # CPU slot -> difficulty
 
 
 func start(sim: RefCounted, cfg: Dictionary) -> void:
@@ -36,10 +38,12 @@ func start(sim: RefCounted, cfg: Dictionary) -> void:
 	_cpus.clear()
 	_peers.clear()
 	_brains.clear()
+	_levels.clear()
 	_seen_acks.clear()
 	_peer_checks.clear()
 	_recovery_floor = 0
 	super.start(sim, cfg)
+	_match_seed = int(cfg.get("seed", 1))
 	var roster: Array = cfg.get("players", [])
 	if roster.size() != players or local_slot < 0 or local_slot >= players or is_host != (local_slot == 0):
 		failed = true
@@ -63,10 +67,9 @@ func start(sim: RefCounted, cfg: Dictionary) -> void:
 		_peer_checks.append({})
 		if str(roster[p].get("kind", "human")) == "cpu":
 			_cpus.append(p)
+			_levels[p] = str(roster[p].get("difficulty", cfg.get("difficulty", "normal")))
 			if is_host and not cpu_input.is_valid():
-				var brain := Brain.new()
-				brain.setup(p, str(roster[p].get("difficulty", cfg.get("difficulty", "normal"))), int(cfg.get("seed", 1)) + p * 7919)
-				_brains[p] = brain
+				_add_brain(p, _levels[p])
 		else:
 			_humans.append(p)
 	if not _humans.has(0) or not _humans.has(local_slot):
@@ -78,6 +81,40 @@ func start(sim: RefCounted, cfg: Dictionary) -> void:
 			_peers.append(p)
 			_slot_states[p] = Peer.WAITING
 	_refresh_peer_state()
+
+
+func _add_brain(slot: int, difficulty: String) -> void:
+	var brain := Brain.new()
+	brain.setup(slot, difficulty, _match_seed + slot * 7919)
+	_brains[slot] = brain
+
+
+## Only for a match of two people, one of whom is gone: a CPU plays on in `slot`. A guest without a host also takes
+## over every CPU, so from here on this machine alone decides. What was on the screen until now stays what happened.
+func take_over(slot: int, difficulty: String) -> bool:
+	if not running or finished or failed or tick < 1 or _humans.size() != 2 or slot == local_slot or not _humans.has(slot):
+		return false
+	_correct()
+	var orphans := PackedInt32Array([slot])
+	if not is_host:
+		orphans.append_array(_cpus)
+	for p in orphans:
+		while _last[p] < tick - 1:
+			var t := _last[p] + 1
+			_store(p, t, _used[p][t % RING])
+		if not cpu_input.is_valid():
+			_add_brain(p, difficulty if p == slot else _levels[p])
+	_humans = PackedInt32Array([local_slot])
+	_cpus.append(slot)
+	_peers.clear()
+	is_host = true
+	desynced = false
+	_resync_req = 0
+	ping_ms = 0
+	jitter_ms = 0
+	quality = 4
+	_refresh_peer_state()
+	return true
 
 
 func receive(bytes: PackedByteArray, from_slot: int) -> void:

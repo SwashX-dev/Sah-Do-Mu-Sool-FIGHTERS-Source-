@@ -4,6 +4,7 @@ extends SceneTree
 const GlobalChat := preload("res://Scripts/social/global_chat.gd")
 const Config := preload("res://Networking/net_config.gd")
 const Proto := preload("res://Networking/protocol.gd")
+const FriendWire := preload("res://Scripts/social/friend_wire.gd")
 
 class LocalRoute extends RefCounted:
 	var out := []
@@ -27,6 +28,11 @@ var routes: Array[LocalRoute] = []
 var inbox := [[], [], []]
 var leaked := false
 var last_packet := PackedByteArray()
+var _card_key: CryptoKey
+
+
+func _profile_card(session: String) -> Dictionary:
+	return FriendWire.sign_card(_card_key, "global/" + session)
 
 
 func check(ok: bool, label: String) -> void:
@@ -60,8 +66,11 @@ func _initialize() -> void:
 	await process_frame
 	var config := Config.clean({})
 	check(config.signaling_url == "" and config.mqtt_brokers.is_empty() and Config.ice_servers(config).is_empty(), "No external endpoints")
+	_card_key = Crypto.new().generate_rsa(2048)
 	for i in 3:
 		var peer := GlobalChat.new()
+		if i == 0:
+			peer.contact = _profile_card
 		peer.received.connect(_on_message.bind(i))
 		peer.start({"name": "Player %d" % i, "char": "noel"}, config)
 		clients.append(peer)
@@ -98,6 +107,9 @@ func _exercise() -> void:
 	var a := clients[0]
 	var b := clients[1]
 	var c := clients[2]
+	var shared: Dictionary = b._links[a.me.id].player
+	check(shared.get("friend_code") == FriendWire.fingerprint(_card_key.save_to_string(true)), "Direct profile opt-in carries a verified code")
+	check(not b._links[c.me.id].player.has("friend_code"), "Private global chat profile shares no code")
 	b._links[a.me.id].link.ctl_packet.connect(func(bytes: PackedByteArray) -> void: last_packet = bytes)
 	check(a.send("Local hello!") == "", "Send to connected peer")
 	var until := Time.get_ticks_msec() + 3000
@@ -109,6 +121,7 @@ func _exercise() -> void:
 	if inbox[2].is_empty() or last_packet.is_empty():
 		return
 	var entry: Array = inbox[2][0]
+	check(not entry[0].has("friend_code"), "Direct profile never included in a relayed chat message")
 	check(entry[0].name == "Player 0" and entry[0].relayed and entry[1] == "Local hello!" and entry[2] == inbox[0][0][2], "Relay preserves signed sender and ID")
 	b._packet(last_packet, a.me.id)
 	check(inbox[1].size() == 1, "Duplicate ID dropped")

@@ -471,8 +471,9 @@ func _setup(focus: String = "") -> void:
 	var title := "03     /     PLAYERS"
 	if room:
 		title += "      %s" % str(Net.lobby.get("code",""))
-	_label(title,986,202,563,52,25,MUTED,&"strong")
+	_label(title,986,202,376 if room else 563,52,25,MUTED,&"strong")
 	if room:
+		options.friends = _button("Invite friends" if host else "Party",1378,197,200,Friends.open_overlay.bind("friends" if host else "party"))
 		options.copy = _button("Copy code",1594,197,200,_copy)
 		var cpus := 0
 		for p in roster:
@@ -498,14 +499,16 @@ func _setup(focus: String = "") -> void:
 		_block(986,yy+6,6,56,color)
 		_label("P%d  %s" % [i+1,side],1004,yy,111,69,26,color)
 		var icon := TextureRect.new()
-		icon.texture = T.portrait(p.char,"icon")
+		var custom: Dictionary = p.custom if p.get("custom") is Dictionary else {}
+		var own := preload("res://Scripts/match/custom_portrait.gd").texture(custom)
+		icon.texture = own if own != null else T.portrait(p.char,"icon")
 		icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 		icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		_place(icon,1120,yy+4,61,61)
 		if room:
 			_label(p.name,1195,yy,188,69,24,T.PAPER,&"strong")
-			_label(Content.character(p.char).get("name",p.char),1396,yy,226,69,24,MUTED)
+			_label(str(custom.get("name",Content.character(p.char).get("name",p.char))),1396,yy,226,69,24,MUTED)
 			_label(tag,1630,yy,160,69,23,T.PAPER)
 		else:
 			options["seat%d" % i] = _button(str(Content.character(p.char).get("name",p.char))+"   ›",1195,yy,265,_cycle_fighter.bind(i))

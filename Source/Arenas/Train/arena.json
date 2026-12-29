@@ -1,0 +1,227 @@
+{
+  "schema": 1,
+  "id": "train",
+  "name": "The Moving Train",
+  "order": 36,
+  "description": "Sprint along the carriage roof and vault onto a narrow vent at midcar.",
+  "thumbnail": "thumbnail.webp",
+  "solids": [
+    [
+      -812,
+      0,
+      1624,
+      237
+    ]
+  ],
+  "platforms": [
+    [
+      -132,
+      -151,
+      264
+    ]
+  ],
+  "ledges": [
+    [
+      -812,
+      0,
+      -1
+    ],
+    [
+      812,
+      0,
+      1
+    ]
+  ],
+  "blast": [
+    -1560,
+    -1147,
+    1560,
+    660
+  ],
+  "camera": [
+    -1340,
+    -937,
+    1340,
+    450
+  ],
+  "spawns": [
+    [
+      -185,
+      0
+    ],
+    [
+      185,
+      0
+    ],
+    [
+      -435,
+      0
+    ],
+    [
+      435,
+      0
+    ],
+    [
+      -695,
+      0
+    ],
+    [
+      695,
+      0
+    ]
+  ],
+  "respawn": [
+    0,
+    -510
+  ],
+  "music": "rooftop",
+  "layers": [
+    {
+      "file": "sky.webp",
+      "parallax": 0.044,
+      "z": -100,
+      "water": [
+        {
+          "rect": [
+            819,
+            723,
+            436,
+            49
+          ],
+          "speed": 0.95,
+          "color": "#f3ffff7a"
+        },
+        {
+          "rect": [
+            1245,
+            917,
+            460,
+            72
+          ],
+          "speed": 1.2,
+          "color": "#eafaff86"
+        }
+      ]
+    },
+    {
+      "file": "mid.webp",
+      "parallax": 0.17,
+      "z": -80,
+      "sway": [
+        14,
+        16
+      ]
+    },
+    {
+      "file": "near.webp",
+      "parallax": 0.36,
+      "z": -60,
+      "sway": [
+        28,
+        5.4
+      ]
+    }
+  ],
+  "clouds": {
+    "count": 5,
+    "y": [
+      -435,
+      -90
+    ],
+    "speed": 54,
+    "color": "#d4f3ff58",
+    "parallax": 0.09,
+    "scale": [
+      0.42,
+      0.72
+    ],
+    "z": -96
+  },
+  "shafts": [
+    {
+      "pos": [
+        -1040,
+        -430
+      ],
+      "angle": -40,
+      "size": [
+        350,
+        1340
+      ],
+      "color": "#ffe8ad4a",
+      "parallax": 0.21,
+      "speed": 0.51
+    }
+  ],
+  "ambient": [
+    {
+      "kind": "mist",
+      "rate": 5,
+      "color": "#d9fffc44",
+      "parallax": 0.18,
+      "z": -52,
+      "area": [
+        -1300,
+        40,
+        2600,
+        320
+      ]
+    },
+    {
+      "kind": "leaves",
+      "rate": 8,
+      "color": "#f2e8a65d",
+      "parallax": 0.86,
+      "z": 35,
+      "area": [
+        -1250,
+        -790,
+        2500,
+        1240
+      ]
+    }
+  ],
+  "light": {
+    "tint": "#f1faff",
+    "rim": "#fff1c3",
+    "rim_strength": 0.21,
+    "outline": 0.51,
+    "key": [
+      -0.82,
+      -0.57
+    ],
+    "shadow": 0.68,
+    "dust": "#c4d5e2",
+    "reflection": 0.04,
+    "points": [
+      {
+        "pos": [
+          -600,
+          -200
+        ],
+        "color": "#fff4ce",
+        "radius": 490,
+        "energy": 0.09,
+        "flicker": 0.08
+      },
+      {
+        "pos": [
+          660,
+          -165
+        ],
+        "color": "#c6e4ff",
+        "radius": 460,
+        "energy": 0.075,
+        "flicker": 0.09
+      }
+    ]
+  },
+  "stage_art": [
+    {
+      "file": "stage.webp"
+    },
+    {
+      "file": "platform.webp"
+    }
+  ]
+}

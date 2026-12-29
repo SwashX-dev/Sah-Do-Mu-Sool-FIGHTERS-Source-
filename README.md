@@ -1,19 +1,23 @@
 <h1 align="center">Sah Do Mu Sool: FIGHTERS</h1>
 
 <p align="center">
-  A free platform fighter with 15 martial artists and 22 maps, for one to six players.<br>
+  A free platform fighter with 15 martial artists and 40 maps, for one to six players.<br>
   Take on the computer, share a keyboard, or invite friends online.
 </p>
 
 <table align="center">
   <tr>
-    <td align="center" width="450">
+    <td align="center" width="300">
       <h3><a href="https://github.com/SwashX-dev/Sah-Do-Mu-Sool-FIGHTERS-Source-/releases/latest/download/SahDoMuSoolFighters-Setup.exe">↓ Download for Windows</a></h3>
       Windows 10 or 11 · 64-bit · EXE
     </td>
-    <td align="center" width="450">
+    <td align="center" width="300">
       <h3><a href="https://github.com/SwashX-dev/Sah-Do-Mu-Sool-FIGHTERS-Source-/releases/latest/download/SahDoMuSoolFighters-macOS.dmg">↓ Download for Mac</a></h3>
       macOS 11+ · Apple silicon and Intel · DMG
+    </td>
+    <td align="center" width="300">
+      <h3><a href="https://github.com/SwashX-dev/Sah-Do-Mu-Sool-FIGHTERS-Source-/releases/latest/download/SahDoMuSoolFighters-Linux.zip">↓ Download for Linux</a></h3>
+      Linux · x86-64 · ZIP
     </td>
   </tr>
 </table>
@@ -39,16 +43,35 @@
   <a href="Documentation/screenshots/summit.png"><img src="Documentation/screenshots/summit.png" width="32%" alt="Golden Summit arena"></a>
 </p>
 
-## Finding your way around
+## Beyond the Dojo · 2.2
 
-Switch tabs with **Q / E**, the **left and right arrows**, or the controller **shoulder buttons**. Each tab remembers where you left off.
+![Two students leave the mountain dojo for the regional tournament](Source/Assets/UI/beyond_dojo.png)
 
-| Play | Dojo | Collection | More |
-| --- | --- | --- | --- |
-| Story Mode, online and solo | Dojo Hall, Grandmaster Trial and mastery | My Fighters, creator and daily reward | The Velvet Lounge, text and voice chat |
-| Local multiplayer, custom matches and minigames | Tutorial, training and statistics | Crates, shop, profile and achievements | Patch notes, settings and exit |
+**Story → Continue Story** takes you to your next mission. Chapters 7–12 add 90 missions, bringing the campaign to 180. Travel to a mountain retreat, meet a rival school and compete in the regionals. Replay missions for three stars and try for the secret ending in the last evaluation.
 
-![Main menu showing Play, Dojo, Collection and More](Documentation/screenshots/menu.jpg)
+**Fighters → Create Character** lets you choose a fighter you already own or design a Custom Base. Choose a look independently of your moveset, ultimate and 44-star build. Try it against the training dummy before saving. Use Back to return to the screen you came from, or Return to Main Menu to leave the editor.
+
+**Competition → Endless Dojo** offers a choice of three temporary upgrades between waves. Every fifth wave brings a boss. Suspend a solo run between waves or bring a partner. Milestone cosmetics stay in your collection when the run ends.
+
+**Social → Friends** lets you exchange codes and invite a friend. Try **Story → Cooperative Story** or **Competition → Grandmaster Trials** together. The host chooses missions. Each player keeps a separate profile.
+
+[See Fighter Studio, Friends, co-op, arena voting and Endless Dojo in pictures](Documentation/BEYOND.md)
+
+### Finding your way around
+
+![Fighters menu with Collection and Create Character](Documentation/screenshots/menu.jpg)
+
+Use the arrows or D-pad to move, Enter or the bottom face button to choose, and Escape or the right face button to go back. **Quick Access** puts Friends, Invitations, Daily Reward, Settings and Main Menu within reach. Customize bindings under **Settings → Controls**.
+
+| Menu | What you can do |
+| --- | --- |
+| Play | Start a quick match, create or join a room, train or play minigames. |
+| Story | Choose a chapter, review your progress, visit the dojo or start co-op. |
+| Fighters | Browse the collection, make a student, change gear or check mastery. |
+| Competition | Start a Trial or Endless run, choose competitive rules or check achievements. |
+| Shop | Browse cosmetics, open crates, redeem a code or visit the Velvet Lounge. |
+| Social | Manage friends, invitations, voice and text chat, gifts and your profile. |
+| Settings | Change controls, audio, graphics and privacy or read the patch notes. |
 
 ## Rivals & Legacy · 2.1
 
@@ -89,12 +112,12 @@ The update preserves earlier progress and archives the previous save as `profile
   <a href="Documentation/screenshots/grandmaster.jpg"><img src="Documentation/screenshots/grandmaster.jpg" width="48%" alt="Master George's Grandmaster reveal staged in a test profile"></a>
 </p>
 
-Open **Play → Story Mode** to begin your first day at the dojo. Pick a sparring partner, learn the ropes and fight for a place in the championship. The six chapters include **90 missions**, from team defenses and recovery drills to an instructor gauntlet. Replay missions to improve your stars.
+Open **Story → Continue Story** to begin your first day at the dojo. Pick a sparring partner, learn the ropes and fight for a place in the championship. The first six chapters include **90 missions**, from team defenses and recovery drills to an instructor gauntlet. Replay missions to improve your stars.
 
-- **Dojo** houses the walkable hall, Grandmaster Trial, tutorial, training and fighter mastery.
-- **Collection → Create Fighter** lets you save five builds. Distribute 44 stars, then choose your appearance, moveset and ultimate independently.
-- **Collection → Daily Reward** gives you 1,000 coins once per UTC day. Missing a day costs nothing.
-- **More** includes patch notes, optional text chat, private voice and settings. Voice starts off. Open the Audio tab to choose music.
+- **Story → Dojo Hub** opens the walkable hall.
+- **Fighters → Create Character** lets you save five builds. Distribute 44 stars, then choose your appearance, moveset and ultimate independently.
+- **Quick Access → Daily Reward** gives you 1,000 coins once per UTC day. Missing a day costs nothing.
+- **Social** includes optional text chat and private voice. Voice starts off. Open the Audio tab to choose music.
 
 Hosts can restrict custom fighters and either version of George. Competitive play excludes Master George. His Grandmaster rarity has a separate 1 in 10,000 roll in eligible crates. [See crate odds and equipment](Documentation/COSMETICS.md).
 
@@ -146,9 +169,13 @@ The [changelog](CHANGELOG.md) has the full list.
 Deal or take damage to fill your meter. When it’s full, press **U** while grounded to use your ultimate.
 
 <details>
-<summary><strong>All 22 maps</strong></summary>
+<summary><strong>All 40 maps</strong></summary>
 
 Mountain Dojo · City Rooftop · Temple Courtyard · Forest Clearing · Moonlit Courtyard · Temple of the Falls · Golden Summit · Glacier Crown · Amber Reedwater · Moonpool Coast · Petalwind Grove · Emberlake Caldera · Cloudveil Karst · Aurora Wilds · Saffron Gorge · Jade Tide Harbor · Blossom Moon Palace · Winter Citadel · Cloud River Crossing · Lantern Rain Market · Starlit Observatory · Han River Daybreak
+
+**[View all 18 new arenas in gameplay](Documentation/ARENAS.md)**
+
+The Crimson Courtyard, Bamboo Sanctuary, The Frozen Monastery, The Suspended Bridge, Lotus Lake, Thunder Peak, Seoul After Dark, The Parking Garage, Midnight Subway, The School Gym, Construction Heights, Rainy Backstreet, The Grand Championship, The Forgotten Dojo, The Moving Train, The Celestial Garden, The Grandmaster’s Hall and The Original Dojo.
 
 </details>
 
@@ -157,6 +184,8 @@ Mountain Dojo · City Rooftop · Temple Courtyard · Forest Clearing · Moonlit 
 **Windows** — Open `SahDoMuSoolFighters-Setup.exe`, follow the installer and select **Play now**. You can launch the game again from the Start menu. For a portable copy, [download the Windows ZIP](https://github.com/SwashX-dev/Sah-Do-Mu-Sool-FIGHTERS-Source-/releases/latest/download/SahDoMuSoolFighters-Windows.zip), extract the entire folder and run `SahDoMuSoolFighters.exe` inside it.
 
 **Mac** — Open `SahDoMuSoolFighters-macOS.dmg`, drag the game into **Applications**, then open it from there. The same download runs on Apple silicon and Intel Macs.
+
+**Linux** — Extract the whole ZIP to a writable folder. Open that folder and run `./SahDoMuSoolFighters.x86_64`. If the archive utility dropped the executable permission, run `chmod +x SahDoMuSoolFighters.x86_64` first. Keep the PCK and shared library beside the executable.
 
 <details>
 <summary><strong>First launch blocked by Windows or macOS?</strong></summary>
@@ -191,7 +220,7 @@ Finish a match against the computer or online of at least 20 seconds to earn coi
 
 - **On one computer** — Choose **Local Multiplayer**. On a shared keyboard, press **Space** to join on the left and **Enter** to join on the right. You can also use controllers.
 - **Custom Match** — Set up two to six fighters, teams, computer opponents and your own rules.
-- **Online** — Everyone needs the same game version. In **Play Online**, choose **Create Room** and share the six-character code privately. Up to five friends choose **Join Room** and enter it. Select **Ready** to keep your equipped fighter or **Change character** to pick another. The match starts when everyone is ready.
+- **Online** — Everyone needs the same game version. In **Play**, choose **Create Room** and share the six-character code privately. Up to five friends choose **Join Room** and enter it. Select **Ready** to keep your equipped fighter or **Change character** to pick another. When everyone is ready, the room votes on the next arena if voting is enabled. Otherwise the match starts with the host’s arena settings.
 
 Online matches use direct peer-to-peer connections, so other players in the room can see your IP address. If a network blocks direct connections, try another network.
 
@@ -238,7 +267,7 @@ Hold a direction while attacking to change the move. You can change every button
 
 ## Development
 
-Open [Source/project.godot](Source/project.godot) in [Godot 4.7.2](https://godotengine.org/download/archive/4.7.2-stable/) and press **F5**. The project uses GDScript and includes the WebRTC libraries for Windows and macOS.
+Open [Source/project.godot](Source/project.godot) in [Godot 4.7.2](https://godotengine.org/download/archive/4.7.2-stable/) and press **F5**. The project uses GDScript and includes the WebRTC libraries for Windows, macOS and Linux x86-64.
 
 | Task | Where to start |
 | :--- | :--- |

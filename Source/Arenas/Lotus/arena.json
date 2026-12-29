@@ -1,0 +1,335 @@
+{
+  "schema": 1,
+  "id": "lotus",
+  "name": "Lotus Lake",
+  "order": 26,
+  "description": "Cross two open water gaps on lantern boats or take the high route over the lotus blossoms.",
+  "thumbnail": "thumbnail.webp",
+  "music": "forest",
+  "solids": [
+    [
+      -856,
+      0,
+      450,
+      56
+    ],
+    [
+      -247,
+      0,
+      494,
+      62
+    ],
+    [
+      406,
+      0,
+      450,
+      56
+    ]
+  ],
+  "platforms": [
+    [
+      -480,
+      -146,
+      283
+    ],
+    [
+      197,
+      -146,
+      283
+    ],
+    [
+      -138,
+      -300,
+      276
+    ]
+  ],
+  "ledges": [
+    [
+      -856,
+      0,
+      -1
+    ],
+    [
+      -406,
+      0,
+      1
+    ],
+    [
+      -247,
+      0,
+      -1
+    ],
+    [
+      247,
+      0,
+      1
+    ],
+    [
+      406,
+      0,
+      -1
+    ],
+    [
+      856,
+      0,
+      1
+    ]
+  ],
+  "blast": [
+    -1555,
+    -1220,
+    1555,
+    675
+  ],
+  "camera": [
+    -1330,
+    -980,
+    1330,
+    450
+  ],
+  "spawns": [
+    [
+      -513,
+      0
+    ],
+    [
+      513,
+      0
+    ],
+    [
+      -738,
+      0
+    ],
+    [
+      738,
+      0
+    ],
+    [
+      -114,
+      0
+    ],
+    [
+      114,
+      0
+    ]
+  ],
+  "respawn": [
+    0,
+    -547
+  ],
+  "layers": [
+    {
+      "file": "sky.webp",
+      "parallax": 0.04,
+      "z": -100,
+      "glows": [
+        [
+          190,
+          490,
+          85
+        ],
+        [
+          1569,
+          497,
+          91
+        ],
+        [
+          285,
+          439,
+          95
+        ],
+        [
+          918,
+          468,
+          70
+        ],
+        [
+          1345,
+          398,
+          69
+        ],
+        [
+          1425,
+          391,
+          82
+        ],
+        [
+          1505,
+          390,
+          77
+        ]
+      ],
+      "water": [
+        {
+          "rect": [
+            224,
+            504,
+            1051,
+            149
+          ],
+          "speed": 0.48,
+          "color": "#ffb26753"
+        },
+        {
+          "rect": [
+            341,
+            529,
+            221,
+            303
+          ],
+          "speed": 0.37,
+          "color": "#fff3a77c"
+        },
+        {
+          "rect": [
+            590,
+            687,
+            636,
+            234
+          ],
+          "speed": 0.4,
+          "color": "#fcafdb59"
+        },
+        {
+          "rect": [
+            1255,
+            546,
+            332,
+            154
+          ],
+          "speed": 0.54,
+          "color": "#ffc15a76"
+        }
+      ]
+    },
+    {
+      "file": "mid.webp",
+      "parallax": 0.19,
+      "z": -80,
+      "glows": [
+        [
+          1544,
+          480,
+          119
+        ]
+      ]
+    },
+    {
+      "file": "near.webp",
+      "parallax": 0.32,
+      "z": -60,
+      "sway": [
+        4.6,
+        8.7
+      ],
+      "glows": [
+        [
+          131,
+          200,
+          105
+        ],
+        [
+          280,
+          363,
+          105
+        ],
+        [
+          143,
+          523,
+          102
+        ]
+      ]
+    }
+  ],
+  "stage_art": [
+    {
+      "file": "stage.webp"
+    },
+    {
+      "file": "platform.webp"
+    }
+  ],
+  "ambient": [
+    {
+      "kind": "fireflies",
+      "rate": 39,
+      "color": "#fff27beb",
+      "parallax": 0.64,
+      "z": -43,
+      "area": [
+        -1230,
+        -390,
+        2460,
+        810
+      ]
+    },
+    {
+      "kind": "fireflies",
+      "rate": 26,
+      "color": "#ffe790dc",
+      "parallax": 1,
+      "z": 33,
+      "area": [
+        -1350,
+        -620,
+        2700,
+        1030
+      ]
+    },
+    {
+      "kind": "petals",
+      "rate": 12,
+      "color": "#ffc0cecc",
+      "parallax": 0.44,
+      "z": -51
+    },
+    {
+      "kind": "mist",
+      "rate": 5,
+      "color": "#ffbab43a",
+      "parallax": 0.15,
+      "z": -87,
+      "area": [
+        -1120,
+        65,
+        2240,
+        112
+      ]
+    }
+  ],
+  "light": {
+    "tint": "#ffedf1",
+    "rim": "#ffc88f",
+    "rim_strength": 0.25,
+    "outline": 0.6,
+    "key": [
+      -0.83,
+      -0.56
+    ],
+    "shadow": 0.64,
+    "dust": "#ecc4ba",
+    "reflection": 0.14,
+    "points": [
+      {
+        "pos": [
+          -460,
+          -145
+        ],
+        "color": "#ffb353",
+        "radius": 470,
+        "energy": 0.19,
+        "flicker": 0.14
+      },
+      {
+        "pos": [
+          580,
+          -72
+        ],
+        "color": "#ffa053",
+        "radius": 370,
+        "energy": 0.17,
+        "flicker": 0.18
+      }
+    ]
+  }
+}

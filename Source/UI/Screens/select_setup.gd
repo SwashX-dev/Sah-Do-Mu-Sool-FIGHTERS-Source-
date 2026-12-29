@@ -4,6 +4,7 @@ extends Control
 const T = preload("res://UI/theme/ui_theme.gd")
 const Kit = preload("res://UI/Screens/select_kit.gd")
 const Bank = preload("res://Scripts/match/sprite_bank.gd")
+const Catalog = preload("res://Scripts/match/arena_catalog.gd")
 const Model = preload("res://Scripts/meta/match_rules.gd")
 
 signal changed()
@@ -25,6 +26,8 @@ var _rows: Array[String] = []
 var _hover := -1
 var _page := 0
 var _arena_images: Dictionary = {}
+## Shown instead of the arena while the room votes or draws one.
+var arena_note := ""
 
 
 func setup(m: String, args: Dictionary) -> void:
@@ -78,7 +81,7 @@ func apply(s: Dictionary) -> void:
 
 
 func summary() -> String:
-	var parts := PackedStringArray([_text("arena")])
+	var parts := PackedStringArray([arena_note if arena_note != "" else _text("arena")])
 	if mode == "solo":
 		parts.append(_text("difficulty"))
 	if mode != "training":
@@ -330,7 +333,9 @@ func _draw_arena(i: int) -> void:
 	if id == "random":
 		Kit.text_c(self, T.font(&"poster"), r.get_center() - Vector2(0, 24), "?", 100, T.PAPER)
 	var dir := str(Kit.content().call("arena_dir", id))
-	var thumbnail := _arena_art(dir.path_join(str(a["thumbnail"]))) if a.has("thumbnail") else null
+	if id != "random" and not _arena_images.has(id):
+		_arena_images[id] = Catalog.thumbnail(Kit.content(), id)
+	var thumbnail: Texture2D = _arena_images.get(id)
 	var picture := Rect2(r.position, Vector2(r.size.x, r.size.y - 152.0))
 	if thumbnail != null:
 		_draw_art(thumbnail, picture, on)

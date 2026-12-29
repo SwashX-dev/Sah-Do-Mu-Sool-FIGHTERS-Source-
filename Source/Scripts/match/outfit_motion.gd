@@ -99,6 +99,18 @@ static func select(bank: Dictionary, gear: Dictionary, animation: String, index:
 ## The match holds the final pose. FighterView loops the whole act in previews.
 static func _reward(clips: Dictionary, id: String, t: float) -> Dictionary:
 	match id:
+		"rivalry_resolved":
+			if t < 0.62:
+				return _clip(clips, "block", 1.0 - smoothstep(0.25, 0.62, t))
+			if t < 1.08:
+				return _clip(clips, "idle", smoothstep(0.62, 1.08, t))
+			return _clip(clips, "victory", 0.33, 0.064)
+		"passing_torch":
+			if t < 0.6:
+				return _clip(clips, "crouch", 1.0 - smoothstep(0.23, 0.6, t))
+			if t < 1.2:
+				return _clip(clips, "block", smoothstep(0.6, 1.2, t))
+			return _clip(clips, "victory", 0.33 * (1.0 - smoothstep(1.35, 1.86, t)))
 		"grandmaster_slayer":
 			if t < 0.31:
 				return _clip(clips, "block", 1.0 - t / 0.31)

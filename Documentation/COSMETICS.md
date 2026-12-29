@@ -23,7 +23,7 @@ Shop purchases use golden coins. Exclusive cosmetics come from achievements, eve
 
 A match has to last at least 20 seconds to pay. The first paid win of the day adds 200 coins. Finishing all 16 tutorial chapters pays 100 coins once. Custom matches on one computer, local multiplayer and Training pay nothing.
 
-The daily bonus is 1000 coins, once per UTC day. The 90 story missions pay 36905 coins in total, each one the first time you clear it.
+The daily bonus is 1000 coins, once per UTC day. The 180 story missions pay 104785 coins in total, each one the first time you clear it.
 
 The Velvet Lounge starts with practice chips that never touch your coins. If you switch to golden coins, you can win or lose them there.
 
@@ -316,8 +316,8 @@ These items have no stat bonuses and cannot be bought with coins.
 | Engraved Collection | Weapon Skin | Pick up and win with each weapon type. |
 | The Original Rival | Player Banner | Clear every mission in Chapters 4–6. |
 | Rivalry | Outfit | Clear every mission in Chapters 4–6. |
-| High Honor | Outfit | Clear all chapters on Advanced or higher. |
-| The Completionist | Outfit | Earn three stars on every mission. |
+| High Honor | Outfit | Clear Chapters 1 through 6 on Advanced or higher. |
+| The Completionist | Outfit | Earn three stars in Chapters 1 through 6. |
 | Centurion | Outfit | Win 100 online matches. |
 | Veteran | Outfit | Win 500 online matches. |
 | Legend of the Dojo | Outfit | Earn Legend of the Dojo. |
@@ -334,6 +334,30 @@ These items have no stat bonuses and cannot be bought with coins.
 | Developer’s Choice | Profile Frame | Redeem a developer code. |
 | Founder-Approved | Uniform Badge | Redeem a developer code. |
 | Obsidian | Victory Pose | Redeem a developer code. |
+| Selection Team | Outfit | Clear Chapter 7. |
+| Representing the Dojo | Player Title | Clear Chapter 7. |
+| Mountain Retreat | Outfit | Clear Chapter 8. |
+| Bamboo Forest | Weapon Skin | Clear Chapter 8. |
+| Rival School Exhibition | Outfit | Clear Chapter 9. |
+| Mutual Respect | Player Title | Clear Chapter 9. |
+| Regional Champion | Outfit | Clear Chapter 10. |
+| Championship | Player Banner | Clear Chapter 10. |
+| Three Rivals | Outfit | Clear Chapter 11. |
+| Rivalry Resolved | Victory Pose | Clear Chapter 11. |
+| Legacy Ceremonial | Outfit | Clear Chapter 12. |
+| Beyond the Dojo | Player Title | Clear Chapter 12. |
+| Golden Legacy | Profile Frame | Clear Chapter 12. |
+| Passing the Torch | Victory Pose | Clear Chapter 12. |
+| Campaign Prestige | Outfit | Earn three stars in all 180 campaign missions. |
+| Endurance | Player Title | Clear wave 10 in Endless Dojo. |
+| Bronze Survivor | Outfit | Clear wave 25 in Endless Dojo. |
+| Silver Survivor | Outfit | Clear wave 50 in Endless Dojo. |
+| Golden Survivor | Outfit | Clear wave 75 in Endless Dojo. |
+| Endless Master | Outfit | Clear wave 100 in Endless Dojo. |
+| Crimson Survivor | Weapon Skin | Clear wave 150 in Endless Dojo. |
+| Infinite Dojo | Profile Frame | Clear wave 200 in Endless Dojo. |
+| Unbroken | Player Title | Clear wave 250 in Endless Dojo. |
+| Eternal Tide | Outfit | Clear wave 300 in Endless Dojo. |
 
 ## Mastery
 

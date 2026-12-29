@@ -5,7 +5,8 @@
   package.py title                                       print the release title used by GitHub and update.json
   package.py import --godot G                             import all assets and check that none is missing
   package.py export --godot G --platform windows --out D  export to D (the game folder, or D/<name>.app)
-  package.py zip-windows --game D --out F.zip             portable package
+  package.py zip-windows --game D --out F.zip             portable Windows package
+  package.py zip-linux --game D --out F.zip               portable Linux x86_64 package with Unix permissions
   package.py check-size F.zip F.dmg                       stop at 2 GiB, the limit of GitHub and of the updater
   package.py check-macos --app A.app                      identity, version, microphone text and rights of a signed app
   package.py smoke --exe E [--arch arm64]                 start a build with --smoke-test and check the result
@@ -19,6 +20,7 @@ import os
 import plistlib
 import re
 import shutil
+import stat
 import subprocess
 import sys
 import tempfile
@@ -36,8 +38,11 @@ MICROPHONE = "com.apple.security.device.audio-input"
 # each file in one piece, which Godot refuses from 2 GiB on. So this limits every download and every file inside the zip.
 MAX_PACKAGE_BYTES = 2147483648
 WARN_BYTES = 2000000000
-ASSETS = {"windows": f"{NAME}-Windows.zip", "macos": f"{NAME}-macOS.zip"}
-PUBLISHED = [f"{NAME}-Setup.exe", f"{NAME}-Windows.zip", f"{NAME}-macOS.dmg", f"{NAME}-macOS.zip"]
+PRESETS = {"windows": "Windows", "macos": "macOS", "linux": "Linux"}
+ASSETS = {key: f"{NAME}-{platform}.zip" for key, platform in PRESETS.items()}
+PUBLISHED = [f"{NAME}-Setup.exe", ASSETS["windows"], f"{NAME}-macOS.dmg", ASSETS["macos"], ASSETS["linux"]]
+LINUX_EXE = f"{NAME}.x86_64"
+LINUX_RTC = "libwebrtc_native.linux.template_release.x86_64.so"
 README = """Sah Do Mu Sool: FIGHTERS
 
 Double-click SahDoMuSoolFighters.exe to play. Keep all files in this folder together.
@@ -45,6 +50,18 @@ If Windows shows "Windows protected your PC", choose More info, then Run anyway.
 The game updates itself when a new version is released.
 
 Licences of the game, Godot Engine, the WebRTC libraries and the fonts are in the Licenses folder.
+https://github.com/SwashX-dev/Sah-Do-Mu-Sool-FIGHTERS-Source-
+"""
+LINUX_README = """Sah Do Mu Sool: FIGHTERS for Linux x86_64
+
+Extract the entire ZIP to a folder you own and can write to. From that folder run
+./SahDoMuSoolFighters.x86_64
+
+If your archive manager dropped the executable permission, run
+chmod +x SahDoMuSoolFighters.x86_64
+
+Keep the data file and WebRTC library beside the game. The game checks for updates on launch.
+Licences for the game, Godot, WebRTC and the fonts are in the Licenses folder.
 https://github.com/SwashX-dev/Sah-Do-Mu-Sool-FIGHTERS-Source-
 """
 
@@ -165,10 +182,11 @@ def cmd_export(args) -> None:
     out = Path(args.out).resolve()
     out.mkdir(parents=True, exist_ok=True)
     mac = args.platform == "macos"
+    linux = args.platform == "linux"
     if any(out.iterdir()):
         sys.exit(f"{out} is not empty")
-    target = out / (f"{NAME}.zip" if mac else f"{NAME}.exe")
-    command = [args.godot, "--headless", "--path", str(SOURCE), "--export-release", "macOS" if mac else "Windows", str(target)]
+    target = out / (f"{NAME}.zip" if mac else LINUX_EXE if linux else f"{NAME}.exe")
+    command = [args.godot, "--headless", "--path", str(SOURCE), "--export-release", PRESETS[args.platform], str(target)]
     p = subprocess.run(command, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding="utf-8", errors="replace")
     lines = [l for l in p.stdout.splitlines() if re.search(r"^(SCRIPT |USER )?(ERROR|WARNING)|^\s+at:", l)]
     print("\n".join(lines[-60:]))
@@ -181,14 +199,19 @@ def cmd_export(args) -> None:
     if mac:
         unpack_mac(target, out)
     else:
-        for needed in (f"{NAME}.pck", "libwebrtc_native.windows.template_release.x86_64.dll"):
-            if not (out / needed).exists():
+        rtc = LINUX_RTC if linux else "libwebrtc_native.windows.template_release.x86_64.dll"
+        for needed in (f"{NAME}.pck", rtc):
+            if not (out / needed).is_file() or not (out / needed).stat().st_size:
                 sys.exit(f"the export has no {needed}")
         check_size(f"{NAME}.pck", (out / f"{NAME}.pck").stat().st_size)
         shutil.copytree(SOURCE / "Licenses", out / "Licenses")
         for text in (SOURCE / "Assets" / "Fonts").glob("OFL-*.txt"):
             shutil.copy(text, out / "Licenses")
-        (out / "README.txt").write_text(README, encoding="utf-8", newline="\r\n")
+        if linux:
+            target.chmod(0o755)
+            (out / "README.txt").write_text(LINUX_README, encoding="utf-8", newline="\n")
+        else:
+            (out / "README.txt").write_text(README, encoding="utf-8", newline="\r\n")
     print("exported", args.platform, "to", out)
 
 
@@ -218,15 +241,37 @@ def unpack_mac(archive: Path, out: Path) -> None:
     archive.unlink()
 
 
-def cmd_zip_windows(args) -> None:
+def check_linux(game: Path) -> None:
+    for name in (LINUX_EXE, LINUX_RTC, f"{NAME}.pck", "README.txt", "Licenses/game.txt", "Licenses/webrtc_webrtc-native.txt"):
+        path = game / name
+        if not path.is_file() or not path.stat().st_size:
+            fail(f"the Linux package has no {name}")
+        if name in (LINUX_EXE, LINUX_RTC):
+            with path.open("rb") as f:
+                header = f.read(20)
+            if header[:6] != b"\x7fELF\x02\x01" or header[18:20] != b"\x3e\x00":
+                fail(f"{name} is not a 64-bit x86 Linux ELF file")
+
+
+def cmd_zip(args) -> None:
     game, out = Path(args.game), Path(args.out)
+    linux = args.command == "zip-linux"
+    if linux:
+        check_linux(game)
     out.parent.mkdir(parents=True, exist_ok=True)
     with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED, compresslevel=6) as z:
         for f in sorted(game.rglob("*")):
+            if f.is_symlink():
+                fail(f"unexpected symbolic link in portable package: {f}")
             if f.is_file():
                 check_size(f.name, f.stat().st_size)
                 # The game data is compressed already. A higher level only costs minutes.
                 z.write(f, f"{NAME}/{f.relative_to(game).as_posix()}", compresslevel=1 if f.suffix == ".pck" else 6)
+                if linux:
+                    # The central directory is written at close. Set Unix mode even for cross-exports from Windows.
+                    entry = z.infolist()[-1]
+                    entry.create_system = 3
+                    entry.external_attr = (stat.S_IFREG | (0o755 if f == game / LINUX_EXE else 0o644)) << 16
     print(out, out.stat().st_size, "bytes")
     check_size(out.name, out.stat().st_size)
 
@@ -265,18 +310,23 @@ def cmd_smoke(args) -> None:
     try:
         log = Path(folder) / "smoke.log"
         command = [exe] + ([] if args.window else ["--headless"]) + ["--log-file", str(log), "--", "--smoke-test"]
+        env = dict(os.environ, HOME=folder, USERPROFILE=folder, APPDATA=folder, LOCALAPPDATA=folder,
+                   XDG_DATA_HOME=folder, XDG_CONFIG_HOME=folder, XDG_CACHE_HOME=folder)
         try:
-            code = subprocess.run(command, timeout=300, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode
+            code = subprocess.run(command, env=env, timeout=480, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode
         except subprocess.TimeoutExpired:
             code = "time limit"
         text = log.read_text(encoding="utf-8", errors="replace") if log.exists() else "(no log)"
     finally:
         shutil.rmtree(folder, ignore_errors=True)
     print(text)
-    if code != 0 or "SMOKE PASS" not in text or "SCRIPT ERROR" in text:
+    if code != 0 or "SMOKE PASS" not in text.splitlines() or "SCRIPT ERROR" in text or "SMOKE FAIL" in text:
         fail(f"smoke test failed, exit code {code}", text)
-    if args.arch and not re.search(rf"^SMOKE start: version \S+, \S+ {re.escape(args.arch)}, ", text, re.M):
-        fail(f"the game did not run as {args.arch}", text)
+    if args.arch:
+        platform = {"win32": "Windows", "darwin": "macOS", "linux": "Linux"}[sys.platform]
+        expected = f"SMOKE start: version {project_version()}, {platform} {args.arch}, release"
+        if expected not in text.splitlines():
+            fail(f"the game did not report {expected}", text)
 
 
 def sha256(path: Path) -> str:
@@ -336,9 +386,14 @@ def cmd_manifest(args) -> None:
 
 def upload_problems(folder: Path, assets: list) -> list:
     """Compares GitHub's list of uploaded files with the local ones, so a draft with a broken upload stays a draft."""
-    expected = {n: d for d, n in (line.split("  ") for line in (folder / "SHA256SUMS.txt").read_text(encoding="utf-8").splitlines())}
+    lines = (folder / "SHA256SUMS.txt").read_text(encoding="utf-8").splitlines()
+    expected = {n: d for d, n in (line.split("  ") for line in lines)}
+    if len(expected) != len(lines) or set(expected) != {*PUBLISHED, "update.json"}:
+        return ["SHA256SUMS.txt must cover all five packages and update.json exactly once"]
     expected["SHA256SUMS.txt"] = sha256(folder / "SHA256SUMS.txt")
     found = {a["name"]: a for a in assets}
+    if len(found) != len(assets):
+        return ["duplicate release asset names"]
     problems = [f"{n} was not uploaded" for n in sorted(set(expected) - set(found))]
     problems += [f"{n} does not belong in the release" for n in sorted(set(found) - set(expected))]
     for name in sorted(set(expected) & set(found)):
@@ -349,7 +404,7 @@ def upload_problems(folder: Path, assets: list) -> list:
         if digest and digest != "sha256:" + expected[name]:
             problems.append(f"{name}: GitHub has {digest}, expected sha256:{expected[name]}")
         elif not digest:
-            print(f"::warning::GitHub gave no checksum for {name}, only its size was compared", flush=True)
+            print(f"GitHub gave no digest for {name}. Checking its bytes in the draft download step.", flush=True)
     return problems
 
 
@@ -386,14 +441,15 @@ def main() -> None:
     p.set_defaults(run=cmd_verify_upload)
     p = sub.add_parser("export")
     p.add_argument("--godot", required=True)
-    p.add_argument("--platform", choices=["windows", "macos"], required=True)
+    p.add_argument("--platform", choices=list(PRESETS), required=True)
     p.add_argument("--out", required=True)
     p.add_argument("--allow-errors", action="store_true", help="for trying out an unfinished project")
     p.set_defaults(run=cmd_export)
-    p = sub.add_parser("zip-windows")
-    p.add_argument("--game", required=True)
-    p.add_argument("--out", required=True)
-    p.set_defaults(run=cmd_zip_windows)
+    for name in ("zip-windows", "zip-linux"):
+        p = sub.add_parser(name)
+        p.add_argument("--game", required=True)
+        p.add_argument("--out", required=True)
+        p.set_defaults(run=cmd_zip)
     p = sub.add_parser("smoke")
     p.add_argument("--exe", required=True)
     p.add_argument("--window", action="store_true")

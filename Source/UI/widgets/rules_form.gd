@@ -4,9 +4,15 @@ extends VBoxContainer
 const T := preload("res://UI/theme/ui_theme.gd")
 const Cycler := preload("res://UI/widgets/cycler.gd")
 const Model := preload("res://Scripts/meta/match_rules.gd")
+const Proto := preload("res://Networking/protocol.gd")
 const Btn := preload("res://UI/widgets/button.gd")
 const Modal := preload("res://UI/widgets/modal.gd")
 const Field := preload("res://UI/widgets/text_field.gd")
+const Picker := preload("res://UI/widgets/arena_picker.gd")
+const Book := preload("res://Scripts/meta/arena_book.gd")
+
+const ARENA_MODES := [["host", "Host selects"], ["vote", "Players vote"], ["random", "Random"]]
+const ARENA_POOLS := [["all", "All arenas"], ["favorites", "Host's favorites"], ["custom", "Custom map pool"], ["competitive", "Competitive maps only"]]
 
 signal rules_changed(settings: Dictionary)
 signal preset_applied(id: String)
@@ -24,6 +30,7 @@ var _preset := "custom"
 var _actions: HBoxContainer
 var _apply: Button
 var _delete: Button
+var _maps: Button
 
 
 static func arena_options() -> Array:
@@ -49,6 +56,9 @@ static func summary(settings: Dictionary, room: bool = false) -> String:
 	for o: Array in arena_options():
 		if o[0] == arena:
 			arena = o[1]
+	if room and r.arena_mode != "host":
+		var pool: String = {"all": "", "favorites": ", host's favorites", "custom": ", custom map pool", "competitive": ", competitive maps"}[r.arena_pool]
+		arena = ("Arena vote" if r.arena_mode == "vote" else "Random arena") + (" on three maps" if r.arena_mode == "vote" and r.arena_count == 3 else "") + pool
 	return "%d %s  /  %s  /  %s\nWeapons %s  /  Ultimates %s  /  Rarity %s  /  Gear bonuses %s  /  Friendly fire %s\nNo George Mode %s  /  Custom fighters %s" % [
 		r.stocks, "stock" if r.stocks == 1 else "stocks", time_text(r.time), arena,
 		"on" if r.weapons else "OFF", "on" if r.ultimates else "off", "off" if r.balanced else "on",
@@ -99,7 +109,16 @@ func load_rules(settings: Dictionary, editable: bool = true) -> void:
 			stocks.append([i, str(i)])
 		_row("stocks", "Stocks", stocks)
 		_row("time", "Time limit", [[180, "3:00"], [300, "5:00"], [420, "7:00"], [480, "8:00"], [600, "10:00"], [0, "No limit"]])
+		if online:
+			_row("arena_mode", "Arena choice", ARENA_MODES)
 		_row("arena", "Arena", arena_options())
+		if online:
+			_row("arena_pool", "Map pool", ARENA_POOLS)
+			_maps = Btn.make("", &"secondary", _choose_maps)
+			_list.add_child(_maps)
+			_row("arena_fresh", "Recently played maps", [[false, "Allowed"], [true, "Avoid"]])
+			_row("arena_count", "Maps to vote on", [[0, "The whole pool"], [3, "Three random maps"]])
+			_row("vote_time", "Voting time", Proto.VOTE_TIMES.map(func(s: int) -> Array: return [s, "%d s" % s]))
 		var levels: Array = []
 		for id: String in Model.LEVELS:
 			levels.append([id, id.capitalize()])
@@ -122,7 +141,29 @@ func _refresh() -> void:
 			if key == "time" and not c.options.any(func(o: Array) -> bool: return int(o[0]) == int(rules.time)):
 				c.options.append([rules.time, time_text(rules.time)])
 			c.select(rules[key])
-		c.disabled = not _editable or (key == "weapon_interval" and not rules.weapons)
+		c.disabled = not _editable or (key == "weapon_interval" and not rules.weapons) or (online and _arena_row_unused(key))
+	if _maps != null:
+		_maps.visible = rules.arena_mode != "host" and rules.arena_pool == "custom"
+		_maps.disabled = not _editable
+		_maps.text = "Choose maps (%s)" % ("all" if rules.arena_list.is_empty() else str(rules.arena_list.size()))
+
+
+func _arena_row_unused(key: String) -> bool:
+	match key:
+		"arena": return rules.arena_mode != "host"
+		"arena_pool", "arena_fresh": return rules.arena_mode == "host"
+		"arena_count", "vote_time": return rules.arena_mode != "vote"
+	return false
+
+
+func _choose_maps() -> void:
+	var list: Variant = await Picker.choose(rules.arena_list)
+	if not list is Array or not _editable or not is_inside_tree():
+		return
+	rules.arena_list = list
+	_preset = "custom"
+	_refresh()
+	rules_changed.emit(rules.duplicate(true))
 
 
 func _options() -> Array:
@@ -200,6 +241,10 @@ func _row(key: String, label_text: String, options: Array) -> void:
 		if not _editable:
 			return
 		rules[key] = value
+		if key == "arena_pool" and value == "favorites":
+			rules.arena_list = Book.favorites(Save)
+			if rules.arena_list.is_empty():
+				App.toast("You have no favorite arenas yet, so all of them are used. Mark some during a vote.")
 		_preset = "custom"
 		_refresh()
 		rules_changed.emit(rules.duplicate(true))) as Cycler

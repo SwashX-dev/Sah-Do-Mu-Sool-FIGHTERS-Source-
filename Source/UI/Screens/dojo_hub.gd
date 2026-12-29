@@ -38,6 +38,8 @@ var _total := 0
 var _last := ""
 var _next_title := "All missions cleared"
 var _student := ""
+var _student_bust: Texture2D
+var _board: PanelContainer
 var _drill := ""
 var _step := 0
 var _timer := 0.0
@@ -78,6 +80,8 @@ func enter(args: Dictionary = {}) -> void:
 	var equipped := Save.equipped()
 	var base := str(custom.get("base", equipped.get("char", "noel")))
 	_student = str(custom.get("name", Kit.char_name(base)))
+	if not custom.is_empty() and ResourceLoader.exists("res://Scripts/match/custom_portrait.gd"):
+		_student_bust = load("res://Scripts/match/custom_portrait.gd").texture(custom)
 	var trainer := "noel" if base != "noel" else "owen"
 	var partner := "kyle" if base != "kyle" else "logan"
 	_coach = _fighter(trainer, Vector2(STOPS[1] - 66, 761), 1.13)
@@ -138,7 +142,9 @@ func exit() -> void:
 
 
 func _controls() -> void:
-	if _drill == "weapon":
+	if _board:
+		footer([[&"nav", "Move"], [&"ui_accept", "Challenge"], [&"ui_cancel", "Return to hall", App.back]])
+	elif _drill == "weapon":
 		footer([[&"ui_accept", "Strike", _strike], [&"ui_cancel", "End practice", App.back]])
 	elif _drill == "shuttle":
 		footer([[&"nav", "Run to the marked station"], [&"ui_cancel", "Stop drill", App.back]])
@@ -155,6 +161,8 @@ func _controls() -> void:
 		var keys := [[&"nav", "Walk"], [&"ui_accept", action, _use]]
 		if not _last.is_empty():
 			keys.append([&"menu_alt", "Review last mission", _review])
+		if _cleared >= 2:
+			keys.append([&"menu_tab_next", "All challenges", _show_board])
 		keys.append([&"ui_cancel", "Back", App.back])
 		footer(keys)
 	prompts.z_index = 32
@@ -177,7 +185,7 @@ func _place() -> void:
 
 
 func _process(delta: float) -> void:
-	if _player == null or App.is_blocked():
+	if _player == null or App.is_blocked() or _board:
 		return
 	var before := _elapsed
 	_elapsed += delta
@@ -245,18 +253,21 @@ func _process(delta: float) -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if App.is_blocked() or event.is_echo() or _player == null:
+	if App.is_blocked() or event.is_echo() or _player == null or _board:
 		return
 	if event.is_action_pressed(&"ui_accept"):
 		get_viewport().set_input_as_handled()
 		_use()
+	elif event.is_action_pressed(&"menu_tab_next") and _cleared >= 2 and _drill.is_empty() and _talk.is_empty():
+		get_viewport().set_input_as_handled()
+		_show_board()
 	elif event.is_action_pressed(&"menu_alt"):
 		get_viewport().set_input_as_handled()
 		_review()
 
 
 func _gui_input(event: InputEvent) -> void:
-	if not event is InputEventMouseButton or not event.pressed or event.button_index != MOUSE_BUTTON_LEFT:
+	if _board or not event is InputEventMouseButton or not event.pressed or event.button_index != MOUSE_BUTTON_LEFT:
 		return
 	if App.is_blocked() or _player == null:
 		return
@@ -282,6 +293,12 @@ func _stop_x(index: int) -> float:
 
 
 func handle_back() -> bool:
+	if _board:
+		_board.queue_free()
+		_board = null
+		_controls()
+		grab_focus()
+		return true
 	if not _talk.is_empty():
 		_talk = {}
 		_controls()
@@ -365,12 +382,56 @@ func _next_line() -> void:
 	_talk = {}
 	_controls()
 	queue_redraw()
+	_offer_challenge(id, who)
+
+
+## Earlier guests may have gone home, but their lessons stay on the board.
+func _show_board() -> void:
+	if _board or App.is_blocked():
+		return
+	_target = Vector2.ZERO
+	_auto_use = false
+	_walking = false
+	_player.play("idle")
+	_board = PanelContainer.new()
+	_board.z_index = 24
+	add_child(_board)
+	_board.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
+	_board.offset_left = -600
+	_board.offset_right = 600
+	_board.offset_top = -402
+	_board.offset_bottom = 398
+	_board.add_theme_stylebox_override(&"panel", T.panel_box())
+	var rows := T.vbox(12)
+	_board.add_child(rows)
+	rows.add_child(T.label("DOJO CHALLENGES", &"h2", T.GOLD))
+	var list := T.vbox(7)
+	rows.add_child(T.scroll(list))
+	for challenge: Dictionary in Progress.extras():
+		if not Progress.unlocked(challenge.id):
+			continue
+		var rating := Progress.stars(challenge.id)
+		var label := "%s   /   %s" % [challenge.title, "%d of 3 stars" % rating if rating > 0 else "%d coins" % challenge.reward]
+		var button := Btn.make(label, &"secondary", _offer_challenge.bind(challenge.id, ""))
+		button.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		button.add_theme_font_size_override(&"font_size", mini(33, T.scaled(28)))
+		list.add_child(button)
+	var close := Btn.make("Return to hall", &"ghost", handle_back)
+	rows.add_child(close)
+	_controls()
+	var initial := list.get_child(0) as Button if list.get_child_count() else close
+	initial.grab_focus()
+
+
+func _offer_challenge(id: String, who: String) -> void:
 	var challenge := Progress.mission(id)
 	if challenge.is_empty() or not Progress.unlocked(id):
 		return
 	var best := Progress.stars(id)
 	var reward := "Best: %d of 3 stars." % best if best > 0 else "First clear pays %d coins." % int(challenge.reward)
-	if await App.confirm(str(challenge.title), "%s\n%s %s" % [challenge.objective, "Challenge from %s." % who, reward], "Accept", "Maybe later"):
+	var resolved := Progress.resolved(challenge)
+	var source := "Challenge from %s." % who if not who.is_empty() else str(resolved.bonus) + "."
+	if await App.confirm(str(challenge.title), "%s\n%s %s" % [resolved.objective, source, reward], "Accept", "Maybe later"):
 		App.goto(&"story_match", {"mission": challenge})
 
 
@@ -468,7 +529,7 @@ func _bubble() -> void:
 	draw_rect(panel, Color(T.INK_2, 0.97))
 	draw_rect(Rect2(panel.position, Vector2(8, panel.size.y)), T.RED)
 	var id := str(_talk.char) if line[0] != "You" else _player.char_id
-	var bust := T.portrait(id)
+	var bust := _student_bust if line[0] == "You" and _student_bust else T.portrait(id)
 	if bust:
 		draw_texture_rect(bust, Rect2(328, 160, 196, 196), false)
 	var who := _student if line[0] == "You" else str(line[0])
@@ -547,15 +608,16 @@ func _notice_board() -> void:
 	draw_rect(Rect2(829, 554, 262, 130), Color("382128"))
 	draw_texture_rect_region(_layers[4], Rect2(799, 522, 322, 36), Rect2(8, 8, 2400, 202))
 	var papers := T.ui_art("panel_paper.webp")
+	var first := mini(9, int(_cleared / 45.0) * 3)
 	for i in 3:
 		var page := Rect2(843 + 82 * i, 570, 69, 99)
 		draw_texture_rect(papers, page, false)
 		draw_circle(page.position + Vector2(35, 5), 4, T.RED_DEEP)
-		_text("%02d" % (i + 1), page.get_center().x, 624, 54, 42, T.RED_DEEP, &"num")
-		var ink := T.GOLD if _cleared >= (i + 1) * 15 else Color("805948")
+		_text("%02d" % (first + i + 1), page.get_center().x, 624, 54, 42, T.RED_DEEP, &"num")
+		var ink := T.GOLD if _cleared >= (first + i + 1) * 15 else Color("805948")
 		draw_rect(Rect2(page.position.x + 11, 636, 47, 3), ink)
 		draw_rect(Rect2(page.position.x + 11, 644, 33, 3), ink)
-		if _cleared >= (i + 1) * 15:
+		if _cleared >= (first + i + 1) * 15:
 			_cup(page.get_center().x)
 
 

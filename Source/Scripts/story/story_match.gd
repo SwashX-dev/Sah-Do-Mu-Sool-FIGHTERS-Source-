@@ -14,6 +14,7 @@ const Setup := preload("res://Scripts/story/story_setup.gd")
 const Markers := preload("res://Scripts/story/story_markers.gd")
 const Custom := preload("res://Scripts/story/custom_fighter.gd")
 const Progress := preload("res://Scripts/story/story_progress.gd")
+const Awards := preload("res://Scripts/meta/achievements.gd")
 const Boss := preload("res://Scripts/story/boss_progress.gd")
 const MATCH := preload("res://Scripts/match/match_view.tscn")
 const MASTERY := "res://Scripts/mastery/mastery.gd"
@@ -63,6 +64,7 @@ var _run_id := ""
 var _part: Dictionary = {} ## the rules of the round being played
 var _round := 0
 var _rounds := 1
+var _series_wins := 0
 var _carry: Dictionary = {}
 var _carry_stocks := 0
 var _carry_damage := 0
@@ -192,8 +194,9 @@ func enter(args: Dictionary) -> void:
 	var raw: Variant = args.get("mission", {})
 	mission = Progress.resolved(raw) if raw is Dictionary else {}
 	boss = str(args.get("boss", ""))
-	if args.get("secret_trial") == true and boss.is_empty() and mission.get("id") == "c6m15" and Progress.stars("c6m15") > 0:
-		mission = Setup.secret_trial(Progress.resolved(Progress.mission("c6m15")))
+	var id := str(mission.get("id", ""))
+	if args.get("secret_trial") == true and boss.is_empty() and id in ["c6m15", "c12m15"] and Progress.stars(id) > 0:
+		mission = Setup.secret_trial(Progress.resolved(Progress.mission(id)))
 	var chosen := str(args.get("difficulty", "normal")).to_lower()
 	difficulty = chosen if Setup.LEVELS.has(chosen) else "normal"
 	if not Setup.known(str(mission.get("kind", "duel"))):
@@ -266,6 +269,7 @@ func _cast(args: Dictionary) -> Array:
 # ---------------------------------------------------------------- match flow
 func _restart() -> void:
 	_round = 0
+	_series_wins = 0
 	_carry = {"hits": 0, "dealt": 0, "taken": 0, "falls": 0, "combo": 0, "ticks": 0, "kos": 0}
 	for id in Session.DOES + ["signatures", "ult_hits", "pickups"]:
 		if id != "combo":
@@ -311,10 +315,12 @@ func _start_round() -> void:
 	view.call(&"setup", cfg, session)
 	view.connect(&"finished", _on_finished.bind(view), CONNECT_DEFERRED)
 	_viewport.add_child(view)
-	if _kind in ["bell", "landing"]:
+	if session.steps.any(func(s: Dictionary) -> bool: return s["do"] in ["bell", "landing", "marker"]):
 		_frame_target(session.marker())
 		session.target_changed.connect(_frame_target)
 	Markers.dress_arena(view, int(mission.get("chapter", 0)), _round)
+	if mission.get("id") == "c8m15":
+		Markers.sunrise(view, _round, _rounds)
 	view.call(&"set_paused", true)
 	var markers := Markers.new()
 	markers.session = session
@@ -323,7 +329,9 @@ func _start_round() -> void:
 	_hud_box.visible = true
 	_say_box.visible = false
 	_mode = Mode.STARTING
-	if _kind == "exchange":
+	if _kind == "championship":
+		_speak("Championship", "Deciding bout" if _round == 2 else "Bout %d   •   First to two wins" % (_round + 1))
+	elif _kind == "exchange":
 		_speak("Loan", "Bamboo staff" if _round == 0 else "Dual short swords")
 	elif _part.has("say"):
 		_speak(str(_part["say"][0]), str(_part["say"][1]), 5.5)
@@ -335,7 +343,7 @@ func _start_round() -> void:
 
 ## Keep the scoring floor visible even when both fighters are off to one side.
 func _frame_target(at: Vector2) -> void:
-	view.objective_points = PackedVector2Array([at])
+	view.objective_points = PackedVector2Array([at]) if at.is_finite() else PackedVector2Array()
 
 
 ## A trial changes pace each time the instructor loses a stock.
@@ -421,14 +429,20 @@ func _on_finished(result: Dictionary, from: Node) -> void:
 	var won := session.outcome == 1
 	if session.outcome == 0 and session.steps.is_empty():
 		won = session.sim.is_winner(0)
-	if boss in ["duel", "coop"] and won:
+	if (boss in ["duel", "coop"] or _kind == "legacy_duel") and won:
 		var george := session.enemies[0]
 		won = result.get("reason") == "stocks" and session.sim.S[C.H.R1] == 0 and session.value(george, C.F.FALLS) == 3 and session.value(george, C.F.STOCKS) == 0
 		if not won:
 			session.reason = "time"
-	_secret = _secret or session.secret
+	_secret = _secret or session.secret or (won and _kind == "legacy_duel")
 	var totals := _totals()
-	if won and _round + 1 < _rounds:
+	if _kind == "championship":
+		_series_wins += int(won)
+		var losses := _round + 1 - _series_wins
+		if _series_wins >= 2 or losses >= 2:
+			_show_result(_series_wins == 2, totals)
+			return
+	if (won or _kind == "championship") and _round + 1 < _rounds:
 		_carry = totals
 		_entry = totals.duplicate()
 		_round += 1
@@ -475,11 +489,16 @@ func _show_result(won: bool, totals: Dictionary) -> void:
 	elif _secret:
 		_head.text = "YOU BEAT MASTER GEORGE"
 	_star_row.filled = _stars
-	_star_row.visible = boss == "" and _kind != "secret_trial"
+	_star_row.visible = boss == "" and _kind not in ["secret_trial", "legacy_duel"]
 	_star_row.queue_redraw()
 	var lines := PackedStringArray([str(mission.get("title", ""))])
-	if _kind == "secret_trial":
-		lines.append("Your knockouts  %d / 3" % session.value(0, C.F.KOS))
+	if _kind == "championship":
+		lines.append("Regional final     %d – %d" % [_series_wins, _round + 1 - _series_wins])
+		if won:
+			_head.text = "REGIONAL CHAMPION"
+	if _kind in ["secret_trial", "legacy_duel"]:
+		if _kind == "secret_trial":
+			lines.append("Your knockouts  %d / 3" % session.value(0, C.F.KOS))
 		lines.append("Secret ending unlocked. Your exam rating is unchanged." if won else LOST.get(session.reason, LOST["stocks"]))
 	elif won and boss == "":
 		lines.append("Objective: done")
@@ -525,20 +544,28 @@ func _save_result() -> void:
 		if not (saved["records"] as Array).is_empty():
 			news.append("New personal best")
 		text = "\n".join(news) if not news.is_empty() else "Result saved."
-	elif _kind == "secret_trial":
-		_unsaved = not Progress.finish_secret_trial(_secret)
+	elif _kind in ["secret_trial", "legacy_duel"]:
+		_unsaved = not Progress.finish_secret_trial(_secret, str(mission.id))
 	else:
 		var first := Progress.stars(str(mission.id)) == 0
+		var award := "chapter_%d" % int(mission.get("chapter", 0))
+		var chapter_earned := Awards.is_unlocked(award)
+		var prestige := Awards.is_unlocked("perfect_campaign")
 		_unsaved = not Progress.complete(mission, _stars, _secret, difficulty)
 		if first and not _unsaved:
 			var reward: Variant = mission.get("reward", 0)
 			text = "First clear  +%d coins" % int(reward.get("coins", 0) if reward is Dictionary else reward)
+		if not _unsaved:
+			if not chapter_earned and Awards.is_unlocked(award):
+				text += "    •    Chapter %d rewards unlocked" % int(mission.chapter)
+			if not prestige and Awards.is_unlocked("perfect_campaign"):
+				text += "\nCampaign Prestige uniform unlocked!"
 	_note.text = "Progress was not saved. Retry the save before you leave." if _unsaved else text
 	_note.visible = true
 	_save_retry.visible = _unsaved
 	_retry.disabled = _unsaved
 	if not _unsaved:
-		if boss == "" and _kind != "secret_trial":
+		if boss == "" and _kind not in ["secret_trial", "legacy_duel"]:
 			_award_mastery()
 		_primary.grab_focus()
 
@@ -632,7 +659,7 @@ func _refresh_hud() -> void:
 	_objective.text = str(_part.get("objective", ""))
 	_count.text = _progress_text()
 	var totals := _totals()
-	_bonus_label.visible = boss == "" and _kind != "secret_trial"
+	_bonus_label.visible = boss == "" and _kind not in ["secret_trial", "legacy_duel"]
 	if not _bonus_label.visible:
 		return
 	var extra := "  (%d%%)" % roundi(totals["taken"] / 10.0) if mission.get("bonus_rule") == "taken" else ""
@@ -672,6 +699,8 @@ func _progress_text() -> String:
 		if session.limit > 0:
 			text += "\nDamage taken  %d%% / %d%%" % [session.value(0, C.F.DMG_TAKEN) / 10, session.limit]
 		return text
+	if _kind == "championship":
+		return "Bout %d    •    You  %d – %d  Mira" % [_round + 1, _series_wins, _round - _series_wins]
 	if _kind in ["gauntlet", "tournament"]:
 		return "Opponent  %d / %d" % [_round + 1, Setup.opening_rounds(mission)]
 	var left := 0

@@ -157,6 +157,10 @@ A room holds up to six slots, with the host in slot 0. Every guest has one conne
 
 `Net.lobby`: `{"code","host_slot":0,"settings":{"stocks","time","arena","balanced","weapons","weapon_interval"},"players":[{"slot","name","char","rarity","ready","connected"}]}`.
 
+Arena choice: `settings.arena_mode` is `host`, `vote` or `random`. `arena_pool` (`all`, `favorites`, `custom`, `competitive`), `arena_list`, `arena_fresh`, `arena_count` (0 or 3) and `vote_time` decide what a vote offers and a draw can pick. When everybody is ready, `Net.arena_vote_opened` fires, players call `Net.cast_arena_vote(id, done)`, and `Net.arena_vote_closed(id)` names the winner, or "" when the vote was stopped. Every player checks the winner against the votes and a number the host committed to beforehand.
+
+Co-op: `Net.host_coop(options)` opens a room for two, `Net.set_coop(options)` changes what is played next, `Net.send_coop(message)` reaches the partner. Options are checked by `Scripts/coop/coop_rules.gd`, which also builds the match on both sides. A lost partner has 45 seconds to come back. After that `Net.coop_partner_lost` fires, the match stands still, and `Net.continue_coop_alone(difficulty)` or `Net.leave_room()` decides.
+
 ## 8. UI (`UI/`)
 
 - `UI/Main.tscn` is the boot scene. Screen ids: `boot title menu online lobby select battle results collection crates shop lounge tutorial training stats settings credits`. Each is `UI/Screens/<id>.tscn` whose root script has `func enter(args: Dictionary)` and `func leave()`.

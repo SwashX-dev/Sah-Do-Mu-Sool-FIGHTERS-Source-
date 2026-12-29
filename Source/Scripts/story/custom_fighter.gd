@@ -88,16 +88,48 @@ static func local_build(data: Variant, profile: Dictionary, reject_locked := fal
 	if fighter.is_empty():
 		return {}
 	var owned: Variant = profile.get("owned_items")
+	var original := Look.is_original(fighter.look)
+	var content := _node("Content")
 	for category: String in fighter.gear.keys():
 		var key := category + ":" + str(fighter.gear[category])
-		if not Exclusive.is_exclusive(key):
+		# Keep the pre-2.2 contract for legacy slots. Some were created before
+		# ownership records existed. Exclusive rewards always require a grant.
+		if not original and not Exclusive.is_exclusive(key):
 			continue
 		if owned is Dictionary and owned.get(key) is bool and owned[key]:
+			continue
+		if original and _included(fighter, category, content):
 			continue
 		if reject_locked:
 			return {}
 		fighter.gear.erase(category)
 	return fighter
+
+
+static func _included(fighter: Dictionary, category: String, content: Node) -> bool:
+	var owner: String = fighter.moveset if category == "weapon" else fighter.base
+	for row: Dictionary in content.shop.get("items", []):
+		if category == row.category and fighter.gear[category] == row.id:
+			return Loadout.included_item(row, owner, content.weapons.get("defaults", {}))
+	return false
+
+
+## Codec only. Keep the host's full build validation (including stats and
+## catalogue IDs) separate from the protocol's bounded JSON shape checks.
+static func to_wire(build: Dictionary) -> Dictionary:
+	if not Look.is_original(build.get("look")):
+		return build
+	var encoded := Look.pack(build.look)
+	return {} if encoded.is_empty() else build.merged({"look": encoded}, true)
+
+
+static func from_wire(raw: Variant) -> Dictionary:
+	if not raw is Dictionary:
+		return {}
+	if not raw.get("look") is String:
+		return raw
+	var decoded := Look.unpack(raw.look)
+	return {} if decoded.is_empty() else raw.merged({"look": decoded}, true)
 
 
 ## Previews and remote players are validated against content independently
@@ -118,14 +150,14 @@ static func validated(data: Variant) -> Dictionary:
 		if not data.get(key) is String or data[key].length() > 64 or content.character(data[key]).is_empty():
 			return {}
 		out[key] = data[key]
+	var original := Look.is_original(data.get("look"))
+	if original and out.base != Look.RIG:
+		return {}
 	var cm: Variant = data.get("height_cm", content.character(out.base).get("height_cm", 170))
 	if not Look.valid_size(cm):
 		return {}
 	out["height_cm"] = int(cm)
-	out["look"] = {}
-	for raw: Variant in data.get("look", {}):
-		if data.look[raw] != "natural":
-			out.look[String(raw)] = data.look[raw]
+	out["look"] = Look.normalized(data.get("look", {}))
 	# Width is derived locally, even if an untrusted peer sends another value.
 	out["width_pct"] = Look.width_pct(out.look)
 	for key in STATS:
@@ -137,26 +169,40 @@ static func validated(data: Variant) -> Dictionary:
 	for item: Dictionary in content.shop.get("items", []):
 		var category: String = item.category
 		if gear.get(category) == item.id:
+			# Borrowing a rig never confers its owner's personal equipment.
+			if original and not item.get("eligible", []).is_empty():
+				continue
 			out.gear[category] = item.id
-			if category in ["hair", "accessory"]:
+			if not original and category in ["hair", "accessory"]:
 				out.look.erase(category)
 	return out
 
 
 static func save_slot(index: int, data: Dictionary) -> bool:
+	return save_slots({index: data}, index)
+
+
+## One transaction for Save and Exit, even when several slots changed.
+## No draft or partial write becomes visible before all edits are valid.
+static func save_slots(edits: Dictionary, active_index: int) -> bool:
 	var save := _node("Save")
-	if save == null or index < 0 or index >= SLOT_COUNT:
+	if save == null or active_index < 0 or active_index >= SLOT_COUNT or edits.size() > SLOT_COUNT:
 		return false
-	var fighter := local_build(data, save.profile, true)
-	if fighter.is_empty():
-		return false
-	var before: Dictionary = save.profile.duplicate(true)
 	var state := _state().duplicate(true)
 	var slots: Array = state.slots if state.get("slots") is Array else []
 	slots.resize(SLOT_COUNT)
-	slots[index] = fighter
+	for index: Variant in edits:
+		if not index is int or index < 0 or index >= SLOT_COUNT:
+			return false
+		var fighter := local_build(edits[index], save.profile, true)
+		if fighter.is_empty():
+			return false
+		slots[index] = fighter
+	if not edits.has(active_index) and local_build(slots[active_index], save.profile).is_empty():
+		return false
 	state["slots"] = slots
-	state["active"] = index
+	state["active"] = active_index
+	var before: Dictionary = save.profile.duplicate(true)
 	save.profile["custom_fighters"] = state
 	if save.commit():
 		return true

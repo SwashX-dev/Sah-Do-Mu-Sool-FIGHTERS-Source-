@@ -66,6 +66,7 @@ func _create_slots() -> bool:
 	save.set_username("Ari")
 	check(save.commit(), "temporary profile initialized")
 	creator.enter({"slot": 0})
+	creator._cards[1].pressed.emit()
 	_pick("base", "gavin")
 	_pick("moveset", "kaden")
 	_pick("ultimate", "owen")

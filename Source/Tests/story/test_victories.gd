@@ -2,7 +2,7 @@ extends SceneTree
 ## Plays every mission to its victory condition: real screen, real MatchView, real opponents, normal difficulty.
 ## The hero is a saved 44-star custom fighter driven by buttons only (pilot.gd). Every win must then open the next
 ## mission through the result screen's own save, so the campaign is proven to be completable from start to finish.
-##   python qa111.py STORY210 res://Tests/story/test_victories.gd rivals      (chapter 1..6, "rivals" or "extras")
+##   python qa111.py STORY210 res://Tests/story/test_victories.gd rivals      (chapter 1..12, "beyond", "rivals" or "extras")
 const Harness = preload("res://Tests/meta/harness.gd")
 const Files = preload("res://Scripts/meta/user_files.gd")
 const Story = preload("res://Scripts/story/story_progress.gd")
@@ -31,9 +31,9 @@ func _run() -> void:
 		part = a
 	draft["stats"] = Custom.preset("Balanced Fighter")
 	t.check(Custom.save_slot(0, draft), "the student is saved")
-	var first := 4 if part == "rivals" else int(part)
+	var first := 7 if part == "beyond" else (4 if part == "rivals" else int(part))
 	var list: Array = Story.extras() if part == "extras" else Story.missions().filter(func(m: Dictionary) -> bool:
-		return m.chapter >= first if part == "rivals" else m.chapter == first)
+		return (m.chapter >= first and m.chapter <= 6) if part == "rivals" else (m.chapter >= first if part == "beyond" else m.chapter == first))
 	t.check(list.size() >= (5 if part == "extras" else (45 if part == "rivals" else 15)), "loaded playable missions")
 	for m: Dictionary in Story.missions():
 		if part == "extras" or int(m["chapter"]) < first:
@@ -49,9 +49,12 @@ func _run() -> void:
 		await play(mission, save)
 		if Story.stars(mission.id) == 0:
 			break # Later missions are locked. A cascade of invalid starts hides the original failure.
-	if part == "rivals":
+	if part in ["rivals", "beyond"]:
 		save.load_profile()
-		t.check(Story.cleared() == 90 and Story.next_id() == "", "all three new chapters persisted through combat")
+		if part == "rivals":
+			t.check(Story.cleared() == 90 and Story.next_id() == "c7m01", "all three 2.1 chapters persisted through combat")
+		else:
+			t.check(Story.cleared() == 180 and Story.next_id() == "", "all six 2.2 chapters persisted through combat")
 	screen.leave()
 	screen.queue_free()
 	Files.cleanup()
@@ -107,7 +110,7 @@ func fight(seed_value: int) -> int:
 	var ticks := 0
 	var view: Node = null
 	var pilot := Pilot.new()
-	while screen._mode != screen.Mode.RESULT and ticks < 60 * 420:
+	while screen._mode != screen.Mode.RESULT and ticks < 60 * 1100:
 		if screen.view != view:
 			view = screen.view
 			view.set_physics_process(false)
@@ -124,7 +127,7 @@ func fight(seed_value: int) -> int:
 				for i: int in seen._brains:
 					out[i] = seen._brains[i].think(sim)
 				return out
-		while not view._done and ticks < 60 * 420:
+		while not view._done and ticks < 60 * 1100:
 			view._physics_process(1.0 / 60.0)
 			ticks += 1
 			if screen.session.outcome != 0 or screen.session.sim.S[C.H.PHASE] == C.Ph.GAME_SET:

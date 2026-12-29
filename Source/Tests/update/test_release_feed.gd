@@ -14,6 +14,8 @@ func _initialize() -> void:
 	_release_manifest("1.1.2", "Sah Do Mu Sool: FIGHTERS — Completion & Stability Update", ["1.0.0", "1.1.0", "1.1.1"])
 	_release_manifest("2.0.0", "Sah Do Mu Sool: FIGHTERS — The Legacy Update", ["1.0.0", "1.1.0", "1.1.1", "1.1.2"])
 	_release_manifest("2.1.0", "Sah Do Mu Sool: FIGHTERS — Rivals & Legacy", ["1.0.0", "1.1.0", "1.1.1", "1.1.2", "2.0.0"])
+	_release_manifest("2.2.0", "Sah Do Mu Sool: FIGHTERS — Beyond the Dojo", ["1.0.0", "1.1.0", "1.1.1", "1.1.2", "2.0.0", "2.1.0"], true)
+	_no_linux_package()
 	_package_limit()
 	quit(1 if _failed else 0)
 
@@ -25,7 +27,7 @@ func _check(ok: bool, what: String) -> void:
 
 func _versions() -> void:
 	var ordered: Array[String] = ["0.9.9", "1.0.0-alpha", "1.0.0-alpha.1", "1.0.0-alpha.beta", "1.0.0-beta.2",
-		"1.0.0-beta.11", "1.0.0", "1.0.1", "1.0.10", "1.1.0", "1.1.1", "1.1.2", "1.2.0", "2.0.0", "2.1.0", "10.0.0"]
+		"1.0.0-beta.11", "1.0.0", "1.0.1", "1.0.10", "1.1.0", "1.1.1", "1.1.2", "1.2.0", "2.0.0", "2.1.0", "2.2.0", "10.0.0"]
 	var ok := true
 	for i in ordered.size():
 		for j in ordered.size():
@@ -58,6 +60,13 @@ func _manifest() -> void:
 		_check(Feed.parse_manifest(JSON.stringify(copy).to_utf8_buffer(), "windows").has("error"), "refused: %s" % change)
 
 
+## 2.1 had no Linux game. Its manifest must not send a Linux player to another system's package.
+func _no_linux_package() -> void:
+	var entry := {"name": "SahDoMuSoolFighters-Windows.zip", "size": 10, "sha256": "a".repeat(64)}
+	var data := {"version": "2.1.0", "minimum_version": "2.1.0", "files": {"windows": entry, "macos": entry}}
+	_check(Feed.parse_manifest(JSON.stringify(data).to_utf8_buffer(), "linux").has("error"), "a release without a Linux package offers nothing on Linux")
+
+
 ## The published clients refuse anything larger, so a release must never cross this line.
 func _package_limit() -> void:
 	var entry := {"name": "Game-Windows.zip", "size": Feed.MAX_PACKAGE_BYTES - 1, "sha256": "a".repeat(64)}
@@ -69,14 +78,16 @@ func _package_limit() -> void:
 	_check(Feed.parse_manifest(JSON.stringify(data).to_utf8_buffer(), "windows").has("error"), "a package over 2 GiB is refused")
 
 
-func _release_manifest(version: String, title: String, clients: Array) -> void:
+func _release_manifest(version: String, title: String, clients: Array, linux := false) -> void:
 	var base := {"schema": 1, "version": version, "minimum_version": version, "title": title,
 		"notes": title + "\n\nRelease details.", "files": {
 			"windows": {"name": "SahDoMuSoolFighters-Windows.zip", "size": 320000000, "sha256": "b".repeat(64)},
 			"macos": {"name": "SahDoMuSoolFighters-macOS.zip", "size": 350000000, "sha256": "c".repeat(64)},
 		}}
+	if linux:
+		base.files["linux"] = {"name": "SahDoMuSoolFighters-Linux.zip", "size": 330000000, "sha256": "d".repeat(64)}
 	_check(title.length() <= 64, "the release title fits the previous update prompts")
-	for platform: String in ["windows", "macos"]:
+	for platform: String in base.files:
 		var parsed := Feed.parse_manifest(JSON.stringify(base).to_utf8_buffer(), platform)
 		_check(not parsed.has("error") and parsed.get("version") == version, platform + " accepts the " + version + " manifest")
 		_check(parsed.get("minimum_version") == version, platform + " requires matching online versions")

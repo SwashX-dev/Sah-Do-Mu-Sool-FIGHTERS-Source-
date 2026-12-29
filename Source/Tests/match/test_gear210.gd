@@ -8,7 +8,7 @@ const View = preload("res://Scripts/match/fighter_view.gd")
 const Fx = preload("res://Scripts/match/fx.gd")
 const ROSTER := ["kyle", "kaden", "gavin", "isaiah", "logan", "noel", "jonathan", "owen", "nolan", "mason",
 	"annemarie", "natalie", "jovanni", "younggeorge", "mastergeorge"]
-const SKINS := ["og", "engraved", "crimson_lightning"]
+const SKINS := ["og", "engraved", "crimson_lightning", "bamboo_forest", "crimson_survivor"]
 # Poses where a studio roundel or back lettering sits in the usual pin location.
 const PRINTS := {
 	"natalie": ["idle/0", "jump/0", "light1/1", "armed/0"],
@@ -57,9 +57,9 @@ func run() -> void:
 	var styles := {}
 	for outfit: String in Gear.FABRICS:
 		var fabric: Array = Gear.FABRICS[outfit]
-		check(fabric.size() == 5 and fabric[4] in range(11, 33), "Known shader " + outfit)
+		check(fabric.size() == 5 and fabric[4] in range(11, 45), "Known shader " + outfit)
 		styles[fabric[4]] = true
-	check(styles.size() == 22, "One distinct weave per exclusive uniform")
+	check(styles.size() == 34, "One distinct weave per exclusive uniform")
 	for skin: String in SKINS:
 		var samples := {}
 		for x in 32:
@@ -194,7 +194,7 @@ func _fitter(character: String) -> void:
 			check(view._aura.visible and mat.get_shader_parameter("badge_box") == Gear.badge_box(character, current), "Victory pin " + id)
 			sequence.append([current.pose_id, current.pose_index, view._bow_angle])
 		beats[str(sequence)] = true
-	check(beats.size() == 5, "Five victory sequences " + character)
+	check(beats.size() == 7, "Seven victory sequences " + character)
 	view._reduce_motion = true
 	view._process(0.5)
 	check(mat.get_shader_parameter("cloth_time") == 0.0 and view._victory_time == 2.0, "Reduced motion")

@@ -1,0 +1,296 @@
+{
+  "schema": 1,
+  "id": "monastery",
+  "name": "The Frozen Monastery",
+  "order": 24,
+  "description": "Snowy eaves extend past both cliffs, giving a second way back to the candlelit terrace.",
+  "thumbnail": "thumbnail.webp",
+  "music": "temple",
+  "solids": [
+    [
+      -600,
+      0,
+      1200,
+      162
+    ]
+  ],
+  "platforms": [
+    [
+      -724,
+      -143,
+      272
+    ],
+    [
+      452,
+      -143,
+      272
+    ],
+    [
+      -365,
+      -297,
+      269
+    ],
+    [
+      96,
+      -297,
+      269
+    ]
+  ],
+  "ledges": [
+    [
+      -600,
+      0,
+      -1
+    ],
+    [
+      600,
+      0,
+      1
+    ]
+  ],
+  "blast": [
+    -1415,
+    -1230,
+    1415,
+    675
+  ],
+  "camera": [
+    -1190,
+    -990,
+    1190,
+    450
+  ],
+  "spawns": [
+    [
+      -294,
+      0
+    ],
+    [
+      294,
+      0
+    ],
+    [
+      -495,
+      0
+    ],
+    [
+      495,
+      0
+    ],
+    [
+      -98,
+      0
+    ],
+    [
+      98,
+      0
+    ]
+  ],
+  "respawn": [
+    0,
+    -556
+  ],
+  "layers": [
+    {
+      "file": "sky.webp",
+      "parallax": 0.04,
+      "z": -100,
+      "glows": [
+        [
+          993,
+          451,
+          80
+        ],
+        [
+          1068,
+          427,
+          68
+        ],
+        [
+          1151,
+          442,
+          118
+        ],
+        [
+          1219,
+          285,
+          60
+        ],
+        [
+          1221,
+          250,
+          58
+        ],
+        [
+          1301,
+          468,
+          77
+        ],
+        [
+          1382,
+          310,
+          103
+        ],
+        [
+          1453,
+          331,
+          144
+        ],
+        [
+          1554,
+          311,
+          143
+        ],
+        [
+          1534,
+          556,
+          165
+        ],
+        [
+          1614,
+          556,
+          85
+        ],
+        [
+          1438,
+          546,
+          74
+        ]
+      ]
+    },
+    {
+      "file": "mid.webp",
+      "parallax": 0.19,
+      "z": -80,
+      "glows": [
+        [
+          143,
+          457,
+          96
+        ],
+        [
+          142,
+          547,
+          131
+        ]
+      ]
+    },
+    {
+      "file": "near.webp",
+      "parallax": 0.32,
+      "z": -60
+    }
+  ],
+  "stage_art": [
+    {
+      "file": "stage.webp"
+    },
+    {
+      "file": "platform.webp"
+    }
+  ],
+  "ambient": [
+    {
+      "kind": "snow",
+      "rate": 116,
+      "color": "#fffaffde",
+      "parallax": 1,
+      "z": 35,
+      "area": [
+        -1400,
+        -990,
+        2800,
+        1450
+      ]
+    },
+    {
+      "kind": "snow",
+      "rate": 119,
+      "color": "#cfecffb7",
+      "parallax": 0.31,
+      "z": -46
+    },
+    {
+      "kind": "mist",
+      "rate": 6,
+      "color": "#b1d6ff5a",
+      "parallax": 0.2,
+      "z": -81,
+      "area": [
+        -1370,
+        -95,
+        2740,
+        452
+      ]
+    }
+  ],
+  "clouds": {
+    "count": 4,
+    "y": [
+      -407,
+      -180
+    ],
+    "speed": 14,
+    "color": "#c7d9ff49",
+    "parallax": 0.1,
+    "scale": [
+      0.31,
+      0.81
+    ]
+  },
+  "light": {
+    "tint": "#dfecff",
+    "rim": "#a9e7ff",
+    "rim_strength": 0.25,
+    "outline": 0.57,
+    "key": [
+      -0.48,
+      -0.88
+    ],
+    "shadow": 0.66,
+    "dust": "#e9f6ff",
+    "reflection": 0.02,
+    "points": [
+      {
+        "pos": [
+          -355,
+          -20
+        ],
+        "color": "#ff9849",
+        "radius": 268,
+        "energy": 0.28,
+        "flicker": 0.28
+      },
+      {
+        "pos": [
+          -116,
+          -20
+        ],
+        "color": "#ff9849",
+        "radius": 268,
+        "energy": 0.28,
+        "flicker": 0.28
+      },
+      {
+        "pos": [
+          116,
+          -20
+        ],
+        "color": "#ff9849",
+        "radius": 268,
+        "energy": 0.28,
+        "flicker": 0.28
+      },
+      {
+        "pos": [
+          355,
+          -20
+        ],
+        "color": "#ff9849",
+        "radius": 268,
+        "energy": 0.28,
+        "flicker": 0.28
+      }
+    ]
+  }
+}

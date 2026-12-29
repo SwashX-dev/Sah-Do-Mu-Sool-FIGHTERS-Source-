@@ -7,6 +7,7 @@ const Model := preload("res://Scripts/meta/match_rules.gd")
 const Cycler := preload("res://UI/widgets/cycler.gd")
 const Bar := preload("res://UI/widgets/progress_bar.gd")
 const UpdatePrompt := preload("res://UI/widgets/update_prompt.gd")
+const Book := preload("res://Scripts/meta/arena_book.gd")
 
 enum Pane { CREATE, JOIN, PRIVATE, BUSY }
 const RULES_HEIGHT := 300.0
@@ -27,6 +28,7 @@ var _return_focus: Control = null
 
 func _ready() -> void:
 	bg = &"menu"
+	_quick = Book.room_rules(Save)
 	header("Play Online")
 	var row := T.hbox(72)
 	body().add_child(row)
@@ -77,10 +79,10 @@ func _entry(text: String, pane: int, action: Callable) -> void:
 func _build_create() -> Control:
 	var v := T.vbox(20)
 	v.add_child(T.label("Create a room", &"h1"))
-	v.add_child(T.paragraph("Share your six-character code with up to five friends on Windows or Mac. You can fill open slots with CPU fighters.", 640))
+	v.add_child(T.paragraph("Share your six-character code with up to five friends on Windows, Mac or Linux. You can fill open slots with CPU fighters.", 640))
 	# The rules scroll when large text needs more room, so the button below them stays on the screen.
 	var rules := T.vbox(12)
-	var summary := T.paragraph(RoomRules.room_summary(Net.DEFAULT_SETTINGS), 640, &"body", T.PAPER_DIM)
+	var summary := T.paragraph(RoomRules.room_summary(Net.DEFAULT_SETTINGS.merged(_quick, true)), 640, &"body", T.PAPER_DIM)
 	rules.add_child(Cycler.make("No George Mode", Model.GEORGE_MODES, int(Net.DEFAULT_SETTINGS.no_george), func(value: int) -> void:
 		_quick.no_george = value
 		summary.text = RoomRules.room_summary(Net.DEFAULT_SETTINGS.merged(_quick, true))))
@@ -128,7 +130,7 @@ func _build_private() -> Control:
 	v.add_child(T.label("Private match", &"h1"))
 	v.add_child(T.paragraph("Set the rules first, then open the room for up to five friends.", 640))
 	_rules = RoomRules.new()
-	_rules.load_rules({})
+	_rules.load_rules(Book.room_rules(Save))
 	v.add_child(_rules)
 	v.add_child(T.spacer(0, 8))
 	var b := Btn.make("Open room", &"primary", func() -> void: _create(_rules.rules))
@@ -155,6 +157,16 @@ func enter(args: Dictionary) -> void:
 	# Back must not reopen a room or fighter select after the host closed it.
 	if Net.state == Net.S.OFFLINE:
 		App.clear_history()
+	if args.has("join") and Net.state == Net.S.OFFLINE:
+		# The invitation has already been accepted. Use the same version,
+		# error and cancellation path as manual room-code entry.
+		_show(Pane.JOIN)
+		_join(str(args.join))
+		return
+	if args.get("pane") == "private":
+		_show(Pane.PRIVATE)
+	elif args.get("pane") == "join":
+		_show(Pane.JOIN)
 	if args.has("code"):
 		_show(Pane.JOIN)
 		_code.set_code(String(args["code"]))
@@ -165,6 +177,13 @@ func enter(args: Dictionary) -> void:
 
 
 func first_focus() -> Control:
+	match _pane:
+		Pane.JOIN:
+			return _code
+		Pane.PRIVATE:
+			return _list.get_child(2) as Control
+		Pane.BUSY:
+			return _panes[Pane.BUSY].get_child(-1) as Control
 	return _list.get_child(0) as Control
 
 

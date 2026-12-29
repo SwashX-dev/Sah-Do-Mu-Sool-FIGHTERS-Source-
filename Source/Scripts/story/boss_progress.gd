@@ -154,6 +154,10 @@ static func finish(id: String, run: Dictionary, view: Node = null, session: RefC
 static func _verified(m: Dictionary, run: Dictionary, view: Node, session: RefCounted) -> bool:
 	if not is_instance_valid(view) or not is_instance_valid(session) or view.get("session") != session:
 		return false
+	if view.get("online") == true:
+		# Only a completed, mutually acknowledged two-human trial can use
+		# the existing cooperative badge. Never route it to the solo claim.
+		return m.id == "coop" and load("res://Scripts/coop/coop_flow.gd").trial_ok(view, session, run)
 	if view.get("_done") != true or view.get("online") != false or session.get("sim") == null or view.get("sim") != session.sim:
 		return false
 	var cfg: Dictionary = view.cfg

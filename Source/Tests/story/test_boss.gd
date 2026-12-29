@@ -180,7 +180,7 @@ func check_hub() -> void:
 	var missions := Story.missions()
 	var seen := {}
 	var offered := {}
-	for cleared: int in [0, 2, 5, 9, 16, 24, 31, 43, 45, 60, 75, 90]:
+	for cleared: int in [0, 2, 5, 9, 16, 24, 31, 43, 45, 60, 75, 90, 105, 120, 135, 150, 165, 180]:
 		while Story.cleared() < cleared:
 			Story.complete(missions[Story.cleared()], 1)
 		var hub: Control = load("res://UI/Screens/dojo_hub.tscn").instantiate()
@@ -206,11 +206,14 @@ func check_hub() -> void:
 			offered[str(hub._talk.get("challenge", ""))] = true
 			hub.handle_back()
 		t.check(not repeated and hub._visitors.size() >= 1, "after %d missions %d visitors train in the hall, nobody twice" % [cleared, hub._visitors.size()])
+		if cleared >= 2:
+			hub._show_board()
+			t.check(hub._board != null and hub.handle_back() and hub._board == null, "challenge archive opens and closes")
 		hub.leave()
 		hub.queue_free()
 		await process_frame
 	offered.erase("")
-	t.check(seen.size() >= 9, "the visitors change with the campaign (%d met)" % seen.size())
+	t.check(seen.size() >= 17, "the visitors change with the campaign (%d met)" % seen.size())
 	for extra: Dictionary in Story.extras():
 		t.check(Story.unlocked(extra["id"]) and extra["kind"] != "" and Setup.known(extra["kind"]), "%s is open once the campaign is cleared" % extra["title"])
-	t.check(offered.size() >= 4, "visitors offer challenges (%s)" % ", ".join(offered.keys()))
+	t.check(offered.size() >= 9, "visitors offer challenges (%s)" % ", ".join(offered.keys()))

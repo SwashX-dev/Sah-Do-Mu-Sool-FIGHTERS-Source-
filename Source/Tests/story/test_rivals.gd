@@ -1,5 +1,5 @@
 extends SceneTree
-## Isolated regression for story-only rules, the six chapter browser and real dialogue actions.
+## Isolated regression for story-only rules, the twelve chapter browser and real dialogue actions.
 ## python qa111.py STORY210 res://Tests/story/test_rivals.gd
 const Harness := preload("res://Tests/meta/harness.gd")
 const Files := preload("res://Scripts/meta/user_files.gd")
@@ -22,7 +22,7 @@ func _initialize() -> void:
 
 func _run() -> void:
 	await process_frame
-	if not Files.is_temporary() or Progress.missions().size() != 90:
+	if not Files.is_temporary() or Progress.missions().size() != 180:
 		quit(2)
 		return
 	content = root.get_node("Content")
@@ -30,6 +30,7 @@ func _run() -> void:
 		"stats": Custom.preset("Balanced Fighter"), "gear": {"weapon": "batons"}})
 	_rules()
 	_exam()
+	_beyond()
 	await _dialogue()
 	# The battle runs faster than real time. Finish the outstanding match cues
 	# and the chapter music transition before the dummy audio driver exits.
@@ -48,6 +49,95 @@ func _start(id: String, index := 0) -> Session:
 	Setup.referee(session, Setup.part(mission, index), cfg)
 	session.start(sim, cfg)
 	return session
+
+
+func _team_trial(data: Dictionary) -> Session:
+	var guests := [student, student.duplicate(true)]
+	guests[1]["kind"] = "remote"
+	var cfg := Setup.config(content, data, guests, "normal", 0, 22)
+	var session := Session.new()
+	Setup.referee(session, data, cfg)
+	var sim := Sim.new()
+	sim.setup(cfg, content.loadouts_for(cfg), content.arena(cfg.arena))
+	session.start(sim, cfg)
+	sim.S[C.H.PHASE] = C.Ph.FIGHT
+	return session
+
+
+func _beyond() -> void:
+	var answers := Progress.choices({"travel": "logan", "exchange_pair": "tae", "corner": "jonathan", "invalid": "kyle"})
+	var save := root.get_node("Save")
+	var prior: Dictionary = save.profile.story.duplicate(true)
+	var checkin := Progress.resolved(Progress.mission("c10m01"), answers)
+	var squad := Progress.resolved(Progress.mission("c10m11"), answers)
+	t.check(checkin.ally == "logan" and checkin.stages[0].opponents.has("tae") and squad.ally2 == "jonathan"
+		and not answers.has("invalid") and prior == save.profile.story, "host choices resolve names and lineups without changing guest progress")
+	t.check(Progress.choices({"travel": "../mira"}).travel == "nolan" and Progress.choices({}).exchange_pair == "mira",
+		"invalid and absent choices have deterministic defaults")
+	var team := _team_trial(squad)
+	t.check(team.sim.n == 6 and team.heroes == 2 and team.allies == [2] and team.enemies == [3, 4, 5],
+		"two students and one instructor face three Reedbank visitors")
+	for i in team.enemies:
+		var kit: Dictionary = team.sim.loadouts[i]
+		t.check(kit.has("custom") and kit.custom.look.kind == "original" and kit.custom.name == str(team.reedbank[i]).capitalize(),
+			"custom opponent is compiled from the story build " + str(team.reedbank[i]))
+	var bridge := Session.marker_route(content.arena("suspended"), 7)
+	t.check(bridge.size() == 7 and bridge[0] != bridge[1] and bridge[0] == bridge[2] and bridge[1] == bridge[3], "flat shuttles always cross the floor")
+	for id in ["bamboo", "original"]:
+		var arena: Dictionary = content.arena(id)
+		var clear := true
+		for side: int in [-1, 1]:
+			var x := Session._landing_x(arena, arena.solids[0], side)
+			for platform: Array in arena.platforms:
+				if platform[1] >= -240 and x > platform[0] - 48 and x < platform[0] + platform[2] + 48:
+					clear = false
+		t.check(clear, "both landing marks clear of low overhead platforms in " + id)
+	var opening := _start("c10m08")
+	t.check(opening.value(1, C.F.WEAPON) == 1 and opening.sim.loadouts[1].weapon.id == "bamboo_staff",
+		"Tae starts the loan exchange with his own staff")
+	var relay := _team_trial({"kind": "hits", "goal": 3, "opponents": ["nolan"]})
+	relay.put(0, C.F.STOCKS, 0)
+	relay.put(1, C.F.HITS, 3)
+	relay._watch()
+	t.check(relay.outcome == 1 and relay.sim.is_winner(1), "the remote player can finish the objective alone")
+	var pair := _team_trial({"kind": "team_survival", "goal": 12, "ally": "logan", "opponents": ["nolan"]})
+	pair.put(1, C.F.STOCKS, 0)
+	pair._watch()
+	t.check(pair.reason == "ally" and pair.outcome == -1, "team survival requires both students")
+	var counter := _team_trial({"kind": "riposte", "goal": 1, "opponents": ["nolan"]})
+	counter._note([C.Ev.BLOCKED, 1, 0, 0, 2])
+	counter._note_hit(50, 2, 0)
+	t.check(counter.amount() == 0, "player one cannot steal player two's opening")
+	counter._note_hit(50, 2, 1)
+	t.check(counter.amount() == 1, "the correct player can finish their counter")
+	var both := _team_trial({"kind": "bell", "goal": 1, "opponents": ["nolan"]})
+	for i in 2:
+		both.put(i, C.F.X, roundi(both.marker().x * C.SUB))
+		both.put(i, C.F.Y, roundi(both.marker().y * C.SUB))
+	both._watch()
+	t.check(both.bell_ticks == 1, "the bell clock runs once per tick even with two students inside")
+	var snapshot := student.duplicate(true)
+	for offset in Setup.RESTRICTIONS.size():
+		var lesson := _start("c11m%02d" % (offset + 3))
+		var bits := PackedInt32Array([C.IN_MASK, 0])
+		lesson._tracks[0].last_strike = 0
+		lesson._rules(bits)
+		var blocked: int = [C.IN_JUMP, C.IN_SPECIAL, C.IN_LIGHT, C.IN_WEAPON, 0, C.IN_ULTIMATE, C.IN_LIGHT][offset]
+		var valid: bool = lesson.restriction == Setup.RESTRICTIONS[offset] and (bits[0] & blocked) == 0
+		if lesson.restriction == "control":
+			lesson.put(1, C.F.KBX, 1000)
+			lesson._note([C.Ev.HIT, 1, 0, 0, 0, 0, 1000])
+			valid = valid and lesson.value(1, C.F.KBX) == 0
+		if lesson.restriction == "heavy":
+			valid = valid and lesson.sim.loadouts[0].weapon.id == "bamboo_staff" and lesson.value(0, C.F.WEAPON) == 1
+		t.check(valid and student == snapshot, "round-local restriction " + lesson.restriction)
+	var final := Progress.resolved(Progress.mission("c12m15"))
+	var kinds: Array = []
+	for i in Setup.rounds(final):
+		kinds.append(Setup.part(final, i).kind)
+	t.check(kinds == ["evaluation", "armed", "team", "riposte", "survive"] and Setup.rounds(Progress.mission("c12m13")) == 15,
+		"the last two trials include fifteen opponents and five distinct exam stages")
+	t.check(not Progress.finish_secret_trial(true, "c12m15"), "the full duel cannot replace an uncleared exam")
 
 
 func _rules() -> void:
@@ -170,6 +260,46 @@ func _secret_trial() -> void:
 	await process_frame
 
 
+func _legacy_duel() -> void:
+	var save := root.get_node("Save")
+	var coins: int = save.profile.coins
+	var mastery: Dictionary = save.profile.mastery.duplicate(true)
+	var game = load("res://UI/Screens/story_match.tscn").instantiate()
+	root.add_child(game)
+	for attempt in 5:
+		seed(1008 + attempt)
+		game.enter({"mission": Progress.mission("c12m15"), "difficulty": "easy", "secret_trial": true})
+		var view: Node = game.view
+		t.check(game._rounds == 1 and game.session.kind == "legacy_duel" and view.cfg.time == 0
+			and view.cfg.weapons and view.cfg.ultimates and view.cfg.stocks == 3, "the optional duel is unrestricted and untimed")
+		view.set_physics_process(false)
+		view.set_process(false)
+		game._begin()
+		var pilot := Pilot.new()
+		pilot.setup(game.session, 148 + attempt)
+		view.input_override = func(_tick: int, sim: RefCounted) -> PackedInt32Array:
+			return PackedInt32Array([pilot.buttons(sim), view._brains[1].think(sim)])
+		for tick in 360 * C.TICK_RATE:
+			view._physics_process(1.0 / C.TICK_RATE)
+			if view._done:
+				break
+		view.input_override = Callable()
+		await process_frame
+		await process_frame
+		print("Full duel ", attempt + 1, " opponent falls ", game.session.value(1, C.F.FALLS), " ticks ", game.session.fight_ticks)
+		if game._secret:
+			break
+	t.check(game._secret and game._outcome.get("won") == true and game.session.value(1, C.F.FALLS) == 3 and not game._unsaved,
+		"a real stock victory over George earns the third ending")
+	save.load_profile()
+	t.check(Progress.beat_the_master("c12m15") and Progress.beat_the_master("c6m15") and not Progress.beat_the_master()
+		and Progress.stars("c12m15") == 1 and not Progress.advanced("c12m15") and save.profile.coins == coins and save.profile.mastery == mastery,
+		"the legacy duel preserves both previous endings, rating, mastery and coins")
+	game.leave()
+	game.queue_free()
+	await process_frame
+
+
 func _dialogue() -> void:
 	var save := root.get_node("Save")
 	var ratings := {}
@@ -183,11 +313,12 @@ func _dialogue() -> void:
 	screen.enter({"id": "c4m01"})
 	await process_frame
 	await process_frame
-	t.check(screen._tabs.size() == 6 and screen._tabs[3].position.y > screen._tabs[2].position.y, "chapter tabs use two rows")
+	t.check(screen._tabs.size() == 12 and screen._tabs[8].position.y > screen._tabs[4].position.y, "twelve chapter tabs use three rows")
 	for tab: Button in screen._tabs:
 		var width := tab.get_theme_font("font").get_string_size(tab.text, HORIZONTAL_ALIGNMENT_LEFT, -1, tab.get_theme_font_size("font_size")).x
-		t.check(width + 168 <= tab.size.x, "uncut chapter title " + tab.text)
-	t.check(ResourceLoader.exists(screen.PLATES), "illustration sheet was imported")
+		t.check(width + 126 <= tab.size.x, "uncut chapter title " + tab.text)
+	for path: String in screen.PLATE_SHEETS + [screen.REEDBANK_PORTRAITS]:
+		t.check(ResourceLoader.exists(path), "illustrations imported " + path)
 	var panels := {}
 	var asides := 0
 	var choices := 0
@@ -234,7 +365,9 @@ func _dialogue() -> void:
 			await process_frame
 			screen.handle_back()
 		t.check(valid, str(mission.id) + " brief, dialogue, choices and epilogue")
-	t.check(panels.size() == 4 and asides >= 5 and choices >= 5, "%d panels, %d side talks, %d choices and %d lines" % [panels.size(), asides, choices, lines])
+	t.check(panels.size() == 11 and asides >= 12 and choices >= 12, "%d panels, %d side talks, %d choices and %d lines" % [panels.size(), asides, choices, lines])
+	t.check(not screen._ending.visible and screen._trial.visible and screen._trial.text == "Full Duel", "an ordinary clear unlocks the full duel only")
+	screen._find_mission("c6m15")
 	t.check(not screen._ending.visible, "the ordinary clear leaves the secret scene locked")
 	t.check(screen._trial.visible and screen._trial.text == "150s Trial", "the 150-second replay appears after the normal clear")
 	await _secret_trial()
@@ -245,5 +378,13 @@ func _dialogue() -> void:
 	t.check(screen._ending.visible, "a genuine secret receipt enables the ending replay")
 	screen._ending.pressed.emit()
 	t.check(screen._speech.text == screen._mission.secret_after[0].text and screen._lines != screen._mission.after, "secret dialogue replaces the standard ending")
+	screen.handle_back()
+	await _legacy_duel()
+	screen._find_mission("c12m15")
+	await process_frame
+	await process_frame
+	t.check(screen._ending.visible and screen._play.get_global_rect().end.x <= 1810, "legacy replay actions fit")
+	screen._ending.pressed.emit()
+	t.check(screen._plate == 11 and screen._speech.text == screen._mission.secret_after[0].text, "the secret illustration opens with the new ending")
 	screen.queue_free()
 	await process_frame

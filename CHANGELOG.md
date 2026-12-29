@@ -2,6 +2,18 @@
 
 The newest version is at the top. The section of a version is also shown as its release notes.
 
+## 2.2.0
+
+Sah Do Mu Sool: FIGHTERS — Beyond the Dojo
+
+- Join the team in The Invitation and follow the road to the regional tournament. Six chapters add 90 missions, bringing the campaign to 180. The final evaluation has a secret ending.
+- Play Story Mode and Grandmaster Trials with an online partner. Each player keeps their own save. Exchange friend codes and send invitations directly from the game.
+- Design an original fighter with Create Custom Base, or keep an existing fighter as your starting point. Try your student in practice before saving. The editor now offers Back and Return to Main Menu.
+- Survive Endless Dojo alone or with a partner. Choose an upgrade after each wave, fight bosses every five waves and earn permanent milestone cosmetics. Suspend solo runs between waves.
+- Visit 18 new arenas, including the Suspended Bridge, Midnight Subway and the Original Dojo. Vote for the next arena in multiplayer rooms.
+- Find modes, fighters, competition, shop, social features and settings in the redesigned main menu.
+- Linux x86-64 joins Windows and macOS. Online play requires 2.2.0. The first upgrade keeps a backup of your previous profile.
+
 ## 2.1.0
 
 Sah Do Mu Sool: FIGHTERS — Rivals & Legacy

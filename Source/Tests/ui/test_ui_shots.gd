@@ -143,8 +143,11 @@ func _open(s: String) -> void:
 	match parts[0]:
 		"menu":
 			await _app.goto(&"menu")
-			var strip: Control = _app.get("screen").get("_tabs")
-			strip.call("select", {"menu": 0, "menu_collection": 2, "menu_more": 3}[s], true)
+			var menu: Control = _app.screen
+			var page: int = {"menu": 0, "menu_collection": 2, "menu_more": 5}[s]
+			menu._categories[page].grab_focus()
+			if page != 0:
+				menu._open_page(page)
 		"settings":
 			await _app.goto(&"settings", {"tab": parts[1] if s != "settings_test" else "controls"})
 			if s == "settings_test":

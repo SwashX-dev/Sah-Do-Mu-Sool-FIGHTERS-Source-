@@ -595,6 +595,10 @@ func _draw_ghosts(ci: Node2D) -> void:
 			var dist := clampf(velocity.length() * 0.029, 9, 89) * j
 			var pos := f.position - velocity.normalized() * dist
 			var fade := Color(col, col.a * (0.32 - j * 0.083))
+			var studio := f._custom_look.studio
+			if studio != null:
+				studio.draw(ci,Transform2D(0,pos)*studio.space,studio.layers,fade)
+				continue
 			var bands := 9 if digital else 1
 			ci.draw_set_transform_matrix(Transform2D(0, pos) * f._xf)
 			for k in bands:

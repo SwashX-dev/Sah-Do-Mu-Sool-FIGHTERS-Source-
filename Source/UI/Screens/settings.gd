@@ -76,6 +76,7 @@ var _testing := false
 var _test_device := -1
 var _capture_test := false
 var _test_hold := 0.0
+var _gameplay_entry := false
 
 
 func _ready() -> void:
@@ -122,12 +123,17 @@ func _ready() -> void:
 
 
 func enter(args: Dictionary) -> void:
+	_gameplay_entry = args.get("gameplay", false)
 	for i in SECTIONS.size():
 		if SECTIONS[i][0] == args.get("tab", ""):
 			_tabs.select(i, true)
 
 
 func first_focus() -> Control:
+	if _gameplay_entry and not _testing:
+		for row in _box.get_children():
+			if row.get_meta(&"title", "") == TEXT.tap_sprint[0]:
+				return row
 	for c in _box.get_children():
 		if c is Control and (c as Control).focus_mode == Control.FOCUS_ALL:
 			return c

@@ -1,0 +1,211 @@
+{
+  "schema": 1,
+  "id": "championship",
+  "name": "The Grand Championship",
+  "order": 34,
+  "description": "Duel on the wide center court or take either illuminated wing above the crowd.",
+  "thumbnail": "thumbnail.webp",
+  "solids": [
+    [
+      -900,
+      0,
+      1800,
+      152
+    ]
+  ],
+  "platforms": [
+    [
+      -774,
+      -154,
+      346
+    ],
+    [
+      428,
+      -154,
+      346
+    ]
+  ],
+  "ledges": [
+    [
+      -900,
+      0,
+      -1
+    ],
+    [
+      900,
+      0,
+      1
+    ]
+  ],
+  "blast": [
+    -1650,
+    -1190,
+    1650,
+    660
+  ],
+  "camera": [
+    -1430,
+    -980,
+    1430,
+    450
+  ],
+  "spawns": [
+    [
+      -196,
+      0
+    ],
+    [
+      196,
+      0
+    ],
+    [
+      -490,
+      0
+    ],
+    [
+      490,
+      0
+    ],
+    [
+      -787,
+      0
+    ],
+    [
+      787,
+      0
+    ]
+  ],
+  "respawn": [
+    0,
+    -535
+  ],
+  "music": "rooftop",
+  "layers": [
+    {
+      "file": "sky.webp",
+      "parallax": 0.05,
+      "z": -100
+    },
+    {
+      "file": "mid.webp",
+      "parallax": 0.19,
+      "z": -80
+    },
+    {
+      "file": "near.webp",
+      "parallax": 0.32,
+      "z": -60
+    }
+  ],
+  "shafts": [
+    {
+      "pos": [
+        -690,
+        -650
+      ],
+      "angle": -23,
+      "size": [
+        285,
+        1260
+      ],
+      "color": "#57bcff46",
+      "parallax": 0.35,
+      "speed": 0.74
+    },
+    {
+      "pos": [
+        695,
+        -650
+      ],
+      "angle": 23,
+      "size": [
+        290,
+        1260
+      ],
+      "color": "#ff5cad42",
+      "parallax": 0.35,
+      "speed": 0.78
+    }
+  ],
+  "ambient": [
+    {
+      "kind": "city",
+      "rate": 95,
+      "color": "#adf8ffcf",
+      "parallax": 0.1,
+      "z": -72,
+      "area": [
+        -1040,
+        -80,
+        2080,
+        310
+      ]
+    },
+    {
+      "kind": "mist",
+      "rate": 4,
+      "color": "#937cfe31",
+      "parallax": 0.27,
+      "z": -34,
+      "area": [
+        -1400,
+        175,
+        2800,
+        300
+      ]
+    }
+  ],
+  "light": {
+    "tint": "#e6eeff",
+    "rim": "#92eaff",
+    "rim_strength": 0.21,
+    "outline": 0.51,
+    "key": [
+      -0.45,
+      -0.89
+    ],
+    "shadow": 0.68,
+    "dust": "#c8ddff",
+    "reflection": 0.1,
+    "points": [
+      {
+        "pos": [
+          -650,
+          -105
+        ],
+        "color": "#32aeff",
+        "radius": 430,
+        "energy": 0.22,
+        "flicker": 0.06
+      },
+      {
+        "pos": [
+          650,
+          -105
+        ],
+        "color": "#ff5dcd",
+        "radius": 430,
+        "energy": 0.22,
+        "flicker": 0.06
+      },
+      {
+        "pos": [
+          0,
+          -355
+        ],
+        "color": "#fff6c0",
+        "radius": 490,
+        "energy": 0.09,
+        "flicker": 0.04
+      }
+    ]
+  },
+  "stage_art": [
+    {
+      "file": "stage.webp"
+    },
+    {
+      "file": "platform.webp"
+    }
+  ]
+}

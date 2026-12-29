@@ -5,11 +5,11 @@ extends SceneTree
 ## call an objective setter or manufacture a completion.
 ##
 ##   python qa111.py KEY res://Tests/audit200/test_journey.gd [part]
-## Several parts may follow each other in one run. No part plays one new student through all 90 missions, the secrets, retries and the dojo.
+## Several parts may follow each other in one run. No part plays one new student through all 180 missions, the secrets, retries and the dojo.
 ## Short parts for quick checks, each with its own profile:
-##   1..6            one chapter. 4 to 6 start from an upgraded 2.0 save that finished chapter 3.
-##   branches1..6    every earlier choice that changes a chapter, picked with the screen buttons and fought.
-##   keys1..6        the chapter through the real app router with key events only.
+##   1..12           one chapter. 4 to 12 start from an upgraded 2.0 save that finished chapter 3.
+##   branches1..12    every earlier choice that changes a chapter, picked with the screen buttons and fought.
+##   keys1..12        the chapter through the real app router with key events only.
 ##   saves, retry, secret, dojo, modes, realtime
 @warning_ignore_start("integer_division")
 
@@ -85,7 +85,7 @@ func _run() -> void:
 			and load("res://UI/Screens/story.gd").can_instantiate(), "campaign script compilation"):
 		_end()
 		return
-	_check(missions.size() >= 90 and chapters.size() >= 6, "the 2.1 campaign has 90 missions in six chapters")
+	_check(missions.size() == 180 and chapters.size() == 12, "the 2.2 campaign has 180 missions in twelve chapters")
 	var parts: Array = Array(OS.get_cmdline_user_args())
 	if parts.is_empty():
 		parts = [OS.get_environment("JOURNEY_SAMPLE")]
@@ -111,7 +111,7 @@ func _fresh() -> bool:
 
 
 func _part(part: String, missions: Array) -> void:
-	var number := int(part.right(1))
+	var number := int(part.trim_prefix(part.rstrip("0123456789")))
 	match part.rstrip("0123456789"):
 		"realtime":
 			await _realtime_sample(missions[0])
@@ -132,7 +132,7 @@ func _part(part: String, missions: Array) -> void:
 			_finished(6)
 			await _secrets()
 		"dojo":
-			_finished(6)
+			_finished(Story.chapters().size())
 			await _dojo()
 		_:
 			if part != "":
@@ -160,8 +160,10 @@ func _campaign(missions: Array, first: int, last: int) -> bool:
 	for index in range(first, last):
 		var row: Dictionary = missions[index]
 		current = row.id
-		_check(not titles.has(row.title), "repeated mission title")
-		titles[row.title] = true
+		# Chapter seven revisits these two bouts by their original titles.
+		var reprises := {"c7m06": "c6m03", "c7m12": "c2m07"}
+		_check(not titles.has(row.title) or titles[row.title] == reprises.get(current, ""), "repeated mission title")
+		titles[row.title] = current
 		_check(Story.next_id() == current and Story.unlocked(current), "continue/unlock")
 		if index + 1 < missions.size():
 			_check(not Story.unlocked(missions[index + 1].id), "next mission open too early")
@@ -464,7 +466,7 @@ func _old_saves() -> void:
 		for i in missions.size():
 			_check(Story.stars(missions[i].id) == int(stars.get(missions[i].id, 0)) and Story.unlocked(missions[i].id) == (i <= done), "wrong stars or lock on " + missions[i].id)
 			_check(not Story.advanced(missions[i].id), "invented an Advanced clear")
-		for chapter in 6:
+		for chapter in Story.chapters().size():
 			_check(Story.chapter_cleared(chapter + 1) == (done >= (chapter + 1) * 15), "wrong chapter badge %d" % (chapter + 1))
 		for id: String in gates:
 			_check(Story.unlocked(id) == (done >= gates[id]), "wrong dojo gate " + id)
@@ -474,8 +476,8 @@ func _old_saves() -> void:
 		var screen = load("res://UI/Screens/story.tscn").instantiate()
 		root.add_child(screen)
 		screen.enter({})
-		_check(screen._tabs.size() == 6 and screen._mission.id == missions[done].id and not screen._play.disabled and screen._resume.visible, "campaign list opens elsewhere")
-		_check("%d / 90 cleared" % done in str(screen._heading.get_children().map(func(c: Node) -> String: return str(c.get("text")))), "wrong progress heading")
+		_check(screen._tabs.size() == Story.chapters().size() and screen._mission.id == missions[done].id and not screen._play.disabled and screen._resume.visible, "campaign list opens elsewhere")
+		_check("%d / %d cleared" % [done, missions.size()] in str(screen._heading.get_children().map(func(c: Node) -> String: return str(c.get("text")))), "wrong progress heading")
 		screen.queue_free()
 		await process_frame
 	# The finished 2.0 player: a replay pays nothing, Advanced is recorded, the next chapter pays once.
@@ -581,11 +583,13 @@ func _check_branch(row: Dictionary, combo: Dictionary) -> void:
 		var cast: Array = Setup.foes(part, i).duplicate()
 		if Setup.ALLY_KINDS.has(part.kind):
 			cast.append(part.ally)
+			if part.kind == "squad":
+				cast.append(part.ally2)
 		if m.has("hero"):
 			cast.append(m.hero)
 		_check(Setup.known(part.kind) and not cast.is_empty() and part.objective != "", "part %d" % i + where)
 		for id: String in cast:
-			_check(cast.count(id) == 1 and not root.get_node("Content").character(id).is_empty(), "%s on both sides or unknown" % id + where)
+			_check(cast.count(id) == 1 and (Setup.REEDBANK.has(id) or not root.get_node("Content").character(id).is_empty()), "%s on both sides or unknown" % id + where)
 
 
 ## Answers a story question again on a replay, with the buttons of the conversation.
@@ -700,7 +704,7 @@ func _keyboard(rows: Array) -> void:
 			await _read_with_keys(screen, row)
 		print("KEYS ", current, " tries=", tries, " stars=", stars, " ticks=", ticks, " ms=", Time.get_ticks_msec() - started)
 		await _settle()
-	if cleared == rows.size() and Story.stars("c6m15") > 0:
+	if cleared == rows.size() and rows[-1].id == "c6m15" and Story.stars("c6m15") > 0:
 		await _trial_with_keys()
 	physics_frame.disconnect(_press_fight_keys)
 	Engine.physics_ticks_per_second = 60
@@ -713,7 +717,16 @@ func _keyboard(rows: Array) -> void:
 func _trial_with_keys() -> void:
 	current = "c6m15 trial"
 	var screen = app.screen
-	_check(screen._mission.id == "c6m15" and screen._play.has_focus() and screen._play.text == "Replay Mission", "the finished campaign does not rest on its final")
+	# The epilogue now opens chapter seven. Return to the instructor exam by keyboard.
+	if screen._mission.id == "c7m01":
+		for event in InputMap.action_get_events(&"menu_tab_prev"):
+			if event is InputEventKey:
+				await _key(event.keycode if event.keycode != 0 else event.physical_keycode)
+				break
+		for i in screen._rows.size() - 1:
+			await _key(KEY_DOWN)
+		await _key(KEY_ENTER)
+	_check(screen._mission.id == "c6m15" and screen._play.has_focus() and screen._play.text == "Replay Mission", "cannot return to the chapter 6 final")
 	await _key(KEY_LEFT)
 	if not _check(screen._trial.has_focus(), "the trial cannot be reached with the arrow keys"):
 		return
@@ -912,6 +925,7 @@ func _play(row: Dictionary, index: int, secret := false, retry_probe := false) -
 					# Damage is stored in tenths. A gauntlet heals 30% between opponents, a rotation nothing.
 					# Tournament bouts and loaned weapons start fresh.
 					var carried: Array = {"gauntlet": [stocks, maxi(0, damage - 300)], "rotation": [stocks, damage],
+						"championship": [int(mission.get("stocks", 2)), 0],
 						"tournament": [1, int(mission.get("start_damage", 120)) * 10], "exchange": [int(mission.get("stocks", 3)), 0]}[mission.kind]
 					_check([game.session.value(0, C.F.STOCKS), game.session.value(0, C.F.DAMAGE)] == carried,
 						"%s starts the next round with the wrong stocks or damage" % mission.kind)
@@ -935,7 +949,10 @@ func _play(row: Dictionary, index: int, secret := false, retry_probe := false) -
 		if not result.won:
 			print("DETAIL jumps=", session.jumps, " ", session.counts)
 		if result.won:
-			_check(rounds == Setup.rounds(mission) and rating in [1, 2, 3], "rounds/stars")
+			var finished := rounds == Setup.rounds(mission)
+			if mission.kind == "championship":
+				finished = rounds in [2, 3] and game._series_wins == 2
+			_check(finished and rating in [1, 2, 3], "rounds/stars")
 			_check(expected_falls == 0 or rating < 3, "clean star after losing a stock")
 			if mission.bonus_rule == "time":
 				var bonus := expected_ticks <= int(mission.bonus_goal) * C.TICK_RATE
@@ -1058,23 +1075,29 @@ func _check_cast(view: Node, m: Dictionary, round_index: int) -> void:
 			weapon = Setup.LOANS[round_index]
 			student.gear.weapon = weapon
 			_check(view.sim.S[C.H.SIZE + C.F.WEAPON] == 1 and Custom.active().gear.weapon == "spear", "loaned weapon is not in hand, or replaced the student's own")
+		elif m.get("restriction") == "heavy":
+			weapon = "bamboo_staff"
+			student.gear.weapon = weapon
 		elif m.kind == "mirror":
-			student.moveset = m.opponents[0]
+			student.moveset = Setup.REEDBANK.get(m.opponents[0], {}).get("style", m.opponents[0])
 			_check(hero.moves.map(func(v: Dictionary) -> String: return v.id) == view.sim.loadouts[1].moves.map(func(v: Dictionary) -> String: return v.id)
-				or hero.custom.moveset == m.opponents[0], "borrowed moveset")
+				or hero.custom.moveset == student.moveset, "borrowed moveset")
 		_check(hero.id == "natalie" and hero.get("custom") == student and hero.stars.jump == 6 and hero.ultimate_id == "owen"
 			and hero.weapon.id == weapon and hero.gear.outfit == "red", "student loadout")
 	var partnered: bool = Setup.ALLY_KINDS.has(m.kind)
 	_check(partnered == (m.ally != "") , "partner and mission type disagree")
 	var expected: Array = [m.ally] if partnered else []
+	if m.kind == "squad":
+		expected.append(m.ally2)
+	var allies := expected.size()
 	expected.append_array(Setup.foes(m, round_index))
 	_check(cfg.players.size() == expected.size() + 1, "opponent count")
 	for i in cfg.players.size():
 		var pl: Dictionary = cfg.players[i]
 		roster[pl.char] = true
 		if i > 0:
-			_check(pl.char == expected[i - 1] and view.sim.loadouts[i].id == pl.char, "opponent " + str(i))
-			var is_ally: bool = i == 1 and partnered
+			_check(pl.get("reedbank", pl.char) == expected[i - 1] and view.sim.loadouts[i].id == pl.char, "opponent " + str(i))
+			var is_ally: bool = i <= allies
 			_check(pl.team == (0 if m.kind == "ffa" else (1 if is_ally else 2)), "wrong team")
 			_check(pl.kind == ("dummy" if m.get("passive") == true and not is_ally else "cpu"), "wrong training partner")
 			_check(pl.difficulty == ("normal" if is_ally else Setup.level("easy", m.get("skill", 0))), "wrong difficulty")
@@ -1146,7 +1169,7 @@ func _check_lines(screen: Node, lines: Array) -> void:
 		if i:
 			screen._advance.pressed.emit()
 		var id: String = screen._speaker_id(line.speaker)
-		_check(not root.get_node("Content").character(id).is_empty(), "unknown speaker " + line.speaker)
+		_check(Setup.REEDBANK.has(id) or not root.get_node("Content").character(id).is_empty(), "unknown speaker " + line.speaker)
 		_check(screen._conversation.visible and screen._speech.visible and screen._speaker.text == line.speaker.to_upper()
 			and screen._speech.text == line.text and line.text != "" and not "{" in line.text, "wrong dialogue line " + str(i))
 
@@ -1343,11 +1366,19 @@ class Pilot:
 			if task == "landing":
 				# Run in, hop on the spot and drift back to the middle of the ring.
 				way.x = _hop_x(referee.marker()) - at.x
-				if grounded and absf(way.x) < (48 if way.x + at.x == referee.marker().x else 3) and absf(way.y) < 8:
+				# Wait for horizontal momentum to settle before leaving the floor.
+				# Otherwise the six-star jumper lands on the side platform and repeats.
+				if grounded and absf(way.x) < 14 and absf(way.y) < 8:
+					if abs(_hero(C.F.VX)) > C.SUB * 2:
+						return 0
 					return C.IN_JUMP if referee.fight_ticks % 3 == 0 else 0
 				if grounded and absf(way.x) < 60 and absf(way.y) < 8:
 					return _go(way.x) | C.IN_WALK
-				return _approach(way) if grounded else (_go(way.x) if absf(way.x) > 14 else 0)
+				if grounded:
+					return _approach(way)
+				# Hold down on descent to pass through high pads above a floor mark.
+				var drift := _go(way.x) if absf(way.x) > 8 else 0
+				return drift | (C.IN_DOWN if _hero(C.F.VY) > 0 else 0)
 			if absf(way.x) > 70 or absf(way.y) > 8:
 				return _approach(way)
 			var gap := _pos(foe) - at

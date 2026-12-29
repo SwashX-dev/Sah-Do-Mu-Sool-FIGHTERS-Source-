@@ -86,6 +86,17 @@ func enter(args: Dictionary) -> void:
 			p["index"] = _opponent_index(int(players[0]["index"]))
 		players.append(p)
 		_point(i, p["index"])
+		if args.has("cursors") and p.kind != "remote":
+			var prior: Dictionary = args.cursors[i]
+			var at := _roster.ids.find(str(prior.char))
+			if at >= 0:
+				_point(i, at)
+				p.device = prior.device
+				p.rarity = prior.rarity
+				if mode != "online":
+					p.state = prior.state
+				if Kit.custom_slot(p.char) >= 0:
+					p.state = Pick.BROWSE
 	if mode == "online":
 		var net := Kit.node("Net")
 		net.connect("lobby_changed", _on_lobby)
@@ -97,8 +108,18 @@ func enter(args: Dictionary) -> void:
 	_refresh()
 
 
+## Keep joined controllers and both cursors when visiting the editor. A
+## network peer's data always comes from the current room, never this copy.
+func creator_return_args(args: Dictionary) -> Dictionary:
+	args["cursors"] = players.duplicate(true)
+	if mode != "online":
+		args["settings"] = _setup.values().duplicate()
+	return args
+
+
 func leave() -> void:
-	if mode == "online" and step != Step.LEAVING and Kit.node("Net").get("state") == 4:
+	# Everybody stays ready while the room votes on the arena.
+	if mode == "online" and step != Step.LEAVING and Kit.node("Net").get("state") == 4 and Kit.node("Net").call("arena_vote").is_empty():
 		Kit.node("Net").call("set_ready", false)
 
 
@@ -345,21 +366,23 @@ func _refresh_prompts() -> void:
 	var a := _active_slot("any") if mode != "local" else 0
 	var list: Array = []
 	if step == Step.ARENA or _online_setup:
-		list = [[&"nav", "Change"], [&"ui_accept", "Done" if _online_setup else "Choose / Start", _start if not _online_setup else _toggle_online_setup], [&"menu_tab_next", "Arena page", func() -> void: _setup.command("page_next")], [&"ui_cancel", "Back", func() -> void: handle_back()]]
+		list = [[&"nav", "Change"], [&"ui_accept", "Done" if _online_setup else "Choose / Start", _start if not _online_setup else _toggle_online_setup], [&"menu_tab_next", "Arena page", func() -> void: _setup.command("page_next")], [&"ui_cancel", "Back", _go_back]]
 	else:
 		var st: Pick = players[maxi(0, a)]["state"]
 		var picking := st == Pick.VARIANT
 		list.append([&"nav_h", "Variant" if picking else "Fighter"])
 		list.append([&"ui_accept", "Ready" if picking else "Choose", func() -> void: _command(_mouse_slot(), "accept")])
 		list.append([&"menu_alt", "Preview moves", func() -> void: _command(_mouse_slot(), "preview")])
-		if mode == "online" and bool(Kit.node("Net").call("is_host")):
+		if mode == "online" and Kit.custom_slot(str(players[maxi(0, a)]["char"])) >= 0:
+			list.append([&"menu_extra", "Edit fighter", func() -> void: _toggle_favorite(_mouse_slot())])
+		elif mode == "online" and bool(Kit.node("Net").call("is_host")):
 			list.append([&"menu_extra", "Arena and rules", _toggle_online_setup])
 		elif mode != "online":
 			var own := Kit.custom_slot(str(players[maxi(0, a)]["char"])) >= 0
 			list.append([&"menu_extra", "Edit fighter" if own else "Favorite", func() -> void: _toggle_favorite(_mouse_slot())])
 		if _can_edit_rules():
 			list.append([&"menu_tab_next", "No George Mode", _step_george.bind(1)])
-		list.append([&"ui_cancel", "Back", func() -> void: handle_back()])
+		list.append([&"ui_cancel", "Back", _go_back])
 	_prompts.set_prompts(list)
 
 
@@ -441,7 +464,9 @@ func _command(slot: int, action: String) -> void:
 		"preview":
 			_sides[slot].preview.next_demo()
 		"setup":
-			if mode == "online" and bool(Kit.node("Net").call("is_host")):
+			if Kit.custom_slot(str(p["char"])) >= 0:
+				_open_creator(p["char"])
+			elif mode == "online" and bool(Kit.node("Net").call("is_host")):
 				_toggle_online_setup()
 			elif mode != "online":
 				_toggle_favorite(slot)
@@ -710,6 +735,7 @@ func _on_lobby(lobby: Dictionary) -> void:
 		return
 	var me := int(Kit.node("Net").call("local_slot"))
 	# Rules first: they decide which fighters the rows below may show.
+	_setup.arena_note = str({"vote": "Arena vote", "random": "Random arena"}.get(lobby.get("settings", {}).get("arena_mode"), ""))
 	_setup.apply(lobby.get("settings", {}))
 	for i in players.size():
 		players[i]["kind"] = "human" if i == me else "remote"
@@ -863,6 +889,9 @@ func _on_settings_changed() -> void:
 	if mode == "online" and bool(Kit.node("Net").call("is_host")):
 		# Room settings own online weapon spawns. Send only the settings editable here.
 		var v := _setup.values()
+		if v["arena"] != Kit.node("Net").get("lobby").get("settings", {}).get("arena", v["arena"]):
+			# Picking an arena here replaces the vote or the random choice.
+			Kit.node("Net").call("set_match_settings", {"arena_mode": "host"})
 		Kit.node("Net").call("set_match_settings", {"stocks": v["stocks"], "time": v["time"], "arena": v["arena"], "balanced": v["balanced"],
 			"no_george": v["no_george"], "custom_fighters": v["custom_fighters"]})
 

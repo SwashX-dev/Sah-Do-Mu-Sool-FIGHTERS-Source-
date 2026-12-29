@@ -29,7 +29,9 @@ var kind := "duel"
 var steps: Array = []
 var allies: Array[int] = []
 var enemies: Array[int] = []
-var heroes := 1 ## human seats from slot 0, two in a cooperative boss fight
+var heroes := 1 ## human seats from slot 0, including a remote partner
+var restriction := ""
+var reedbank := {} ## seat -> story-only competitor id
 var refill := false ## opponents of an objective never run out of stocks
 var full_stocks := 3
 var hero_stocks := 0 ## carried between gauntlet rounds, 0 = as configured
@@ -62,17 +64,17 @@ var _wait_release := true
 var _base := {}
 var _step_tick := 0
 var _swings := PackedInt32Array()
-var _credited := -1
-var _pending := {} ## attacker -> attack number the hero is trying to dodge
-var _opening := 0
-var _off_ticks := 0
+## These are player-specific. A partner cannot finish someone else's dodge,
+## land their jump or inherit a counter window from a previous stock.
+var _tracks: Array[Dictionary] = []
+var _opening: int:
+	get: return int(_tracks[0].opening) if not _tracks.is_empty() else 0
+var _off_ticks: int:
+	get: return int(_tracks[0].off) if not _tracks.is_empty() else 0
 var _left := 0
 var _right := 0
 var _spots: Array[Vector2] = []
-var _jumped := false
-var _landed := false
 var _lesson_move := ""
-var _reply_to := -1
 var _exam_strike := false
 
 
@@ -82,6 +84,8 @@ func start(p_sim: RefCounted, _cfg: Dictionary) -> void:
 		counts[id] = 0
 	counts.merge({"signatures": 0, "ult_hits": 0, "pickups": 0}, true)
 	_swings.resize(C.MAX_FIGHTERS)
+	for i in heroes:
+		_tracks.append({"last_strike": -60, "opening": 0, "reply": -1, "pending": {}, "credited": -1, "off": 0, "jumped": false, "landed": false})
 	if hero_stocks > 0:
 		put(0, C.F.STOCKS, hero_stocks)
 		put(0, C.F.DAMAGE, hero_damage)
@@ -91,10 +95,17 @@ func start(p_sim: RefCounted, _cfg: Dictionary) -> void:
 		if first_ultimate:
 			put(i, C.F.ULT_METER, C.ULT_MAX)
 	if kind == "guard":
+		if heroes == 2:
+			put(1, C.F.STOCKS, 1)
 		for i in allies:
 			put(i, C.F.STOCKS, 1)
-	if kind == "exchange":
-		sim.call(&"_equip", 0, 1)
+	if kind == "exchange" or restriction == "heavy":
+		for i in heroes:
+			sim.call(&"_equip", i, 1)
+	if sim.cfg.get("weapons", false):
+		for i: int in reedbank:
+			if reedbank[i] in ["tae", "sol"]:
+				sim.call(&"_equip", i, 1)
 	if start_damage > 0:
 		for i in heroes + allies.size() + enemies.size():
 			put(i, C.F.DAMAGE, start_damage * 10)
@@ -116,8 +127,10 @@ func start(p_sim: RefCounted, _cfg: Dictionary) -> void:
 				if float(solid[2]) > float(floor_rect[2]):
 					floor_rect = solid
 			for k in int(s["count"]):
-				var fraction := 0.5 if s["do"] == "bell" else (0.61 if k % 2 == 0 else 0.39)
-				_spots.append(Vector2(float(floor_rect[0]) + fraction * float(floor_rect[2]), float(floor_rect[1])))
+				var x := float(floor_rect[0]) + 0.5 * float(floor_rect[2])
+				if s["do"] == "landing":
+					x = _landing_x(sim.arena, floor_rect, 1 if k % 2 == 0 else -1)
+				_spots.append(Vector2(x, float(floor_rect[1])))
 	_begin_step()
 
 
@@ -134,13 +147,18 @@ func advance(local_inputs: PackedInt32Array) -> int:
 		if inputs[0] == 0:
 			_wait_release = false
 		inputs[0] = 0
-	if sim.S[C.H.PHASE] == C.Ph.FIGHT and (showing or kind == "riposte"):
-		_teach(inputs)
+	if sim.S[C.H.PHASE] == C.Ph.FIGHT:
+		if showing or kind == "riposte":
+			_teach(inputs)
+		if not reedbank.is_empty():
+			_reedbank_style(inputs)
+		if not restriction.is_empty():
+			_rules(inputs)
 	sim.step(inputs)
 	if sim.S[C.H.PHASE] == C.Ph.FIGHT and outcome == 0:
 		fight_ticks += 1
 		_watch()
-	elif reason == "" and outcome == 0 and sim.S[C.H.PHASE] == C.Ph.GAME_SET and value(0, C.F.STOCKS) <= 0:
+	elif reason == "" and outcome == 0 and sim.S[C.H.PHASE] == C.Ph.GAME_SET and _total(C.F.STOCKS) <= 0:
 		# The last side standing ends the match inside the simulation, before the referee sees it.
 		if _score_reached():
 			outcome = 1
@@ -183,16 +201,20 @@ func amount() -> int:
 	return _reading(str(steps[step]["do"])) if step < steps.size() else 0
 
 
+func _total(field: int) -> int:
+	return value(0, field) + (value(1, field) if heroes == 2 else 0)
+
+
 func _reading(what: String) -> int:
 	match what:
 		"hit":
-			return value(0, C.F.HITS) - int(_base["hit"])
+			return _total(C.F.HITS) - int(_base["hit"])
 		"damage":
-			return (value(0, C.F.DMG_DEALT) - int(_base["damage"])) / 10
+			return (_total(C.F.DMG_DEALT) - int(_base["damage"])) / 10
 		"survive":
 			return (fight_ticks - _step_tick) / C.TICK_RATE
 		"knockout":
-			return value(0, C.F.KOS)
+			return _total(C.F.KOS)
 		"combo":
 			return int(counts["combo"])
 	return int(counts[what]) - int(_base.get(what, 0))
@@ -200,15 +222,73 @@ func _reading(what: String) -> int:
 
 func _begin_step() -> void:
 	_base = counts.duplicate()
-	_base["hit"] = value(0, C.F.HITS)
-	_base["damage"] = value(0, C.F.DMG_DEALT)
+	_base["hit"] = _total(C.F.HITS)
+	_base["damage"] = _total(C.F.DMG_DEALT)
 	_step_tick = fight_ticks
 	counts["combo"] = 0
 	if kind == "demo" and step < steps.size():
 		_lesson_move = str(steps[step]["do"])
 		showing = DEMONSTRATIONS.has(_lesson_move)
 	if step < steps.size() and steps[step]["do"] == "ultimate":
-		put(0, C.F.ULT_METER, C.ULT_MAX)
+		for i in heroes:
+			put(i, C.F.ULT_METER, C.ULT_MAX)
+
+
+## Short patterns complement the regular AI. No forced hits, teleporting or
+## recovery overrides. Counter drills still give the instructor priority.
+func _reedbank_style(inputs: PackedInt32Array) -> void:
+	for seat: int in reedbank:
+		if seat >= inputs.size() or value(seat, C.F.GROUNDED) == 0 or value(seat, C.F.STATE) in [C.St.KO, C.St.RESPAWN]:
+			continue
+		if (showing or kind == "riposte") and seat == enemies[0]:
+			continue
+		var targets: Array = enemies if allies.has(seat) else ([0, 1] if heroes == 2 else [0])
+		var distance := 1000000
+		var toward := 0
+		for slot: int in targets:
+			var dx := value(slot, C.F.X) - value(seat, C.F.X)
+			if value(slot, C.F.STOCKS) > 0 and absi(dx) < distance:
+				distance = absi(dx)
+				toward = C.IN_RIGHT if dx > 0 else C.IN_LEFT
+		if distance > 285 * C.SUB:
+			continue
+		var beat := fight_ticks % 168
+		match str(reedbank[seat]):
+			"mira":
+				# Two changes of level, a short guard, then the return kick.
+				if beat in [0, 1, 7, 8]:
+					inputs[seat] = C.IN_DOWN
+				elif beat >= 10 and beat < 24:
+					inputs[seat] = C.IN_BLOCK
+				elif beat == 25:
+					inputs[seat] = toward | C.IN_LIGHT
+			"tae":
+				if distance >= 136 * C.SUB and beat in [12, 96]:
+					inputs[seat] = toward | C.IN_HEAVY
+			"sol":
+				if distance < 154 * C.SUB and beat in [7, 21, 49]:
+					inputs[seat] = toward | C.IN_LIGHT
+
+
+## Restrictions live entirely in this round. Neither the player's loadout nor
+## the cached roster is edited. Their named opponent does the usual coaching.
+func _rules(inputs: PackedInt32Array) -> void:
+	for i in mini(heroes, inputs.size()):
+		match restriction:
+			"grounded":
+				inputs[i] &= ~C.IN_JUMP
+			"close", "reality":
+				inputs[i] &= ~(C.IN_SPECIAL | C.IN_ULTIMATE)
+			"precise":
+				inputs[i] &= ~C.IN_LIGHT
+			"patient":
+				if fight_ticks - int(_tracks[i].last_strike) < 35:
+					inputs[i] &= ~(C.IN_LIGHT | C.IN_HEAVY)
+			"heavy":
+				inputs[i] &= ~C.IN_WEAPON
+				if value(i, C.F.WEAPON) == 0 and value(i, C.F.STOCKS) > 0:
+					sim.call(&"_equip", i, 1)
+				put(i, C.F.DURABILITY, value(i, C.F.DURABILITY_MAX))
 
 
 ## Instructors use normal buttons. Let the CPU handle approach, recovery and facing.
@@ -218,8 +298,12 @@ func _teach(inputs: PackedInt32Array) -> void:
 	var teacher := enemies[0]
 	if teacher >= inputs.size() or value(teacher, C.F.GROUNDED) == 0:
 		return
-	var dx := value(0, C.F.X) - value(teacher, C.F.X)
-	if kind == "riposte" and (absi(dx) > 160 * C.SUB or absi(value(0, C.F.Y) - value(teacher, C.F.Y)) > 110 * C.SUB):
+	var learner := 0
+	if heroes == 2 and (value(0, C.F.STOCKS) <= 0 or (value(1, C.F.STOCKS) > 0
+			and absi(value(1, C.F.X) - value(teacher, C.F.X)) < absi(value(0, C.F.X) - value(teacher, C.F.X)))):
+		learner = 1
+	var dx := value(learner, C.F.X) - value(teacher, C.F.X)
+	if kind == "riposte" and (absi(dx) > 160 * C.SUB or absi(value(learner, C.F.Y) - value(teacher, C.F.Y)) > 110 * C.SUB):
 		return
 	if dx * value(teacher, C.F.FACING) < 0:
 		inputs[teacher] = C.IN_LEFT if dx < 0 else C.IN_RIGHT
@@ -235,7 +319,31 @@ func marker() -> Vector2:
 	return _spots[mini(amount(), _spots.size() - 1)]
 
 
-## Always the farthest surface that was not used in the last two trips, so the route crosses the whole stage.
+## A high jumper descending through a low platform lands there instead of
+## reaching the floor. Search on the same side for the nearest open column.
+static func _landing_x(arena: Dictionary, floor_rect: Array, side: int) -> float:
+	var width := float(floor_rect[2])
+	var center := float(floor_rect[0]) + 0.5 * width
+	var offset := width * 0.11
+	for n in ceili(width / 16.0):
+		for direction: int in [1, -1]:
+			var distance := offset + direction * n * 8.0
+			if distance < MARKER_REACH + 8 or distance > width * 0.5 - MARKER_REACH:
+				continue
+			var x := center + side * distance
+			var clear := true
+			for p: Array in arena.get("platforms", []):
+				var height := float(floor_rect[1]) - float(p[1])
+				if height > 0 and height < 240 and x > float(p[0]) - 48 and x < float(p[0] + p[2]) + 48:
+					clear = false
+					break
+			if clear:
+				return x
+	return center + side * offset
+
+
+## Respect the last two trips where possible. Flat courses have only two
+## endpoints, so alternate them instead of repeating the current mark.
 static func marker_route(arena: Dictionary, count: int) -> Array[Vector2]:
 	var spots: Array[Vector2] = []
 	for p: Array in arena.get("platforms", []):
@@ -244,12 +352,13 @@ static func marker_route(arena: Dictionary, count: int) -> Array[Vector2]:
 		for part: float in ([0.14, 0.86] if float(s[2]) > 700.0 else [0.5]):
 			spots.append(Vector2(float(s[0]) + float(s[2]) * part, float(s[1])))
 	var out: Array[Vector2] = []
+	var remember := mini(2, spots.size() - 1)
 	var at := Vector2(float(arena["spawns"][0][0]), float(arena["spawns"][0][1]))
 	for n in count:
 		var best := spots[0]
 		var far := -1.0
 		for q in spots:
-			var used := out.slice(maxi(0, out.size() - 2)).has(q)
+			var used := out.slice(maxi(0, out.size() - remember)).has(q)
 			if not used and at.distance_to(q) > far:
 				far = at.distance_to(q)
 				best = q
@@ -267,37 +376,45 @@ func _score_reached() -> bool:
 
 
 func _watch() -> void:
-	_opening = maxi(0, _opening - 1)
-	_landed = false
+	for track in _tracks:
+		track.opening = maxi(0, int(track.opening) - 1)
+		track.landed = false
 	for e: Array in sim.events:
 		_note(e)
 	if jump_limit >= 0 and jumps > jump_limit:
 		_lose("jumps")
 		return
-	_resolve_dodges()
-	counts["combo"] = maxi(int(counts["combo"]), value(0, C.F.COMBO_HITS))
+	for i in heroes:
+		_resolve_dodges(_tracks[i])
+		counts["combo"] = maxi(int(counts["combo"]), value(i, C.F.COMBO_HITS))
 	if refill:
 		for i in enemies:
 			if value(i, C.F.STOCKS) < full_stocks:
 				put(i, C.F.STOCKS, full_stocks)
-	_watch_recovery()
-	_watch_marker()
+	in_ring = false
+	for i in heroes:
+		_watch_recovery(i, _tracks[i])
+		if _watch_marker(i):
+			break
 	_watch_boss()
 	if outcome != 0:
 		return
 	# Out of stocks loses at once. In a team battle the partner may still win it.
-	if value(0, C.F.STOCKS) <= 0 and (heroes == 1 and allies.is_empty() or protect or kind == "assist"):
+	if _total(C.F.STOCKS) <= 0 and (allies.is_empty() or protect or kind == "assist"):
 		if _score_reached():
 			_decide(true)
 		else:
 			_lose("stocks")
 		return
 	if protect:
+		if heroes == 2 and (value(0, C.F.STOCKS) < 1 or value(1, C.F.STOCKS) < 1):
+			_lose("ally")
+			return
 		for i in allies:
 			if value(i, C.F.STOCKS) <= 0:
 				_lose("ally")
 				return
-	if limit > 0 and value(0, C.F.DMG_TAKEN) >= limit * 10:
+	if limit > 0 and _total(C.F.DMG_TAKEN) >= limit * 10:
 		_lose("limit")
 		return
 	if steps.is_empty():
@@ -314,6 +431,7 @@ func _watch() -> void:
 		else:
 			step += 1
 			_begin_step()
+			target_changed.emit(marker())
 	elif bell:
 		_lose("time")
 
@@ -325,15 +443,16 @@ func _stood_long_enough() -> bool:
 
 func _note(e: Array) -> void:
 	var who := int(e[1])
+	var hero := who >= 0 and who < heroes
 	match int(e[0]):
 		C.Ev.JUMP, C.Ev.DJUMP:
-			if who == 0:
+			if hero:
 				jumps += 1
-				_jumped = true
+				_tracks[who].jumped = true
 		C.Ev.LAND:
-			if who == 0:
-				_landed = _jumped
-				_jumped = false
+			if hero:
+				_tracks[who].landed = _tracks[who].jumped
+				_tracks[who].jumped = false
 		C.Ev.SWING, C.Ev.SPECIAL, C.Ev.ULTIMATE:
 			# A special emits SWING and then SPECIAL in the same tick.
 			if who >= 0 and int(e[0]) != C.Ev.SPECIAL:
@@ -343,56 +462,61 @@ func _note(e: Array) -> void:
 				_exam_strike = move == "special_n" or move.begins_with("heavy")
 				if showing and move.begins_with(_lesson_move):
 					showing = false
-			if who == 0:
+			if hero:
+				_tracks[who].last_strike = fight_ticks
 				counts["ultimate"] += int(int(e[0]) == C.Ev.ULTIMATE)
 				counts["signatures"] += int(int(e[0]) == C.Ev.SPECIAL)
 		C.Ev.ULT_IMPACT:
-			counts["ult_hits"] += int(who == 0 and int(e[4]) >= 0)
+			counts["ult_hits"] += int(hero and int(e[4]) >= 0)
 		C.Ev.PICKUP:
-			counts["pickups"] += int(who == 0)
+			counts["pickups"] += int(hero)
 		C.Ev.THROW:
-			counts["throw"] += int(who == 0)
+			counts["throw"] += int(hero)
 		C.Ev.BLOCKED:
-			if who == 0:
+			if hero:
 				counts["block"] += 1
-				_open_counter(int(e[4]))
-				_pending.erase(int(e[4]))
+				_open_counter(_tracks[who], int(e[4]))
+				_tracks[who].pending.erase(int(e[4]))
 		C.Ev.COUNTER:
-			if who == 0:
-				_open_counter(int(e[4]))
-				_pending.erase(int(e[4]))
+			if hero:
+				_open_counter(_tracks[who], int(e[4]))
+				_tracks[who].pending.erase(int(e[4]))
 		C.Ev.DODGE, C.Ev.ROLL:
-			if who == 0:
-				_note_dodge()
+			if hero:
+				_note_dodge(who)
 		C.Ev.HIT:
-			if who == 0:
-				_pending.erase(int(e[4]))
-				_opening = 0
-				_jumped = false
-			elif int(e[4]) == 0 and enemies.has(who):
-				_note_hit(int(e[6]), who)
+			if hero:
+				_tracks[who].pending.erase(int(e[4]))
+				_tracks[who].opening = 0
+				_tracks[who].jumped = false
+			elif int(e[4]) >= 0 and int(e[4]) < heroes and enemies.has(who):
+				if restriction == "control":
+					put(who, C.F.KBX, 0)
+					put(who, C.F.KBY, 0)
+				_note_hit(int(e[6]), who, int(e[4]))
 		C.Ev.KO:
-			if who == 0:
-				_off_ticks = 0
-				_opening = 0
-				_jumped = false
-				_pending.clear()
+			if hero:
+				_tracks[who].off = 0
+				_tracks[who].opening = 0
+				_tracks[who].jumped = false
+				_tracks[who].pending.clear()
 
 
 ## A move that connects several times is still one technique.
-func _note_hit(force: int, victim: int) -> void:
-	if _credited == _swings[0]:
+func _note_hit(force: int, victim: int, who := 0) -> void:
+	var track := _tracks[who]
+	if track.credited == _swings[who]:
 		return
-	_credited = _swings[0]
+	track.credited = _swings[who]
 	if force >= LAUNCH_FORCE:
 		counts["launch"] += 1
-	if _opening > 0 and (kind != "riposte" or _reply_to == victim):
+	if _tracks[who].opening > 0 and (kind != "riposte" or track.reply == victim):
 		counts["counter"] += 1
-		_opening = 0
-	var index := value(0, C.F.MOVE)
-	var id := str(sim.loadouts[0].moves[index].id) if index >= 0 else ""
-	var weapon: Dictionary = sim.loadouts[0].get("weapon", {})
-	if value(0, C.F.WEAPON) == 1 and (id.begins_with("weapon_") or str(weapon.get("kind", "")) in ["short_bow", "longbow"]):
+		_tracks[who].opening = 0
+	var index := value(who, C.F.MOVE)
+	var id := str(sim.loadouts[who].moves[index].id) if index >= 0 else ""
+	var weapon: Dictionary = sim.loadouts[who].get("weapon", {})
+	if value(who, C.F.WEAPON) == 1 and (id.begins_with("weapon_") or str(weapon.get("kind", "")) in ["short_bow", "longbow"]):
 		counts["armed"] += 1
 	id = id.trim_prefix("weapon_")
 	for family: String in ["light", "heavy", "special", "air"]:
@@ -401,84 +525,88 @@ func _note_hit(force: int, victim: int) -> void:
 
 
 ## A dodge counts when a close opponent is attacking toward the hero and that attack ends without a hit.
-func _note_dodge() -> void:
+func _note_dodge(who: int) -> void:
 	for i in enemies:
-		var dx := (value(0, C.F.X) - value(i, C.F.X)) / C.SUB
-		var dy := (value(0, C.F.Y) - value(i, C.F.Y)) / C.SUB
+		var dx := (value(who, C.F.X) - value(i, C.F.X)) / C.SUB
+		var dy := (value(who, C.F.Y) - value(i, C.F.Y)) / C.SUB
 		var ultimate := value(i, C.F.ULT_STAGE) > 0
 		var aimed := dx * value(i, C.F.FACING) >= -40 and absi(dx) <= THREAT_X and absi(dy) <= THREAT_Y
 		if ultimate or (value(i, C.F.STATE) == C.St.ATTACK and aimed):
 			if exam and kind == "riposte" and not _exam_strike:
 				continue
-			_pending[i] = _swings[i]
+			_tracks[who].pending[i] = _swings[i]
 
 
-func _open_counter(attacker: int) -> void:
+func _open_counter(track: Dictionary, attacker: int) -> void:
 	if exam and kind == "riposte" and not _exam_strike:
 		return
-	_opening = COUNTER_TICKS
-	_reply_to = attacker
+	track.opening = COUNTER_TICKS
+	track.reply = attacker
 
 
-func _resolve_dodges() -> void:
-	for i: int in _pending.keys():
-		if _swings[i] == _pending[i] and (value(i, C.F.STATE) == C.St.ATTACK or value(i, C.F.ULT_STAGE) > 0):
+func _resolve_dodges(track: Dictionary) -> void:
+	for i: int in track.pending.keys():
+		if _swings[i] == track.pending[i] and (value(i, C.F.STATE) == C.St.ATTACK or value(i, C.F.ULT_STAGE) > 0):
 			continue
-		_pending.erase(i)
+		track.pending.erase(i)
 		counts["dodge"] += 1
-		_opening = COUNTER_TICKS
-		_reply_to = i
+		track.opening = COUNTER_TICKS
+		track.reply = i
 
 
-func _watch_recovery() -> void:
-	var state := value(0, C.F.STATE)
+func _watch_recovery(who: int, track: Dictionary) -> void:
+	var state := value(who, C.F.STATE)
 	if state == C.St.KO or state == C.St.RESPAWN:
-		_off_ticks = 0
+		track.off = 0
 		return
-	var x := value(0, C.F.X)
-	var grounded := value(0, C.F.GROUNDED) == 1
+	var x := value(who, C.F.X)
+	var grounded := value(who, C.F.GROUNDED) == 1
 	if not grounded and state != C.St.LEDGE and state != C.St.LEDGE_CLIMB and (x < _left or x > _right):
-		_off_ticks += 1
+		track.off += 1
 	elif grounded:
-		if _off_ticks >= OFFSTAGE_TICKS and x >= _left and x <= _right:
+		if track.off >= OFFSTAGE_TICKS and x >= _left and x <= _right:
 			counts["recover"] += 1
-		_off_ticks = 0
+		track.off = 0
 
 
-func _watch_marker() -> void:
+func _watch_marker(who := 0) -> bool:
+	var track := _tracks[who]
 	var at := marker()
-	in_ring = false
-	if at == Vector2.INF or value(0, C.F.STATE) in [C.St.KO, C.St.RESPAWN]:
-		return
-	var feet := Vector2(value(0, C.F.X), value(0, C.F.Y)) / C.SUB
+	if at == Vector2.INF or value(who, C.F.STATE) in [C.St.KO, C.St.RESPAWN]:
+		return false
+	var feet := Vector2(value(who, C.F.X), value(who, C.F.Y)) / C.SUB
 	if kind in ["bell", "landing"]:
 		var radius := BELL_REACH if kind == "bell" else MARKER_REACH
-		in_ring = value(0, C.F.GROUNDED) == 1 and absf(feet.x - at.x) <= radius and absf(feet.y - at.y) <= 4.0
-		if not in_ring or value(0, C.F.STATE) in [C.St.HITSTUN, C.St.TUMBLE, C.St.GRABBED, C.St.THROWN, C.St.DOWN, C.St.GUARDBREAK]:
+		in_ring = value(who, C.F.GROUNDED) == 1 and absf(feet.x - at.x) <= radius and absf(feet.y - at.y) <= 4.0
+		if not in_ring or value(who, C.F.STATE) in [C.St.HITSTUN, C.St.TUMBLE, C.St.GRABBED, C.St.THROWN, C.St.DOWN, C.St.GUARDBREAK]:
 			in_ring = false
-			return
+			return false
 		if kind == "bell":
 			bell_ticks += 1
 			counts["bell"] = bell_ticks / C.TICK_RATE
-		elif _landed:
+		elif track.landed:
 			counts["landing"] += 1
 			if amount() < goal():
 				target_changed.emit(marker())
-		return
+		return kind == "bell" or track.landed
 	if absf(feet.x - at.x) <= MARKER_REACH and at.y - feet.y >= -24.0 and at.y - feet.y <= 130.0:
 		counts["marker"] += 1
+		if amount() < goal():
+			target_changed.emit(marker())
+		return true
+	return false
 
 
 func _watch_boss() -> void:
 	if enemies.is_empty():
 		return
-	var falls := value(0, C.F.KOS) if exam else value(enemies[0], C.F.FALLS)
+	var falls := _total(C.F.KOS) if exam else value(enemies[0], C.F.FALLS)
 	while phase < phases.size() and falls >= int(phases[phase]["falls"]):
 		if bool(phases[phase].get("ultimate", false)):
 			put(enemies[0], C.F.ULT_METER, C.ULT_MAX)
 		phase += 1
 		phase_started.emit(phase - 1)
-	if secret_falls > 0 and falls >= secret_falls and value(0, C.F.STOCKS) > 0:
+	if secret_falls > 0 and falls >= secret_falls and _total(C.F.STOCKS) > 0:
 		secret = true
 		_decide(true)
 
@@ -494,7 +622,7 @@ func _decide(won: bool) -> void:
 	outcome = 1 if won else -1
 	if not won and reason == "":
 		reason = "time"
-	var winner := 0
+	var winner := 1 if heroes == 2 and value(0, C.F.STOCKS) <= 0 else 0
 	if not won:
 		winner = enemies[0] if not enemies.is_empty() else -1
 		for i in enemies:

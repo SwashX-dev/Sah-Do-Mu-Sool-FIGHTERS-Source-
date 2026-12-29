@@ -28,7 +28,7 @@ def module(name, path):
 package = module("release_package", HERE / "package.py")
 previous = module("previous_client", HERE / "previous_client/run.py")
 textures = module("textures", HERE / "textures.py")
-TITLE = "Sah Do Mu Sool: FIGHTERS — Rivals & Legacy"
+TITLE = "Sah Do Mu Sool: FIGHTERS — Beyond the Dojo"
 
 
 class ManifestTests(unittest.TestCase):
@@ -38,8 +38,8 @@ class ManifestTests(unittest.TestCase):
         self.root = Path(self.temporary.name)
         self.source = self.root / "Source"
         self.source.mkdir()
-        (self.source / "project.godot").write_text('config/version="2.1.0"\n', encoding="utf-8")
-        (self.root / "CHANGELOG.md").write_text("## 2.1.0\n\nRivals release notes.\n\n## 2.0.0\nOld notes.\n", encoding="utf-8")
+        (self.source / "project.godot").write_text('config/version="2.2.0"\n', encoding="utf-8")
+        (self.root / "CHANGELOG.md").write_text("## 2.2.0\n\nBeyond the Dojo release notes.\n\n## 2.1.0\nOld notes.\n", encoding="utf-8")
         self.dist = self.root / "dist"
         self.dist.mkdir()
         for name in package.PUBLISHED:
@@ -56,32 +56,32 @@ class ManifestTests(unittest.TestCase):
 
     def test_title_minimum_and_independent_package_digests(self):
         data = self.manifest()
-        self.assertEqual((data["schema"], data["version"], data["minimum_version"]), (1, "2.1.0", "2.1.0"))
+        self.assertEqual((data["schema"], data["version"], data["minimum_version"]), (1, "2.2.0", "2.2.0"))
         self.assertEqual(data["title"], TITLE)
-        self.assertEqual(data["notes"], TITLE + "\n\nRivals release notes.")
+        self.assertEqual(data["notes"], TITLE + "\n\nBeyond the Dojo release notes.")
         self.assertLessEqual(len(data["notes"].splitlines()[0]), 64)
-        self.assertEqual(set(data["files"]), {"windows", "macos"})
-        for platform, suffix in (("windows", "Windows"), ("macos", "macOS")):
+        self.assertEqual(set(data["files"]), {"windows", "macos", "linux"})
+        for platform, suffix in (("windows", "Windows"), ("macos", "macOS"), ("linux", "Linux")):
             entry = data["files"][platform]
             self.assertEqual(entry["name"], f"SahDoMuSoolFighters-{suffix}.zip")
             blob = (self.dist / entry["name"]).read_bytes()
             self.assertEqual(entry["size"], len(blob))
             self.assertEqual(entry["sha256"], hashlib.sha256(blob).hexdigest())
         sums = (self.dist / "SHA256SUMS.txt").read_text(encoding="utf-8").splitlines()
-        self.assertEqual(len(sums), 5)
+        self.assertEqual(len(sums), 6)
         for line in sums:
             digest, name = line.split("  ")
             self.assertEqual(digest, hashlib.sha256((self.dist / name).read_bytes()).hexdigest())
 
     def test_existing_notes_title_is_not_duplicated(self):
-        (self.root / "CHANGELOG.md").write_text(f"## 2.1.0\n\n{TITLE}\n\nDetails.\n", encoding="utf-8")
+        (self.root / "CHANGELOG.md").write_text(f"## 2.2.0\n\n{TITLE}\n\nDetails.\n", encoding="utf-8")
         self.assertEqual(self.manifest()["notes"].count(TITLE), 1)
 
     def test_previous_prompt_limits_include_the_auto_added_heading(self):
         with mock.patch.object(package, "release_title", return_value="X" * 65):
             with self.assertRaisesRegex(SystemExit, "64 characters"):
                 self.manifest()
-        (self.root / "CHANGELOG.md").write_text("## 2.1.0\n\n" + "X" * 4000, encoding="utf-8")
+        (self.root / "CHANGELOG.md").write_text("## 2.2.0\n\n" + "X" * 4000, encoding="utf-8")
         with self.assertRaisesRegex(SystemExit, "4000-character"):
             self.manifest()
         self.assertFalse((self.dist / "update.json").exists())
@@ -131,7 +131,7 @@ class ManifestTests(unittest.TestCase):
             game.mkdir()
             (game / "SahDoMuSoolFighters.pck").write_bytes(b"x" * 150)
             with self.assertRaisesRegex(SystemExit, "pck.* 2 GiB"):
-                package.cmd_zip_windows(types.SimpleNamespace(game=game, out=self.root / "game.zip"))
+                package.cmd_zip(types.SimpleNamespace(command="zip-windows", game=game, out=self.root / "game.zip"))
             mac = self.root / "mac.zip"
             with zipfile.ZipFile(mac, "w", zipfile.ZIP_DEFLATED) as bundle:
                 bundle.writestr("Game.app/Contents/Resources/Game.pck", b"x" * 150)
@@ -141,14 +141,16 @@ class ManifestTests(unittest.TestCase):
     def test_candidate_manifest_equals_the_published_one_for_its_platform(self):
         full = self.manifest()
         (self.dist / "SHA256SUMS.txt").unlink()
-        for name in package.PUBLISHED:
-            if name != "SahDoMuSoolFighters-Windows.zip":
-                (self.dist / name).unlink()
-        with contextlib.redirect_stdout(io.StringIO()):
-            package.cmd_manifest(types.SimpleNamespace(dir=self.dist, only="windows"))
-        single = json.loads((self.dist / "update.json").read_text(encoding="utf-8"))
-        self.assertEqual(single, {**full, "files": {"windows": full["files"]["windows"]}})
-        self.assertFalse((self.dist / "SHA256SUMS.txt").exists(), "a partial checksum file could be published by mistake")
+        for platform, name in package.ASSETS.items():
+            with self.subTest(platform=platform):
+                folder = self.root / platform
+                folder.mkdir()
+                (folder / name).write_bytes((self.dist / name).read_bytes())
+                with contextlib.redirect_stdout(io.StringIO()):
+                    package.cmd_manifest(types.SimpleNamespace(dir=folder, only=platform))
+                single = json.loads((folder / "update.json").read_text(encoding="utf-8"))
+                self.assertEqual(single, {**full, "files": {platform: full["files"][platform]}})
+                self.assertFalse((folder / "SHA256SUMS.txt").exists(), "a partial checksum file could be published by mistake")
 
     def test_upload_is_compared_with_the_local_files(self):
         self.manifest()
@@ -156,22 +158,32 @@ class ManifestTests(unittest.TestCase):
             return [{"name": f.name, "size": f.stat().st_size, "state": "uploaded", "digest": "sha256:" + package.sha256(f)}
                     for f in sorted(self.dist.iterdir())]
         self.assertEqual(package.upload_problems(self.dist, uploaded()), [])
-        self.assertEqual(len(uploaded()), 6)
+        self.assertEqual(len(uploaded()), 7)
         for change in ({"size": 1}, {"state": "starter"}, {"digest": "sha256:" + "0" * 64}):
             assets = uploaded()
             assets[0].update(change)
             self.assertEqual(len(package.upload_problems(self.dist, assets)), 1, change)
         self.assertIn("not uploaded", package.upload_problems(self.dist, uploaded()[1:])[0])
         self.assertIn("does not belong", package.upload_problems(self.dist, uploaded() + [{"name": "extra.zip"}])[0])
+        self.assertIn("duplicate", package.upload_problems(self.dist, uploaded() + uploaded()[:1])[0])
+
+    def test_missing_platform_cannot_hide_behind_a_short_checksum_list(self):
+        self.manifest()
+        sums = self.dist / "SHA256SUMS.txt"
+        lines = sums.read_text(encoding="utf-8").splitlines()
+        for platform, name in package.ASSETS.items():
+            with self.subTest(platform=platform):
+                sums.write_text("\n".join(line for line in lines if not line.endswith(name)), encoding="utf-8")
+                self.assertIn("all five packages", package.upload_problems(self.dist, [])[0])
 
     def test_tag_needs_finished_patch_notes(self):
         data = self.source / "Data"
         data.mkdir()
-        entry = {"version": "2.1.0", "published": True, "release_date": "2026-12-28"}
+        entry = {"version": "2.2.0", "published": True, "release_date": "2026-12-28"}
         def tagged(releases):
             (data / "patch_notes.json").write_text(json.dumps({"releases": releases}), encoding="utf-8")
             with contextlib.redirect_stdout(io.StringIO()):
-                package.cmd_version(types.SimpleNamespace(tag="v2.1.0"))
+                package.cmd_version(types.SimpleNamespace(tag="v2.2.0"))
         tagged([entry])
         for broken in ([], [{**entry, "published": False}], [{**entry, "release_date": None}]):
             with self.assertRaisesRegex(SystemExit, "patch_notes.json"):
@@ -255,6 +267,7 @@ class ImportTests(unittest.TestCase):
 
 class PreviousClientTests(unittest.TestCase):
     def test_only_supported_forward_upgrade_paths(self):
+        self.assertEqual(previous.UPGRADES["2.2.0"], ("2.1.0", "2.0.0", "1.1.2", "1.1.1", "1.1.0", "1.0.0"))
         self.assertEqual(previous.UPGRADES["2.1.0"], ("2.0.0", "1.1.2", "1.1.1", "1.1.0", "1.0.0"))
         self.assertEqual(previous.UPGRADES["2.0.0"], ("1.1.2", "1.1.1", "1.1.0", "1.0.0"))
         self.assertEqual(previous.UPGRADES["1.1.2"], ("1.1.1", "1.1.0", "1.0.0"))
@@ -275,7 +288,7 @@ class PreviousClientTests(unittest.TestCase):
         self.assertEqual({r["os"] for r in plan["rehearsal"] if r["previous"] == plan["previous"][0]}, {"windows-2025", "macos-26-intel"})
         self.assertEqual({r["previous"] for r in plan["rehearsal"]}, set(previous.PREVIOUS))
         self.assertEqual({r["previous"] for r in plan["rehearsal"] if r["os"] == "windows-2025"}, set(previous.PREVIOUS))
-        self.assertEqual([r["previous"] for r in plan["rehearsal"] if r["os"] == "macos-26-intel"], ["2.0.0", "1.1.2"])
+        self.assertEqual([r["previous"] for r in plan["rehearsal"] if r["os"] == "macos-26-intel"], ["2.1.0", "1.1.2"])
         with self.assertRaisesRegex(SystemExit, "UPGRADES"):
             previous.plan("9.9.9")
 

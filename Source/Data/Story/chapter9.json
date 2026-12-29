@@ -1,0 +1,949 @@
+{
+  "id": "c9",
+  "order": 9,
+  "title": "The Other School",
+  "tagline": "Ask before you borrow a sword.",
+  "summary": "Meet Reedbank's captain and two weapons specialists. Trade warm-ups, choose a rival to fight beside you and put both schools on the same floor.",
+  "arena": "crimson",
+  "badge": {
+    "name": "Mutual Respect",
+    "text": "Represented both schools in the mixed exhibition"
+  },
+  "missions": [
+    {
+      "id": "c9m01",
+      "title": "Unfamiliar Faces",
+      "arena": "crimson",
+      "kind": "team_survival",
+      "goal": 45,
+      "opponents": ["mira", "tae"],
+      "objective": "Stay in play with {travel} for 45 seconds against Mira and Tae. Empty hands only.",
+      "bonus": "Deal 120% damage during introductions",
+      "bonus_rule": "dealt",
+      "bonus_goal": 120,
+      "reward": 575,
+      "music": "ember_court",
+      "dialogue": [
+        {"speaker": "You", "text": "I recognize those sleeves. They were tied around the swords."},
+        {"speaker": "Tae", "text": "You must be the ones who left the note. I'm Tae. This is Mira, our captain."},
+        {"speaker": "Mira", "text": "Welcome to Reedbank. Your driver says you spent the whole trip practicing something in the aisle."},
+        {"speaker": "$travel", "text": "We can show you. We'll need a pair to work against."},
+        {"speaker": "Mira", "text": "Tae, put the staff down for a minute. Let's give our guests a little room."}
+      ],
+      "after": [
+        {"speaker": "Tae", "text": "I didn't hear either of you call."},
+        {"speaker": "You", "text": "That's the lesson. We use a hand signal."},
+        {"speaker": "Mira", "text": "Good. We can use that with the little ones during the drum class downstairs."},
+        {"speaker": "Sol", "text": "Somebody ask them about the note before they sit down."}
+      ],
+      "ally": "$travel",
+      "stocks": 3,
+      "ultimates": false,
+      "weapons": false,
+      "aside": [
+        {"speaker": "Tae", "text": "Our two couriers came back from your dojo with a new warm-up."},
+        {"speaker": "You", "text": "How are they doing with it?"},
+        {"speaker": "Tae", "text": "They've taught it to everybody who takes the ferry."}
+      ]
+    },
+    {
+      "id": "c9m02",
+      "title": "The Other Uniform",
+      "arena": "crimson",
+      "kind": "combo",
+      "goal": 3,
+      "opponents": ["sol"],
+      "objective": "Stay close to Sol and string together a 3-hit combo before she circles away.",
+      "bonus": "Clear both exercises in 90 seconds",
+      "bonus_rule": "time",
+      "bonus_goal": 90,
+      "reward": 590,
+      "music": "friendly_rivalry",
+      "dialogue": [
+        {"speaker": "Sol", "text": "Two knots on the cloth sleeves for a pair. One for a single. Saves unpacking everything on the bus."},
+        {"speaker": "You", "text": "You've got the same knots on the sides of your jackets."},
+        {"speaker": "Sol", "text": "Watch the ivory trim when I turn. If you can see both knots, I'm too far away."},
+        {"speaker": "You", "text": "How close should I be?"},
+        {"speaker": "Sol", "text": "Close enough to get three hits in. One, two, four."}
+      ],
+      "after": [
+        {"speaker": "You", "text": "What happened to three?"},
+        {"speaker": "Sol", "text": "It's in there. You used it to turn around."},
+        {"speaker": "Mira", "text": "You should see the first week of class. A lot of people hit the air on three."},
+        {"speaker": "You", "text": "I'd like to try it with my eyes on your feet."}
+      ],
+      "seconds": 135,
+      "stocks": 4,
+      "ultimates": false,
+      "weapons": false,
+      "stages": [
+        {
+          "kind": "precision",
+          "goal": 4,
+          "opponents": ["sol"],
+          "objective": "Track Sol's turn and connect with 4 heavy attacks.",
+          "stocks": 4,
+          "seconds": 135,
+          "ultimates": false,
+          "weapons": false,
+          "say": ["Sol", "Look for the single knot."]
+        }
+      ]
+    },
+    {
+      "id": "c9m03",
+      "title": "A Friendly Demonstration",
+      "arena": "gym",
+      "kind": "demo",
+      "goal": 3,
+      "opponents": ["mira"],
+      "objective": "Follow Mira's demonstration. Match her heavy, light and special attacks in order.",
+      "bonus": "Dodge 2 strikes during the demonstration",
+      "bonus_rule": "dodge",
+      "bonus_goal": 2,
+      "reward": 605,
+      "music": "first_steps",
+      "dialogue": [
+        {"speaker": "Mira", "text": "There's a class up in the bleachers that wants to see our first lesson."},
+        {"speaker": "You", "text": "Do I need to borrow a jacket?"},
+        {"speaker": "Mira", "text": "Keep yours. They'll see which hand I use if you stand opposite me."},
+        {"speaker": "You", "text": "You're left-handed."},
+        {"speaker": "Mira", "text": "That's the first thing they'll see. Listen for the second."}
+      ],
+      "after": [
+        {"speaker": "You", "text": "Tap, tap. You do that every time you bring your guard up?"},
+        {"speaker": "Mira", "text": "I was hoping the floor here would keep that to itself."},
+        {"speaker": "Noel", "text": "You were counting on the gym being louder?"},
+        {"speaker": "Mira", "text": "I was counting on the drum class."}
+      ],
+      "seconds": 155,
+      "stocks": 4,
+      "ultimates": false,
+      "steps": [
+        {"do": "heavy", "count": 2, "text": "Land 2 heavy attacks", "say": ["Mira", "Turn your hip first."]},
+        {"do": "light", "count": 3, "text": "Land 3 light attacks", "say": ["Mira", "Keep the left close."]},
+        {"do": "special", "count": 2, "text": "Land 2 specials", "say": ["Mira", "Try it off the second tap."]}
+      ],
+      "stages": [
+        {
+          "kind": "assist",
+          "goal": 13,
+          "opponents": ["sol", "tae"],
+          "objective": "Show the class your silent drill. Score 13 hits beside {travel} against Sol and Tae.",
+          "ally": "$travel",
+          "weapons": false,
+          "ultimates": false,
+          "stocks": 3,
+          "seconds": 145,
+          "say": ["$travel", "Let them see both hands."]
+        }
+      ]
+    },
+    {
+      "id": "c9m04",
+      "title": "First Impressions",
+      "arena": "gym",
+      "kind": "rotation",
+      "goal": 7,
+      "opponents": ["sol", "tae", "mira"],
+      "objective": "Land 7 hits each on Sol, Tae and Mira. Your stocks and damage carry between opponents.",
+      "bonus": "Take under 175% damage with no falls",
+      "bonus_rule": "taken",
+      "bonus_goal": 175,
+      "reward": 625,
+      "music": "dojo_intensity",
+      "dialogue": [
+        {"speaker": "Master George", "text": "What did you notice about our hosts?"},
+        {"speaker": "You", "text": "Sol counts funny. Tae knows where every piece of gear is. Mira's got good ears."},
+        {"speaker": "Master George", "text": "Fine. How are you going to fight them?"},
+        {"speaker": "You", "text": "I'd like another look."},
+        {"speaker": "Mira", "text": "You can have seven good looks at each of us. Sol, take the first shift."}
+      ],
+      "after": [
+        {"speaker": "You", "text": "Sol always comes back around. Tae measures from the foot he leaves behind. Mira waits until I come back."},
+        {"speaker": "Mira", "text": "The last one's easy. People leave their hands down after a good hit."},
+        {"speaker": "Kyle", "text": "Some people."},
+        {"speaker": "Mira", "text": "Yes. I watched you warm up, too."}
+      ],
+      "seconds": 125,
+      "stocks": 4,
+      "weapons": false,
+      "ultimates": false,
+      "aside": [
+        {"speaker": "You", "text": "Who took these pictures along the wall?"},
+        {"speaker": "Tae", "text": "Mira. Every class since we moved here."},
+        {"speaker": "You", "text": "Where's the one of her?"},
+        {"speaker": "Tae", "text": "I can show you a reflection in the trophy case."}
+      ]
+    },
+    {
+      "id": "c9m05",
+      "title": "The Counterfighter",
+      "arena": "backstreet",
+      "kind": "counter",
+      "goal": 4,
+      "opponents": ["mira"],
+      "objective": "Draw Mira out. Block or dodge a strike, then answer with a hit 4 times.",
+      "bonus": "Beat both of Mira's tests in 130 seconds",
+      "bonus_rule": "time",
+      "bonus_goal": 130,
+      "reward": 655,
+      "music": "evening_practice",
+      "dialogue": [
+        {"speaker": "Mira", "text": "This is the shortest stretch of pavement we practice on. The shopkeeper likes to watch from his doorway."},
+        {"speaker": "You", "text": "He looks like he's keeping score."},
+        {"speaker": "Mira", "text": "He keeps score of how many times I take the first swing."},
+        {"speaker": "You", "text": "How am I going to get you to do that?"},
+        {"speaker": "Mira", "text": "Give me a reason to think you've finished."}
+      ],
+      "after": [
+        {"speaker": "Mira", "text": "Four marks on the glass. That's a record."},
+        {"speaker": "You", "text": "I almost missed the second tap. Somebody was rattling the shutters."},
+        {"speaker": "Natalie", "text": "Watch her back foot. If it's already set, she can come straight out of the block."},
+        {"speaker": "Kyle", "text": "Could I have a minute on that stretch of pavement?"}
+      ],
+      "seconds": 175,
+      "stocks": 5,
+      "weapons": false,
+      "ultimates": false,
+      "stages": [
+        {
+          "kind": "hits",
+          "goal": 11,
+          "opponents": ["mira"],
+          "objective": "Get 11 hits past Mira before taking 135% damage.",
+          "stocks": 3,
+          "seconds": 140,
+          "limit": 135,
+          "weapons": false,
+          "ultimates": false,
+          "say": ["Mira", "Try leaving your last punch out."]
+        }
+      ],
+      "aside": [
+        {"speaker": "Natalie", "text": "She looks down just before she brings that heel up."},
+        {"speaker": "You", "text": "What if she's looking for my foot?"},
+        {"speaker": "Natalie", "text": "Move it."}
+      ]
+    },
+    {
+      "id": "c9m06",
+      "title": "Kyle Takes It Personally",
+      "arena": "backstreet",
+      "kind": "combo",
+      "goal": 4,
+      "opponents": ["mira"],
+      "objective": "As Kyle, break through Mira's guard with a 4-hit combo. Try your rapid neutral special.",
+      "bonus": "Keep Kyle under 140% damage with no falls",
+      "bonus_rule": "taken",
+      "bonus_goal": 140,
+      "reward": 670,
+      "music": "friendly_rivalry",
+      "dialogue": [
+        {"speaker": "Kyle", "text": "You watched my warm-up?"},
+        {"speaker": "Mira", "text": "Your hands come down when you finish a spin."},
+        {"speaker": "Kyle", "text": "For a fraction of a second."},
+        {"speaker": "Mira", "text": "That's when I'd go."},
+        {"speaker": "You", "text": "Kyle, want me to take your jacket?"},
+        {"speaker": "Kyle", "text": "Hold this. I'm going to give her a much shorter fraction."}
+      ],
+      "after": [
+        {"speaker": "Kyle", "text": "How long did I leave them down?"},
+        {"speaker": "Mira", "text": "Which time?"},
+        {"speaker": "Kyle", "text": "I'll get my jacket."},
+        {"speaker": "Mira", "text": "Could you leave it there for a minute? I've been trying to get that fourth hit in for months."},
+        {"speaker": "Kyle", "text": "Sure. Get your front foot a little closer to mine."}
+      ],
+      "hero": "kyle",
+      "seconds": 145,
+      "stocks": 4,
+      "weapons": false,
+      "ultimates": false,
+      "stages": [
+        {
+          "kind": "sudden",
+          "goal": 1,
+          "opponents": ["mira"],
+          "objective": "As Kyle, win the one-stock tiebreaker at 100%.",
+          "stocks": 1,
+          "start_damage": 100,
+          "seconds": 150,
+          "weapons": false,
+          "ultimates": false,
+          "say": ["Mira", "You can keep the fourth hit. I get the fifth."]
+        }
+      ],
+      "aside": [
+        {"speaker": "You", "text": "Do you mind if I time this?"},
+        {"speaker": "Kyle", "text": "Start when my heel leaves the ground."},
+        {"speaker": "You", "text": "The spin?"},
+        {"speaker": "Kyle", "text": "The lesson. I promised I could teach it before lunch."}
+      ]
+    },
+    {
+      "id": "c9m07",
+      "title": "The Long-Range Specialist",
+      "arena": "crimson",
+      "kind": "armed",
+      "goal": 6,
+      "opponents": ["tae"],
+      "objective": "Take a weapon and land 6 armed hits inside Tae's staff range.",
+      "bonus": "Block 4 attacks from Tae",
+      "bonus_rule": "block",
+      "bonus_goal": 4,
+      "reward": 665,
+      "music": "ember_court",
+      "dialogue": [
+        {"speaker": "Tae", "text": "Want to know if you're in range? Put your toe here."},
+        {"speaker": "You", "text": "Your staff's still a good foot short."},
+        {"speaker": "Tae", "text": "I'm standing still. Now put your toe here."},
+        {"speaker": "You", "text": "You drew a second line."},
+        {"speaker": "Tae", "text": "That's where the staff ends when my back foot comes up. Everybody measures the stick."}
+      ],
+      "after": [
+        {"speaker": "Tae", "text": "You've worn a hole through my second line."},
+        {"speaker": "You", "text": "Did I get that close?"},
+        {"speaker": "Jonathan", "text": "I counted six passes. Could I borrow the chalk?"},
+        {"speaker": "Tae", "text": "You can have the whole box. I keep a spare."}
+      ],
+      "weapons": true,
+      "stocks": 4,
+      "seconds": 175,
+      "ultimates": false,
+      "stages": [
+        {
+          "kind": "limited_jump",
+          "goal": 12,
+          "opponents": ["tae"],
+          "objective": "Score 12 hits with only 4 jumps against an armed Tae. Double jumps count.",
+          "seconds": 145,
+          "stocks": 4,
+          "weapons": true,
+          "jumps": 4,
+          "ultimates": false,
+          "say": ["Tae", "Try coming in along the floor."]
+        }
+      ]
+    },
+    {
+      "id": "c9m08",
+      "title": "Jonathan's Response",
+      "arena": "crimson",
+      "kind": "technique",
+      "goal": 3,
+      "opponents": ["tae"],
+      "objective": "As Jonathan, dodge the entry, land 3 heavy attacks and launch Tae twice. Empty hands.",
+      "bonus": "Fit in 2 counters as Jonathan",
+      "bonus_rule": "counter",
+      "bonus_goal": 2,
+      "reward": 680,
+      "music": "instructors_trial",
+      "dialogue": [
+        {"speaker": "Jonathan", "text": "My line's the short one. If you stand inside it, I can touch your shoulder."},
+        {"speaker": "Tae", "text": "Bare hands? I'll leave the staff here."},
+        {"speaker": "Jonathan", "text": "Keep it for the second round. I'm curious about the difference."},
+        {"speaker": "You", "text": "Is that why you've drawn a third line?"},
+        {"speaker": "Jonathan", "text": "That's for the person who's going to have to sweep this up."}
+      ],
+      "after": [
+        {"speaker": "Tae", "text": "Whose line was closer?"},
+        {"speaker": "Jonathan", "text": "Yours. I measured in shoes. We're barefoot in the ring."},
+        {"speaker": "Tae", "text": "You could have told me and I'd have moved mine back."},
+        {"speaker": "Jonathan", "text": "And miss the chance to borrow that staff?"}
+      ],
+      "hero": "jonathan",
+      "seconds": 175,
+      "stocks": 5,
+      "weapons": false,
+      "ultimates": false,
+      "steps": [
+        {"do": "dodge", "count": 1, "text": "Evade an incoming attack"},
+        {"do": "heavy", "count": 3, "text": "Land 3 heavy attacks", "say": ["Jonathan", "Set the heel on the chalk."]},
+        {"do": "launch", "count": 2, "text": "Launch Tae twice", "say": ["Tae", "Reach over my shoulder."]}
+      ],
+      "stages": [
+        {
+          "kind": "weapon",
+          "goal": 1,
+          "opponents": ["tae"],
+          "objective": "Win the weapons bout as Jonathan. Two stocks each, with Tae starting armed.",
+          "stocks": 2,
+          "seconds": 215,
+          "weapons": true,
+          "say": ["Jonathan", "Bring the staff. I want the long line."]
+        }
+      ],
+      "aside": [
+        {"speaker": "You", "text": "If it comes down to a tie, who gets the broom?"},
+        {"speaker": "Jonathan", "text": "The last person to ask a question."},
+        {"speaker": "You", "text": "Where do you keep it?"},
+        {"speaker": "Jonathan", "text": "Beside the chalk."}
+      ]
+    },
+    {
+      "id": "c9m09",
+      "title": "An Unusual Challenge",
+      "arena": "seoul",
+      "kind": "bell",
+      "goal": 18,
+      "opponents": ["sol"],
+      "objective": "Hold the ring on the practice roof for 18 seconds total. Sol starts with twin swords.",
+      "bonus": "Complete 2 throws on the roof",
+      "bonus_rule": "throw",
+      "bonus_goal": 2,
+      "reward": 690,
+      "music": "neon_current",
+      "dialogue": [
+        {"speaker": "Sol", "text": "There's a class studying down below. They've asked us to keep off the part over the lights."},
+        {"speaker": "You", "text": "What's the circle for?"},
+        {"speaker": "Sol", "text": "Right above a pillar. Stand there and they won't know we're up here."},
+        {"speaker": "Mira", "text": "We call it the quiet game. Last time Sol won in eighteen seconds."},
+        {"speaker": "You", "text": "And if we make a noise?"},
+        {"speaker": "Sol", "text": "They send their teacher up. She always wins."}
+      ],
+      "after": [
+        {"speaker": "Mira", "text": "No complaints. I think we can use this spot for the visitors' lesson."},
+        {"speaker": "Sol", "text": "I'd rather try it on the floor with the lights. They flicker when I hit three."},
+        {"speaker": "You", "text": "You told me there wasn't a three."},
+        {"speaker": "Sol", "text": "I told you it was in there."}
+      ],
+      "seconds": 180,
+      "stocks": 4,
+      "weapons": true,
+      "ultimates": false,
+      "stages": [
+        {
+          "kind": "protect",
+          "goal": 40,
+          "opponents": ["mira", "tae"],
+          "objective": "Keep Sol in play for 40 seconds against Mira and Tae. Weapons stay on.",
+          "seconds": 40,
+          "stocks": 3,
+          "ally": "sol",
+          "weapons": true,
+          "ultimates": false,
+          "say": ["Sol", "Your turn to keep me quiet."]
+        }
+      ]
+    },
+    {
+      "id": "c9m10",
+      "title": "Twin Weapons",
+      "arena": "seoul",
+      "kind": "exchange",
+      "goal": 2,
+      "opponents": ["sol", "tae"],
+      "objective": "Stop Sol's twin blades with a staff hit. Then land a hit on Tae with the loaned short swords.",
+      "bonus": "Connect a 3-hit combo during the lesson",
+      "bonus_rule": "combo",
+      "bonus_goal": 3,
+      "reward": 715,
+      "music": "rooftop_intensity",
+      "dialogue": [
+        {"speaker": "Sol", "text": "Your staff against my pair. Then my pair against Tae's staff. Tell me when you feel the difference."},
+        {"speaker": "You", "text": "The weight?"},
+        {"speaker": "Sol", "text": "My hands. With the staff they go the same way. With the swords I need a place to put the second one."},
+        {"speaker": "Tae", "text": "There's a pair of practice blades on the rack. Take the ones with the new grips."},
+        {"speaker": "You", "text": "Two knots in each sleeve. Got them."}
+      ],
+      "after": [
+        {"speaker": "Sol", "text": "On the turn you tucked the second hand under your arm. Did somebody teach you that?"},
+        {"speaker": "You", "text": "Anne Marie showed me where she keeps the closed fan."},
+        {"speaker": "Sol", "text": "Can I write that down?"},
+        {"speaker": "You", "text": "Here. We've been using the back of these tags."},
+        {"speaker": "Sol", "text": "Wait till you see what we've been using."}
+      ],
+      "seconds": 130,
+      "stocks": 4,
+      "weapons": true,
+      "ultimates": false,
+      "stages": [
+        {
+          "kind": "technique",
+          "goal": 3,
+          "opponents": ["sol"],
+          "objective": "Return the loaners. Dodge, throw Sol and land 3 lights. She still has her twin blades.",
+          "steps": [
+            {"do": "dodge", "count": 1, "text": "Dodge a strike"},
+            {"do": "throw", "count": 1, "text": "Throw Sol", "say": ["Sol", "Close the gap on two."]},
+            {"do": "light", "count": 3, "text": "Land 3 lights", "say": ["Sol", "One. Two. Four!"]}
+          ],
+          "stocks": 5,
+          "seconds": 180,
+          "weapons": true,
+          "ultimates": false,
+          "say": ["Sol", "Keep an eye on the other hand."]
+        }
+      ],
+      "aside": [
+        {"speaker": "Tae", "text": "The knots used to be a different color for every class."},
+        {"speaker": "You", "text": "That sounds easier."},
+        {"speaker": "Tae", "text": "Until we washed everything with the new jackets."},
+        {"speaker": "Sol", "text": "I quite liked the blue."}
+      ]
+    },
+    {
+      "id": "c9m11",
+      "title": "A Different Approach",
+      "arena": "gym",
+      "kind": "limited_jump",
+      "goal": 15,
+      "opponents": ["kaden"],
+      "objective": "Stay low against Kaden. Land 15 hits with at most 3 jumps, including double jumps.",
+      "bonus": "Complete 2 throws during the lesson",
+      "bonus_rule": "throw",
+      "bonus_goal": 2,
+      "reward": 705,
+      "music": "high_honor",
+      "dialogue": [
+        {"speaker": "Sol", "text": "We used to draw the lessons on the mirror. Somebody washed a whole season off in an afternoon."},
+        {"speaker": "You", "text": "Then you can have my spare tags."},
+        {"speaker": "Sol", "text": "Can I trade them around? We've all been trying to do each other's best moves."},
+        {"speaker": "Kaden", "text": "I'm stuck on the one that says to stay low."},
+        {"speaker": "You", "text": "Let's switch. You go up and I'll stay down. We'll both learn something."}
+      ],
+      "after": [
+        {"speaker": "Sol", "text": "I've got one more to give away. What do you want to see at the end of the exhibition?"},
+        {"speaker": "You", "text": "Something both schools can do without having to stop and translate."},
+        {"speaker": "Sol", "text": "Pick one of these. We'll practice while you sort out the pairs."}
+      ],
+      "jumps": 3,
+      "stocks": 4,
+      "seconds": 140,
+      "weapons": false,
+      "ultimates": false,
+      "stages": [
+        {
+          "kind": "assist",
+          "goal": 14,
+          "opponents": ["jonathan", "jovanni"],
+          "objective": "Join Kaden against Jonathan and Jovanni. Land 14 hits with the jump limit lifted.",
+          "ally": "kaden",
+          "seconds": 145,
+          "stocks": 4,
+          "weapons": false,
+          "ultimates": false,
+          "say": ["Kaden", "Try the other half of the lesson."]
+        }
+      ],
+      "choice": {
+        "flag": "lesson",
+        "when": "after",
+        "ask": "Which tag will you teach at the farewell?",
+        "options": [
+          {
+            "value": "kaden",
+            "label": "Kaden. Find a safe landing.",
+            "reply": [
+              {"speaker": "Kaden", "text": "I'll put my mark where everybody can see it."},
+              {"speaker": "Sol", "text": "I'll tell them to watch your hand."}
+            ]
+          },
+          {
+            "value": "jovanni",
+            "label": "Jovanni. Turn a dodge into a counter.",
+            "reply": [
+              {"speaker": "Jovanni", "text": "Good. I'll come straight at you."},
+              {"speaker": "Sol", "text": "Can you do that?"},
+              {"speaker": "Jovanni", "text": "For the first part."}
+            ]
+          },
+          {
+            "value": "jonathan",
+            "label": "Jonathan. Show how to launch at range.",
+            "reply": [
+              {"speaker": "Jonathan", "text": "I'll get the chalk."},
+              {"speaker": "Tae", "text": "Take the short piece. You'll be able to mark right up against your toe."}
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "c9m12",
+      "title": "Mixed Teams",
+      "arena": "gym",
+      "kind": "assist",
+      "goal": 15,
+      "opponents": ["tae", "$travel"],
+      "objective": "Team up with {exchange_pair}. Land 15 hits against {travel} and Tae.",
+      "bonus": "Counter 3 attacks alongside Mira",
+      "bonus_rule": "counter",
+      "bonus_goal": 3,
+      "reward": 730,
+      "music": "friendly_rivalry",
+      "dialogue": [
+        {"speaker": "Mira", "text": "Each pair needs one person from each school. Anybody we've already practiced with is fair game."},
+        {"speaker": "$travel", "text": "If we split up, who's going to know when to come in?"},
+        {"speaker": "You", "text": "Anybody who's seen us practice."},
+        {"speaker": "Tae", "text": "I know when to come in. I'll need a little more room than you're used to."},
+        {"speaker": "Sol", "text": "I can fit in the little bit he leaves."},
+        {"speaker": "Mira", "text": "Or you can stand next to me and find out how long you're willing to wait."}
+      ],
+      "after": [
+        {"speaker": "$travel", "text": "I saw the signal a second before you made it."},
+        {"speaker": "You", "text": "That's what I was worried about."},
+        {"speaker": "$exchange_pair", "text": "A second's a long time. We could get a new signal in there."},
+        {"speaker": "You", "text": "Let's go find a quieter spot and work one out."}
+      ],
+      "ally": "$exchange_pair",
+      "seconds": 165,
+      "stocks": 4,
+      "weapons": true,
+      "ultimates": false,
+      "choice": {
+        "flag": "exchange_pair",
+        "when": "before",
+        "ask": "Who will join you for the mixed exhibition?",
+        "options": [
+          {
+            "value": "mira",
+            "label": "Mira. Wait for the counter.",
+            "reply": [
+              {"speaker": "Mira", "text": "Take a breath before you turn. I'll hear it."},
+              {"speaker": "You", "text": "Even out there?"},
+              {"speaker": "Mira", "text": "Especially out there. Everybody else holds theirs."}
+            ]
+          },
+          {
+            "value": "tae",
+            "label": "Tae. Work at staff range.",
+            "reply": [
+              {"speaker": "Tae", "text": "Keep this strip of tape under your heel. I'll move with you."},
+              {"speaker": "You", "text": "The chalk wouldn't stick?"},
+              {"speaker": "Tae", "text": "We ran out."}
+            ]
+          },
+          {
+            "value": "sol",
+            "label": "Sol. Break the count.",
+            "reply": [
+              {"speaker": "Sol", "text": "One, two..."},
+              {"speaker": "You", "text": "Four."},
+              {"speaker": "Sol", "text": "Good. You can have three. Do something I won't expect."}
+            ]
+          }
+        ]
+      },
+      "variants": {
+        "exchange_pair": {
+          "mira": {
+            "after": [
+              {"speaker": "$travel", "text": "I saw the signal a second before you made it."},
+              {"speaker": "You", "text": "That's what I was worried about."},
+              {"speaker": "Mira", "text": "I didn't have to look. You breathe in before the turn."},
+              {"speaker": "You", "text": "Let's keep that part between us."}
+            ]
+          },
+          "tae": {
+            "opponents": ["sol", "$travel"],
+            "objective": "Join Tae against {travel} and Sol. Land 15 hits while Tae covers the long side.",
+            "bonus": "Launch your opponents 3 times alongside Tae",
+            "bonus_rule": "launch",
+            "bonus_goal": 3
+          },
+          "sol": {
+            "opponents": ["mira", "$travel"],
+            "objective": "Fight beside Sol. Land 15 hits against {travel} and Mira as she circles in.",
+            "bonus": "Get a 4-hit combo on Sol's count",
+            "bonus_rule": "combo",
+            "bonus_goal": 4
+          }
+        }
+      }
+    },
+    {
+      "id": "c9m13",
+      "title": "Fighting Alongside Rivals",
+      "arena": "bamboo",
+      "kind": "guard",
+      "goal": 36,
+      "opponents": ["natalie", "$travel"],
+      "objective": "Protect {exchange_pair} for 36 seconds against Natalie and {travel}. Your partner has one stock.",
+      "bonus": "Land 21 hits across both halves",
+      "bonus_rule": "hits",
+      "bonus_goal": 21,
+      "reward": 760,
+      "music": "forest_intensity",
+      "dialogue": [
+        {"speaker": "Natalie", "text": "I hope you two have worked something out. Your partner has one stock to make it through this round."},
+        {"speaker": "You", "text": "And when the clock runs out?"},
+        {"speaker": "$travel", "text": "We take a breather. Then we try to beat you properly."},
+        {"speaker": "$exchange_pair", "text": "How much of that time do you want me out front?"},
+        {"speaker": "You", "text": "Long enough to give me the signal."}
+      ],
+      "after": [
+        {"speaker": "$travel", "text": "You started with our call and then you changed it."},
+        {"speaker": "You", "text": "You would have seen it coming."},
+        {"speaker": "$travel", "text": "I did see it coming. I went the wrong way anyway."},
+        {"speaker": "Natalie", "text": "Keep your tags, all of you. We're putting the pairs up on the board."}
+      ],
+      "stocks": 4,
+      "skill": -1,
+      "ally": "$exchange_pair",
+      "weapons": true,
+      "ultimates": false,
+      "stages": [
+        {
+          "kind": "team",
+          "goal": 1,
+          "opponents": ["natalie", "$travel"],
+          "objective": "Win the return match with {exchange_pair}. Two stocks each and ultimates enabled.",
+          "stocks": 2,
+          "seconds": 245,
+          "ally": "$exchange_pair",
+          "weapons": true,
+          "say": ["$exchange_pair", "Take a turn out front. I have your back."]
+        }
+      ],
+      "variants": {
+        "exchange_pair": {
+          "mira": {
+            "aside": [
+              {"speaker": "Mira", "text": "Do you always spin on your way out?"},
+              {"speaker": "You", "text": "If I have room."},
+              {"speaker": "Mira", "text": "Make the turn shorter. I'll be closer than you think."}
+            ]
+          },
+          "tae": {
+            "aside": [
+              {"speaker": "Tae", "text": "You can use the other end of my staff as a pointer."},
+              {"speaker": "You", "text": "Which end?"},
+              {"speaker": "Tae", "text": "The end without someone on it."}
+            ]
+          },
+          "sol": {
+            "aside": [
+              {"speaker": "Sol", "text": "What's your favorite number?"},
+              {"speaker": "You", "text": "I've grown quite fond of three."},
+              {"speaker": "Sol", "text": "Listen for it. I'll put it back just this once."}
+            ]
+          }
+        }
+      }
+    },
+    {
+      "id": "c9m14",
+      "title": "The Exhibition Match",
+      "arena": "gym",
+      "kind": "squad",
+      "goal": 1,
+      "opponents": ["tae", "sol", "natalie"],
+      "objective": "Win the mixed exhibition with {exchange_pair} and {travel}. Three per side, two stocks each.",
+      "bonus": "Contribute 210% damage in the exhibition",
+      "bonus_rule": "dealt",
+      "bonus_goal": 210,
+      "reward": 890,
+      "music": "the_championship",
+      "dialogue": [
+        {"speaker": "Master George", "text": "When we left home I gave you a blank space beside your names. Who filled it in?"},
+        {"speaker": "$travel", "text": "All of us. The name of the lesson came from the mountain."},
+        {"speaker": "$exchange_pair", "text": "We've been practicing it with the drum class. They'd like to play for us."},
+        {"speaker": "You", "text": "Here?"},
+        {"speaker": "Natalie", "text": "They're already under the bleachers."},
+        {"speaker": "Master George", "text": "In that case I'll keep this short. Opening team, the floor is yours."}
+      ],
+      "after": [
+        {"speaker": "You", "text": "Did we miss the last beat?"},
+        {"speaker": "$exchange_pair", "text": "They put an extra one in after we finished."},
+        {"speaker": "$travel", "text": "Listen. They're doing it again."},
+        {"speaker": "Natalie", "text": "That's the people in the bleachers stamping their feet. Come out for another bow."}
+      ],
+      "ally": "$exchange_pair",
+      "ally2": "$travel",
+      "stocks": 2,
+      "seconds": 275,
+      "weapons": true,
+      "variants": {
+        "exchange_pair": {
+          "mira": {
+            "aside": [
+              {"speaker": "Mira", "text": "I usually watch this part through a little square."},
+              {"speaker": "You", "text": "Where's the camera today?"},
+              {"speaker": "Mira", "text": "On the bench. This might be the first time I see both ends of the floor."}
+            ]
+          },
+          "tae": {
+            "opponents": ["mira", "sol", "natalie"],
+            "aside": [
+              {"speaker": "Tae", "text": "I moved the front row back a little."},
+              {"speaker": "You", "text": "For the staff?"},
+              {"speaker": "Tae", "text": "So the small ones can sit on the floor. Otherwise they're looking at the backs of the chairs."}
+            ]
+          },
+          "sol": {
+            "opponents": ["mira", "tae", "natalie"],
+            "aside": [
+              {"speaker": "Sol", "text": "They want to know what time to play in."},
+              {"speaker": "You", "text": "Can you give them the count?"},
+              {"speaker": "Sol", "text": "Last time I did, half the class came in a beat early."}
+            ]
+          }
+        }
+      }
+    },
+    {
+      "id": "c9m15",
+      "title": "Respect Earned",
+      "arena": "crimson",
+      "kind": "rotation",
+      "goal": 8,
+      "opponents": ["mira", "tae", "sol"],
+      "objective": "Trade places with Reedbank. Land 8 hits each on Mira, Tae and Sol. Stocks and damage carry over.",
+      "bonus": "Land 4 counters across the farewell rounds",
+      "bonus_rule": "counter",
+      "bonus_goal": 4,
+      "reward": 1250,
+      "music": "legacy",
+      "dialogue": [
+        {"speaker": "Mira", "text": "There's one Reedbank tradition we haven't got to yet. We ask our guests for a lesson before they go."},
+        {"speaker": "You", "text": "I thought we just did that."},
+        {"speaker": "Tae", "text": "That was for the audience. This one's for us."},
+        {"speaker": "Sol", "text": "We've been working on the tag you picked out."},
+        {"speaker": "You", "text": "All right. One turn each with me. Then {lesson} can show you what I was trying to do."},
+        {"speaker": "Master George", "text": "And after that, bring your new partner. I'd like to take a turn myself."}
+      ],
+      "after": [
+        {"speaker": "Mira", "text": "Before you leave, can I get everybody on the steps? Tall ones at the back."},
+        {"speaker": "You", "text": "Where do you stand?"},
+        {"speaker": "Mira", "text": "On this box. It gets the top row in."},
+        {"speaker": "Master George", "text": "Give me the camera, please. I know somebody who waited years to see a face at the edge of a picture."},
+        {"speaker": "Mira", "text": "If I get down, you'll have to go right back against the wall."},
+        {"speaker": "Master George", "text": "I'm quite comfortable in a corner."},
+        {"speaker": "Tae", "text": "Mira, there's a space here."},
+        {"speaker": "Sol", "text": "One, two..."},
+        {"speaker": "Mira", "text": "Three."},
+        {"speaker": "Natalie", "text": "Bus for regional registration is outside. Both schools together."},
+        {"speaker": "$travel", "text": "Hand me our tags. I'll get us signed in."},
+        {"speaker": "$exchange_pair", "text": "I'll go ahead and find our numbers."}
+      ],
+      "boss": true,
+      "stocks": 5,
+      "seconds": 145,
+      "weapons": true,
+      "ultimates": false,
+      "aside": [
+        {"speaker": "You", "text": "I thought we were meant to trade tags."},
+        {"speaker": "Sol", "text": "We did. You've got my spare and I've got yours."},
+        {"speaker": "You", "text": "Why's mine blank?"},
+        {"speaker": "Sol", "text": "You've got a tournament coming up. You're going to learn something."}
+      ],
+      "variants": {
+        "lesson": {
+          "jovanni": {
+            "stages": [
+              {
+                "kind": "counter",
+                "goal": 4,
+                "opponents": ["jovanni"],
+                "objective": "Show 4 counters after a dodge or block against Jovanni.",
+                "stocks": 5,
+                "seconds": 165,
+                "ultimates": false,
+                "say": ["Jovanni", "Straight in, as promised."]
+              },
+              {
+                "kind": "assist",
+                "goal": 17,
+                "opponents": ["mastergeorge"],
+                "objective": "Land 17 hits on Master George with {exchange_pair}. Weapons are allowed.",
+                "stocks": 4,
+                "seconds": 170,
+                "weapons": true,
+                "ally": "$exchange_pair",
+                "skill": -1,
+                "first_ultimate": true,
+                "say": ["Master George", "What did you learn standing side by side?"]
+              },
+              {
+                "kind": "team",
+                "goal": 1,
+                "opponents": ["natalie", "$lesson"],
+                "objective": "Win the last bout with {exchange_pair} against Natalie and {lesson}. Two stocks apiece.",
+                "ally": "$exchange_pair",
+                "seconds": 245,
+                "stocks": 2,
+                "weapons": true,
+                "say": ["$exchange_pair", "Once more, just for us."]
+              }
+            ]
+          },
+          "jonathan": {
+            "stages": [
+              {
+                "kind": "launch",
+                "goal": 5,
+                "opponents": ["jonathan"],
+                "objective": "Show Reedbank 5 strong launches against Jonathan.",
+                "stocks": 4,
+                "seconds": 150,
+                "ultimates": false,
+                "say": ["Jonathan", "Put your heel on the line."]
+              },
+              {
+                "kind": "assist",
+                "goal": 17,
+                "opponents": ["mastergeorge"],
+                "objective": "Land 17 hits on Master George with {exchange_pair}. Weapons are allowed.",
+                "stocks": 4,
+                "seconds": 170,
+                "weapons": true,
+                "ally": "$exchange_pair",
+                "skill": -1,
+                "first_ultimate": true,
+                "say": ["Master George", "What did you learn standing side by side?"]
+              },
+              {
+                "kind": "team",
+                "goal": 1,
+                "opponents": ["natalie", "$lesson"],
+                "objective": "Win the last bout with {exchange_pair} against Natalie and {lesson}. Two stocks apiece.",
+                "ally": "$exchange_pair",
+                "seconds": 245,
+                "stocks": 2,
+                "weapons": true,
+                "say": ["$exchange_pair", "Once more, just for us."]
+              }
+            ]
+          }
+        }
+      },
+      "stages": [
+        {
+          "kind": "landing",
+          "goal": 5,
+          "opponents": ["kaden"],
+          "objective": "Teach the landing drill. Jump into 5 marked rings while Kaden follows.",
+          "stocks": 4,
+          "seconds": 155,
+          "ultimates": false,
+          "say": ["Kaden", "Let them see you choose a landing."]
+        },
+        {
+          "kind": "assist",
+          "goal": 17,
+          "opponents": ["mastergeorge"],
+          "objective": "Land 17 hits on Master George with {exchange_pair}. Weapons are allowed.",
+          "stocks": 4,
+          "seconds": 170,
+          "weapons": true,
+          "ally": "$exchange_pair",
+          "skill": -1,
+          "first_ultimate": true,
+          "say": ["Master George", "What did you learn standing side by side?"]
+        },
+        {
+          "kind": "team",
+          "goal": 1,
+          "opponents": ["natalie", "$lesson"],
+          "objective": "Win the last bout with {exchange_pair} against Natalie and {lesson}. Two stocks apiece.",
+          "ally": "$exchange_pair",
+          "seconds": 245,
+          "stocks": 2,
+          "weapons": true,
+          "say": ["$exchange_pair", "Once more, just for us."]
+        }
+      ]
+    }
+  ]
+}

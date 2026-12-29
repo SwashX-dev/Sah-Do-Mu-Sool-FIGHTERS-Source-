@@ -109,22 +109,13 @@ func eligible(category: String, id: String, char_id: String) -> bool:
 	return not row.is_empty() and (not row.has("eligible") or char_id in row.eligible)
 
 
-func _included(row: Dictionary, char_id: String) -> bool:
-	if char_id.is_empty() or row.has("exclusive"):
-		return false
-	if row.category == "weapon":
-		return row.id == _weapons.get(char_id, _weapons.get("default", ""))
-	var rule := str(row.get("default_for", ""))
-	return rule == char_id or (rule == "except_kyle" and char_id != "kyle")
-
-
 func owns(category: String, id: String, char_id: String = "") -> bool:
 	if id.is_empty():
 		return category in GEAR_KEYS
 	var row := item(category, id)
 	if row.is_empty() or category == "token" or (not char_id.is_empty() and not eligible(category, id, char_id)):
 		return false
-	if _included(row, char_id):
+	if Custom.Loadout.included_item(row, char_id, _weapons):
 		return true
 	var value: Variant = _dict(_profile().get("owned_items")).get(category + ":" + id, false)
 	return value is bool and value

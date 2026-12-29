@@ -14,6 +14,7 @@ const C = preload("res://Scripts/sim/sim_const.gd")
 const L = preload("res://Scripts/sim/loadout.gd")
 const Arts = preload("res://Scripts/sim/ultimate_arts.gd")
 const Arrows = preload("res://Scripts/sim/arrows.gd")
+const RunMods = preload("res://Scripts/sim/run_mods.gd")
 const SUB: int = C.SUB
 
 const AIM_TILT := 25 ## degrees a level bow shot can be tilted with up and down
@@ -226,6 +227,8 @@ var _hits: Array = [] ## [fighter][move] -> Array[PackedInt64Array indexed by HB
 var _shots: Array = [] ## [fighter][move] -> PackedInt64Array like an Arrows.A record at release, empty without an arrow
 var _ult: PackedStringArray = PackedStringArray() ## whose ultimate each fighter carries
 var _arrows := 0 ## offset of the arrow region in S, 0 when nobody has a bow
+var _run := 0 ## offset of the Endless Dojo region in S, 0 in every other match
+var boons: Array[PackedInt32Array] = [] ## [fighter] -> RunMods.K constants, only with _run
 var _motion: Array = [] ## [fighter][move] -> PackedInt64Array of [at, flags, vx, vy]*
 var _idx: Array = [] ## [fighter] -> {move id: index}
 var _combo: Array = [] ## [fighter] -> PackedInt32Array of move indices
@@ -273,6 +276,13 @@ func setup(config: Dictionary, loads: Array[Dictionary], arena_def: Dictionary) 
 	_arrows = Arrows.offset(n) if archers else 0
 	S = PackedInt64Array()
 	S.resize(HS + n * FS + (Arrows.region_size(n) if archers else 0))
+	_run = 0
+	boons.clear()
+	if config.get("endless") is Dictionary and RunMods.active(loads):
+		_run = S.size()
+		S.resize(_run + RunMods.region_size(n))
+		for l in loads:
+			boons.append(l["run_mods"] if l.has("run_mods") else RunMods.compile({}))
 	S[C.H.RNG] = int(config.get("seed", 1)) & 0x7fffffff
 	S[C.H.COUNT] = n
 	S[H_WINNER] = -1
@@ -300,6 +310,8 @@ func setup(config: Dictionary, loads: Array[Dictionary], arena_def: Dictionary) 
 		S[b + F_TEAM] = clampi(int(players[i].get("team", 0)), 0, 3) if i < players.size() else 0
 		S[b + F_GROUNDED] = 1
 		S[b + F_PLATFORM] = _platform_at(S[b + F_X], S[b + F_Y])
+	if _run > 0:
+		RunMods.begin(self, players)
 	events = []
 
 
@@ -734,6 +746,9 @@ func _match_flow() -> void:
 	S[H_TIME] = maxi(0, S[H_TIME] - 1)
 	if S[H_TIME] > 0 or pending:
 		return
+	if _run > 0:
+		_end_match(RunMods.survivor(self), 1)
+		return
 	# Rank sides by total stocks, then total damage on surviving members.
 	var leaders: Array[int] = []
 	var stocks := -1
@@ -864,7 +879,7 @@ func _blast_check() -> void:
 		elif y < _blast[1] and (st == TUMBLE or st == HITSTUN):
 			side = 2
 		if side >= 0:
-			if not _blessing(i, b, side):
+			if not _blessing(i, b, side) and not (_run > 0 and RunMods.rescued(self, i, b)):
 				_ko(i, b, side)
 		elif S[H_PHASE] == C.Ph.FIGHT:
 			_track_recovery(b, st)
@@ -934,6 +949,8 @@ func _ko(i: int, b: int, side: int) -> void:
 				if remaining:
 					_set_mark(i, owner, remaining - 1 if S[b + F_STOCKS] > 0 else 0)
 	events.append([C.Ev.KO, i, S[b + F_X], S[b + F_Y], side, by, S[b + F_STOCKS]])
+	if _run > 0 and S[H_PHASE] == C.Ph.FIGHT:
+		RunMods.fallen(self, i, by)
 	_release_grab(i, b)
 	_clear_stock(i, b)
 	_enter(b, KO, KO_TICKS)
@@ -1155,6 +1172,8 @@ func _combat_inputs(inputs: PackedInt32Array) -> void:
 		S[b + C.F.SLOW_T] = maxi(0, S[b + C.F.SLOW_T] - 1)
 		S[b + C.F.GUARD_T] = maxi(0, S[b + C.F.GUARD_T] - 1)
 		S[b + F_WIND] = maxi(0, S[b + F_WIND] - 1)
+	if _run > 0:
+		RunMods.tick(self)
 	for i in n:
 		var b := HS + i * FS
 		if S[b + C.F.ULT_T] > 0:
@@ -1181,7 +1200,8 @@ func _combat_inputs(inputs: PackedInt32Array) -> void:
 			_discard(i, b)
 			continue
 		var item := nearest_pickup(i)
-		if item.is_empty() or int(item.distance) > (C.PICKUP_RADIUS * SUB) * (C.PICKUP_RADIUS * SUB):
+		var arm := C.PICKUP_RADIUS * SUB if _run == 0 else RunMods.pickup_reach(self, i)
+		if item.is_empty() or int(item.distance) > arm * arm:
 			continue
 		var key: int = item.id
 		if not requests.has(key) or int(item.distance) < int(requests[key].distance):
@@ -1253,6 +1273,8 @@ func _start_ultimate(i: int, b: int, inp: int) -> void:
 	S[b + F_BUF_T] = 0
 	S[b + F_COMBO] = 0
 	S[b + F_COMBO_T] = 0
+	if _run > 0:
+		RunMods.cast(self, i, b, id)
 	_ev(C.Ev.ULTIMATE, i, S[b + C.F.ULT_T])
 
 
@@ -1292,6 +1314,8 @@ func _clear_stock(i: int, b: int) -> void:
 
 func _advance_ultimate(i: int, b: int, inp: int = 0) -> void:
 	S[b + C.F.ULT_T] -= 1
+	if _run > 0:
+		RunMods.hurry(self, i, b, _ult[i])
 	if S[b + C.F.ULT_T] <= 0:
 		_clear_ultimate(b)
 		return
@@ -1556,10 +1580,16 @@ func movement_pct(i: int) -> int:
 			return 115
 		if _ult[i] == "nolan" and S[b + C.F.ULT_AGE] >= SLUR_PULSE:
 			return 120
+	if _run > 0 and S[_run + i * RunMods.R.SIZE + RunMods.R.SURGE_T] > 0:
+		return RunMods.SURGE_SPEED
 	return 100
 
 
 func attack_pct(i: int) -> int:
+	return _attack_field(i) if _run == 0 else RunMods.tempo(self, i, _attack_field(i))
+
+
+func _attack_field(i: int) -> int:
 	if _gavin_active(i):
 		return 120 # immune to every enemy slow, Nolan's included
 	var b := HS + i * FS
@@ -1870,7 +1900,7 @@ func _move_increment(i: int, b: int, mi: int, h: PackedInt64Array, mt: int) -> i
 		for k in range(0, mo.size(), 4):
 			if skip == mo[k]:
 				advance = 1
-	S[b + C.F.RATE_ACCUM] = progress - advance * 100
+	S[b + C.F.RATE_ACCUM] = progress - advance * 100 if _run == 0 else mini(300, progress - advance * 100)
 	return advance
 
 
@@ -2000,6 +2030,10 @@ func _st_other(i: int, b: int, p: PackedInt32Array, inp: int, pressed: int) -> v
 	var st := S[b + F_STATE]
 	var t := S[b + F_STATE_T]
 	var d := S[b + F_DUR]
+	if _run > 0 and (st == ROLL or st == SPOTDODGE or st == AIRDODGE) and t >= maxi(10, d - boons[i][RunMods.K.DODGE_RECOVERY]):
+		S[b + F_FLAGS] &= ~C.FL_LAND_ROLL
+		_enter(b, IDLE if S[b + F_GROUNDED] == 1 else AIR, 0)
+		return
 	match st:
 		JUMPSQUAT:
 			if t >= d:
@@ -2935,6 +2969,8 @@ func _contact(ab: int, v: int, vb: int) -> bool:
 			S[vb + C.F.EVADED] = 1
 			S[vb + C.F.DODGES] += 1
 			_ev(C.Ev.EVADE, v, a)
+			if _run > 0:
+				RunMods.evaded(self, v, a)
 	return false
 
 
@@ -2966,6 +3002,8 @@ func _ultimate_contacts(settling: bool = false) -> void:
 		var h := PackedInt64Array(ULT_BOXES[id])
 		for k in range(HB.X, HB.H + 1):
 			h[k] *= SUB
+			if _run > 0:
+				h[k] = RunMods.area(self, a, h[k])
 		var l := S[ab + F_X] + (h[HB.X] if S[ab + F_FACING] > 0 else -h[HB.X] - h[HB.W])
 		var t := S[ab + F_Y] + h[HB.Y]
 		var nearest := -1
@@ -2998,13 +3036,14 @@ func _ultimate_contacts(settling: bool = false) -> void:
 func _slur(a: int, ab: int) -> void:
 	_ev(C.Ev.ULT_IMPACT, a, -1)
 	var h := PackedInt64Array([0, 0, 0, 0, 0, 0, 120, 38, 880, 820, 28, 0])
+	var reach := ult_length(a, SLUR_RADIUS)
 	for v in n:
 		var vb := HS + v * FS
 		if not are_opponents(a, v):
 			continue
 		var dx := S[vb + F_X] - S[ab + F_X]
 		var dy := S[vb + F_Y] - S[ab + F_Y]
-		if dx * dx + dy * dy <= SLUR_RADIUS * SLUR_RADIUS and _contact(ab, v, vb) and _damage(a, v, h, 1000, ULT_HIT):
+		if dx * dx + dy * dy <= reach * reach and _contact(ab, v, vb) and _damage(a, v, h, 1000, ULT_HIT):
 			S[vb + C.F.SLOW_T] = maxi(S[vb + C.F.SLOW_T], ULT_DURATION.nolan - SLUR_PULSE)
 			S[ab + C.F.ULT_MASK] |= 1 << v
 
@@ -3073,7 +3112,8 @@ func _judgment_contacts(a: int, ab: int) -> void:
 		else:
 			var dx := S[vb + F_X] - S[ab + F_X]
 			var dy := S[vb + F_Y] - S[ab + F_Y]
-			if dx * dx + dy * dy > JUDGMENT_RADIUS * JUDGMENT_RADIUS:
+			var reach := ult_length(a, JUDGMENT_RADIUS)
+			if dx * dx + dy * dy > reach * reach:
 				continue
 			h[HB.DMG] = 250
 			h[HB.ANGLE] = 58 if S[vb + F_GROUNDED] else 270
@@ -3083,6 +3123,11 @@ func _judgment_contacts(a: int, ab: int) -> void:
 		S[ab + C.F.ULT_MASK] |= 1 << v
 		if _damage(a, v, h, 1000, ULT_HIT) and age < JUDGMENT_LAND:
 			_ev(C.Ev.ULT_IMPACT, a, v)
+
+
+## A distance of this fighter's ultimate. Only an Endless Dojo upgrade ever changes it.
+func ult_length(i: int, length: int) -> int:
+	return length if _run == 0 else RunMods.area(self, i, length)
 
 
 static func heavenfall_radius(age: int) -> int:
@@ -3097,8 +3142,8 @@ func _shockwave(a: int, ab: int) -> void:
 	var direct := age == HEAVENFALL_LAND
 	if direct:
 		_ev(C.Ev.ULT_IMPACT, a, -1)
-	var radius := heavenfall_radius(age)
-	var back := maxi(0, heavenfall_radius(age - 1) - 32 * SUB)
+	var radius := ult_length(a, heavenfall_radius(age))
+	var back := maxi(0, ult_length(a, heavenfall_radius(age - 1)) - 32 * SUB)
 	for v in n:
 		var vb := HS + v * FS
 		if S[ab + C.F.ULT_MASK] & (1 << v) or not can_damage(a, v):
@@ -3112,7 +3157,7 @@ func _shockwave(a: int, ab: int) -> void:
 		S[ab + C.F.ULT_MASK] |= 1 << v
 		if not _contact(ab, v, vb):
 			continue
-		var power := (HEAVENFALL_RADIUS - _isqrt(d2)) * 1000 / HEAVENFALL_RADIUS
+		var power := maxi(0, HEAVENFALL_RADIUS - _isqrt(d2)) * 1000 / HEAVENFALL_RADIUS
 		var h := PackedInt64Array([0, 0, 0, 0, 0, 0, 180 + 155 * power / 1000, 39 + 15 * power / 1000,
 			990 + 580 * power / 1000, 1300 + 490 * power / 1000, 21, 0])
 		if direct:
@@ -3256,6 +3301,8 @@ func _guard_break(i: int, b: int, p: PackedInt32Array) -> void:
 
 
 func _charge_meter(b: int, gain: int) -> void:
+	if _run > 0:
+		gain = RunMods.meter_gain(self, (b - HS) / FS, gain)
 	if bool(cfg.get("ultimates", true)) and S[b + C.F.ULT_T] == 0 and S[H_PHASE] == C.Ph.FIGHT:
 		S[b + C.F.ULT_METER] = mini(C.ULT_MAX, S[b + C.F.ULT_METER] + maxi(1, gain))
 
@@ -3274,6 +3321,13 @@ func _damage(a: int, v: int, h: PackedInt64Array, charge: int, mode: int, dir: i
 	var dmg := maxi(1, h[HB.DMG] * ap[L.P.DAMAGE_PCT] * (100000 + mh[M.CH_DMG] * ch) / 10000000)
 	var pct := damage_pct(a)
 	var pressure := maxi(1, dmg * pct / 100)
+	var critical := false
+	if _run > 0:
+		# Bonuses reach a guard only in part, or a strong run would break every block at once.
+		var raised := RunMods.strike(self, a, v, dmg, ch, mode, aerial)
+		critical = raised & 1 == 1
+		pressure = maxi(1, mini(raised >> 1, dmg * 3 / 2 + 1) * pct / 100)
+		dmg = raised >> 1
 	var avoided := maxi(1, pressure * vp[L.P.TAKEN_PCT] / 100)
 	var lag := clampi(2 + pressure / 18, 3, 13)
 	var side := S[ab + F_FACING]
@@ -3308,6 +3362,8 @@ func _damage(a: int, v: int, h: PackedInt64Array, charge: int, mode: int, dir: i
 					S[ab + F_HITLAG] = 16
 				S[vb + C.F.DMG_AVOIDED] += avoided
 				_ev(C.Ev.COUNTER, v, a)
+				if _run > 0:
+					RunMods.parried(self, v, true)
 				return false
 		if (st == BLOCK or st == BLOCKSTUN) and S[vb + F_GROUNDED] == 1:
 			S[vb + C.F.DMG_AVOIDED] += avoided
@@ -3325,6 +3381,10 @@ func _damage(a: int, v: int, h: PackedInt64Array, charge: int, mode: int, dir: i
 			if S[ab + F_GROUNDED] == 1 and mode == 1:
 				S[ab + F_VX] -= away * shove / 2
 			_ev(C.Ev.BLOCKED, v, a, pressure, 1 if perfect else 0)
+			if _run > 0:
+				var held_up := RunMods.parried(self, v, perfect)
+				if not arrow:
+					S[ab + F_HITLAG] += held_up
 			if S[vb + F_STAMINA] <= 0:
 				_guard_break(v, vb, vp)
 			else:
@@ -3334,6 +3394,8 @@ func _damage(a: int, v: int, h: PackedInt64Array, charge: int, mode: int, dir: i
 	dmg = maxi(1, dmg * vp[L.P.TAKEN_PCT] / 100)
 	dmg = maxi(1, dmg * pct / 100)
 	dmg = maxi(1, dmg * resistance_pct(v) / 100)
+	if _run > 0:
+		dmg = RunMods.soften(self, v, dmg)
 	# Apply exactly once to each damaging hit, including a refreshing kick.
 	# A blocked/countered strike never reaches this point. Only falls expire it.
 	if S[vb + C.F.MARKS] and mark_remaining(v, a) > 0:
@@ -3355,6 +3417,8 @@ func _damage(a: int, v: int, h: PackedInt64Array, charge: int, mode: int, dir: i
 	if S[vb + F_STATE] == CROUCH:
 		kb = kb * 85 / 100
 	kb = kb * brace / 100
+	if _run > 0:
+		kb = RunMods.launch(self, a, v, kb)
 	kb = MAX_KB if absolute else mini(kb, MAX_KB)
 
 	# Combo bookkeeping: a hit counts on if the victim never regained control.
@@ -3372,11 +3436,15 @@ func _damage(a: int, v: int, h: PackedInt64Array, charge: int, mode: int, dir: i
 	S[vb + C.F.AERIAL_HIT] = aerial if aerial >= 0 else int(S[ab + F_GROUNDED] == 0)
 
 	var tumble := kb >= TUMBLE_KB
+	if _run > 0 and not held and not tumble and mode != 0:
+		held = RunMods.braced(self, v, st)
 	if held and not tumble:
 		# The stance takes it: damage and the stop on contact, but no launch and no interruption.
 		if not arrow:
 			S[ab + F_HITLAG] = lag
 		_ev(C.Ev.HIT, v, a, dmg, 0)
+		if _run > 0:
+			RunMods.landed(self, a, v, dmg, mode, critical)
 		return true
 	_break_ultimate(v, vb)
 	_release_grab(v, vb)
@@ -3406,6 +3474,8 @@ func _damage(a: int, v: int, h: PackedInt64Array, charge: int, mode: int, dir: i
 	S[vb + F_VX] = 0
 	S[vb + F_VY] = 0
 	S[vb + F_HITSTUN] = h[HB.STUN] + kb * 21 / 1000
+	if _run > 0:
+		S[vb + F_HITSTUN] = RunMods.stagger(self, a, v, S[vb + F_HITSTUN])
 	S[vb + F_DUR] = S[vb + F_HITSTUN]
 	S[vb + F_FASTFALL] = 0
 	S[vb + F_LEDGE] = -1
@@ -3426,6 +3496,8 @@ func _damage(a: int, v: int, h: PackedInt64Array, charge: int, mode: int, dir: i
 	if S[ab + F_MOVE] >= 0 and mh[M.BR_ON] == BR_HIT and S[ab + F_MOVE_T] < mh[M.BR_AT] and mode == 1:
 		S[ab + F_MOVE_T] = mh[M.BR_AT]
 		S[ab + F_HIT_MASK] = 0
+	if _run > 0:
+		RunMods.landed(self, a, v, dmg, mode, critical)
 	return true
 
 
@@ -3483,7 +3555,7 @@ func _clear_arrows() -> void:
 	if _arrows > 0:
 		for i in n:
 			S[HS + i * FS + C.F.AIR_SHOTS] = 0
-		for k in range(_arrows, S.size()):
+		for k in range(_arrows, _arrows + Arrows.region_size(n)):
 			S[k] = 0
 
 

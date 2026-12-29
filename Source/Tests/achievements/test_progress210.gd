@@ -27,7 +27,7 @@ func _run() -> void:
 	economy = root.get_node("Economy")
 	var blank: Dictionary = save.profile.duplicate(true)
 	t.check(Achievements.sync().saved, "Boot sync saves")
-	t.check(Achievements.collection().size() == 17, "Fifteen achievements and both Grandmaster trials")
+	t.check(Achievements.collection().size() == 33, "Seventeen original goals and sixteen new milestones")
 	var first: Dictionary = save.profile.duplicate(true)
 	t.check(Achievements.sync().unlocked.is_empty() and save.profile == first, "Rereading a clean profile causes no commit")
 	_legacy(blank)
@@ -156,9 +156,12 @@ func _campaign() -> void:
 	var complete := true
 	var keys := {}
 	for row: Dictionary in Achievements.collection():
+		if row.id.begins_with("chapter_") or row.id.begins_with("wave_") or row.id == "perfect_campaign":
+			t.check(not row.unlocked, "Original campaign cannot earn " + row.id)
+			continue
 		complete = complete and row.unlocked and row.progress == row.goal and row.date.length() == 10 and not row.items.is_empty()
 		for item: String in row.items:
 			complete = complete and Exclusive.owns(item) and not keys.has(item)
 			keys[item] = true
-	t.check(complete and Achievements.is_unlocked("legend_of_the_dojo"), "All seventeen achievements, distinct items and dates survive reload")
+	t.check(complete and keys.size() == 29 and Achievements.is_unlocked("legend_of_the_dojo"), "All seventeen achievements, distinct items and dates survive reload")
 	t.check(not Exclusive.owns("badge:og") and not Exclusive.owns("outfit:blackout"), "Event and developer rewards are excluded")

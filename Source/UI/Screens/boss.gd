@@ -63,6 +63,11 @@ func enter(args: Dictionary = {}) -> void:
 		b.focus_entered.connect(_select.bind(i))
 		left.add_child(b)
 		_buttons.append(b)
+	var online := Btn.make("Online Cooperative Trial", &"secondary", func() -> void:
+		App.goto(&"coop", {"mode": "trials"}))
+	online.name = "OnlineTrial"
+	online.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	left.add_child(online)
 	left.add_child(T.spacer(0, 6))
 	left.add_child(T.label("BADGES", &"button", T.PAPER_MUTE))
 	_badge_row = Control.new()
@@ -98,7 +103,9 @@ func enter(args: Dictionary = {}) -> void:
 	right.add_child(Cycler.make("Your fighter", picks, _fighter, func(v: Variant) -> void: _fighter = str(v)))
 	_coop = T.vbox(0)
 	right.add_child(_coop)
-	_coop.add_child(Cycler.make("Second player", _seconds(), _second, func(v: Variant) -> void: _second = str(v)))
+	_coop.add_child(Cycler.make("Second player", _seconds(), _second, func(v: Variant) -> void:
+		_second = str(v)
+		_trial_name()))
 	_coop.add_child(Cycler.make("Their fighter", _partners(), _partner, func(v: Variant) -> void: _partner = str(v)))
 	_start = Btn.make("Begin Challenge", &"primary", _begin)
 	right.add_child(_start)
@@ -152,7 +159,7 @@ func _partners() -> Array:
 
 
 func _seconds() -> Array:
-	var out: Array = [["cpu", "Dojo partner (computer)"], ["kb2", "Friend on the same keyboard"]]
+	var out: Array = [["cpu", "CPU Partner Trial"], ["kb2", "Local Cooperative Trial · Keyboard"]]
 	for d: Dictionary in Controls.devices():
 		if d["type"] == "pad":
 			out.append(["pad%d" % int(d["id"]), str(d["name"])])
@@ -169,6 +176,11 @@ func first_focus() -> Control:
 func _pick(index: int) -> void:
 	_select(index)
 	_start.grab_focus()
+
+
+func _trial_name() -> void:
+	if _start != null:
+		_start.text = "Solo Trial" if not _coop.visible else ("CPU Partner Trial" if _second == "cpu" else "Local Cooperative Trial")
 
 
 func _select(index: int) -> void:
@@ -196,6 +208,7 @@ func _select(index: int) -> void:
 		var reward := "%s set earned" % uniform if earned else "First win   +%s coins and the %s set" % [amount, uniform]
 		_record.text = reward + "\n" + _record.text
 	_coop.visible = m.get("partner") == true
+	_trial_name()
 	_scenery = null
 	var stage := Content.arena(str(m["arena"]))
 	_scenery = T.art("%s/%s" % [Content.arena_dir(str(m["arena"])), str(stage.get("thumbnail", "thumbnail.webp"))])

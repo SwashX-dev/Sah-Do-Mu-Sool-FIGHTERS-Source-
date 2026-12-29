@@ -316,7 +316,7 @@ func _hud() -> void:
 		var col := T.PAPER_MUTE if p.out else _color(i)
 		_top.draw_rect(Rect2(x,21,249,79),Color(col,0.105))
 		_top.draw_rect(Rect2(x,21,5,79),col)
-		var icon := T.portrait(seats[i].char,"icon")
+		var icon := views[i].fighter_icon() if i < views.size() else T.portrait(seats[i].char,"icon")
 		if icon:
 			_top.draw_texture_rect(icon,Rect2(x+8,24,72,72),false,Color(WHITE,0.45 if p.out else 1.0))
 		var title := "P%d   %s" % [i+1,seats[i].name]

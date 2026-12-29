@@ -1,0 +1,233 @@
+{
+  "schema": 1,
+  "id": "crimson",
+  "name": "The Crimson Courtyard",
+  "order": 22,
+  "description": "Two gilded side perches leave the broad center of the palace court open.",
+  "thumbnail": "thumbnail.webp",
+  "music": "dojo",
+  "solids": [
+    [
+      -870,
+      0,
+      1740,
+      183
+    ]
+  ],
+  "platforms": [
+    [
+      -675,
+      -170,
+      250
+    ],
+    [
+      425,
+      -170,
+      250
+    ]
+  ],
+  "ledges": [
+    [
+      -870,
+      0,
+      -1
+    ],
+    [
+      870,
+      0,
+      1
+    ]
+  ],
+  "blast": [
+    -1585,
+    -1170,
+    1585,
+    675
+  ],
+  "camera": [
+    -1360,
+    -930,
+    1360,
+    450
+  ],
+  "spawns": [
+    [
+      -360,
+      0
+    ],
+    [
+      360,
+      0
+    ],
+    [
+      -715,
+      0
+    ],
+    [
+      715,
+      0
+    ],
+    [
+      -118,
+      0
+    ],
+    [
+      118,
+      0
+    ]
+  ],
+  "respawn": [
+    0,
+    -425
+  ],
+  "layers": [
+    {
+      "file": "sky.webp",
+      "parallax": 0.04,
+      "z": -100,
+      "water": [
+        {
+          "rect": [
+            91,
+            672,
+            660,
+            189
+          ],
+          "speed": 0.21,
+          "color": "#fff4c732"
+        },
+        {
+          "rect": [
+            855,
+            678,
+            556,
+            214
+          ],
+          "speed": 0.28,
+          "color": "#fff1bf23"
+        }
+      ],
+      "glows": [
+        [
+          116,
+          555,
+          108
+        ],
+        [
+          1554,
+          545,
+          90
+        ]
+      ]
+    },
+    {
+      "file": "mid.webp",
+      "parallax": 0.19,
+      "z": -80,
+      "glows": [
+        [
+          272,
+          301,
+          198
+        ]
+      ]
+    },
+    {
+      "file": "near.webp",
+      "parallax": 0.32,
+      "z": -60,
+      "sway": [
+        3.6,
+        9.4
+      ]
+    }
+  ],
+  "stage_art": [
+    {
+      "file": "stage.webp"
+    },
+    {
+      "file": "platform.webp"
+    }
+  ],
+  "ambient": [
+    {
+      "kind": "leaves",
+      "rate": 30,
+      "color": "#ee4823ed",
+      "parallax": 1,
+      "z": 32
+    },
+    {
+      "kind": "leaves",
+      "rate": 29,
+      "color": "#ffa12acb",
+      "parallax": 0.35,
+      "z": -54
+    },
+    {
+      "kind": "fireflies",
+      "rate": 16,
+      "color": "#ffeb92ae",
+      "parallax": 0.22,
+      "z": -70,
+      "area": [
+        -1150,
+        -490,
+        2300,
+        610
+      ]
+    }
+  ],
+  "shafts": [
+    {
+      "pos": [
+        -710,
+        -730
+      ],
+      "angle": -24,
+      "size": [
+        360,
+        1140
+      ],
+      "color": "#ffdf892d",
+      "parallax": 0.18,
+      "speed": 0.34
+    }
+  ],
+  "light": {
+    "tint": "#fff1e4",
+    "rim": "#ffda89",
+    "rim_strength": 0.24,
+    "outline": 0.59,
+    "key": [
+      -0.82,
+      -0.57
+    ],
+    "shadow": 0.7,
+    "dust": "#edb79c",
+    "reflection": 0.25,
+    "points": [
+      {
+        "pos": [
+          -690,
+          -170
+        ],
+        "color": "#ffbd60",
+        "radius": 490,
+        "energy": 0.21,
+        "flicker": 0.08
+      },
+      {
+        "pos": [
+          515,
+          -70
+        ],
+        "color": "#ff9935",
+        "radius": 365,
+        "energy": 0.13,
+        "flicker": 0.1
+      }
+    ]
+  }
+}

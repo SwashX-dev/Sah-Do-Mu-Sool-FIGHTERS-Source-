@@ -1,8 +1,11 @@
 extends RefCounted
 ## Scales from the HUD portrait to the full standing fighter. Time is supplied by the caller.
-const FRAMES := {"crimson":"df3545", "heartbeat":"ff5261", "legend":"ffcf61", "og":"e5ab49", "developers_choice":"ac94ff"}
-const BANNERS := {"original_player":"dba345", "rivalry":"db394a"}
-const TITLES := {"george_slayer":"George Slayer", "brothers_in_arms":"Brothers in Arms", "legend":"Legend of the Dojo", "og":"OG"}
+const FRAMES := {"crimson":"df3545", "heartbeat":"ff5261", "legend":"ffcf61", "og":"e5ab49", "developers_choice":"ac94ff",
+	"golden_legacy":"ffd87b", "infinite_dojo":"60efdf"}
+const BANNERS := {"original_player":"dba345", "rivalry":"db394a", "championship":"ffc459"}
+const TITLES := {"george_slayer":"George Slayer", "brothers_in_arms":"Brothers in Arms", "legend":"Legend of the Dojo", "og":"OG",
+	"representing_dojo":"Representing the Dojo", "mutual_respect":"Mutual Respect", "beyond_dojo":"Beyond the Dojo",
+	"endurance":"Endurance", "unbroken":"Unbroken"}
 
 
 static func title_color(id: String, time: float) -> Color:
@@ -16,7 +19,9 @@ static func banner(ci: CanvasItem, box: Rect2, id: String, time: float) -> void:
 		return
 	var center := box.get_center()
 	var radius := minf(box.size.x, box.size.y) * 0.38
-	if id == "rivalry":
+	if id == "championship":
+		_championship(ci, center, radius, time)
+	elif id == "rivalry":
 		for side: int in [-1, 1]:
 			var col := Color("ed4658") if side == -1 else Color("5fa5ff")
 			var tilt := time * 0.8 + (PI if side == 1 else 0.0)
@@ -31,6 +36,44 @@ static func banner(ci: CanvasItem, box: Rect2, id: String, time: float) -> void:
 			ci.draw_line(center + unit * radius * 0.79, center + unit * radius * end, Color("dba34590"), maxf(1, radius * 0.015), true)
 		ci.draw_circle(center, radius * 0.72, Color("dba34545"), true, -1, true)
 		ci.draw_arc(center, radius * 0.75, 0, TAU, 80, Color("ffcd7890"), 2, true)
+
+
+static func _championship(ci: CanvasItem, center: Vector2, r: float, time: float) -> void:
+	var gold := Color("ffda79")
+	var red := Color("be1835")
+	for side: int in [-1, 1]:
+		var anchor := center + Vector2(0.76 * side, -0.93) * r
+		var w := Vector2(0.24 * r, 0)
+		var drift := Vector2(0.08 * sin(time * 2.1 + side), 1.52) * r
+		var hem := anchor + drift
+		var flag := PackedVector2Array([anchor - w, anchor + w, hem + w, hem + Vector2(0, 0.23 * r), hem - w, anchor - w])
+		ci.draw_colored_polygon(flag, red if side < 0 else Color("272e65"))
+		ci.draw_polyline(flag, gold, maxf(1, r * 0.017), true)
+		ci.draw_line(anchor - w * 1.2, anchor + w * 1.2, gold, maxf(2, r * 0.038), true)
+		var medal := anchor + drift * 0.31
+		ci.draw_circle(medal, 0.139 * r, gold, true, -1, true)
+		ci.draw_arc(medal, 0.101 * r, 0, TAU, 28, Color("9a5c21"), maxf(1, r * 0.013), true)
+		for i in 3:
+			var band := anchor + drift * (0.71 + 0.065 * i)
+			ci.draw_polyline([band - w, band + Vector2(0, 0.11 * r), band + w], gold, maxf(1, r * 0.022), true)
+	for i in 24:
+		var u := fposmod(i * 0.382 + time * (0.16 + 0.018 * (i % 4)), 1.0)
+		var p := center + Vector2(sin(i * 35.7 + u) * 1.1, u * 2.2 - 1.1) * r
+		var slip := Vector2.from_angle(time * 3.0 + i) * r * 0.052
+		ci.draw_line(p, p + slip, Color(gold if i % 2 else Color.WHITE, sin(PI * u)), maxf(1, r * 0.022), true)
+
+
+static func _knot(ci: CanvasItem, origin: Vector2, scale: float, time: float, ink: Color) -> void:
+	var path := PackedVector2Array()
+	for i in 49:
+		var a := i * TAU / 48.0
+		path.append(origin + Vector2(2.25 * sin(a), 0.88 * sin(2.0 * a)) * scale)
+	ci.draw_polyline(path, ink.darkened(0.68), maxf(2.0, scale * 0.49), true)
+	ci.draw_polyline(path, ink, maxf(1.0, scale * 0.24), true)
+	var phase := fposmod(time * 1.96, TAU)
+	for a: float in [phase, phase + PI]:
+		var p := origin + Vector2(2.25 * sin(a), 0.88 * sin(2.0 * a)) * scale
+		ci.draw_circle(p, scale * 0.29, Color.WHITE, true, -1, true)
 
 
 static func frame(ci: CanvasItem, box: Rect2, id: String, time: float) -> void:
@@ -51,6 +94,14 @@ static func frame(ci: CanvasItem, box: Rect2, id: String, time: float) -> void:
 		var v := Vector2.DOWN * side
 		ci.draw_colored_polygon([p, p + u * cut * 2, p + v * cut * 2], ink)
 		ci.draw_line(p + u * cut * 2.4, p + v * cut * 2.4, light, 1.4 * scale, true)
+		if id == "golden_legacy":
+			var gem := p + (u + v) * cut * 0.68
+			ci.draw_colored_polygon([gem - u * cut * 0.45, gem - v * cut * 0.54, gem + u * cut * 0.45, gem + v * cut * 0.54], Color("b00d2e"))
+			var inset := p + (u + v) * scale * 5.0
+			ci.draw_line(inset, inset + u * (box.size.x - scale * 10.0), light, 1.2 * scale, true)
+			ci.draw_line(inset, inset + v * (box.size.y - scale * 10.0), ink, 1.2 * scale, true)
+		if id == "infinite_dojo":
+			_knot(ci, p + u * box.size.x * 0.5 + v * cut * 1.14, minf(cut, box.size.x * 0.12), time, ink)
 		if id in ["legend", "og", "developers_choice"]:
 			for i in 3:
 				var base := p + u * cut * (3.1 + i * 0.65) + v * 3 * scale

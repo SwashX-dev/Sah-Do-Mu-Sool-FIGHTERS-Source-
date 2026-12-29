@@ -69,7 +69,11 @@ class Project(unittest.TestCase):
 
     def test_export_settings(self):
         text = (SOURCE / "export_presets.cfg").read_text(encoding="utf-8")
-        self.assertEqual(re.findall(r'^platform="(.+)"', text, re.M), ["Windows Desktop", "macOS"])
+        self.assertEqual(re.findall(r'^platform="(.+)"', text, re.M), ["Windows Desktop", "macOS", "Linux"])
+        linux = text.split("[preset.2]")[1]
+        self.assertIn('name="Linux"', linux)
+        self.assertIn('binary_format/architecture="x86_64"', linux)
+        self.assertIn('binary_format/embed_pck=false', linux)
         for filters in re.findall(r'^include_filter="(.*)"', text, re.M):
             self.assertIn("*.json", filters.split(","))
         for filters in re.findall(r'^exclude_filter="(.*)"', text, re.M):
@@ -94,13 +98,27 @@ class Project(unittest.TestCase):
         jobs = {m[1]: m[2] for m in re.finditer(r"^  ([a-z-]+):\n((?:(?:    .*)?\n)+)", workflow.split("\njobs:\n")[1], re.M)}
         publish = jobs["publish"]
         needed = {n.strip() for n in re.search(r"^    needs: \[(.*)\]$", publish, re.M)[1].split(",")}
-        after, information = {"publish", "previous-client"}, {"window"}
+        after, information = {"publish", "previous-client", "downloads"}, {"window"}
         self.assertEqual(needed, set(jobs) - after - information)
+        self.assertLessEqual({"windows", "linux", "macos", "macos-launch", "packages", "updater", "rehearsal"}, needed)
+        self.assertIn('unzip -q "dist/$NAME-Linux.zip"', jobs["linux"])
+        self.assertIn('smoke --exe "unpacked/$NAME/$NAME.x86_64" --arch x86_64', jobs["linux"])
+        self.assertIn("ubuntu-24.04", jobs["updater"])
+        self.assertIn("name: release-metadata", jobs["packages"])
+        self.assertIn("name: release-metadata", jobs["rehearsal"])
+        self.assertNotIn("--only", jobs["rehearsal"])
+        self.assertIn("name: release-metadata", publish)
+        self.assertIn("cmp tested/update.json downloaded/update.json", jobs["downloads"])
+        self.assertIn('smoke --exe "unpacked/$NAME/$NAME.x86_64" --arch x86_64', jobs["downloads"])
+        self.assertIn("sha256sum --check SHA256SUMS.txt", publish)
+        for name in [*package.PUBLISHED, "update.json", "SHA256SUMS.txt"]:
+            self.assertIn("dist/" + name.replace(package.NAME, "$NAME"), publish)
         condition = re.search(r"^    if: (.*)$", publish, re.M)[1]
         self.assertEqual(condition, "(github.event_name == 'push' && github.ref_type == 'tag') || inputs.publish")
         for word in ("always()", "cancelled()", "failure()"):
             self.assertNotIn(word, condition)
         self.assertLess(publish.index("verify-upload"), publish.index("--draft=false"))
+        self.assertLess(publish.index("gh release download"), publish.index("--draft=false"))
         self.assertEqual([name for name, job in jobs.items() if "contents: write" in job], ["publish"])
 
     def test_self_check_expects_the_content_of_this_project(self):

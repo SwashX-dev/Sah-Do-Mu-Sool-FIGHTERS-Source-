@@ -26,7 +26,7 @@ static func draw(ci: CanvasItem, rect: Rect2, gear: Dictionary, font: Font) -> v
 	var mastery := frame.begins_with("mastery_")
 	var backdrop := str(gear.get("banner", ""))
 	var time := 0.4
-	if mastery or Effects.FRAMES.has(frame) or title == "legend" or icon == "broken_cane" or backdrop == "rivalry":
+	if mastery or Effects.FRAMES.has(frame) or title == "legend" or icon == "broken_cane" or backdrop in ["rivalry", "championship"]:
 		if not T.reduced_motion():
 			time = Time.get_ticks_msec() * 0.001
 	# Small cards already contain portraits or text. Confine banner artwork to the trim there.
@@ -37,6 +37,8 @@ static func draw(ci: CanvasItem, rect: Rect2, gear: Dictionary, font: Font) -> v
 			var stripe := banner(backdrop)
 			if backdrop == "rivalry":
 				stripe = stripe.lerp(Color("669dff"), 0.5 + 0.5 * sin(time * 3.0))
+			elif backdrop == "championship":
+				stripe = stripe.lerp(Color("ef2541"), 0.5 + 0.5 * sin(time * 2.4))
 			ci.draw_line(rect.position + Vector2(4, 4), Vector2(rect.end.x - 4, rect.position.y + 4), stripe, 2)
 	if gear.get("nameplate") == "og":
 		var corner := Vector2(rect.end.x - 5, rect.position.y + 5)

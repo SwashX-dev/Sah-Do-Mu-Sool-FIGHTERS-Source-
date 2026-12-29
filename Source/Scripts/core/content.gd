@@ -4,6 +4,7 @@ extends Node
 @warning_ignore_start("integer_division")
 
 const Loadout = preload("res://Scripts/sim/loadout.gd")
+const RunMods = preload("res://Scripts/sim/run_mods.gd")
 const CHARACTER_DIR := "res://Characters"
 const ARENA_DIR := "res://Arenas"
 const CHARACTER_HASH_KEYS: PackedStringArray = ["id", "height_cm", "authored_cm", "stats", "hurtboxes", "movement", "moves", "combo"]
@@ -131,6 +132,15 @@ func custom_loadout(data: Dictionary, bonuses: bool = true) -> Dictionary:
 
 ## Loadouts for every player of a match config, in slot order.
 func loadouts_for(cfg: Dictionary) -> Array[Dictionary]:
+	var out := _loadouts_for(cfg)
+	# Endless Dojo: this wave's copies. Permanent stats and every other mode stay as compiled.
+	if cfg.get("endless") is Dictionary:
+		for i in out.size():
+			out[i] = RunMods.dress(out[i], cfg.players[i].get("mods", {}))
+	return out
+
+
+func _loadouts_for(cfg: Dictionary) -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
 	for pl: Dictionary in cfg.get("players", []):
 		if pl.get("custom") is Dictionary and not pl.custom.is_empty():

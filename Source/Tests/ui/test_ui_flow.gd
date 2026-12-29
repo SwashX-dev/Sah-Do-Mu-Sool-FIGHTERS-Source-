@@ -78,19 +78,28 @@ func _run() -> void:
 	await key(KEY_SPACE, 32)
 	await idle(6)
 	check(current() == "menu", "any key leaves the title (%s)" % current())
-	check(focus_text() == "Story Mode", "menu focuses Story Mode (%s)" % focus_text())
-	for group: Array in [["Story Mode", "Play Online", "Single Player", "Local Multiplayer", "Custom Match", "Minigames"], ["Dojo Hall", "Grandmaster Trial", "Mastery", "Tutorial", "Training", "Statistics"], ["My Fighters", "Create Fighter", "Player Profile", "Achievements", "Daily Reward", "Open Crates", "Shop"], ["The Velvet Lounge", "Text Chat", "Voice Chat", "Patch Notes", "Settings", "Exit Game"]]:
-		if group[0] != "Story Mode":
-			await key(KEY_RIGHT)
-		for i in group.size():
+	check(focus_text() == "Play", "menu focuses Play (%s)" % focus_text())
+	for category: String in ["Play", "Story", "Fighters", "Competition", "Shop", "Social", "Settings"]:
+		if category != "Play":
+			await key(KEY_DOWN)
+		check(focus_text() == category, "category reachable: " + category)
+		await key(KEY_RIGHT)
+		var page: int = app.screen._page
+		for i in app.screen.ROUTES[page].size():
 			if i > 0:
 				await key(KEY_DOWN)
-			check(focus_text() == group[i], "menu reaches %s (%s)" % [group[i], focus_text()])
+			var entry: String = app.screen.ROUTES[page][i][0]
+			check(focus_text() == entry, "menu reaches %s (%s)" % [entry, focus_text()])
+		if category != "Settings":
+			await key(KEY_LEFT)
 	await key(KEY_E)
-	check(focus_text() == "Minigames", "next tab wraps and restores the last fight entry")
+	check(focus_text() == "Minigames", "next category wraps and restores the last Play entry")
 	await key(KEY_Q)
-	check(focus_text() == "Exit Game", "previous tab restores More")
-	await key(KEY_UP)
+	check(focus_text() == "Exit Game", "previous category restores Settings")
+	await key(KEY_F)
+	for i in 3:
+		await key(KEY_RIGHT)
+	check(focus_text() == "Settings", "settings shortcut reachable")
 	await key(KEY_ENTER)
 	check(current() == "settings", "accept opens settings")
 	await key(KEY_ESCAPE)

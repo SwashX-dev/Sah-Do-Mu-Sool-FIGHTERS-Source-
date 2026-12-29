@@ -1,31 +1,41 @@
 extends Node
 ## Self-check of a built game, started with `-- --smoke-test`. Prints a summary and exits with 0 or 1.
-## Release builds are launched with it on Windows and macOS before anything is published.
+## Release builds are launched with it on Windows, macOS and Linux before anything is published.
 
 const C = preload("res://Scripts/sim/sim_const.gd")
 const Outfit = preload("res://Scripts/match/outfit.gd")
 const LegacyGear = preload("res://Scripts/match/legacy_gear.gd")
 const Theme2D = preload("res://UI/theme/ui_theme.gd")
 const Custom = preload("res://Scripts/story/custom_fighter.gd")
+const Look = preload("res://Scripts/story/custom_look.gd")
 const Story = preload("res://Scripts/story/story_progress.gd")
 const Exclusive = preload("res://Scripts/meta/exclusive.gd")
+## Loaded when needed, so that a missing script is one failed check and not a self-check that cannot start.
+const COOP_RULES := "res://Scripts/coop/coop_rules.gd"
+const ENDLESS_RUN := "res://Scripts/endless/endless_run.gd"
 const MATCH_SIM := "res://Scripts/sim/match_sim.gd"
 const MAIN_SCENE_FRAMES := 30
 const SIM_TICKS := 600
-const TIME_LIMIT_MS := 240000
-const RELEASE_VERSION := "2.1.0"
+const TIME_LIMIT_MS := 400000 # 40 maps and 180 missions. Tools/build/package.py waits a little longer.
+const RELEASE_VERSION := "2.2.0"
 const FIGHTERS: PackedStringArray = ["noel", "kyle", "kaden", "gavin", "isaiah", "logan", "nolan", "mason", "owen", "jonathan",
 	"jovanni", "natalie", "annemarie", "younggeorge", "mastergeorge"]
 ## The ordinary rarities. Grandmaster is separate and belongs to Master George alone.
 const RARITIES: PackedStringArray = ["shattered", "cursed", "weakened", "worn", "standard", "refined", "uncommon", "enhanced", "rare",
 	"elite", "epic", "exalted", "legendary", "ascendant", "mythical", "divine", "celestial", "ethereal", "transcendent"]
-const ARENA_COUNT := 22
-const MISSION_COUNT := 90
+const ARENA_COUNT := 40
+const NEW_ARENAS: PackedStringArray = ["crimson", "bamboo", "monastery", "suspended", "lotus", "thunder", "seoul", "garage", "subway",
+	"gym", "construction", "backstreet", "championship", "forgotten", "train", "celestial", "hall", "original"]
+const CHAPTER_COUNT := 12
+const MISSION_COUNT := 180
+const STORY_ART: PackedStringArray = ["rivals", "road", "legacy", "reedbank"]
 const SCREENS: PackedStringArray = ["shop", "battle", "lounge", "tutorial", "story", "story_match", "dojo_hub", "boss", "creator", "mastery",
-	"social", "voice", "daily", "patch_notes", "events", "achievements", "redeem", "minigames", "profile", "gifts"]
+	"social", "voice", "daily", "patch_notes", "events", "achievements", "redeem", "minigames", "profile", "gifts",
+	"friends", "coop", "endless", "endless_run", "map_vote"]
 ## Open screens on a disposable profile without joining a room, claiming rewards or sending gifts.
 const VISITED: Array[StringName] = [&"story", &"boss", &"creator", &"mastery", &"social", &"voice", &"daily",
-	&"events", &"achievements", &"redeem", &"minigames", &"profile", &"gifts"]
+	&"events", &"achievements", &"redeem", &"minigames", &"profile", &"gifts",
+	&"friends", &"coop", &"endless"]
 ## The combination from the design brief: one star at six, and a body, moveset and ultimate of three different fighters.
 const CUSTOM := {"name": "Smoke Test", "base": "gavin", "moveset": "kaden", "ultimate": "owen", "look": {},
 	"gear": {"weapon": "spear", "outfit": "dragon"}}
@@ -59,6 +69,7 @@ func _run() -> void:
 	if content != null:
 		await _check_content(content)
 	_check_webrtc()
+	_check_coop()
 	_check_microphone_stays_off()
 	for id in SCREENS:
 		_check(ResourceLoader.exists("res://UI/Screens/%s.tscn" % id), id + " screen is packaged")
@@ -93,6 +104,8 @@ func _check_content(content: Node) -> void:
 	for id: String in FIGHTERS:
 		_check(characters.has(id), id + " in release roster")
 	for id: String in ["courtyard", "falls", "summit", "market", "observatory", "skyline"]:
+		_check(arenas.has(id), id + " in arena list")
+	for id: String in NEW_ARENAS:
 		_check(arenas.has(id), id + " in arena list")
 	_check(characters.size() == FIGHTERS.size(), "expected %d fighters, found %d: %s" % [FIGHTERS.size(), characters.size(), ", ".join(characters)])
 	_check(arenas.size() == ARENA_COUNT, "expected %d maps, found %d: %s" % [ARENA_COUNT, arenas.size(), ", ".join(arenas)])
@@ -141,6 +154,7 @@ func _check_content(content: Node) -> void:
 		_check_match(content, six, arenas[0], "standard")
 		_check_match(content, six, arenas[-1], "standard", false, true)
 	_check_custom(content, arenas[0])
+	_check_endless(content)
 	await _check_scene(characters, "courtyard" if arenas.has("courtyard") else arenas[0])
 
 
@@ -252,10 +266,12 @@ func _check_art(id: String, folder: String) -> void:
 
 
 func _check_missions() -> void:
-	var art := "res://Assets/Story/rivals.png"
-	_check(ResourceLoader.exists(art) and load(art) is Texture2D, "Rivals story artwork loads")
-	_check(Story.chapters().size() == 6 and Story.missions().size() == MISSION_COUNT, "six chapters and 90 story missions load")
-	for chapter in range(1, 7):
+	for name in STORY_ART:
+		var art := "res://Assets/Story/%s.png" % name
+		_check(ResourceLoader.exists(art) and load(art) is Texture2D, "story artwork %s loads" % name)
+	_check(Story.chapters().size() == CHAPTER_COUNT and Story.missions().size() == MISSION_COUNT,
+		"%d chapters and %d story missions load" % [CHAPTER_COUNT, MISSION_COUNT])
+	for chapter in range(1, CHAPTER_COUNT + 1):
 		var complete := true
 		for number in range(1, 16):
 			var id := "c%dm%02d" % [chapter, number]
@@ -270,8 +286,8 @@ func _check_patch_notes() -> void:
 			if entry.get("version") != RELEASE_VERSION:
 				continue
 			var artwork := str(entry.get("artwork", ""))
-			_check(entry.get("display_version") == "2.1" and str(entry.get("name")).to_upper() == "RIVALS & LEGACY",
-				"patch notes identify Rivals & Legacy 2.1")
+			_check(entry.get("display_version") == "2.2" and str(entry.get("name")).to_upper() == "BEYOND THE DOJO",
+				"patch notes identify Beyond the Dojo 2.2")
 			_check(ResourceLoader.exists(artwork) and load(artwork) is Texture2D, "featured patch artwork loads")
 			return
 	_check(false, "patch notes include " + RELEASE_VERSION)
@@ -296,6 +312,39 @@ func _check_custom(content: Node, arena_id: String) -> void:
 	overspent.stats["power"] = 6
 	_check(Custom.validated(overspent).is_empty(), "a custom fighter over the star budget is refused")
 	_check_match(content, ["gavin", "natalie"], arena_id, "standard", true, false, custom)
+	# The fighter without the face, gear or voice of anyone in the roster.
+	var own: Dictionary = Custom.validated({"name": "Smoke Base", "base": Look.RIG, "moveset": "natalie", "ultimate": "kyle",
+		"look": Look.original(), "stats": Custom.preset("Balanced Fighter"), "gear": {}})
+	if _check(not own.is_empty() and Look.is_original(own.look), "a Custom Base fighter is valid"):
+		_check(Custom.from_wire(Custom.to_wire(own)) == own, "a Custom Base fighter survives the way to another player")
+		_check_match(content, [Look.RIG, "natalie"], arena_id, "standard", true, false, own)
+
+
+func _check_coop() -> void:
+	if not _check(ResourceLoader.exists(COOP_RULES), "co-op rules are packaged"):
+		return
+	var rules: GDScript = load(COOP_RULES)
+	for mode: String in ["trials", "story", "endless"]:
+		_check((rules.call("clean", {"mode": mode}) as Dictionary).get("mode") == mode, "co-op offers " + mode)
+	_check((rules.call("clean", {"mode": "smoke"}) as Dictionary).is_empty(), "co-op refuses an unknown mode")
+
+
+func _check_endless(content: Node) -> void:
+	if not _check(ResourceLoader.exists(ENDLESS_RUN), "Endless Dojo is packaged"):
+		return
+	var effects: GDScript = load("res://Scripts/endless/endless_fx.gd")
+	if not _check(effects != null and effects.can_instantiate() and effects.has_method("attach"), "Endless Dojo effects are ready"):
+		return
+	var run: GDScript = load(ENDLESS_RUN)
+	var hero := {"name": "Smoke Test", "char": "kaden", "rarity": "standard", "gear": {}, "kind": "cpu", "difficulty": "normal"}
+	var sums: Array[int] = []
+	for _i in 2:
+		var state: Dictionary = run.call("create", "solo", [hero.duplicate(true)], 7)
+		var cfg: Dictionary = run.call("config", state)
+		if not _check(int(run.call("wave", state).get("number", 0)) == 1 and cfg.get("players", []).size() >= 2, "Endless Dojo prepares its first wave"):
+			return
+		sums.append(_simulate(content, cfg))
+	_check(sums[0] == sums[1], "Endless Dojo wave 1: %d ticks, checksum %d" % [SIM_TICKS, sums[0]])
 
 
 ## Plays the same scripted match twice. Both runs must end in the same state.
@@ -312,21 +361,25 @@ func _check_match(content: Node, fighters: Array, arena_id: String, rarity: Stri
 		var cfg := {"seed": 7, "arena": arena_id, "stocks": 3, "time": 420, "balanced": false,
 			"mode": "local", "difficulty": "normal", "players": players, "weapons": weapons,
 			"ultimates": true, "bonuses": true, "friendly_fire": false, "no_george": 0, "custom_fighters": true}
-		var loadouts: Array[Dictionary] = content.call("loadouts_for", cfg)
-		var sim: RefCounted = (load(MATCH_SIM) as GDScript).new()
-		sim.call("setup", cfg, loadouts, content.call("arena", arena_id))
-		var random := RandomNumberGenerator.new()
-		random.seed = 7
-		var inputs := PackedInt32Array()
-		inputs.resize(fighters.size())
-		for tick in SIM_TICKS:
-			if tick % 6 == 0:
-				for slot in fighters.size():
-					inputs[slot] = random.randi() & C.IN_MASK
-			sim.call("step", inputs)
-		sums.append(int(sim.call("checksum")))
+		sums.append(_simulate(content, cfg))
 	_check(sums[0] == sums[1], "%s in %s (weapons %s, teams %s): %d ticks, checksum %d" %
 		[", ".join(fighters), arena_id, weapons, teams, SIM_TICKS, sums[0]])
+
+
+func _simulate(content: Node, cfg: Dictionary) -> int:
+	var loadouts: Array[Dictionary] = content.call("loadouts_for", cfg)
+	var sim: RefCounted = (load(MATCH_SIM) as GDScript).new()
+	sim.call("setup", cfg, loadouts, content.call("arena", cfg.arena))
+	var random := RandomNumberGenerator.new()
+	random.seed = 7
+	var inputs := PackedInt32Array()
+	inputs.resize(cfg.players.size())
+	for tick in SIM_TICKS:
+		if tick % 6 == 0:
+			for slot in inputs.size():
+				inputs[slot] = random.randi() & C.IN_MASK
+		sim.call("step", inputs)
+	return int(sim.call("checksum"))
 
 
 func _check_webrtc() -> void:

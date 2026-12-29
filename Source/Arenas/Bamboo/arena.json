@@ -1,0 +1,305 @@
+{
+  "schema": 1,
+  "id": "bamboo",
+  "name": "Bamboo Sanctuary",
+  "order": 23,
+  "description": "Follow a rising trail of bamboo rails through the sunlit grove.",
+  "thumbnail": "thumbnail.webp",
+  "music": "forest",
+  "solids": [
+    [
+      -705,
+      0,
+      1410,
+      163
+    ]
+  ],
+  "platforms": [
+    [
+      -615,
+      -156,
+      290
+    ],
+    [
+      65,
+      -156,
+      275
+    ],
+    [
+      -278,
+      -312,
+      270
+    ],
+    [
+      396,
+      -312,
+      246
+    ],
+    [
+      -558,
+      -468,
+      234
+    ],
+    [
+      54,
+      -468,
+      240
+    ]
+  ],
+  "ledges": [
+    [
+      -705,
+      0,
+      -1
+    ],
+    [
+      705,
+      0,
+      1
+    ]
+  ],
+  "blast": [
+    -1435,
+    -1300,
+    1435,
+    675
+  ],
+  "camera": [
+    -1210,
+    -1060,
+    1210,
+    450
+  ],
+  "spawns": [
+    [
+      -309,
+      0
+    ],
+    [
+      309,
+      0
+    ],
+    [
+      -577,
+      0
+    ],
+    [
+      577,
+      0
+    ],
+    [
+      -104,
+      0
+    ],
+    [
+      104,
+      0
+    ]
+  ],
+  "respawn": [
+    0,
+    -698
+  ],
+  "layers": [
+    {
+      "file": "sky.webp",
+      "parallax": 0.04,
+      "z": -100,
+      "glows": [
+        [
+          130,
+          414,
+          130
+        ],
+        [
+          1006,
+          370,
+          86
+        ],
+        [
+          1187,
+          291,
+          63
+        ],
+        [
+          1235,
+          424,
+          96
+        ],
+        [
+          1449,
+          491,
+          110
+        ]
+      ],
+      "water": [
+        {
+          "rect": [
+            338,
+            789,
+            568,
+            73
+          ],
+          "speed": 0.84,
+          "color": "#d7fff670"
+        },
+        {
+          "rect": [
+            932,
+            827,
+            410,
+            99
+          ],
+          "speed": 0.95,
+          "color": "#bcfff55b"
+        },
+        {
+          "rect": [
+            877,
+            700,
+            240,
+            40
+          ],
+          "speed": 0.6,
+          "color": "#ffefab58"
+        }
+      ]
+    },
+    {
+      "file": "mid.webp",
+      "parallax": 0.19,
+      "z": -80,
+      "glows": [
+        [
+          1514,
+          534,
+          191
+        ]
+      ]
+    },
+    {
+      "file": "near.webp",
+      "parallax": 0.32,
+      "z": -60,
+      "sway": [
+        10,
+        6.5
+      ]
+    }
+  ],
+  "stage_art": [
+    {
+      "file": "stage.webp"
+    },
+    {
+      "file": "platform.webp"
+    }
+  ],
+  "ambient": [
+    {
+      "kind": "leaves",
+      "rate": 21,
+      "color": "#ceec78d1",
+      "parallax": 1,
+      "z": 33
+    },
+    {
+      "kind": "fireflies",
+      "rate": 49,
+      "color": "#fcff88d7",
+      "parallax": 0.44,
+      "z": -43
+    },
+    {
+      "kind": "mist",
+      "rate": 7,
+      "color": "#e0fff74a",
+      "parallax": 0.24,
+      "z": -67,
+      "area": [
+        -1400,
+        18,
+        2800,
+        210
+      ]
+    },
+    {
+      "kind": "mist",
+      "rate": 4,
+      "color": "#cbffea48",
+      "parallax": 0.53,
+      "z": -42,
+      "area": [
+        -1400,
+        159,
+        2800,
+        211
+      ]
+    }
+  ],
+  "shafts": [
+    {
+      "pos": [
+        675,
+        -730
+      ],
+      "angle": 22,
+      "size": [
+        314,
+        1140
+      ],
+      "color": "#efffbe33",
+      "parallax": 0.22,
+      "speed": 0.24
+    },
+    {
+      "pos": [
+        493,
+        -730
+      ],
+      "angle": 21,
+      "size": [
+        116,
+        1140
+      ],
+      "color": "#e0ffab2c",
+      "parallax": 0.18,
+      "speed": 0.32
+    }
+  ],
+  "light": {
+    "tint": "#e9f7e7",
+    "rim": "#edffad",
+    "rim_strength": 0.21,
+    "outline": 0.63,
+    "key": [
+      0.62,
+      -0.78
+    ],
+    "shadow": 0.68,
+    "dust": "#c6dab5",
+    "reflection": 0.045,
+    "points": [
+      {
+        "pos": [
+          560,
+          -196
+        ],
+        "color": "#ffe799",
+        "radius": 462,
+        "energy": 0.15,
+        "flicker": 0.18
+      },
+      {
+        "pos": [
+          -565,
+          -160
+        ],
+        "color": "#a1ffb1",
+        "radius": 430,
+        "energy": 0.13,
+        "flicker": 0.15
+      }
+    ]
+  }
+}

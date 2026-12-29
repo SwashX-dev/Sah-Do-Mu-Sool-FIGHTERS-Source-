@@ -28,7 +28,10 @@ func _run() -> void:
 	probe._events = Files.base() + "events.txt"
 	probe._snapshot = Files.base() + "seed.json"
 	# Keep the probe detached. Only the hosted, packaged client may execute its _ready().
-	probe._previous = "1.1.2" if OS.get_cmdline_user_args().has("1.1.2") else "2.0.0"
+	probe._previous = "2.1.0"
+	for version: String in ["1.1.2", "2.0.0"]:
+		if OS.get_cmdline_user_args().has(version):
+			probe._previous = version
 	probe._expected = Smoke.RELEASE_VERSION
 	_check(root.get_node("Updater").current_version() == Smoke.RELEASE_VERSION and probe.TITLES.has(Smoke.RELEASE_VERSION),
 		"the observer and the self-check know this version")
@@ -56,7 +59,9 @@ func _check_reload(probe: Node) -> bool:
 	save.grant("kyle", "rare")
 	if not probe._seed_expansion(save, controls) or not settings.save_file() or not controls.save_bindings():
 		return false
-	if probe._previous == "2.0.0" and not probe._seed_legacy(save):
+	if probe._previous in ["2.0.0", "2.1.0"] and not probe._seed_legacy(save):
+		return false
+	if probe._previous == "2.1.0" and not probe._seed_rivals(save):
 		return false
 	if not save.commit() or not _write_previous(save, probe.SAVE_SCHEMAS[probe._previous]) or not probe._seed_snapshot(save, settings, controls):
 		return false
@@ -73,8 +78,11 @@ func _check_reload(probe: Node) -> bool:
 func _write_previous(save: Node, schema: int) -> bool:
 	var old: Dictionary = save.profile.duplicate(true)
 	old.schema = schema
-	for section: String in ["achievements", "gifts", "promotions", "showcase", "minigames", "item_acquired", "founders_claimed_at", "rule_presets"]:
+	for section: String in ["endless", "arenas"]:
 		old.erase(section)
+	if schema < 5:
+		for section: String in ["achievements", "gifts", "promotions", "showcase", "minigames", "item_acquired", "founders_claimed_at", "rule_presets"]:
+			old.erase(section)
 	if schema == 3:
 		for section: String in ["story", "custom_fighters", "mastery", "daily_login", "social", "voice", "patch_notes"]:
 			old.erase(section)

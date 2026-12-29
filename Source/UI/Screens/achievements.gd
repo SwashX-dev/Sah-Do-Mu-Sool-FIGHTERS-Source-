@@ -65,6 +65,12 @@ func enter(args: Dictionary = {}) -> void:
 		var status := "UNLOCKED" if row.unlocked else "LOCKED"
 		if not row.equipped.is_empty():
 			status = "EQUIPPED"
+		if row.id.begins_with("chapter_"):
+			status = "CHAPTER %s   /   %s" % [row.id.get_slice("_", 1), status]
+		elif row.id.begins_with("wave_"):
+			status = "WAVE %d   /   %s" % [row.goal, status]
+		elif row.id == "perfect_campaign":
+			status = "CAMPAIGN   /   " + status
 		button.configure(row.name, status + "   /   " + str(row.rarity).to_upper(), row.unlocked,
 			"%d / %d" % [row.progress, row.goal], float(row.progress) / row.goal)
 		button.focus_entered.connect(_select.bind(i))

@@ -26,6 +26,14 @@ signal gift_message(sender_id: String, message: Dictionary)
 ## Host setup/start/frame, or one guest's hello/ready/input, only in a minigame room.
 signal minigame_message(sender: int, message: Dictionary)
 signal match_aborted(reason: String)
+## The arena vote, see arena_vote(). closed carries the winner, or "" when the vote was stopped.
+signal arena_vote_opened(vote: Dictionary)
+signal arena_vote_changed(vote: Dictionary)
+signal arena_vote_closed(arena: String)
+## Private to the two players of a cooperative room. Net knows the sender and the size, not the meaning.
+signal coop_message(sender: int, message: Dictionary)
+## The partner is not coming back to this fight. It stands still until continue_coop_alone() or leave_room().
+signal coop_partner_lost(slot: int, reason: String)
 ## This player's own choice (or a CPU the host picked) was refused or replaced. kind: no_george, no_custom, bad_custom.
 signal loadout_rejected(kind: String, message: String)
 ## One line from somebody in the room, this player included. player_id stays the same for the whole visit, slots can move.
@@ -42,6 +50,9 @@ const NetConfig := preload("res://Networking/net_config.gd")
 const Signaling := preload("res://Networking/signaling.gd")
 const PeerLink := preload("res://Networking/peer_link.gd")
 const Rollback := preload("res://Networking/rollback_session.gd")
+const ArenaBook := preload("res://Scripts/meta/arena_book.gd")
+const COOP_RULES := "res://Scripts/coop/coop_rules.gd"
+const COOP_SESSION := "res://Scripts/coop/coop_session.gd"
 
 const DEFAULT_SETTINGS := Proto.DEFAULT_SETTINGS
 const ROUTE_TIMEOUT_MS := 16000
@@ -53,6 +64,10 @@ const LINK_TRIES := 2
 const INTERRUPT_MS := 1500
 const RESUME_AFTER_MS := 4000
 const GRACE_MS := 15000
+## Nobody loses to a cooperative partner who drops out, so there is more time to come back into the fight.
+const COOP_GRACE_MS := 45000
+## The winner of an arena vote stays on the screen this long before the match loads.
+const REVEAL_MS := 2600
 ## Loading a match blocks the other player's game for a while. That is not a lost connection.
 const LOADING_MS := 12000
 const START_TIMEOUT_MS := 6000
@@ -69,6 +84,10 @@ const MINI_INPUT_RATE := [45.0, 45.0] # 30 guest inputs/s
 const MINI_COMMAND_RATE := [6.0, 10.0]
 # The host sends 20 snapshots/s plus roster and readiness changes from all five guests.
 const MINI_HOST_RATE_IN := [60.0, 120.0]
+const VOTE_RATE := [5.0, 8.0]
+const VOTE_RATE_IN := [7.5, 12.0]
+const COOP_RATE := [20.0, 40.0]
+const COOP_RATE_IN := [25.0, 60.0]
 const VOICE_RATE := [60.0, 30.0]
 const VOICE_BYTES := [24000.0, 12000.0]
 const VOICE_RATE_IN := [75.0, 60.0]
@@ -162,6 +181,11 @@ var _multi := false
 var _polling := false
 var _gear_catalog: Dictionary = {}
 var _budgets: Dictionary = {} # "kind:player id" -> [left, at ms]
+## Arena vote that is running or being revealed: {vid, n or commit, options, picks, done, ends, result, tied, reveal}.
+var _ballot := {}
+var _ballot_serial := 0
+var _coop_options := {} # host only, until the room is open
+var _partner_gone := false
 var _voice_on := false # the player's choice, kept from room to room
 var _voice_seq := 0
 
@@ -206,6 +230,7 @@ func create_room(opts: Dictionary = {}) -> void:
 	_host = true
 	_lounge = opts.get("lounge") == true
 	_minigames = not _lounge and opts.get("minigames") == true
+	_coop_options = Proto.clean_coop(opts.coop) if opts.has("coop") and not _lounge and not _minigames else {}
 	_load_identity(opts)
 	_settings = Proto.clean_settings(opts.get("settings"), DEFAULT_SETTINGS, _content_ids("arena_ids"))
 	_code_tries = 0
@@ -254,7 +279,7 @@ func leave_room() -> void:
 ## With `custom` (CustomFighter.active()) the other two are ignored. What the room does not allow is refused
 ## with loadout_rejected and the previous choice stays.
 func set_loadout(char_id: String, rarity_id: String, custom: Dictionary = {}) -> void:
-	if state in [S.IN_MATCH, S.RESULTS] or _minigame_locked:
+	if state in [S.IN_MATCH, S.RESULTS] or _minigame_locked or not _ballot.is_empty():
 		return
 	if custom.is_empty() and (not Proto.is_id(char_id, 32) or not Proto.is_id(rarity_id, 24)):
 		return
@@ -271,6 +296,7 @@ func set_loadout(char_id: String, rarity_id: String, custom: Dictionary = {}) ->
 	if lobby.is_empty():
 		return
 	_apply_loadout(local_slot(), _me)
+	_take_friend_code(lobby.players[local_slot()], {"friend_code": _friend_code()})
 	if _host:
 		_invalidate_start()
 		_sync_lobby()
@@ -281,6 +307,14 @@ func set_loadout(char_id: String, rarity_id: String, custom: Dictionary = {}) ->
 
 func set_ready(ready: bool) -> void:
 	if state not in [S.LOBBY, S.WAITING] or lobby.is_empty() or _lounge or _minigames or local_slot() >= lobby.players.size():
+		return
+	if not _ballot.is_empty():
+		# Everybody is ready while the vote runs. Taking it back ends the vote for the whole room.
+		if not ready:
+			if _host:
+				_stop_vote("unready")
+			else:
+				_send({"t": "ready", "on": false})
 		return
 	if not ready:
 		_invalidate_start()
@@ -300,7 +334,7 @@ func set_match_settings(settings: Dictionary) -> void:
 	if next == _settings:
 		return
 	_settings = next
-	lobby.settings = next.duplicate()
+	lobby.settings = next.duplicate(true)
 	# A stricter rule can exclude somebody who is already seated. Guests answer the new lobby with a choice of their own.
 	for p: Dictionary in lobby.players:
 		_check_rules(p, _seat_rules())
@@ -443,8 +477,11 @@ func _on_route_ready(count: int) -> void:
 func _open_room() -> void:
 	_enter_phase("open")
 	_token = ""
-	lobby = {"code": _room.code, "host_slot": 0, "settings": _settings.duplicate(), "lounge": _lounge,
-		"minigames": _minigames, "players": [_new_player(0, _me)]}
+	lobby = {"code": _room.code, "host_slot": 0, "settings": _settings.duplicate(true), "lounge": _lounge,
+		"minigames": _minigames, "players": [_new_player(0, _me)], "recent": ArenaBook.recent(_save()).slice(0, Proto.RECENT_MAX)}
+	if not _coop_options.is_empty():
+		lobby["coop"] = _coop_options
+	_take_friend_code(lobby.players[0], {"friend_code": _friend_code()})
 	lobby.players[0].voice = _voice_on
 	_mark("room_ms")
 	_set_state(S.WAITING)
@@ -558,7 +595,7 @@ func _on_find(m: Dictionary) -> void:
 						return
 					link.close()
 					_pending.erase(link)
-			if lobby.players.size() + _reserved_joins() >= Proto.MAX_PLAYERS:
+			if lobby.players.size() + _reserved_joins() >= _seats():
 				why = "full"
 	if why != "":
 		_sig.send("j", {"t": "no", "nj": m.nj, "why": why, "info": _version() if why == "version" else ""})
@@ -784,6 +821,7 @@ func _restored(slot: int = -1) -> void:
 		_set_connected(true, slot)
 		_send({"t": "peer_state", "slot": slot, "state": Rollback.Peer.OK})
 		_sync_lobby()
+		_repeat_vote(slot)
 		_linger_again()
 		if state == S.RESULTS:
 			if not _my_result.is_empty():
@@ -819,8 +857,9 @@ func _set_connected(on: bool, slot: int = -1) -> void:
 		lobby_changed.emit(lobby)
 
 
-func _peer_gone(reason: String, slot: int = -1) -> void:
-	var abort_multi := _multi and state == S.IN_MATCH
+func _peer_gone(reason: String, slot: int = -1, asked: bool = false) -> void:
+	var hold := _coop_running()
+	var abort_multi := _multi and state == S.IN_MATCH and not hold
 	var gone: int = {"left": Rollback.Peer.LEFT, "forfeit": Rollback.Peer.FORFEIT}.get(reason, Rollback.Peer.LOST)
 	if _host:
 		if not _peers.has(slot):
@@ -833,6 +872,7 @@ func _peer_gone(reason: String, slot: int = -1) -> void:
 			if _attempts[nonce].get("slot", -1) == slot:
 				_drop_host_attempt(nonce)
 		_invalidate_start()
+		_stop_vote("left")
 		_session_peer(slot, gone)
 		_send({"t": "peer_state", "slot": slot, "state": gone})
 		_set_connected(false, slot)
@@ -849,6 +889,10 @@ func _peer_gone(reason: String, slot: int = -1) -> void:
 			_broadcast_votes()
 		if abort_multi:
 			_abort_match(reason)
+		elif hold:
+			_partner_gone = true
+			if not asked:
+				coop_partner_lost.emit(slot, reason)
 		else:
 			peer_left.emit(reason)
 		return
@@ -872,6 +916,13 @@ func _peer_gone(reason: String, slot: int = -1) -> void:
 		_end_session()
 		leave_room()
 		match_aborted.emit(reason)
+		return
+	if hold:
+		_partner_gone = true
+		_enter_phase("")
+		_close_signaling()
+		if not asked:
+			coop_partner_lost.emit(0, reason)
 		return
 	peer_left.emit(reason)
 	if state not in [S.IN_MATCH, S.RESULTS]:
@@ -983,10 +1034,11 @@ func _check_timers(now: int) -> void:
 		slots.reverse()
 		for slot: int in slots:
 			var p: Dictionary = _peers.get(slot, {})
-			if p.get("interrupted", false) and now - int(p.lost) > GRACE_MS:
+			if p.get("interrupted", false) and now - int(p.lost) > _grace():
 				_peer_gone("timeout", slot)
+		_run_vote(now)
 	if _interrupted:
-		if now - _lost_since > GRACE_MS:
+		if now - _lost_since > _grace():
 			_peer_gone("timeout")
 		elif not _host and _attempt.is_empty() and (_link == null or _link.is_dead() or now - _lost_since > RESUME_AFTER_MS):
 			_begin_find()
@@ -1147,7 +1199,7 @@ func _on_hello(m: Dictionary, link: RefCounted = null) -> void:
 	var a: Dictionary = _pending[link]
 	_pending.erase(link)
 	var why := _mismatch(m)
-	if why == "" and (lobby.players.size() >= Proto.MAX_PLAYERS or not _can_edit() or not _start.is_empty()):
+	if why == "" and (lobby.players.size() >= _seats() or not _can_edit() or not _start.is_empty()):
 		why = "full"
 	if why != "":
 		link.send_ctl(Proto.encode_ctl({"t": "deny", "why": why, "info": _version()}))
@@ -1155,6 +1207,7 @@ func _on_hello(m: Dictionary, link: RefCounted = null) -> void:
 		return
 	var slot: int = lobby.players.size()
 	var player := _new_player(slot, m)
+	_take_friend_code(player, m)
 	_check_rules(player, _seat_rules()) # the guest sees the rules in the welcome and picks somebody else
 	lobby.players.append(player)
 	_peers[slot] = {"slot": slot, "link": link, "token": Box.random_hex(16), "cid": a.cid, "pub": a.pub, "nj": a.get("nj", ""),
@@ -1229,7 +1282,10 @@ func _on_message(m: Dictionary, sender: int = 0) -> void:
 				_apply_loadout(sender, m)
 				_sync_lobby()
 		"ready":
-			if _host and _can_edit() and not _lounge and not _minigames and _peers.has(sender):
+			if _host and not _ballot.is_empty() and _peers.has(sender):
+				if not m.on:
+					_stop_vote("unready")
+			elif _host and _can_edit() and not _lounge and not _minigames and _peers.has(sender):
 				if not m.on:
 					_invalidate_start()
 				lobby.players[sender].ready = m.on
@@ -1262,7 +1318,9 @@ func _on_message(m: Dictionary, sender: int = 0) -> void:
 				_results[sender] = m
 				_compare_results()
 		"rematch":
-			if _host and _session != null and _session.match_id == m.mid and state in [S.RESULTS, S.IN_MATCH] and sender < _votes.size():
+			if _host and not _ballot.is_empty() and not m.yes:
+				_stop_vote("unready") # said no while the vote for the rematch was already opening
+			elif _host and _session != null and _session.match_id == m.mid and state in [S.RESULTS, S.IN_MATCH] and sender < _votes.size():
 				# Somebody who changes their mind must not be pulled into a start that is still being agreed.
 				if not m.yes:
 					_invalidate_start()
@@ -1328,6 +1386,11 @@ func _on_message(m: Dictionary, sender: int = 0) -> void:
 			if not _host and _link != null and m.target == _player_id(local_slot()) and m.id != m.target \
 					and _present(local_slot()) and _present(_slot_of_player(m.id)) and _spend("gift", m.id, 1.0, GIFT_RATE_IN):
 				_receive_gift(m.id, m.message)
+		"vote_open", "vote_cast", "vote_state", "vote_end", "vote_stop":
+			_on_vote(m, sender)
+		"coop":
+			if is_coop() and _present(sender) and _spend("coop", _player_id(sender), 1.0, COOP_RATE_IN):
+				coop_message.emit(sender, m.message)
 		"minigame":
 			if _minigames and state in [S.WAITING, S.LOBBY] and _present(sender) and (m.message.op in Proto.HOST_OPS) != _host \
 					and _spend_minigame(sender, m.message.op):
@@ -1354,6 +1417,7 @@ func _apply_loadout(slot: int, wanted: Dictionary) -> void:
 		return
 	var p: Dictionary = lobby.players[slot]
 	p.name = Proto.clean_name(wanted.name)
+	_take_friend_code(p, wanted)
 	var next := {"kind": p.get("kind", "human")}
 	_copy_loadout(wanted, next)
 	# Refused: the seat keeps what it has. The sender finds out from the rules in the next lobby.
@@ -1468,17 +1532,24 @@ func _check_all_ready() -> void:
 	for p: Dictionary in lobby.players:
 		if not p.ready or not p.connected:
 			return
+	if is_coop():
+		if _coop_can_start():
+			_begin_match()
+		return
 	if not _opponents_exist():
 		return
-	_begin_match()
+	_choose_arena()
 
 
-func _begin_match() -> void:
+## `pick`: the arena everybody agreed on. Empty when the settings decide alone.
+func _begin_match(pick: String = "") -> void:
 	_match_counter = (_match_counter % 65000) + 1
 	if _match_counter == 1:
 		_match_counter = 1 + randi() % 30000
 	var nonce := Box.random_hex(16)
 	_start = {"mid": _match_counter, "n": nonce, "lobby": lobby.duplicate(true), "at": Time.get_ticks_msec(), "acks": {}}
+	if pick != "":
+		_start.lobby["pick"] = pick
 	_send({"t": "start", "mid": _match_counter, "commit": nonce.sha256_text(), "lobby": _start.lobby})
 	_finish_start()
 
@@ -1490,8 +1561,11 @@ func _on_start(m: Dictionary) -> void:
 		_send({"t": "start_fail", "mid": m.mid, "why": "not_ready"})
 		return
 	var l: Dictionary = m.lobby
-	if l.settings != lobby.settings:
+	if l.settings != lobby.settings or l.get("coop", {}) != lobby.get("coop", {}):
 		_send({"t": "start_fail", "mid": m.mid, "why": "rules"})
+		return
+	if not _pick_ok(l):
+		_send({"t": "start_fail", "mid": m.mid, "why": "arena"})
 		return
 	for i in l.players.size():
 		var current: Dictionary = lobby.players[i]
@@ -1537,6 +1611,10 @@ func _on_start_go(m: Dictionary) -> void:
 			_cancel_start()
 			return
 	var cfg := _build_cfg(_start.lobby, _seed_nonces(nonces))
+	if cfg.is_empty():
+		_send({"t": "start_fail", "mid": m.mid, "why": "coop"})
+		_cancel_start()
+		return
 	if _cfg_check(cfg) != m.check:
 		_send({"t": "start_fail", "mid": m.mid, "why": "mismatch"})
 		_cancel_start()
@@ -1552,6 +1630,9 @@ func _on_start_go(m: Dictionary) -> void:
 
 func _cancel_start() -> void:
 	_start = {}
+	if _host and not _ballot.is_empty():
+		_stop_vote("start")
+		return
 	if state in [S.LOBBY, S.WAITING] and not lobby.is_empty():
 		for p: Dictionary in lobby.players:
 			p.ready = p.get("kind") == "cpu"
@@ -1569,11 +1650,13 @@ static func _seed_from(host_nonce: String, guest_nonce: String) -> int:
 
 
 func _build_cfg(l: Dictionary, rng_seed: int) -> Dictionary:
-	var arena: String = l.settings.arena
-	if arena == "random":
-		var ids := Array(_content_ids("arena_ids"))
-		ids.sort()
-		arena = "dojo" if ids.is_empty() else str(ids[rng_seed % ids.size()])
+	var arena: String = l.get("pick", "")
+	if arena == "":
+		arena = l.settings.arena
+		if arena == "random" or l.settings.arena_mode == "random":
+			var ids := _arena_pool(l.settings, l.get("recent", []), 1)
+			ids.sort()
+			arena = "dojo" if ids.is_empty() else str(ids[rng_seed % ids.size()])
 	var players := []
 	var rules := _seat_rules(l.settings)
 	var chars := Array(_content_ids("character_ids")).filter(func(id: String) -> bool: return Proto.character_allowed(id, rules.no_george))
@@ -1592,6 +1675,9 @@ func _build_cfg(l: Dictionary, rng_seed: int) -> Dictionary:
 			players[-1]["custom"] = p.custom.duplicate(true)
 	var cfg := Proto.clean_settings(l.settings, DEFAULT_SETTINGS, _content_ids("arena_ids"))
 	cfg.merge({"seed": rng_seed, "arena": arena, "mode": "online", "players": players}, true)
+	if l.has("coop"):
+		# After a round, both sides work out the next one from the result their own session holds.
+		return load(COOP_RULES).build(cfg, l.coop, _session if state == S.RESULTS else null)
 	return cfg
 
 
@@ -1602,6 +1688,12 @@ func _cfg_check(cfg: Dictionary) -> String:
 		cfg.get("no_george", DEFAULT_SETTINGS.no_george), cfg.get("custom_fighters", false)]
 	for p: Dictionary in cfg.players:
 		parts.append([p.name, p.char, p.rarity, p.get("kind") == "cpu", p.get("team", 0), p.get("difficulty", "normal"), p.get("gear", {}), p.get("custom", {})])
+	if cfg.has("coop"):
+		# Everything the cooperative rules added: enemies, objectives, the carried state. Only the seat view differs.
+		var whole := cfg.duplicate()
+		whole.erase("local_slot")
+		whole.players = cfg.players.map(func(p: Dictionary) -> Dictionary: return p.merged({"kind": p.get("kind") == "cpu"}, true))
+		parts.append(whole)
 	if content != null:
 		parts.append(content.loadouts_for(cfg))
 	return JSON.stringify(parts, "", true).sha256_text()
@@ -1613,12 +1705,16 @@ func _enter_match(cfg: Dictionary, mid: int) -> void:
 	_peer_result = {}
 	_results = {}
 	_reset_votes()
-	_multi = cfg.players.size() != 2
+	_ballot = {}
+	_partner_gone = false
+	if not is_coop():
+		_note_arena(str(cfg.arena))
+	_multi = cfg.players.size() != 2 or cfg.has("coop")
 	for p: Dictionary in lobby.players:
 		p.ready = p.get("kind") == "cpu"
 		_multi = _multi or p.get("kind") == "cpu"
 	if _multi:
-		_session = load("res://Networking/multi_session.gd").new()
+		_session = load(COOP_SESSION if cfg.has("coop") else "res://Networking/multi_session.gd").new()
 		_session.outgoing.connect(_send_session_packet)
 	else:
 		_session = Rollback.new()
@@ -1672,12 +1768,17 @@ func _check_rematch() -> void:
 	for p: Dictionary in lobby.players:
 		if not p.connected or _votes[p.slot] != true:
 			return
-	_begin_match()
+	if not is_coop():
+		_choose_arena()
+	elif _coop_can_start():
+		_begin_match()
 
 
 func _go_lobby() -> void:
 	_end_session()
 	_start = {}
+	_ballot = {}
+	_partner_gone = false
 	if _host and not _lounge:
 		for i in range(lobby.players.size() - 1, 0, -1):
 			if lobby.players[i].get("kind") != "cpu" and not _peers.has(i):
@@ -1759,6 +1860,9 @@ func _reset() -> void:
 	_minigames = false
 	_minigame_locked = false
 	minigame_playing = false
+	_ballot = {}
+	_coop_options = {}
+	_partner_gone = false
 	_multi = false
 	_slot = 0
 
@@ -1794,11 +1898,11 @@ func _content_hash() -> String:
 	return str(content.content_hash()).left(128) if content != null else ""
 
 func _can_edit() -> bool:
-	return _host and not _minigame_locked and not lobby.is_empty() and state in [S.LOBBY, S.WAITING]
+	return _host and not _minigame_locked and _ballot.is_empty() and not lobby.is_empty() and state in [S.LOBBY, S.WAITING]
 
 
 func add_cpu(char_id: String, difficulty: String, team: int = 0) -> void:
-	if not _can_edit() or _lounge or lobby.players.size() + _reserved_joins() >= Proto.MAX_PLAYERS:
+	if not _can_edit() or _lounge or is_coop() or lobby.players.size() + _reserved_joins() >= _seats():
 		return
 	if not Proto.is_id(char_id, 32) or difficulty not in Proto.DIFFICULTIES or team < 0 or team > 3 or not _cpu_allowed(char_id):
 		return
@@ -1841,7 +1945,7 @@ func set_cpu(slot: int, char_id: String, difficulty: String, team: int) -> void:
 
 
 func set_team(slot: int, team: int) -> void:
-	if not _can_edit() or slot < 0 or slot >= lobby.players.size() or team < 0 or team > 3:
+	if not _can_edit() or is_coop() or slot < 0 or slot >= lobby.players.size() or team < 0 or team > 3:
 		return
 	if lobby.players[slot].get("team", 0) == team:
 		return
@@ -1921,7 +2025,32 @@ func _loadout_message() -> Dictionary:
 	var m := {"t": "loadout", "char": _me.char, "rarity": _me.rarity, "name": _me.name, "gear": _me.get("gear", {})}
 	if _me.has("custom"):
 		m["custom"] = _me.custom
+	var code := _friend_code()
+	if code != "":
+		m["friend_code"] = code
 	return m
+
+
+## The public half of a persistent identity. It proves nothing by itself, Friends checks who is behind it.
+func _friend_code() -> String:
+	var friends := get_node_or_null("/root/Friends")
+	var code: Variant = friends.wire_code() if friends != null and friends.has_method("wire_code") else ""
+	return code if Proto.is_hex(code, Proto.FRIEND_CODE) else ""
+
+
+## The first code stays for the visit, and nobody can take the one of somebody who is already here.
+func _take_friend_code(seat: Dictionary, from: Dictionary) -> void:
+	var code: Variant = from.get("friend_code")
+	if seat.has("friend_code") or not Proto.is_hex(code, Proto.FRIEND_CODE):
+		return
+	for p: Dictionary in lobby.get("players", []):
+		if p.get("friend_code") == code:
+			return
+	seat["friend_code"] = code
+
+
+func _save() -> Node:
+	return get_node_or_null("/root/Save")
 
 
 func send_lounge(message: Dictionary, target: int = -1) -> void:
@@ -1983,7 +2112,7 @@ func _pass_gift(sender: int, target_id: String, message: Dictionary) -> bool:
 # ---- Host-run minigames ----
 
 func set_minigames(on: bool) -> bool:
-	if not _can_edit() or _lounge or not _start.is_empty():
+	if not _can_edit() or _lounge or is_coop() or not _start.is_empty():
 		return false
 	if _minigames != on:
 		_minigames = on
@@ -2023,6 +2152,338 @@ func _spend_minigame(slot: int, op: String) -> bool:
 		return _spend("mini_host", _player_id(0), 1.0, MINI_HOST_RATE_IN)
 	var rate := MINI_INPUT_RATE if op == "input" else MINI_COMMAND_RATE
 	return _spend("mini_" + op, _player_id(slot), 1.0, rate)
+
+
+# ---- Arena voting ----
+# The host keeps the count. The order is: open, picks, end (with the number that settles ties), then the normal start.
+
+## {} when nothing is voted on, else {vid, options, picks, done, ends_ms, result, tied}. picks and done have one entry per
+## slot, a pick is an arena id or "". `result` is set as soon as the winner is known, ends_ms is in Time.get_ticks_msec().
+func arena_vote() -> Dictionary:
+	if _ballot.is_empty():
+		return {}
+	return {"vid": _ballot.vid, "options": _ballot.options.duplicate(), "picks": _ballot.picks.duplicate(), "done": _ballot.done.duplicate(),
+		"ends_ms": _ballot.ends, "result": _ballot.result, "tied": _ballot.tied.duplicate()}
+
+
+## `arena` "" takes the pick back. done = this player needs no more time. False when it was not counted.
+func cast_arena_vote(arena: String, done: bool = true) -> bool:
+	if _ballot.is_empty() or _ballot.result != "" or (arena != "" and arena not in _ballot.options) or not in_room():
+		return false
+	var me := local_slot()
+	if _ballot.picks[me] == arena and _ballot.done[me] == done:
+		return true
+	if not _spend("vote", _player_id(me), 1.0, VOTE_RATE):
+		return false
+	if _host:
+		_count_vote(me, arena, done)
+		return true
+	if not _link.send_ctl(Proto.encode_ctl({"t": "vote_cast", "vid": _ballot.vid, "arena": arena, "done": done})):
+		return false
+	_ballot.picks[me] = arena
+	_ballot.done[me] = done
+	arena_vote_changed.emit(arena_vote())
+	return true
+
+
+## Host only. Everybody goes back to the lobby.
+func cancel_arena_vote() -> void:
+	if _host and _start.is_empty():
+		_stop_vote("host")
+
+
+## The arenas these rules allow. With arena_fresh, the ones played last are left out while at least `keep` remain.
+func _arena_pool(settings: Dictionary, recent: Array, keep: int = 3) -> Array:
+	return ArenaBook.pool(settings, recent, get_node_or_null("/root/Content"), keep)
+
+
+func _choose_arena() -> void:
+	if lobby.settings.arena_mode != "vote":
+		_begin_match()
+		return
+	var options := _arena_pool(lobby.settings, lobby.recent)
+	if options.size() < 2:
+		_begin_match("dojo" if options.is_empty() else str(options[0]))
+		return
+	var count := int(lobby.settings.arena_count)
+	if count > 0 and options.size() > count:
+		var drawn := options.duplicate()
+		drawn.shuffle()
+		drawn = drawn.slice(0, count)
+		options = options.filter(func(id: String) -> bool: return id in drawn)
+	_ballot_serial = (_ballot_serial % 65000) + 1
+	_ballot = _new_ballot(_ballot_serial, options, int(lobby.settings.vote_time) * 1000)
+	_ballot["n"] = Box.random_hex(16)
+	for slot: int in _peers.keys():
+		_send_ballot(slot)
+	_vote_opened()
+
+
+func _new_ballot(vid: int, options: Array, ms: int) -> Dictionary:
+	var ballot := {"vid": vid, "options": options, "picks": [], "done": [], "ends": Time.get_ticks_msec() + ms, "result": "", "tied": [], "reveal": 0}
+	for p: Dictionary in lobby.players:
+		ballot.picks.append("")
+		ballot.done.append(p.get("kind") == "cpu")
+	return ballot
+
+
+## A rematch votes again. The room is a lobby for that time, with everybody ready.
+func _vote_opened() -> void:
+	if state == S.RESULTS:
+		_end_session()
+		_my_result = {}
+		_results.clear()
+		_reset_votes()
+		for p: Dictionary in lobby.players:
+			p.ready = true
+		_set_state(S.LOBBY if has_peer() or not _host else S.WAITING)
+	arena_vote_opened.emit(arena_vote())
+
+
+func _send_ballot(slot: int) -> void:
+	_send_to(slot, {"t": "vote_open", "vid": _ballot.vid, "commit": (_ballot.n as String).sha256_text(),
+		"ms": _ballot_left(), "options": _ballot.options})
+
+
+func _ballot_left() -> int:
+	return clampi(int(_ballot.ends) - Time.get_ticks_msec(), 0, 60000)
+
+
+## Somebody who was gone for a moment gets the vote as it stands now.
+func _repeat_vote(slot: int) -> void:
+	if _ballot.is_empty():
+		return
+	_send_ballot(slot)
+	if _ballot.result != "":
+		_send_to(slot, _vote_result())
+	else:
+		_send_to(slot, _vote_count())
+
+
+func _vote_count() -> Dictionary:
+	return {"t": "vote_state", "vid": _ballot.vid, "ms": _ballot_left(), "picks": _ballot.picks, "done": _ballot.done}
+
+
+func _vote_result() -> Dictionary:
+	return {"t": "vote_end", "vid": _ballot.vid, "n": _ballot.n, "arena": _ballot.result, "picks": _ballot.picks}
+
+
+func _count_vote(slot: int, arena: String, done: bool) -> void:
+	_ballot.picks[slot] = arena
+	_ballot.done[slot] = done
+	_send(_vote_count())
+	arena_vote_changed.emit(arena_vote())
+	if not _ballot.done.has(false):
+		_close_vote()
+
+
+func _run_vote(now: int) -> void:
+	if _ballot.is_empty():
+		return
+	if _ballot.result == "":
+		if now >= _ballot.ends:
+			_close_vote()
+	elif now >= _ballot.reveal and _start.is_empty() and not _any_interrupted():
+		_begin_match(_ballot.result)
+
+
+func _close_vote() -> void:
+	var won := Proto.vote_winner(_ballot.options, _ballot.picks, _ballot.n)
+	_ballot.result = won.arena
+	_ballot.tied = won.tied
+	_ballot.reveal = Time.get_ticks_msec() + REVEAL_MS
+	_send(_vote_result())
+	arena_vote_closed.emit(_ballot.result)
+
+
+func _stop_vote(why: String) -> void:
+	if not _host or _ballot.is_empty():
+		return
+	_send({"t": "vote_stop", "vid": _ballot.vid, "why": why})
+	_ballot = {}
+	for p: Dictionary in lobby.players:
+		p.ready = p.get("kind") == "cpu"
+	_sync_lobby()
+	arena_vote_closed.emit("")
+
+
+func _on_vote(m: Dictionary, sender: int) -> void:
+	if _host:
+		if m.t == "vote_cast" and not _ballot.is_empty() and m.vid == _ballot.vid and _ballot.result == "" and _peers.has(sender) \
+				and (m.arena == "" or m.arena in _ballot.options) and _spend("vote", _player_id(sender), 1.0, VOTE_RATE_IN):
+			_count_vote(sender, m.arena, m.done)
+		return
+	match m.t:
+		"vote_open":
+			var known: bool = _ballot.get("vid") == m.vid and _ballot.get("commit") == m.commit
+			if known:
+				_ballot.ends = Time.get_ticks_msec() + int(m.ms)
+				return
+			if not _vote_expected(m.options):
+				_send({"t": "ready", "on": false})
+				return
+			_ballot = _new_ballot(m.vid, m.options, m.ms)
+			_ballot["commit"] = m.commit
+			_vote_opened()
+		"vote_state", "vote_end":
+			if m.vid != _ballot.get("vid") or _ballot.result != "" or m.picks.size() != lobby.players.size() \
+					or not m.picks.all(func(id: String) -> bool: return id == "" or id in _ballot.options):
+				return
+			_ballot.picks = m.picks
+			if m.t == "vote_state":
+				if m.done.size() == lobby.players.size():
+					_ballot.done = m.done
+				_ballot.ends = Time.get_ticks_msec() + int(m.ms)
+				arena_vote_changed.emit(arena_vote())
+				return
+			var won := Proto.vote_winner(_ballot.options, m.picks, m.n)
+			if (m.n as String).sha256_text() != _ballot.commit or won.arena != m.arena:
+				_send({"t": "ready", "on": false}) # not what was agreed before the vote
+				return
+			_ballot.result = won.arena
+			_ballot.tied = won.tied
+			arena_vote_closed.emit(won.arena)
+		"vote_stop":
+			if m.vid == _ballot.get("vid"):
+				_ballot = {}
+				for p: Dictionary in lobby.players:
+					p.ready = p.get("kind") == "cpu"
+				arena_vote_closed.emit("")
+			elif state == S.RESULTS:
+				_go_lobby() # refused the rematch while the host was already opening the vote
+
+
+## Only what the agreed rules offer can be voted on, and only by somebody who is ready.
+func _vote_expected(options: Array) -> bool:
+	var willing: bool = (state == S.LOBBY and lobby.players[local_slot()].ready) or (state == S.RESULTS and _votes[local_slot()] == true)
+	if not willing or is_coop() or _lounge or _minigames or lobby.settings.arena_mode != "vote" or options.size() < 2:
+		return false
+	var pool := _arena_pool(lobby.settings, lobby.recent)
+	var seen := {}
+	for id: String in options:
+		if seen.has(id) or id not in pool:
+			return false
+		seen[id] = true
+	return true
+
+
+func _pick_ok(l: Dictionary) -> bool:
+	var pick: String = l.get("pick", "")
+	if l.has("coop") or l.settings.arena_mode != "vote":
+		return pick == ""
+	return pick != "" and (pick == _ballot.get("result", "") or _arena_pool(l.settings, l.get("recent", [])) in [[pick], []])
+
+
+## Both sides note the same arena, so "avoid recently played" means the same for everybody in the room.
+func _note_arena(id: String) -> void:
+	var list: Array = lobby.get("recent", []).duplicate()
+	list.erase(id)
+	list.push_front(id)
+	lobby["recent"] = list.slice(0, Proto.RECENT_MAX)
+	ArenaBook.note_played(_save(), id)
+
+
+# ---- Cooperative rooms ----
+
+## A private room for two. `extra` takes the options of create_room. False when `options` are not valid.
+func host_coop(options: Dictionary, extra: Dictionary = {}) -> bool:
+	if Proto.clean_coop(options).is_empty():
+		return false
+	create_room(extra.merged({"coop": options}, true))
+	return true
+
+
+func is_coop() -> bool:
+	return lobby.has("coop")
+
+
+## Host only, in the lobby or between two rounds. Both players have to agree again afterwards.
+func set_coop(options: Dictionary) -> bool:
+	if not _host or not is_coop() or state not in [S.WAITING, S.LOBBY, S.RESULTS]:
+		return false
+	var next := Proto.clean_coop(options)
+	if next.is_empty():
+		return false
+	_invalidate_start()
+	lobby.coop = next
+	for p: Dictionary in lobby.players:
+		p.ready = false
+	_sync_lobby()
+	if state == S.RESULTS:
+		_reset_votes()
+		_broadcast_votes()
+	return true
+
+
+## To the other player only, never echoed. True means that the link took it.
+func send_coop(message: Dictionary) -> bool:
+	if not is_coop() or not in_room() or not Proto.coop_ok(message):
+		return false
+	var other := 1 if _host else 0
+	if not _present(other) or not _spend("coop", _player_id(local_slot()), 1.0, COOP_RATE):
+		return false
+	var packet := {"t": "coop", "message": message}
+	return _send_to(other, packet) if _host else _link.send_ctl(Proto.encode_ctl(packet))
+
+
+## "ok", "interrupted" while they can still come back, or "gone".
+func coop_partner_state() -> String:
+	if not is_coop() or _partner_gone or not has_peer():
+		return "gone"
+	return "interrupted" if _any_interrupted() else "ok"
+
+
+## False for good once they are out of this fight, also when a CPU took over.
+func coop_partner_present() -> bool:
+	return coop_partner_state() != "gone"
+
+
+## A CPU takes the seat of a partner who is gone, and the fight goes on from the tick where it stopped. During the
+## reconnect window this ends the window. Works on both sides: without a host, this machine runs the CPUs.
+func continue_coop_alone(difficulty: String = "hard") -> bool:
+	if not _coop_running() or difficulty not in Proto.DIFFICULTIES or coop_partner_state() == "ok":
+		return false
+	var other := 1 if _host else 0
+	if not _partner_gone:
+		_peer_gone("timeout", other, true)
+	return _session.take_over(other, difficulty)
+
+
+## True once both have played a tick. Before that there is nothing to continue and a loss just ends the match.
+func _coop_running() -> bool:
+	return is_coop() and state == S.IN_MATCH and _session != null and not _session.finished and _session.tick > 0
+
+
+func _coop_can_start() -> bool:
+	return lobby.players.size() == Proto.COOP_SEATS and int(lobby.coop.get("page", -1)) < 0
+
+
+func _seats() -> int:
+	return Proto.COOP_SEATS if is_coop() else Proto.MAX_PLAYERS
+
+
+func _grace() -> int:
+	return COOP_GRACE_MS if _coop_running() else GRACE_MS
+
+
+# ---- What others may know about the room ----
+
+## Free seats somebody could take right now. 0 for guests and while the room is closed to newcomers.
+func invite_slots() -> int:
+	if not _can_edit() or not _start.is_empty() or _phase != "open":
+		return 0
+	return maxi(0, _seats() - lobby.players.size() - _reserved_joins())
+
+
+## {} outside a room, else {code, kind, mode, players, max, joinable, host}.
+func room_info() -> Dictionary:
+	if lobby.is_empty() or state not in [S.WAITING, S.LOBBY, S.IN_MATCH, S.RESULTS]:
+		return {}
+	var kind := "coop" if is_coop() else "lounge" if _lounge else "minigames" if _minigames else "match"
+	var count: int = lobby.players.size()
+	var open: bool = invite_slots() > 0 if _host else state == S.LOBBY and _ballot.is_empty() and count < _seats()
+	return {"code": lobby.code, "kind": kind, "mode": str(lobby.coop.get("mode", "")) if is_coop() else "",
+		"players": count, "max": _seats(), "joinable": open, "host": _host}
 
 
 # ---- Room text and voice ----
@@ -2334,6 +2795,10 @@ func _finish_start() -> void:
 				return
 			nonces.append(_start.acks[p.slot])
 	var cfg := _build_cfg(_start.lobby, _seed_nonces(nonces))
+	if cfg.is_empty():
+		push_warning("Net: the cooperative rules could not build this match.")
+		_invalidate_start()
+		return
 	var mid: int = _start.mid
 	_send({"t": "start_go", "mid": mid, "n": _start.n, "nonces": nonces, "check": _cfg_check(cfg)})
 	_enter_match(cfg, mid)

@@ -25,7 +25,7 @@ const BUTTONS := C.IN_JUMP | C.IN_LIGHT | C.IN_HEAVY | C.IN_SPECIAL | C.IN_GRAB 
 ## Confirm one-shot cues before presentation. The live HUD and timed effects read
 ## the predicted state directly, so they can also rewind and resume mid-effect.
 const HELD_EVENTS: Array[int] = [C.Ev.KO, C.Ev.GAME_SET, C.Ev.WEAPON_SPAWN, C.Ev.PICKUP, C.Ev.DISCARD,
-	C.Ev.ULTIMATE, C.Ev.ULT_IMPACT, C.Ev.MARK, C.Ev.MARK_USED, C.Ev.MARK_FADE, C.Ev.BLESSING, C.Ev.EVADE, C.Ev.WEAPON_BREAK]
+	C.Ev.ULTIMATE, C.Ev.ULT_IMPACT, C.Ev.MARK, C.Ev.MARK_USED, C.Ev.MARK_FADE, C.Ev.BLESSING, C.Ev.EVADE, C.Ev.WEAPON_BREAK, C.Ev.BOON]
 
 enum Peer { WAITING, OK, INTERRUPTED, LOST, LEFT, FORFEIT }
 

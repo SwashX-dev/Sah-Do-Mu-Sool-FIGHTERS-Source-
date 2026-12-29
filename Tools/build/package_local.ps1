@@ -2,9 +2,9 @@
 Builds the game on this Windows computer into one folder:
   <Out>\Windows\       the game, ready to run
   <Out>\macOS\         the unpacked .app (Windows cannot keep its executable bits; use the zip on a Mac)
-  <Out>\Distribution\  SahDoMuSoolFighters-Windows.zip, SahDoMuSoolFighters-macOS.zip and, with -Inno, the installer
+  <Out>\Distribution\  Windows, macOS and Linux ZIPs and, with -Inno, the installer
 
-  .\Tools\build\package_local.ps1 -Out "$HOME\Desktop\Sah Do Mu Sool - FIGHTERS"
+  .\Tools\build\package_local.ps1 -Out ".\build\local"
 
 Only those three folders are replaced. Everything else in <Out> is left alone.
 The official downloads come from the release workflow, which also signs and tests the macOS app on a Mac.
@@ -34,8 +34,10 @@ try {
     New-Item -ItemType Directory "$staging\Distribution" | Out-Null
     Invoke-Package export --godot $Godot --platform windows --out "$staging\Windows"
     Invoke-Package export --godot $Godot --platform macos --out "$staging\mac"
+    Invoke-Package export --godot $Godot --platform linux --out "$staging\Linux"
     if (-not $SkipSmoke) { Invoke-Package smoke --exe "$staging\Windows\$name.exe" }
     Invoke-Package zip-windows --game "$staging\Windows" --out "$staging\Distribution\$name-Windows.zip"
+    Invoke-Package zip-linux --game "$staging\Linux" --out "$staging\Distribution\$name-Linux.zip"
     Move-Item "$staging\mac\$name-macOS.zip" "$staging\Distribution\"
     python -m zipfile -e "$staging\Distribution\$name-macOS.zip" "$staging\macOS"
     if ($LASTEXITCODE -ne 0) { throw 'the macOS zip could not be unpacked' }

@@ -45,8 +45,8 @@ func run() -> void:
 		var rows := shop.items(str(category.id))
 		t.check(not rows.is_empty(), "%s has items" % category.id)
 		catalog_count += rows.size()
-	t.check(catalog_count == 259, "the 211 existing entries and 48 exclusive rewards are catalogued")
-	t.check(shop.items("weapon").size() == 15 and shop.items("skin", "kyle").size() == 24, "all fifteen weapons, twenty shop finishes, three exclusive collections and one mastery finish")
+	t.check(catalog_count == 283, "the 211 existing entries and 72 exclusive rewards are catalogued")
+	t.check(shop.items("weapon").size() == 15 and shop.items("skin", "kyle").size() == 26, "all fifteen weapons, twenty shop finishes, five exclusive collections and one mastery finish")
 	var signature := shop.purchase("weapon", "dual_swords", shop.new_transaction_id(), "kaden")
 	t.check(signature.get("owned", false) and shop.coins() == 100_000 and not shop.owns("weapon", "dual_swords", "noel"), "signature weapons are free for their owner only")
 	for fighter: String in ["natalie", "jovanni", "mastergeorge", "annemarie", "younggeorge"]:

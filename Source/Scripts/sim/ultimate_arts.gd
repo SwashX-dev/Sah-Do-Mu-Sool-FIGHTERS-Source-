@@ -250,6 +250,9 @@ static func contacts(sim: RefCounted, a: int, ab: int, id: String) -> void:
 static func _strike(sim: RefCounted, a: int, ab: int, id: String, box: Array, index: int) -> void:
 	var S: PackedInt64Array = sim.S
 	var h := PackedInt64Array(box)
+	if sim._run > 0:
+		for k in range(2, 6):
+			h[k] = sim.ult_length(a, h[k])
 	var l := S[ab + C.F.X] + (h[2] if S[ab + C.F.FACING] > 0 else -h[2] - h[4]) * SUB
 	var t := S[ab + C.F.Y] + h[3] * SUB
 	for v: int in sim.n:
@@ -269,6 +272,7 @@ static func _strike(sim: RefCounted, a: int, ab: int, id: String, box: Array, in
 static func _area(sim: RefCounted, a: int, ab: int, x: int, y: int, radius: int, hit: Array, inward: bool) -> int:
 	var S: PackedInt64Array = sim.S
 	var struck := 0
+	radius = sim.ult_length(a, radius)
 	for v: int in sim.n:
 		var vb := C.H.SIZE + v * C.F.SIZE
 		if not sim.are_opponents(a, v) or not _within(S, vb, x, y, radius) or not sim._contact(ab, v, vb):

@@ -42,6 +42,17 @@ bash Tools/build/sign_macos.sh build/macos/SahDoMuSoolFighters.app
 bash Tools/build/make_dmg.sh build/macos/SahDoMuSoolFighters.app SahDoMuSoolFighters-macOS.dmg
 ```
 
+## Build on Linux
+
+Use the Linux x86-64 release template for the same Godot version as the editor. Run these commands at the repository root after importing the project.
+
+```sh
+python3 Tools/build/package.py export --godot "$GODOT" --platform linux --out build/linux
+python3 Tools/build/package.py zip-linux --game build/linux --out dist/SahDoMuSoolFighters-Linux.zip
+```
+
+Check the unpacked game in a writable folder under a separate test account. The executable must retain mode 0755. Keep its PCK, WebRTC shared library and licenses together. The same ZIP serves fresh installations and updates.
+
 ## Self-check of a build
 
 Every build can test itself. It loads all 15 fighters with their portraits, outfits and rarities, the 19 ordinary rarities and Grandmaster, which only Master George has, and all 22 maps with their pictures. On every map it plays 600 ticks of a scripted match twice and compares the results, and it does the same with six fighters, in teams and unarmed, and with a custom fighter. It also creates a WebRTC connection object, boots to the title, opens the story, creator, mastery, social, voice and daily screens, and plays a match with two and with six fighters. Voice chat must be off, and no microphone is opened.

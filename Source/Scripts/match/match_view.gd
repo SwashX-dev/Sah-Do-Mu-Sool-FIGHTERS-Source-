@@ -129,6 +129,8 @@ func _build() -> void:
 	arena_view.density = float({"off": 0.0, "low": 0.4, "medium": 0.7}.get(pq, 1.0))
 	add_child(arena_view)
 	arena_view.setup(arena, str(content.call(&"arena_dir", arena_id)))
+	if arena_view.environment:
+		arena_view.environment.start(cfg.get("players", []), _settings)
 	_world = Node2D.new()
 	add_child(_world)
 	fx = Fx.new()
@@ -224,6 +226,8 @@ func _setting(key: String, default: Variant) -> Variant:
 
 ## Settings can change behind the pause menu.
 func _on_setting_changed(key: String, _value: Variant) -> void:
+	if arena_view.environment:
+		arena_view.environment.apply_settings(_settings)
 	match key:
 		"graphics_quality":
 			ultimate_fx.low_quality = _value == "low"
@@ -398,6 +402,8 @@ func _process(delta: float) -> void:
 		hs.append(0.0)
 	if place:
 		cam.update(real, pts, vels, hs)
+		if arena_view.environment:
+			arena_view.environment.match_state(_cur, time_left())
 		arena_view.update(d * ultimate_fx.ambience_speed(), cam.base_center(), cam.current_zoom(), view)
 		# Heavenfall can rise beyond the painted camera bounds. Stop vertical
 		# parallax at that edge without shifting the stage or collision surfaces.
@@ -750,6 +756,8 @@ func set_paused(on: bool) -> void:
 	if online or on == paused:
 		return
 	paused = on
+	if arena_view.environment:
+		arena_view.environment.sound.stream_paused = on
 	if on:
 		Engine.time_scale = 1.0
 	paused_changed.emit(paused)

@@ -133,6 +133,10 @@ static func art_id(key: String) -> String:
 
 ## Character folders are not always the capitalized id, for example "younggeorge" lives in YoungGeorge.
 static func portrait(key: String, kind := "bust") -> Texture2D:
+	if custom_slot(key) >= 0:
+		var own := preload("res://Scripts/match/custom_portrait.gd").texture(custom_data(key))
+		if own != null:
+			return own
 	var id := art_id(key)
 	var dir := str(content().call("character_dir", id)) if id != "" else ""
 	return T.art("%s/portraits/%s.webp" % [dir, kind]) if dir != "" else null

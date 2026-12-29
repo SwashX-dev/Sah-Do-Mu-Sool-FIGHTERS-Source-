@@ -12,7 +12,8 @@ const FIGHTERS := {"kyle": "holy_vanguard", "mason": "rosary_guardian", "gavin":
 const LEGEND := ["solo", "the_untouchable", "master_of_arms", "high_honor", "the_completionist", "veteran"]
 const HIGH_DAMAGE := 200
 const MISSIONS_PER_CHAPTER := 15
-const CHAPTERS := 6
+const ORIGINAL_CHAPTERS := 6
+const CHAPTERS := 12
 static var _catalog := {
 	"solo": ["Grandmaster Slayer", "Defeat Master George alone in the Grandmaster Trial. Take all three stocks.", 1, "Grandmaster"],
 	"coop": ["Brothers in Arms", "Defeat Master George with a friend or a dojo partner in the Grandmaster Trial, Two Against the Master.", 1, "Legendary"],
@@ -26,11 +27,27 @@ static var _catalog := {
 	"the_untouchable": ["The Untouchable", "Win online against another player without taking any damage.", 1, "Legendary"],
 	"master_of_arms": ["Master of Arms", "Win after picking up a weapon in each category.", C.WEAPON_KINDS.size(), "Legendary"],
 	"the_original_rival": ["The Original Rival", "Clear every story mission in Chapters 4 through 6.", 3 * MISSIONS_PER_CHAPTER, "Epic"],
-	"high_honor": ["High Honor", "Clear every mission in all six chapters on Advanced or higher.", CHAPTERS * MISSIONS_PER_CHAPTER, "Legendary"],
-	"the_completionist": ["The Completionist", "Earn three stars in every campaign mission.", CHAPTERS * MISSIONS_PER_CHAPTER, "Mythical"],
+	"high_honor": ["High Honor", "Clear Chapters 1 through 6 on Advanced or higher.", ORIGINAL_CHAPTERS * MISSIONS_PER_CHAPTER, "Legendary"],
+	"the_completionist": ["The Completionist", "Earn three stars on every mission in Chapters 1 through 6.", ORIGINAL_CHAPTERS * MISSIONS_PER_CHAPTER, "Mythical"],
 	"centurion": ["Centurion", "Win 100 online matches.", 100, "Legendary"],
 	"veteran": ["Veteran", "Win 500 online matches.", 500, "Mythical"],
 	"legend_of_the_dojo": ["Legend of the Dojo", "Earn the six required achievements across combat, story and the trials.", LEGEND.size(), "Transcendent"],
+	"chapter_7": ["Selection Team", "Clear every mission in Chapter 7.", MISSIONS_PER_CHAPTER, "Rare"],
+	"chapter_8": ["Mountain Retreat", "Clear every mission in Chapter 8.", MISSIONS_PER_CHAPTER, "Epic"],
+	"chapter_9": ["Mutual Respect", "Clear every mission in Chapter 9.", MISSIONS_PER_CHAPTER, "Epic"],
+	"chapter_10": ["Regional Champion", "Clear every mission in Chapter 10.", MISSIONS_PER_CHAPTER, "Legendary"],
+	"chapter_11": ["Rivalry Resolved", "Clear every mission in Chapter 11.", MISSIONS_PER_CHAPTER, "Legendary"],
+	"chapter_12": ["Beyond the Dojo", "Clear every mission in Chapter 12.", MISSIONS_PER_CHAPTER, "Mythical"],
+	"perfect_campaign": ["Campaign Prestige", "Earn three stars on all 180 campaign missions.", CHAPTERS * MISSIONS_PER_CHAPTER, "Transcendent"],
+	"wave_10": ["Endurance", "Clear wave 10 in Endless Dojo.", 10, "Rare"],
+	"wave_25": ["Bronze Survivor", "Clear wave 25 in Endless Dojo.", 25, "Epic"],
+	"wave_50": ["Silver Survivor", "Clear wave 50 in Endless Dojo.", 50, "Epic"],
+	"wave_75": ["Golden Survivor", "Clear wave 75 in Endless Dojo.", 75, "Legendary"],
+	"wave_100": ["Endless Master", "Clear wave 100 in Endless Dojo.", 100, "Mythical"],
+	"wave_150": ["Crimson Survivor", "Clear wave 150 in Endless Dojo.", 150, "Mythical"],
+	"wave_200": ["Infinite Dojo", "Clear wave 200 in Endless Dojo.", 200, "Transcendent"],
+	"wave_250": ["Unbroken", "Clear wave 250 in Endless Dojo.", 250, "Transcendent"],
+	"wave_300": ["Eternal Tide", "Clear wave 300 in Endless Dojo.", 300, "Transcendent"],
 }
 
 
@@ -203,18 +220,33 @@ static func _progress(profile: Dictionary, state: Dictionary) -> Dictionary:
 	var advanced := _dict(story.get("advanced"))
 	var rivalry := 0
 	var perfect := 0
+	var original_perfect := 0
 	var hard := 0
 	for chapter in range(1, CHAPTERS + 1):
+		var cleared := 0
 		for index in range(1, MISSIONS_PER_CHAPTER + 1):
 			var id := "c%dm%02d" % [chapter, index]
 			var rating := _count(stars.get(id))
 			if rating < 1 or rating > 3:
 				continue
-			rivalry += int(chapter >= 4)
+			cleared += 1
 			perfect += int(rating == 3)
-			hard += int(advanced.get(id) == true)
+			# The original awards retain their six-chapter goals, including on old saves.
+			if chapter <= ORIGINAL_CHAPTERS:
+				rivalry += int(chapter >= 4)
+				original_perfect += int(rating == 3)
+				hard += int(advanced.get(id) == true)
+		if chapter > ORIGINAL_CHAPTERS:
+			values["chapter_%d" % chapter] = cleared
 	values["the_original_rival"] = rivalry
-	values["the_completionist"] = perfect
+	values["the_completionist"] = original_perfect
+	values["perfect_campaign"] = perfect
+	# Only the best cleared wave counts. A suspended run can be one wave ahead.
+	var endless := _dict(profile.get("endless"))
+	var best := maxi(_count(_dict(endless.get("solo")).get("wave")), _count(_dict(endless.get("coop")).get("wave")))
+	for id: String in _catalog:
+		if id.begins_with("wave_"):
+			values[id] = best
 	values["high_honor"] = hard
 	var weapons := 0
 	for kind: String in C.WEAPON_KINDS:

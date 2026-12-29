@@ -1256,6 +1256,9 @@ func _draw() -> void:
 
 
 func _draw_knuckles() -> void:
+	# Custom Base draws its own gloves over the resolved handle in FighterView.
+	if _pose.get("original",false):
+		return
 	if not _stowed and not _far_side and not _planted and _pickup_weight >= 1.0 and _pose.has("rect"):
 		for i in (2 if _dual or _two_handed else 1):
 			# No knuckles over the handle until it has reached the palm.

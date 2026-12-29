@@ -1,0 +1,255 @@
+{
+  "schema": 1,
+  "id": "garage",
+  "name": "The Parking Garage",
+  "order": 29,
+  "description": "A short, uninterrupted stretch of concrete puts both corners within sprinting distance.",
+  "thumbnail": "thumbnail.webp",
+  "solids": [
+    [
+      -565,
+      0,
+      1130,
+      127
+    ]
+  ],
+  "platforms": [],
+  "ledges": [
+    [
+      -565,
+      0,
+      -1
+    ],
+    [
+      565,
+      0,
+      1
+    ]
+  ],
+  "blast": [
+    -1300,
+    -1086,
+    1300,
+    594
+  ],
+  "camera": [
+    -1080,
+    -846,
+    1080,
+    394
+  ],
+  "spawns": [
+    [
+      -278,
+      0
+    ],
+    [
+      278,
+      0
+    ],
+    [
+      -92,
+      0
+    ],
+    [
+      92,
+      0
+    ],
+    [
+      -467,
+      0
+    ],
+    [
+      467,
+      0
+    ]
+  ],
+  "respawn": [
+    0,
+    -478
+  ],
+  "music": "rooftop",
+  "layers": [
+    {
+      "file": "sky.webp",
+      "parallax": 0.04,
+      "z": -100,
+      "water": [
+        {
+          "rect": [
+            821,
+            579,
+            285,
+            120
+          ],
+          "speed": 0.21,
+          "color": "#b4ffd935"
+        },
+        {
+          "rect": [
+            1434,
+            688,
+            274,
+            258
+          ],
+          "speed": 0.26,
+          "color": "#ffb4873b"
+        },
+        {
+          "rect": [
+            260,
+            644,
+            239,
+            242
+          ],
+          "speed": 0.28,
+          "color": "#b8ffee31"
+        }
+      ],
+      "glows": [
+        [
+          452,
+          522,
+          90
+        ],
+        [
+          1670,
+          544,
+          122
+        ],
+        [
+          1080,
+          474,
+          158
+        ],
+        [
+          1318,
+          525,
+          67
+        ]
+      ]
+    },
+    {
+      "file": "mid.webp",
+      "parallax": 0.17,
+      "z": -80
+    },
+    {
+      "file": "near.webp",
+      "parallax": 0.24,
+      "z": -60
+    }
+  ],
+  "stage_art": [
+    {
+      "file": "stage.webp"
+    },
+    {
+      "file": "platform.webp"
+    }
+  ],
+  "ambient": [
+    {
+      "kind": "mist",
+      "rate": 3,
+      "color": "#9bdeca2c",
+      "parallax": 0.14,
+      "z": -73,
+      "area": [
+        -1170,
+        0,
+        2340,
+        280
+      ]
+    }
+  ],
+  "light": {
+    "tint": "#e1f1eb",
+    "rim": "#a4ffe6",
+    "rim_strength": 0.24,
+    "outline": 0.55,
+    "key": [
+      0.06,
+      -1
+    ],
+    "shadow": 0.74,
+    "dust": "#a9c6bc",
+    "reflection": 0.17,
+    "points": [
+      {
+        "pos": [
+          0,
+          -167
+        ],
+        "color": "#a5ffe6",
+        "radius": 540,
+        "energy": 0.19,
+        "flicker": 0.25
+      },
+      {
+        "pos": [
+          -480,
+          0
+        ],
+        "color": "#ffad58",
+        "radius": 280,
+        "energy": 0.16,
+        "flicker": 0.08
+      },
+      {
+        "pos": [
+          480,
+          0
+        ],
+        "color": "#ff6450",
+        "radius": 280,
+        "energy": 0.16,
+        "flicker": 0.14
+      }
+    ]
+  },
+  "shafts": [
+    {
+      "pos": [
+        0,
+        -384
+      ],
+      "angle": 0,
+      "size": [
+        400,
+        804
+      ],
+      "color": "#acffea29",
+      "parallax": 0.1,
+      "speed": 0.29
+    },
+    {
+      "pos": [
+        -680,
+        -246
+      ],
+      "angle": -9,
+      "size": [
+        192,
+        585
+      ],
+      "color": "#99fcf41e",
+      "parallax": 0.1,
+      "speed": 0.386
+    },
+    {
+      "pos": [
+        680,
+        -246
+      ],
+      "angle": 9,
+      "size": [
+        192,
+        585
+      ],
+      "color": "#99fcf41e",
+      "parallax": 0.1,
+      "speed": 0.418
+    }
+  ]
+}

@@ -5,10 +5,24 @@ extends RefCounted
 const C := preload("res://Scripts/sim/sim_const.gd")
 const Custom := preload("res://Scripts/story/custom_fighter.gd")
 
+const Look := preload("res://Scripts/story/custom_look.gd")
+## Authored story opponents. Only their rigs are shared with the roster.
+const REEDBANK := {
+	"mira": {"height": 166, "style": "natalie", "ultimate": "mason", "stats": "Agile Counterfighter",
+		"look": {"body": "feminine", "build": "lean", "hand": "left", "stance": "low", "face": "tapered",
+			"brows": "angled", "eyes": "focused", "mouth": "smirk", "hair": "short_straight", "wraps": "short"}},
+	"tae": {"height": 190, "style": "jonathan", "ultimate": "owen", "stats": "Heavy Hitter", "weapon": "bamboo_staff",
+		"look": {"body": "masculine", "build": "athletic", "stance": "high", "jaw": "angular",
+			"face": "long", "brows": "bold", "hair": "short_messy", "hair_color": "walnut", "skin_tone": "peach"}},
+	"sol": {"height": 160, "style": "kaden", "ultimate": "jovanni", "stats": "Speed Specialist", "weapon": "dual_swords",
+		"look": {"body": "feminine", "build": "slim", "stance": "relaxed", "eyes": "bright",
+			"hair": "braided", "mouth": "smile", "skin_tone": "honey", "wraps": "long", "brows": "arched"}},
+}
+const RESTRICTIONS := ["grounded", "close", "patient", "heavy", "control", "reality", "precise"]
 const LEVELS: Array[String] = ["easy", "normal", "hard", "expert", "nightmare"]
 const LEVEL_NAMES := {"easy": "Casual", "normal": "Normal", "hard": "Advanced", "expert": "Instructor", "nightmare": "Grandmaster"}
 ## Decided by the match itself.
-const MATCH_KINDS: Array[String] = ["duel", "sudden", "team", "ffa", "weapon", "unarmed", "gauntlet", "tournament", "no_ultimate"]
+const MATCH_KINDS: Array[String] = ["duel", "sudden", "team", "ffa", "weapon", "unarmed", "gauntlet", "tournament", "no_ultimate", "championship", "squad", "legacy_duel"]
 const SERIES := ["gauntlet", "rotation", "tournament", "exchange"]
 const LOANS := ["bamboo_staff", "dual_swords"]
 const SECRET_SECONDS := 150
@@ -29,14 +43,14 @@ const STEP_TEXT := {
 	"throw": "Throw your opponent", "block": "Block attacks", "dodge": "Dodge attacks", "ultimate": "Use your ultimate",
 	"bell": "Hold the bell", "landing": "Land in the ring", "knockout": "Your KOs",
 }
-const ALLY_KINDS: Array[String] = ["team", "protect", "guard", "team_survival", "assist"]
-const ARMED_KINDS: Array[String] = ["duel", "team", "ffa", "weapon", "gauntlet", "armed"]
+const ALLY_KINDS: Array[String] = ["team", "protect", "guard", "team_survival", "assist", "squad"]
+const ARMED_KINDS: Array[String] = ["duel", "team", "ffa", "weapon", "gauntlet", "armed", "squad", "championship", "legacy_duel"]
 ## Rules for the optional third star, see StoryMatch._bonus_met.
 const BONUSES: Array[String] = ["taken", "dealt", "combo", "hits", "time", "ultimate", "no_ultimate", "weapon", "no_weapon",
 	"block", "dodge", "counter", "launch", "air", "throw", "falls"]
 ## Rules that belong to one part of a mission. A later part never inherits them.
 const PART_FIELDS: Array[String] = ["kind", "goal", "steps", "opponents", "ally", "skill", "stocks", "seconds", "weapons", "ultimates",
-	"passive", "start_damage", "limit", "to_the_bell", "phases", "secret_falls", "jumps", "first_ultimate"]
+	"passive", "start_damage", "limit", "to_the_bell", "phases", "secret_falls", "jumps", "first_ultimate", "ally2", "restriction"]
 const OBJECTIVE_SECONDS := 180
 const MATCH_SECONDS := 300
 
@@ -60,6 +74,8 @@ static func steps(mission: Dictionary) -> Array:
 
 ## A series advances one opponent or loaned weapon at a time.
 static func opening_rounds(mission: Dictionary) -> int:
+	if mission.get("kind") == "championship":
+		return 3
 	if mission.get("kind") == "exchange":
 		return LOANS.size()
 	return (mission.get("opponents", []) as Array).size() if mission.get("kind") in SERIES else 1
@@ -85,6 +101,18 @@ static func part(mission: Dictionary, round_index: int) -> Dictionary:
 ## A repeatable exhibition after the fifth test has been passed. Borrow all the
 ## final round's rules and phase cues, with a longer clock and no survival pass.
 static func secret_trial(mission: Dictionary) -> Dictionary:
+	if mission.get("id") == "c12m15" and rounds(mission) >= 2:
+		var duel := part(mission, rounds(mission) - 1)
+		if duel.get("opponents") != ["mastergeorge"]:
+			return {}
+		# A true stock battle. Keep the finale venue but remove exam rules.
+		for field in PART_FIELDS:
+			duel.erase(field)
+		duel.merge({"title": "The last bow", "kind": "legacy_duel", "opponents": ["mastergeorge"],
+			"stocks": 3, "seconds": 0, "weapons": true, "ultimates": true,
+			"objective": "Defeat Master George. Three stocks each, no time limit.",
+			"say": ["Master George", "The examination is over. Now we can both go all out."]}, true)
+		return duel
 	if mission.get("id") != "c6m15" or rounds(mission) < 2:
 		return {}
 	var trial := part(mission, rounds(mission) - 1)
@@ -111,6 +139,16 @@ static func level(chosen: String, shift: int) -> String:
 
 ## A roster fighter. Master George only exists in his own rarity.
 static func fighter(content: Node, id: String) -> Dictionary:
+	if REEDBANK.has(id):
+		var entry: Dictionary = REEDBANK[id]
+		var look := Look.original()
+		look.merge({"belt": "black", "pants": "navy", "trim": "ivory"}, true)
+		look.merge(entry.look, true)
+		var rival := student({"base": Look.RIG, "name": id.capitalize(), "height_cm": entry.height,
+			"look": look, "gear": {"weapon": entry.weapon} if entry.has("weapon") else {},
+			"stats": Custom.preset(entry.stats), "moveset": entry.style, "ultimate": entry.ultimate})
+		rival["reedbank"] = id
+		return rival
 	var data: Dictionary = content.call("character", id)
 	return {"char": id, "rarity": "grandmaster" if id == "mastergeorge" else "standard", "name": str(data.get("name", id.capitalize())), "gear": {}}
 
@@ -122,6 +160,10 @@ static func student(custom: Dictionary) -> Dictionary:
 
 ## Only the round's deep copy is dressed. Never write a loan to the student's slot or inventory.
 static func _lesson(row: Dictionary, mission: Dictionary, round_index: int) -> void:
+	if mission.get("restriction") == "heavy":
+		row["gear"]["weapon"] = "bamboo_staff"
+		if row.has("custom"):
+			row["custom"]["gear"]["weapon"] = "bamboo_staff"
 	match str(mission["kind"]):
 		"exchange":
 			row["gear"]["weapon"] = LOANS[round_index]
@@ -131,34 +173,43 @@ static func _lesson(row: Dictionary, mission: Dictionary, round_index: int) -> v
 			if not row.has("custom"):
 				row["custom"] = {"base": row["char"], "ultimate": row["char"], "name": row["name"],
 					"gear": row["gear"], "stats": Custom.preset("Balanced Fighter")}
-			row["custom"]["moveset"] = mission["opponents"][0]
+			var donor := str(mission["opponents"][0])
+			row["custom"]["moveset"] = REEDBANK[donor].style if REEDBANK.has(donor) else donor
 
 
 ## heroes: one or two human (or cpu partner) player rows, already dressed.
 static func config(content: Node, whole: Dictionary, heroes: Array, chosen: String, round_index: int, seed_value: int) -> Dictionary:
 	var mission := part(whole, round_index)
 	var kind := str(mission.get("kind", "duel"))
-	var sided := kind != "ffa"
+	var sided := kind != "ffa" or heroes.size() > 1
 	var shift := int(mission.get("skill", 0))
 	var players: Array = []
 	for i in heroes.size():
 		var row: Dictionary = (heroes[i] as Dictionary).duplicate(true)
-		if i == 0:
+		if not row.has("gear"):
+			row["gear"] = {}
+		if row.has("custom") and (not row.custom is Dictionary or row.custom.is_empty()):
+			row.erase("custom")
+		if row.get("kind", "human") in ["human", "remote"]:
 			_lesson(row, mission, round_index)
 		row["team"] = 1 if sided else 0
 		if not row.has("kind"):
 			row["kind"] = "human"
 		row["local_slot"] = i if row["kind"] == "human" else -1
 		players.append(row)
-	if ALLY_KINDS.has(kind) and heroes.size() == 1:
-		var ally := fighter(content, str(mission["ally"]))
+	var seats := 3 if kind == "squad" else (2 if ALLY_KINDS.has(kind) else 1)
+	for seat in range(heroes.size(), seats):
+		var ally := fighter(content, str(mission["ally" if seat == 1 else "ally2"]))
 		# A partner on Casual would only get in the way.
 		ally.merge({"kind": "cpu", "team": 1, "difficulty": "normal" if chosen == "easy" else chosen})
 		players.append(ally)
 	for id: String in foes(mission, round_index):
+		if players.size() == C.MAX_FIGHTERS:
+			break
 		var foe := fighter(content, id)
 		foe.merge({"kind": "dummy" if mission.get("passive") == true else "cpu", "team": 2 if sided else 0, "difficulty": level(chosen, shift)})
 		players.append(foe)
+	var restriction := str(mission.get("restriction", ""))
 	var list := steps(mission)
 	var objective := not list.is_empty()
 	var armed := ARMED_KINDS.has(kind) or list.any(func(s: Dictionary) -> bool: return s["do"] == "armed")
@@ -172,8 +223,8 @@ static func config(content: Node, whole: Dictionary, heroes: Array, chosen: Stri
 	var cfg := {"mode": "solo", "story": true, "campaign": true, "no_george": 0, "custom_fighters": true,
 		"chapter": int(mission.get("chapter", 1)), "boss": mission.get("boss") == true, "arena": arena, "seed": seed_value,
 		"stocks": stocks, "time": seconds, "balanced": false, "bonuses": true,
-		"weapons": bool(mission.get("weapons", armed)), "weapon_interval": 8 if kind == "weapon" or armed and objective else 20,
-		"ultimates": kind != "no_ultimate" and bool(mission.get("ultimates", true)), "friendly_fire": false, "difficulty": level(chosen, shift),
+		"weapons": restriction == "heavy" or (restriction != "close" and bool(mission.get("weapons", armed))), "weapon_interval": 8 if kind == "weapon" or armed and objective else 20,
+		"ultimates": kind != "no_ultimate" and restriction not in ["close", "reality"] and bool(mission.get("ultimates", true)), "friendly_fire": false, "difficulty": level(chosen, shift),
 		"local_slot": 0, "players": players}
 	if mission.has("music"):
 		cfg["story_music"] = str(mission["music"])
@@ -184,6 +235,7 @@ static func config(content: Node, whole: Dictionary, heroes: Array, chosen: Stri
 static func referee(session: RefCounted, mission: Dictionary, cfg: Dictionary) -> void:
 	var kind := str(mission.get("kind", "duel"))
 	session.kind = kind
+	session.restriction = str(mission.get("restriction", ""))
 	session.steps = steps(mission)
 	session.refill = not session.steps.is_empty()
 	session.full_stocks = maxi(3, int(cfg["stocks"]))
@@ -200,7 +252,9 @@ static func referee(session: RefCounted, mission: Dictionary, cfg: Dictionary) -
 	session.heroes = 0
 	for i in (cfg["players"] as Array).size():
 		var row: Dictionary = cfg["players"][i]
-		if row["kind"] == "human":
+		if row.has("reedbank"):
+			session.reedbank[i] = row.reedbank
+		if row["kind"] in ["human", "remote"]:
 			session.heroes += 1
 		elif int(row["team"]) == 1:
 			session.allies.append(i)

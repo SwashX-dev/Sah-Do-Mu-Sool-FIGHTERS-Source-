@@ -57,7 +57,7 @@ func _layout() -> void:
 
 func _process(delta: float) -> void:
 	_time += delta
-	if data.gear.get("banner") == "rivalry":
+	if data.gear.get("banner") in ["rivalry", "championship"]:
 		queue_redraw()
 	if data.gear.has("frame") or data.gear.get("title") == "legend" or data.gear.get("icon") == "broken_cane":
 		_front.queue_redraw()

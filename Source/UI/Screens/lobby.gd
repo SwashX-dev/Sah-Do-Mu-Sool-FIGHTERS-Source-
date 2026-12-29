@@ -8,6 +8,7 @@ const Model := preload("res://Scripts/meta/match_rules.gd")
 const Board := preload("res://UI/widgets/battle_board.gd")
 const Editor := preload("res://UI/widgets/battle_slot_editor.gd")
 const Cycler := preload("res://UI/widgets/cycler.gd")
+const Book := preload("res://Scripts/meta/arena_book.gd")
 
 
 # Kept for existing Private Match callers.
@@ -31,6 +32,8 @@ var _copy: Button
 var _add: Button
 var _weapons: Cycler
 var _george: Cycler
+var _arena_mode: Cycler
+var _invite: Button
 var _chat: Button
 var _voice: Button
 var _social: Node = null
@@ -63,6 +66,9 @@ func _ready() -> void:
 	left.add_child(_status)
 	_ready_btn = Btn.make("Ready", &"primary", _toggle_ready)
 	left.add_child(_ready_btn)
+	_invite = Btn.make("Invite friends", &"secondary", _invite_friends)
+	_invite.visible = has_node(^"/root/Friends")
+	left.add_child(_invite)
 	_weapons = Cycler.make("Weapons", [[true, "On"], [false, "Off - unarmed"]], true, func(value: bool) -> void:
 		if Net.is_host():
 			Net.set_match_settings({"weapons": value})) as Cycler
@@ -71,6 +77,10 @@ func _ready() -> void:
 		if _can_edit():
 			Net.set_match_settings({"no_george": value})) as Cycler
 	left.add_child(_george)
+	_arena_mode = Cycler.make("Arena", Rules.ARENA_MODES, "host", func(value: String) -> void:
+		if _can_edit():
+			Net.set_match_settings({"arena_mode": value})) as Cycler
+	left.add_child(_arena_mode)
 	_settings_btn = Btn.make("Match rules & presets", &"secondary", _open_rules)
 	left.add_child(_settings_btn)
 	_formation = Cycler.make("Match format", Model.FORMATIONS, "ffa", _set_formation) as Cycler
@@ -118,8 +128,25 @@ func enter(_args: Dictionary) -> void:
 		App.clear_history()
 		App.goto.call_deferred(&"online")
 		return
+	_update_favorites()
 	_refresh()
 	_refresh_chat()
+
+
+## Favorites marked since the pool was sent, for example during the last vote.
+func _update_favorites() -> void:
+	var settings: Dictionary = Net.lobby.get("settings", {})
+	if _can_edit() and settings.get("arena_pool") == "favorites":
+		var mine := Model.normalize({"arena_list": Book.favorites(Save)}, true)
+		if settings.get("arena_list") != mine.arena_list:
+			Net.set_match_settings({"arena_list": mine.arena_list})
+
+
+## The host invites. A guest sees the party, so they can add the others as friends.
+func _invite_friends() -> void:
+	var friends := get_node_or_null(^"/root/Friends")
+	if friends != null:
+		friends.call(&"open_overlay", "friends" if Net.is_host() else "party")
 
 
 func first_focus() -> Control:
@@ -175,6 +202,10 @@ func _refresh() -> void:
 	_weapons.disabled = not host
 	_george.select(int(settings.get("no_george", 1)))
 	_george.disabled = not host
+	_arena_mode.select(str(settings.get("arena_mode", "host")))
+	_arena_mode.disabled = not host
+	_invite.text = "Invite friends" if Net.is_host() else "Party and friends"
+	_invite.disabled = Net.is_host() and Net.invite_slots() == 0
 	var in_room: bool = not _me().is_empty()
 	_chat.disabled = not in_room
 	_voice.disabled = not in_room
@@ -191,6 +222,8 @@ func _refresh() -> void:
 				_status.text = "Waiting for every human player to be ready. CPUs are ready."
 			else:
 				_status.text = "Ready when you are. All human players confirm; CPUs join automatically."
+			if error.is_empty() and settings.get("arena_mode") == "vote":
+				_status.text += " Then everybody votes on the arena."
 	if _rules_form != null:
 		_rules_form.load_rules(settings, host)
 

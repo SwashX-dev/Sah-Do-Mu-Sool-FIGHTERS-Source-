@@ -121,7 +121,7 @@ func show_state(d: Dictionary) -> void:
 	_empty.text = str(d.get("hint", "")) if id == "" else ""
 	# Before a player joins, a silhouette holds the place.
 	var ghost := str(d.get("ghost", ""))
-	portrait.show_character(id if id != "" else ghost, is_locked or id == "")
+	portrait.show_character(id if id != "" else ghost, is_locked or id == "", custom)
 	var gear: Dictionary = d.get("gear", {})
 	_equipment = ""
 	if id != "" and not is_locked:

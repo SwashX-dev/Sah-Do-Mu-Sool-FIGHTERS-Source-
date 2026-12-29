@@ -4,6 +4,7 @@ extends RefCounted
 const Proto := preload("res://Networking/protocol.gd")
 const Kit := preload("res://UI/Screens/select_kit.gd")
 const Custom := preload("res://Scripts/story/custom_fighter.gd")
+const ArenaBook := preload("res://Scripts/meta/arena_book.gd")
 ## Offline rules. Rooms start from Proto.DEFAULT_SETTINGS, where the host has to allow custom fighters.
 static var DEFAULTS: Dictionary = Proto.DEFAULT_SETTINGS.merged({"custom_fighters": true}, true)
 const MAX_PLAYERS := 6
@@ -29,9 +30,12 @@ static func normalize(settings: Dictionary, online: bool = false) -> Dictionary:
 static func preset(id: String, settings: Dictionary = {}, online: bool = false) -> Dictionary:
 	var out := normalize(settings, online)
 	if id.begins_with("slot_"):
-		return saved_preset(id.trim_prefix("slot_").to_int(), online).get("rules", out)
+		var slot := id.trim_prefix("slot_").to_int()
+		var saved_rules: Dictionary = saved_preset(slot, online).get("rules", out)
+		# Presets from before arena votes say nothing about them.
+		return saved_rules if saved_rules == out or Save.profile.rule_presets[str(slot)].rules.has("arena_mode") else _with_arena_choice(saved_rules, out)
 	if id == "standard":
-		return normalize({}, online)
+		return _with_arena_choice(normalize({}, online), out) if online else normalize({}, online)
 	if id == "no_george":
 		out.no_george = 2
 		return out
@@ -53,6 +57,12 @@ static func preset(id: String, settings: Dictionary = {}, online: bool = false) 
 	if id == "tournament":
 		out.merge({"stocks": 3, "time": 480, "ultimates": false, "custom_fighters": false}, true)
 	return out
+
+
+static func _with_arena_choice(rules: Dictionary, from: Dictionary) -> Dictionary:
+	for key: String in Proto.ARENA_KEYS:
+		rules[key] = from[key]
+	return rules
 
 
 ## Presets are private profile data. Only the same normalized rules as a manual
@@ -111,10 +121,12 @@ static func remember(settings: Dictionary, online: bool = false) -> bool:
 	var next := normalize(settings, online)
 	if online:
 		next.custom_fighters = saved().custom_fighters
-	if Save.profile.get("rules", {}) == next:
-		return true
 	var before := Save.profile.duplicate(true)
 	Save.profile["rules"] = next
+	if online:
+		ArenaBook.keep_room_rules(Save, next)
+	if Save.profile == before:
+		return true
 	if Save.commit():
 		return true
 	Save.profile = before

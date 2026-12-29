@@ -21,6 +21,7 @@ func _run() -> void:
 	root.add_child(screen)
 	screen.size = Vector2(1920, 1080)
 	screen.enter({"slot":2, "from":"select"})
+	screen._cards[1].pressed.emit()
 	await process_frame
 	await process_frame
 	t.check(screen._index == 2 and screen._from_select and not screen._has_changes(), "open requested slot with clean defaults")

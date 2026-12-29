@@ -75,6 +75,17 @@ static func _catalog(path: String) -> Dictionary:
 	return value if value is Dictionary else {}
 
 
+## Shared by the shop and the creator's save transaction. For a custom
+## weapon the owner is the technique donor, independent of the visual rig.
+static func included_item(row: Dictionary, char_id: String, weapons: Dictionary) -> bool:
+	if char_id.is_empty() or row.has("exclusive"):
+		return false
+	if row.category == "weapon":
+		return row.id == weapons.get(char_id, weapons.get("default", ""))
+	var rule := str(row.get("default_for", ""))
+	return rule == char_id or (rule == "except_kyle" and char_id != "kyle")
+
+
 ## Network/save gear supplies identifiers only, never numeric modifiers.
 static func normalize_gear(char_id: String, gear: Dictionary, shop: Dictionary = {}) -> Dictionary:
 	var out := {}

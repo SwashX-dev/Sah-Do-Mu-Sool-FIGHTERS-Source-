@@ -2,7 +2,7 @@ name: Tests
 
 on:
   push:
-    # The Release workflow runs both suites on release-check.
+    # The Release workflow runs all three suites on release-check.
     branches-ignore: ["release-check"]
     paths-ignore: ["**/*.md", "Documentation/**"]
   pull_request:
@@ -24,7 +24,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-2025]
+        os: [windows-2025, ubuntu-24.04]
         part: ["1/3", "2/3", "3/3"]
         # One Mac job runs the complete suite and leaves Mac capacity
         # available for the installer and live-upgrade jobs on release day.
@@ -32,7 +32,7 @@ jobs:
           - os: macos-26-intel
             part: "1/1"
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 60
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
