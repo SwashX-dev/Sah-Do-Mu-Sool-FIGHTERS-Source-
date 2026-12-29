@@ -28,11 +28,9 @@ func _run() -> void:
 		nav = load("res://UI/mobile/navigation.gd").new()
 		app.add_child(nav)
 		app._mobile = nav
-	# Mirror the boot cache without starting a network update check.
-	var held: Array[Resource] = []
-	for path: String in preload("res://UI/Screens/boot.gd").PRELOAD:
-		held.append(load(path))
-	app.keep_loaded(held)
+	# Initialize shared menu resources without the boot screen's live updater.
+	await app.goto(&"menu")
+	await _settle()
 	await app.goto(&"title")
 	await _settle()
 	nav.go_back()

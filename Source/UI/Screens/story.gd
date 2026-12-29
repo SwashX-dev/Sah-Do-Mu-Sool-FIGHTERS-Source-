@@ -43,6 +43,7 @@ var _scroll: ScrollContainer
 var _resume: Button
 var _online: Button
 var _student_bust: Texture2D
+var _chapter_portraits: Texture2D
 var _art: Control
 var _kind: Label
 var _title: Label
@@ -177,7 +178,7 @@ func _cooperative() -> void:
 func _fit_tab(tab: Button) -> void:
 	var px := mini(T.scaled(25), 27)
 	var font := tab.get_theme_font(&"font")
-	while px > 16 and font.get_string_size(tab.text, HORIZONTAL_ALIGNMENT_LEFT, -1, px).x > tab.size.x - 132:
+	while px > 16 and font.get_string_size(tab.text, HORIZONTAL_ALIGNMENT_LEFT, -1, px).x > tab.size.x - (152 if T.mobile else 132):
 		px -= 1
 	tab.add_theme_font_size_override(&"font_size", px)
 
@@ -230,7 +231,11 @@ func _draw_badge(b: Button, count: int, total: int, chapter: int) -> void:
 	var full := count == total
 	var color := T.GOLD if full else T.PAPER_DIM
 	var side := b.size.y - 6
-	_draw_bust(b, boss, Rect2(b.size.x - 110, 3, side, side))
+	if T.mobile:
+		side = minf(side, 56)
+		_draw_bust(b, boss, Rect2(b.size.x - 74 - side, (b.size.y - side) * 0.5, side, side))
+	else:
+		_draw_bust(b, boss, Rect2(b.size.x - 110, 3, side, side))
 	var badge := Rect2(b.size.x - 70, b.size.y * 0.5 - 15, 65, 30)
 	b.draw_rect(badge, Color(T.INK, 0.52))
 	if full:
@@ -514,6 +519,17 @@ func _draw_bust(canvas: Control, id: String, rect: Rect2) -> bool:
 		var atlas := T.art(REEDBANK_PORTRAITS)
 		if not atlas:
 			return false
+		# The dialogue atlas has no mipmaps. Filter once for the small
+		# chapter buttons instead of sampling the full-size faces at 40 px.
+		if T.mobile and canvas is Button:
+			if not _chapter_portraits:
+				var image := atlas.get_image()
+				if image and not image.is_empty() and not image.is_compressed():
+					image.resize(288, 192, Image.INTERPOLATE_TRILINEAR)
+					_chapter_portraits = ImageTexture.create_from_image(image)
+				else:
+					_chapter_portraits = atlas
+			atlas = _chapter_portraits
 		var column := ["tae", "mira", "sol"].find(id)
 		var smile := canvas == _scene and (_epilogue or _answered or not _return_lines.is_empty())
 		var cell := atlas.get_size() / Vector2(3, 2)

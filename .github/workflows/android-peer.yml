@@ -85,8 +85,14 @@ jobs:
           if [ "$CLIENT" = AndroidB ]; then api=30; fi
           image="system-images;android-$api;google_apis;x86_64"
           "$sdk/sdkmanager" "emulator" "platform-tools" "build-tools;36.0.0" "$image" >/dev/null
-          echo no | "$sdk/avdmanager" create avd -n qa -k "$image"
-          nohup "$ANDROID_HOME/emulator/emulator" -avd qa -no-window -no-snapshot -no-audio -no-boot-anim -gpu swiftshader_indirect -no-metrics > "$RUNNER_TEMP/avd.log" 2>&1 &
+          export ANDROID_AVD_HOME="$RUNNER_TEMP/avd"
+          mkdir -p "$ANDROID_AVD_HOME"
+          echo no | "$sdk/avdmanager" create avd -n qa -k "$image" -p "$ANDROID_AVD_HOME/qa.avd"
+          if [ ! -f "$ANDROID_AVD_HOME/qa.ini" ]; then
+            printf 'avd.ini.encoding=UTF-8\npath=%s/qa.avd\ntarget=android-%s\n' "$ANDROID_AVD_HOME" "$api" > "$ANDROID_AVD_HOME/qa.ini"
+          fi
+          "$ANDROID_HOME/emulator/emulator" -list-avds
+          nohup "$ANDROID_HOME/emulator/emulator" -avd qa -no-window -no-snapshot -no-audio -no-boot-anim -gpu swiftshader -no-metrics > "$RUNNER_TEMP/avd.log" 2>&1 &
           timeout 240 adb wait-for-device || { tail -30 "$RUNNER_TEMP/avd.log"; exit 1; }
       - name: Build and install networking fixture
         run: |
