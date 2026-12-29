@@ -244,8 +244,8 @@ func _option(hint: String) -> OptionButton:
 	option.fit_to_longest_item = false
 	option.clip_text = true
 	option.add_theme_constant_override(&"arrow_margin", 18)
-	option.custom_minimum_size = Vector2(140, 56)
-	option.add_theme_font_size_override(&"font_size", mini(T.scaled(24), 29))
+	option.custom_minimum_size = Vector2(140, 82 if T.mobile else 56)
+	option.add_theme_font_size_override(&"font_size", 30 if T.mobile else mini(T.scaled(24), 29))
 	option.add_theme_stylebox_override(&"focus", T.outlined(Color.TRANSPARENT, T.PAPER, 2))
 	return option
 
@@ -253,7 +253,7 @@ func _option(hint: String) -> OptionButton:
 func _button(text: String, action: Callable, kind: StringName = &"secondary") -> Button:
 	var b := Btn.make(text, kind, action)
 	b.add_theme_font_size_override(&"font_size", mini(T.scaled(28), 33))
-	b.custom_minimum_size.y = 56
+	b.custom_minimum_size.y = 82 if T.mobile else 56
 	return b
 
 
@@ -267,10 +267,10 @@ func _paragraph(text: String, style: StringName, color: Color) -> Label:
 func _layout() -> void:
 	if not _built:
 		return
-	_rail_scroll.visible = size.x >= 1600
+	_rail_scroll.visible = size.x >= 1600 and not T.mobile
 	_rail_scroll.custom_minimum_size.x = 258
 	_category.visible = not _rail_scroll.visible
-	_catalog.custom_minimum_size.x = 360 if size.x >= 1600 else 290
+	_catalog.custom_minimum_size.x = 480 if T.mobile else (360 if size.x >= 1600 else 290)
 	# Preview beside the text on a wide screen, above it on a narrow one.
 	_split.vertical = size.x < 1600
 	_preview.custom_minimum_size.y = 260.0 if _split.vertical else clampf(_detail_scroll.size.y - 76.0, 260.0, 520.0)

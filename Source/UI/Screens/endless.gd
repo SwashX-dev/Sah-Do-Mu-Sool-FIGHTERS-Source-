@@ -224,7 +224,7 @@ func _partners() -> Array:
 
 
 func _seconds() -> Array:
-	var out: Array = [["kb2", "Shared keyboard"]]
+	var out: Array = [["kb2", "Touch + keyboard" if T.mobile else "Shared keyboard"]]
 	for d: Dictionary in Controls.devices():
 		if d["type"] == "pad":
 			out.append(["pad%d" % int(d["id"]), str(d["name"])])

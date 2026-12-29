@@ -69,6 +69,13 @@ static func load_texture(path: String) -> Texture2D:
 ## Starts decoding the sheets of these characters on worker threads and returns at once. Optional: get_bank() then only
 ## waits for what is not finished. Call it as soon as the fighters are known, for example when the screen starts to cover.
 static func prepare(char_ids: Array) -> void:
+	if OS.has_feature("android"):
+		# Evict the last match's unrelated banks before decoding the new
+		# line-up. A six-fighter rematch can otherwise retain twelve banks.
+		var cache := _store(&"sprite_banks")
+		for id: String in cache.keys():
+			if not char_ids.has(id):
+				cache.erase(id)
 	var pending := _store(&"sprite_pending")
 	for id: String in pending.keys():
 		# Drop what an abandoned start left behind.
@@ -181,7 +188,7 @@ static func get_bank(char_id: String) -> Dictionary:
 		if not missing.is_empty():
 			push_warning("%s has no frames for: %s" % [char_id, ", ".join(missing)])
 	cache[char_id] = bank
-	while cache.size() > BANK_LIMIT:
+	while cache.size() > (2 if OS.has_feature("android") else BANK_LIMIT):
 		cache.erase(cache.keys()[0])
 	return bank
 

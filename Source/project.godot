@@ -42,6 +42,12 @@ window/size/window_width_override=1600
 window/size/window_height_override=900
 window/stretch/mode="canvas_items"
 window/stretch/aspect="expand"
+window/handheld/orientation.android=4
+window/size/mode.android=3
+
+[input_devices]
+
+pointing/emulate_mouse_from_touch.android=false
 
 [physics]
 

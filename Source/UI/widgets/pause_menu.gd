@@ -33,10 +33,10 @@ func setup(cfg: Dictionary, online: bool, view: Node) -> void:
 	add_child(patch)
 	var v := T.vbox(10)
 	v.set_anchors_and_offsets_preset(Control.PRESET_LEFT_WIDE)
-	v.offset_left = T.MARGIN_X
-	v.offset_right = T.MARGIN_X + 820
-	v.offset_top = 260
-	v.offset_bottom = -120
+	v.offset_left = T.MARGIN_X + (96 if T.mobile else 0)
+	v.offset_right = v.offset_left + 820
+	v.offset_top = 94 if T.mobile else 260
+	v.offset_bottom = -60 if T.mobile else -120
 	add_child(v)
 	v.add_child(T.label("MATCH MENU" if online else "PAUSED", &"title"))
 	if online:
@@ -59,6 +59,8 @@ func setup(cfg: Dictionary, online: bool, view: Node) -> void:
 		_add("Voice Chat", func() -> void: get_node("/root/Voice").call(&"open_room"))
 	_add("Settings", _open_settings)
 	_add("Leave Match", _leave)
+	if T.mobile:
+		return
 	var p := Prompts.new()
 	p.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT)
 	p.offset_left = T.MARGIN_X
@@ -73,7 +75,10 @@ func first_focus() -> Control:
 
 
 func _add(text: String, action: Callable) -> void:
-	_list.add_child(MenuItem.make(text, "", action))
+	var item := MenuItem.make(text, "", action)
+	if T.mobile:
+		item.custom_minimum_size.y = 90
+	_list.add_child(item)
 
 
 func _open_training() -> void:

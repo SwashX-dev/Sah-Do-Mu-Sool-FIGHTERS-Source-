@@ -10,6 +10,7 @@ func _initialize() -> void:
 	_versions()
 	_urls()
 	_manifest()
+	_android()
 	_release_manifest("1.1.1", "Sah Do Mu Sool: FIGHTERS — The Expansion & Customization Update", ["1.0.0", "1.1.0"])
 	_release_manifest("1.1.2", "Sah Do Mu Sool: FIGHTERS — Completion & Stability Update", ["1.0.0", "1.1.0", "1.1.1"])
 	_release_manifest("2.0.0", "Sah Do Mu Sool: FIGHTERS — The Legacy Update", ["1.0.0", "1.1.0", "1.1.1", "1.1.2"])
@@ -61,6 +62,18 @@ func _manifest() -> void:
 
 
 ## 2.1 had no Linux game. Its manifest must not send a Linux player to another system's package.
+func _android() -> void:
+	var file := {"name": "SahDoMuSoolFighters-Android.apk", "size": 1250000000, "sha256": "a".repeat(64), "version_code": 2020001}
+	var data := {"version": "2.2.0", "minimum_version": "2.2.0", "files": {"android": file}}
+	var body := JSON.stringify(data).to_utf8_buffer()
+	_check(Feed.parse_manifest(body, "android").get("version_code") == 2020001, "Android build number independent of gameplay version")
+	_check(Feed.parse_manifest(body, "windows").has("error"), "Android-only feed is not a desktop update")
+	for change: Dictionary in [{"version_code": -1}, {"version_code": 5.1}, {"version_code": "7"}, {"version_code": 2100000001}, {"name": "other.apk"}, {"name": "../SahDoMuSoolFighters-Android.apk"}, {"name":"game.zip"}, {"sha256":"bad"}]:
+		var altered := data.duplicate(true)
+		altered.files.android.merge(change, true)
+		_check(Feed.parse_manifest(JSON.stringify(altered).to_utf8_buffer(), "android").has("error"), "refuse malformed Android package " + str(change))
+
+
 func _no_linux_package() -> void:
 	var entry := {"name": "SahDoMuSoolFighters-Windows.zip", "size": 10, "sha256": "a".repeat(64)}
 	var data := {"version": "2.1.0", "minimum_version": "2.1.0", "files": {"windows": entry, "macos": entry}}

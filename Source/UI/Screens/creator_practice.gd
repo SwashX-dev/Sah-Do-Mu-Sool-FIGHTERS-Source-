@@ -52,6 +52,8 @@ func start(draft: Dictionary) -> void:
 	row.add_child(_action("Back to editor", finished.emit.bind(false)))
 	row.add_child(_action("Reset & equip", _reset))
 	row.add_child(_action("Main menu", finished.emit.bind(true)))
+	if Controls.touch != null:
+		return
 	row.add_child(T.grow())
 	var keys := Prompts.new()
 	keys.set_prompts([[&"light", "Attack"], [&"special", "Special"], [&"ultimate", "Ultimate"], [&"menu_pause", "Back"]])
@@ -87,7 +89,7 @@ func _reset() -> void:
 
 
 func _input(event: InputEvent) -> void:
-	if not _active or App.is_blocked() or event is InputEventMouse:
+	if not _active or App.is_blocked() or event is InputEventMouse or event is InputEventScreenTouch or event is InputEventScreenDrag:
 		return
 	# Controls already sampled window_input. Keep gameplay events out of the menu.
 	get_viewport().set_input_as_handled()

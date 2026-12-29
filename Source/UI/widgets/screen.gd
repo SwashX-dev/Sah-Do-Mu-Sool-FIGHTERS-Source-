@@ -75,7 +75,7 @@ func footer(list: Array) -> void:
 		prompts = Prompts.new()
 		prompts.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT)
 		prompts.offset_left = T.MARGIN_X
-		prompts.offset_top = -72
-		prompts.offset_bottom = -32
+		prompts.offset_top = -83 if T.mobile else -72
+		prompts.offset_bottom = -9 if T.mobile else -32
 		add_child(prompts)
 	prompts.set_prompts(list)

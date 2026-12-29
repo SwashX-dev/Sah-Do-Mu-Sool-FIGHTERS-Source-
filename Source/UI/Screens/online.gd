@@ -69,8 +69,15 @@ func _ready() -> void:
 
 
 func _entry(text: String, pane: int, action: Callable) -> void:
-	var m := MenuItem.make(text, "", action)
-	m.custom_minimum_size.y = 80
+	# A tap selects a pane. Only its explicit confirmation button should
+	# open a room. Keep immediate activation for controllers.
+	var activate := func() -> void:
+		if T.mobile and pane >= 0 and not App.using_gamepad():
+			_show(pane)
+		else:
+			action.call()
+	var m := MenuItem.make(text, "", activate)
+	m.custom_minimum_size.y = 104 if T.mobile else 80
 	if pane >= 0:
 		m.focus_entered.connect(func() -> void: _show(pane))
 	_list.add_child(m)
@@ -79,7 +86,8 @@ func _entry(text: String, pane: int, action: Callable) -> void:
 func _build_create() -> Control:
 	var v := T.vbox(20)
 	v.add_child(T.label("Create a room", &"h1"))
-	v.add_child(T.paragraph("Share your six-character code with up to five friends on Windows, Mac or Linux. You can fill open slots with CPU fighters.", 640))
+	var devices := "Android, Windows, Mac or Linux" if T.mobile else "Windows, Mac or Linux"
+	v.add_child(T.paragraph("Share your six-character code with up to five friends on %s. You can fill open slots with CPU fighters." % devices, 640))
 	# The rules scroll when large text needs more room, so the button below them stays on the screen.
 	var rules := T.vbox(12)
 	var summary := T.paragraph(RoomRules.room_summary(Net.DEFAULT_SETTINGS.merged(_quick, true)), 640, &"body", T.PAPER_DIM)
@@ -259,7 +267,7 @@ func handle_back() -> bool:
 		return true
 	# From a form, back returns to the list first.
 	var f := get_viewport().gui_get_focus_owner()
-	if f != null and not _list.is_ancestor_of(f):
+	if not T.mobile and f != null and not _list.is_ancestor_of(f):
 		AudioDirector.play_ui(&"back")
 		(_list.get_child(1 if _pane == Pane.JOIN else (2 if _pane == Pane.PRIVATE else 0)) as Control).grab_focus()
 		return true

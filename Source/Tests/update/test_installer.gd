@@ -253,7 +253,8 @@ func _platforms() -> void:
 			and Updater.platform_key("macOS", "x86_64") == "macos", "Windows and macOS keep their entries")
 	_check(Updater.platform_key("Linux", "x86_64") == "linux", "Linux has its own entry")
 	_check(Updater.platform_key("Linux", "arm64").is_empty() and Updater.platform_key("FreeBSD", "x86_64").is_empty()
-			and Updater.platform_key("Android", "arm64").is_empty(), "systems without a package stay silent")
+			and Updater.platform_key("Android", "arm32").is_empty(), "systems without a package stay silent")
+	_check(Updater.platform_key("Android", "arm64") == "android" and Updater.platform_key("Android", "x86_64") == "android", "both Android ABIs share a signed APK")
 
 
 func _journal() -> void:

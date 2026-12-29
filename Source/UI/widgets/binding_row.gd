@@ -84,7 +84,7 @@ func _stop() -> void:
 func _input(e: InputEvent) -> void:
 	if not _listening:
 		return
-	if e is InputEventMouseMotion:
+	if e is InputEventMouseMotion or (T.mobile and (e is InputEventScreenTouch or e is InputEventScreenDrag)):
 		return
 	if e is InputEventMouseButton:
 		if e.is_pressed():

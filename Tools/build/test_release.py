@@ -54,6 +54,18 @@ class ManifestTests(unittest.TestCase):
             package.cmd_manifest(types.SimpleNamespace(dir=self.dist, only=None))
         return json.loads((self.dist / "update.json").read_text(encoding="utf-8"))
 
+    def test_android_separate_feed_and_digest(self):
+        desktop = self.manifest()
+        apk = self.dist / package.ANDROID_APK
+        apk.write_bytes(b"android release")
+        self.assertEqual(desktop, self.manifest())
+        feed = json.loads((self.dist / "android.json").read_text())
+        self.assertEqual(set(feed["files"]), {"android"})
+        item = feed["files"]["android"]
+        self.assertEqual(item["version_code"], 2020001)
+        self.assertEqual(item["sha256"], package.sha256(apk))
+        self.assertIn(package.sha256(apk), (self.dist / "SHA256SUMS.txt").read_text())
+
     def test_title_minimum_and_independent_package_digests(self):
         data = self.manifest()
         self.assertEqual((data["schema"], data["version"], data["minimum_version"]), (1, "2.2.0", "2.2.0"))
@@ -174,7 +186,7 @@ class ManifestTests(unittest.TestCase):
         for platform, name in package.ASSETS.items():
             with self.subTest(platform=platform):
                 sums.write_text("\n".join(line for line in lines if not line.endswith(name)), encoding="utf-8")
-                self.assertIn("all five packages", package.upload_problems(self.dist, [])[0])
+                self.assertIn("every package", package.upload_problems(self.dist, [])[0])
 
     def test_tag_needs_finished_patch_notes(self):
         data = self.source / "Data"

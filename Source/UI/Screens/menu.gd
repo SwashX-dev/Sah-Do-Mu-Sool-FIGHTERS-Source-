@@ -110,12 +110,13 @@ static var _page := 0
 static var _selected := [0, 0, 0, 0, 0, 0, 0]
 static var _in_list := false
 var _categories: Array[Choice] = []
-var _panels: Array[VBoxContainer] = []
+var _panels: Array[Control] = []
 var _groups: Array[Array] = []
 var _shortcuts: Array[Choice] = []
 var _top: Array[Button] = []
 var _links: Array[Button] = []
 var _hint: Label
+var _swipe: Label
 var _profile: Profile
 var _stage: Control
 var _art: Art
@@ -204,8 +205,9 @@ func _build_navigation() -> void:
 		rail.add_child(category)
 		_categories.append(category)
 		var panel := T.vbox(0)
-		_nav.add_child(panel)
-		_panels.append(panel)
+		var page: Control = T.scroll(panel) if T.mobile else panel
+		_nav.add_child(page)
+		_panels.append(page)
 		_groups.append([])
 		for j in ROUTES[i].size():
 			var row := _choice(ROUTES[i][j], Choice.Kind.DESTINATION)
@@ -221,6 +223,15 @@ func _build_navigation() -> void:
 	_hint.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_hint.add_theme_font_size_override(&"font_size", mini(T.fs(&"body"), 32))
 	add_child(_hint)
+	if T.mobile:
+		_swipe = T.label("Swipe to browse", &"label", T.PAPER_DIM)
+		_swipe.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT)
+		_swipe.offset_top = -276
+		_swipe.offset_bottom = -208
+		_swipe.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		_swipe.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		_swipe.add_theme_font_size_override(&"font_size", 25)
+		add_child(_swipe)
 
 
 func _build_shortcuts() -> void:
@@ -284,27 +295,47 @@ func _build_footer() -> void:
 
 func _choice(row: Array, kind: Choice.Kind) -> Choice:
 	var b := Choice.new()
-	b.configure(row[0], row[1], kind, _activate.bind(row))
+	var description: String = row[1]
+	if T.mobile and row[0] == "Local Multiplayer":
+		description = "Play on one device with a second controller or keyboard."
+	if T.mobile and row[0] == "Graphics":
+		description = "Adjust frame rate, particles and other visual effects."
+	b.configure(row[0], description, kind, _activate.bind(row))
 	return b
 
 
 func _layout() -> void:
 	# The project's expand mode adds horizontal or vertical space to the 1920×1080 canvas.
 	var width := clampf(size.x * 0.545, 1046, 1270)
+	if T.mobile:
+		width = clampf(size.x * 0.61, 1170, 1450)
+		_nav.offset_top = 148
+		_nav.offset_bottom = -278
+		_hint.offset_top = -276
 	_nav.offset_right = _nav.offset_left + width
 	_stage.offset_left = _nav.offset_right + 18
-	var h := size.y - 480
+	var h := size.y - (426 if T.mobile else 480)
 	_sub_x = floorf(width * 0.45)
 	var rail := _categories[0].get_parent() as Control
 	rail.size = Vector2(_sub_x - 34, h)
 	for i in _panels.size():
 		var panel := _panels[i]
 		panel.position = Vector2(_sub_x, 0)
+		if T.mobile:
+			for entry: Choice in _groups[i]:
+				entry.custom_minimum_size.y = floorf(h / maxf(6, floorf(h / 104.0)))
+			panel.size = Vector2(width - _sub_x, h)
+			continue
 		var step := minf(h / _groups[i].size(), h / 7.0)
 		for entry: Choice in _groups[i]:
 			entry.custom_minimum_size.y = floorf(step)
 		panel.size = Vector2(width - _sub_x, floorf(step) * _groups[i].size())
 	_hint.offset_right = _nav.position.x + width
+	if T.mobile:
+		_swipe.offset_left = _hint.offset_right - 228
+		_swipe.offset_right = _hint.offset_right
+		_hint.offset_right -= 248.0
+		_swipe.visible = _groups[_page].size() > maxf(6, floorf(h / 104.0))
 	_nav.queue_redraw()
 
 
@@ -394,6 +425,9 @@ func _describe(value: String) -> void:
 	if _prompt_mode == back + quick:
 		return
 	_prompt_mode = back + quick
+	if T.mobile:
+		prompts.set_prompts([[&"ui_cancel", back, App.back]])
+		return
 	prompts.set_prompts([[&"nav", "Move"], [&"ui_accept", "Select"], [&"menu_tab_prev", "Prev"], [&"menu_tab_next", "Next"],
 		[&"menu_extra", quick, _toggle_quick], [&"ui_cancel", back, App.back]])
 
@@ -425,6 +459,8 @@ func _open_page(index: int) -> void:
 
 func _show_page(index: int, animate := true) -> void:
 	_page = index
+	if T.mobile:
+		_swipe.visible = _groups[index].size() > maxf(6, floorf(_nav.size.y / 104.0))
 	for i in SECTIONS.size():
 		_categories[i].mark(i == index)
 		_panels[i].visible = i == index

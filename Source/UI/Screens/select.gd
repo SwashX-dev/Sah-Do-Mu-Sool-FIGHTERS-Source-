@@ -18,7 +18,7 @@ const HEAD_H := 92.0
 const BAND_H := 244.0
 const SETUP_H := 524.0
 const RULE_W := 430.0
-const FOOT_H := 66.0
+var _foot_h := 100.0 if T.mobile else 66.0
 const TITLES := {"online": "Online match", "solo": "Single player", "local": "Local versus", "training": "Training"}
 const FALLBACK := "noel"
 
@@ -187,27 +187,27 @@ func _layout() -> void:
 	_head.size = Vector2(w, HEAD_H)
 	_title.position = Vector2(48, 14)
 	_title.size = Vector2(w * 0.42 - 48.0, 60)
-	_rule.position = Vector2(w - RULE_W - 48.0, 20)
-	_rule.size = Vector2(RULE_W, 50)
+	_rule.position = Vector2(w - RULE_W - 48.0, 9 if T.mobile else 20)
+	_rule.size = Vector2(RULE_W, 74 if T.mobile else 50)
 	_summary.position = Vector2(w * 0.42 + 16.0, 22)
 	_summary.size = Vector2(_rule.position.x - _summary.position.x - 24.0, 46)
 	_fit_header()
 	_stage.position = Vector2(0, HEAD_H)
-	_stage.size = Vector2(w, h - HEAD_H - band - FOOT_H)
+	_stage.size = Vector2(w, h - HEAD_H - band - _foot_h)
 	_front.size = _stage.size
 	for i in 2:
 		_sides[i].position = Vector2(w * 0.5 * float(i), 0)
 		_sides[i].size = Vector2(w * 0.5, _stage.size.y)
 		_sides[i].compact = _k
-	_roster.position = Vector2(0, h - FOOT_H - BAND_H)
+	_roster.position = Vector2(0, h - _foot_h - BAND_H)
 	_roster.size = Vector2(w, BAND_H)
 	_roster.modulate.a = 1.0 - _k
 	_roster.visible = _k < 0.99
-	_setup.position = Vector2(0, h - FOOT_H - band)
+	_setup.position = Vector2(0, h - _foot_h - band)
 	_setup.size = Vector2(w, SETUP_H)
 	_setup.modulate.a = _k
 	_setup.visible = _k > 0.01
-	_prompts.position = Vector2(48, h - FOOT_H + 12.0)
+	_prompts.position = Vector2(48, h - _foot_h + 12.0)
 	_prompts.size = Vector2(w - 96.0, 42)
 	_stage.queue_redraw()
 	_front.queue_redraw()
@@ -322,7 +322,7 @@ func _refresh() -> void:
 		elif p["kind"] == "human" and i == 0:
 			who = "%s  %s" % [tag, Kit.node("Save").call("username")]
 		if mode == "local" and st != Pick.JOIN:
-			who = "%s  %s" % [tag, Reader.device_label(p["device"])]
+			who = "%s  %s" % [tag, Reader.device_label(p["device"], i)]
 		var random := id == Roster.RANDOM
 		var own := Kit.custom_slot(id)
 		var empty := own >= 0 and Kit.custom_data(id).is_empty()
@@ -330,6 +330,8 @@ func _refresh() -> void:
 		var hint := ""
 		if st == Pick.JOIN:
 			hint = "Press Space, Enter or a gamepad button to join" if mode == "local" else "Waiting for the other player"
+			if T.mobile and mode == "local":
+				hint = "Tap a fighter to join" if i == 0 else "Join with a controller or keyboard"
 		elif random:
 			hint = "Random fighter"
 		elif empty:
@@ -368,19 +370,36 @@ func _refresh_prompts() -> void:
 	if step == Step.ARENA or _online_setup:
 		list = [[&"nav", "Change"], [&"ui_accept", "Done" if _online_setup else "Choose / Start", _start if not _online_setup else _toggle_online_setup], [&"menu_tab_next", "Arena page", func() -> void: _setup.command("page_next")], [&"ui_cancel", "Back", _go_back]]
 	else:
+		if T.mobile and mode == "local":
+			a = _mouse_slot()
+			if a < 0:
+				if players[0].state == Pick.JOIN:
+					list.append([&"ui_accept", "Join with touch", _join.bind("kb1")])
+				list.append([&"ui_cancel", "Back", _go_back])
+				_prompts.set_prompts(list)
+				return
 		var st: Pick = players[maxi(0, a)]["state"]
 		var picking := st == Pick.VARIANT
 		list.append([&"nav_h", "Variant" if picking else "Fighter"])
-		list.append([&"ui_accept", "Ready" if picking else "Choose", func() -> void: _command(_mouse_slot(), "accept")])
+		if T.mobile and mode == "online" and st == Pick.READY:
+			list.append([&"ui_accept", "Unready", _cancel.bind(a)])
+		else:
+			var choose := "Ready" if picking else "Choose"
+			if T.mobile and players[a].kind == "cpu":
+				choose = "Choose dummy" if mode == "training" else "Choose CPU"
+			list.append([&"ui_accept", choose, func() -> void: _command(_mouse_slot(), "accept")])
+		if picking and T.mobile:
+			list.append([&"ui_left", "< Rarity", func() -> void: _command(_mouse_slot(), "left")])
+			list.append([&"ui_right", "Rarity >", func() -> void: _command(_mouse_slot(), "right")])
 		list.append([&"menu_alt", "Preview moves", func() -> void: _command(_mouse_slot(), "preview")])
 		if mode == "online" and Kit.custom_slot(str(players[maxi(0, a)]["char"])) >= 0:
 			list.append([&"menu_extra", "Edit fighter", func() -> void: _toggle_favorite(_mouse_slot())])
 		elif mode == "online" and bool(Kit.node("Net").call("is_host")):
 			list.append([&"menu_extra", "Arena and rules", _toggle_online_setup])
-		elif mode != "online":
+		elif mode != "online" and (not T.mobile or players[a].kind == "human"):
 			var own := Kit.custom_slot(str(players[maxi(0, a)]["char"])) >= 0
 			list.append([&"menu_extra", "Edit fighter" if own else "Favorite", func() -> void: _toggle_favorite(_mouse_slot())])
-		if _can_edit_rules():
+		if _can_edit_rules() and not T.mobile:
 			list.append([&"menu_tab_next", "No George Mode", _step_george.bind(1)])
 		list.append([&"ui_cancel", "Back", _go_back])
 	_prompts.set_prompts(list)
@@ -618,6 +637,9 @@ func _on_hover(i: int) -> void:
 func _on_click(i: int) -> void:
 	var slot := _mouse_slot()
 	if slot < 0 and mode == "local":
+		if T.mobile and players[0]["state"] != Pick.JOIN:
+			_say("Player 2 needs a controller or keyboard. For one player, choose Single Player.")
+			return
 		_join("kb1" if players[0]["state"] == Pick.JOIN else "kb2")
 		return
 	if slot < 0 or step != Step.FIGHTERS:

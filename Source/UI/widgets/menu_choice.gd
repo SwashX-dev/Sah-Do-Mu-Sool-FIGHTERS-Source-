@@ -135,6 +135,8 @@ func _draw() -> void:
 		right -= 12
 	var font := T.font(&"poster" if primary else &"display")
 	var px := T.scaled(47 if primary else (28 if shortcut else 36))
+	if T.mobile:
+		px = T.scaled(50 if primary else (31 if shortcut else 43))
 	px = mini(px, floori(size.y * (0.66 if primary else 0.72)))
 	var title := caption.to_upper() if primary or shortcut else caption
 	px = Kit.fit_px(font, title, px, right - x)

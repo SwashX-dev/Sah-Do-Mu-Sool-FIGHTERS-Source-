@@ -41,6 +41,8 @@ WARN_BYTES = 2000000000
 PRESETS = {"windows": "Windows", "macos": "macOS", "linux": "Linux"}
 ASSETS = {key: f"{NAME}-{platform}.zip" for key, platform in PRESETS.items()}
 PUBLISHED = [f"{NAME}-Setup.exe", ASSETS["windows"], f"{NAME}-macOS.dmg", ASSETS["macos"], ASSETS["linux"]]
+ANDROID_APK = NAME + "-Android.apk"
+ANDROID_FEED = "android.json"
 LINUX_EXE = f"{NAME}.x86_64"
 LINUX_RTC = "libwebrtc_native.linux.template_release.x86_64.so"
 README = """Sah Do Mu Sool: FIGHTERS
@@ -385,6 +387,15 @@ def cmd_manifest(args) -> None:
     files = {key: {"name": name, "size": (folder / name).stat().st_size, "sha256": digests[name]} for key, name in assets.items()}
     manifest = {"schema": 1, "version": version, "minimum_version": minimum, "title": title, "notes": notes, "files": files}
     (folder / "update.json").write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8", newline="\n")
+    if not args.only and (folder / ANDROID_APK).is_file():
+        major, minor, patch = map(int, version.split("."))
+        apk = folder / ANDROID_APK
+        digests[apk.name] = sha256(apk)
+        entry = {"name": apk.name, "size": apk.stat().st_size, "sha256": digests[apk.name],
+                 "version_code": (major * 10000 + minor * 100 + patch) * 100 + 1}
+        android = {**manifest, "files": {"android": entry}}
+        (folder / ANDROID_FEED).write_text(json.dumps(android, indent=2) + "\n", encoding="utf-8", newline="\n")
+        digests[ANDROID_FEED] = sha256(folder / ANDROID_FEED)
     if not args.only:
         digests["update.json"] = sha256(folder / "update.json")
         (folder / "SHA256SUMS.txt").write_text(
@@ -396,8 +407,11 @@ def upload_problems(folder: Path, assets: list) -> list:
     """Compares GitHub's list of uploaded files with the local ones, so a draft with a broken upload stays a draft."""
     lines = (folder / "SHA256SUMS.txt").read_text(encoding="utf-8").splitlines()
     expected = {n: d for d, n in (line.split("  ") for line in lines)}
-    if len(expected) != len(lines) or set(expected) != {*PUBLISHED, "update.json"}:
-        return ["SHA256SUMS.txt must cover all five packages and update.json exactly once"]
+    required = {*PUBLISHED, "update.json"}
+    if (folder / ANDROID_APK).exists() or (folder / ANDROID_FEED).exists():
+        required.update((ANDROID_APK, ANDROID_FEED))
+    if len(expected) != len(lines) or set(expected) != required:
+        return ["SHA256SUMS.txt must cover every package and update feed exactly once"]
     expected["SHA256SUMS.txt"] = sha256(folder / "SHA256SUMS.txt")
     found = {a["name"]: a for a in assets}
     if len(found) != len(assets):

@@ -41,6 +41,8 @@ var _watch: Button
 var _save_retry: Button
 var _reward_note := ""
 var _tick_ui := 0.0
+var _menu_only: Array[Control] = []
+var _mobile_footer: MarginContainer
 
 
 func _ready() -> void:
@@ -116,6 +118,12 @@ func _ready() -> void:
 	_viewport.gui_disable_input = true
 	_viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS
 	viewport_box.add_child(_viewport)
+	if Controls.touch != null:
+		_mobile_footer = MarginContainer.new()
+		right.add_child(_mobile_footer)
+		var notes := T.vbox(10)
+		_mobile_footer.add_child(notes)
+		right = notes
 	_metrics = T.label("", &"small", T.PAPER_DIM)
 	_metrics.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	right.add_child(_metrics)
@@ -159,6 +167,8 @@ func _ready() -> void:
 	_device = T.label("", &"small", T.PAPER_MUTE)
 	_device.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	root.add_child(_device)
+	if Controls.touch != null:
+		_menu_only = [heading, nav, actions, _device, _state, _chips]
 	Controls.input_kind_changed.connect(_input_kind_changed)
 	Controls.bindings_changed.connect(_refresh_prompts)
 	Controls.device_changed.connect(_device_changed)
@@ -242,6 +252,11 @@ func _sample_input(_tick: int, _sim: RefCounted) -> PackedInt32Array:
 
 func _set_active(on: bool) -> void:
 	_active = on
+	if _mobile_footer != null:
+		for item in _menu_only:
+			item.visible = not on
+		_mobile_footer.add_theme_constant_override("margin_left", 420 if on else 0)
+		_mobile_footer.add_theme_constant_override("margin_right", 560 if on else 0)
 	if lesson != null:
 		lesson.paused = not on
 		lesson.release_input()
@@ -366,6 +381,8 @@ func _refresh_prompts() -> void:
 		_chips.add_child(panel)
 		_chip_nodes[action] = panel
 	var assigned: Dictionary = Controls.assigned(0)
+	if Controls.touch != null and not Controls.touch.pad_active:
+		assigned.name = "Touch • Push the stick to its rim to sprint"
 	_device.text = "%s  •  %s: Pause / chapters  •  Practice loan: Kyle (no unlock or equipment changes)" % [str(assigned.get("name", "Keyboard")), Book.binding(Controls, "pause")]
 	_refresh()
 

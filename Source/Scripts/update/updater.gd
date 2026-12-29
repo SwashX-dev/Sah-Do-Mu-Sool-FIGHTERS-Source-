@@ -38,6 +38,10 @@ var _installer: Installer
 var _downloader: Downloader
 var _run := 0
 var _thread_busy := false
+var _android_build := 0
+var _bridge: Object
+var _activity: Object
+var _apk := ""
 
 
 func _ready() -> void:
@@ -53,8 +57,18 @@ func _ready() -> void:
 	_test_mode = OS.has_feature(TEST_FEATURE)
 	if _test_mode:
 		_base = OS.get_environment("SDMS_UPDATE_BASE")
-	_installer = Installer.new()
-	_finish_previous_update()
+	if OS.get_name() == "Android":
+		_activity = Engine.get_singleton("AndroidRuntime").getActivity()
+		_bridge = Engine.get_singleton("JavaClassWrapper").wrap("com.swashx.fighters.AndroidUpdate")
+		if _bridge == null or _activity == null:
+			_set_state(S.UNSUPPORTED)
+			return
+		_android_build = _bridge.installed(_activity)
+		_apk = ProjectSettings.globalize_path("user://updates/verified.apk")
+		DirAccess.remove_absolute(_apk)
+	else:
+		_installer = Installer.new()
+		_finish_previous_update()
 	if DisplayServer.get_name() != "headless" and not _test_mode:
 		check.call_deferred()
 
@@ -65,6 +79,8 @@ static func is_supported() -> bool:
 
 ## The entry of update.json for a system, or "" when no package is published for it.
 static func platform_key(system: String, architecture: String) -> String:
+	if system == "Android" and architecture in ["arm64", "x86_64"]:
+		return "android"
 	if system == "Linux":
 		return "linux" if architecture == "x86_64" else ""
 	return {"Windows": "windows", "macOS": "macos"}.get(system, "")
@@ -84,6 +100,8 @@ func check() -> void:
 	_set_state(S.CHECKING)
 	_downloader = Downloader.new(get_tree(), _test_mode)
 	var url := _base + "/releases/latest/download/update.json"
+	if _android_build > 0:
+		url = _base + "/releases/latest/download/android.json"
 	var answer: Dictionary = await _downloader.fetch_bytes(url, 65536, CHECK_TIMEOUT_S)
 	if run != _run:
 		return
@@ -97,28 +115,35 @@ func check() -> void:
 		return
 	latest = found
 	mandatory = Feed.compare_versions(latest["minimum_version"], current_version()) > 0
-	if Feed.compare_versions(latest["version"], current_version()) <= 0:
+	if not _newer():
 		_set_state(S.UP_TO_DATE)
-	elif _installer.staged_version() == latest["version"]:
+	elif _installer != null and _installer.staged_version() == latest["version"]:
 		_set_state(S.READY)
 	else:
 		_set_state(S.AVAILABLE)
 
 
-## Downloads the release found by check(), verifies it and unpacks it next to the game. Ends in READY or FAILED.
+func _newer() -> bool:
+	var comparison := Feed.compare_versions(latest["version"], current_version())
+	if _android_build > 0:
+		return comparison >= 0 and latest["version_code"] > _android_build
+	return comparison > 0
+
+
+## Downloads the release and verifies it before staging. Android keeps a single private APK.
 func download() -> void:
 	if latest.is_empty() or not state in [S.AVAILABLE, S.FAILED, S.IDLE]:
 		return
-	if Feed.compare_versions(latest["version"], current_version()) <= 0:
+	if not _newer():
 		return
-	if _installer.staged_version() == latest["version"]:
+	if _installer != null and _installer.staged_version() == latest["version"]:
 		_set_state(S.READY) # Unpacked earlier, for example when the last install attempt could not start.
 		return
 	_run += 1
 	var run := _run
 	error = ""
 	_set_state(S.DOWNLOADING)
-	var problem := _installer.location_problem()
+	var problem := _installer.location_problem() if _installer != null else ""
 	if not problem.is_empty():
 		_fail(problem)
 		return
@@ -133,7 +158,7 @@ func download() -> void:
 	for other in DirAccess.get_files_at(folder):
 		if other != file_name:
 			DirAccess.remove_absolute(folder.path_join(other))
-	if _free_space(folder) < size + 100000000 or _free_space(_installer.root) < size * 3:
+	if _free_space(folder) < size + 100000000 or (_installer != null and _free_space(_installer.root) < size * 3):
 		_fail("There is not enough free disk space for the update.")
 		return
 	var path := folder.path_join(file_name)
@@ -149,6 +174,12 @@ func download() -> void:
 		if run != _run:
 			return
 		if sha == latest["sha256"]:
+			if _android_build > 0:
+				if DirAccess.rename_absolute(path, _apk) != OK:
+					_fail("The verified APK could not be saved.")
+				else:
+					_set_state(S.READY)
+				return
 			problem = await _on_thread(_installer.stage.bind(path, str(latest["version"])))
 			if run != _run:
 				return
@@ -169,6 +200,17 @@ func install_and_restart() -> void:
 	_set_state(S.INSTALLING)
 	await get_tree().process_frame
 	await get_tree().process_frame
+	if _android_build > 0:
+		var message: String = _bridge.open(_activity, _apk, latest["version_code"])
+		if message == "permission":
+			error = "Allow this app as an install source, then tap Install again."
+		elif message.is_empty():
+			error = "Confirm in Android. After installation, open FIGHTERS."
+		else:
+			_fail(message)
+			return
+		_set_state(S.READY)
+		return
 	var problem := _installer.swap()
 	if not problem.is_empty():
 		_fail(problem)

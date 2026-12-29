@@ -194,7 +194,7 @@ func _picker(parent: Control, caption: String) -> OptionButton:
 	picker.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	picker.fit_to_longest_item = false
 	picker.add_theme_constant_override(&"arrow_margin", 16)
-	picker.custom_minimum_size = Vector2(220, 48)
+	picker.custom_minimum_size = Vector2(220, 80 if T.mobile else 48)
 	row.add_child(picker)
 	parent.add_child(row)
 	return picker

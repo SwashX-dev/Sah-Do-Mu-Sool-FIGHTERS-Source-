@@ -364,9 +364,56 @@ jobs:
           PYTHONIOENCODING: utf-8
         run: python Tools/build/update_test/run.py --godot $env:GODOT --jobs 3
 
+  android:
+    needs: version
+    runs-on: ubuntu-24.04
+    timeout-minutes: 55
+    # Only v* tags are eligible for the signing environment. A branch rehearsal
+    # still exports the whole project without access to any signing material.
+    environment: ${{ github.ref_type == 'tag' && 'android-release' || 'android-preview' }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            .github/actions/import-assets
+            Source
+            Tools/android
+            Tools/build
+      - name: Install Android SDK and pinned Godot templates
+        run: |
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" "build-tools;36.0.0"
+          python3 Tools/build/setup_godot.py --dir "$RUNNER_TEMP/godot" --templates | tee setup.log
+          echo "GODOT=$(tail -1 setup.log)" >> "$GITHUB_ENV"
+          mkdir -p "$HOME/.config/godot"
+          printf '[gd_resource type="EditorSettings" format=3]\n\n[resource]\nexport/android/android_sdk_path = "%s"\nexport/android/java_sdk_path = "%s"\n' "$ANDROID_HOME" "$JAVA_HOME" > "$HOME/.config/godot/editor_settings-4.7.tres"
+      - uses: ./.github/actions/import-assets
+      - name: Export all Android content
+        run: python3 Tools/android/package_android.py --godot "$GODOT" --out dist --export-only
+      - name: Sign, align and verify release identity
+        if: github.ref_type == 'tag'
+        env:
+          SIGNING_KEY: ${{ secrets.ANDROID_SIGNING_P12 }}
+          FIGHTERS_PASS: ${{ secrets.ANDROID_SIGNING_PASSWORD }}
+        run: |
+          umask 077
+          export FIGHTERS_KEYSTORE="$RUNNER_TEMP/android-release.p12"
+          trap 'rm -f "$FIGHTERS_KEYSTORE"' EXIT
+          printf %s "$SIGNING_KEY" | base64 --decode > "$FIGHTERS_KEYSTORE"
+          unset SIGNING_KEY
+          python3 Tools/android/package_android.py --out dist --sign-only
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: github.ref_type == 'tag'
+        with:
+          name: dist-android
+          path: dist/SahDoMuSoolFighters-Android.apk
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 7
+
   # Make one complete feed, including on release-check. Every rehearsal and the draft use these exact bytes.
   packages:
-    needs: [version, windows, macos, macos-launch, linux]
+    needs: [version, windows, macos, macos-launch, linux, android]
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
@@ -383,7 +430,7 @@ jobs:
           pattern: dist-*
           path: dist
           merge-multiple: true
-      - name: Build and verify the three-platform update feed and all package checksums
+      - name: Build and verify platform update feeds and all package checksums
         run: |
           python3 Tools/build/package.py manifest --dir dist
           (cd dist && sha256sum --check SHA256SUMS.txt)
@@ -392,6 +439,7 @@ jobs:
           name: release-metadata
           path: |
             dist/update.json
+            dist/android.json
             dist/SHA256SUMS.txt
           if-no-files-found: error
           retention-days: 7
@@ -440,7 +488,7 @@ jobs:
 
   publish:
     # Every job in this list has to succeed. A skipped or cancelled one blocks the release as well.
-    needs: [version, test, windows, macos, macos-launch, linux, updater, packages, rehearsal]
+    needs: [version, test, windows, macos, macos-launch, linux, android, updater, packages, rehearsal]
     # A manual run on a tag publishes only when "publish" is ticked, like every other manual run.
     if: (github.event_name == 'push' && github.ref_type == 'tag') || inputs.publish
     runs-on: ubuntu-24.04
@@ -487,7 +535,8 @@ jobs:
           # The release stays a draft until every file is there and matches, so "latest" never points at a half-filled release.
           case "$TAG" in *-*) kind=(--prerelease) ;; *) kind=(--latest) ;; esac
           title="$(python3 Tools/build/package.py title)"
-          files=("dist/$NAME-Setup.exe" "dist/$NAME-Windows.zip" "dist/$NAME-macOS.dmg" "dist/$NAME-macOS.zip" "dist/$NAME-Linux.zip" dist/update.json dist/SHA256SUMS.txt)
+          test -s dist/android.json && test -s "dist/$NAME-Android.apk" || { echo "::error::Publish from a v* tag with Android signing enabled"; exit 1; }
+          files=("dist/$NAME-Android.apk" dist/android.json "dist/$NAME-Setup.exe" "dist/$NAME-Windows.zip" "dist/$NAME-macOS.dmg" "dist/$NAME-macOS.zip" "dist/$NAME-Linux.zip" dist/update.json dist/SHA256SUMS.txt)
           draft="$(gh release list --limit 100 --json tagName,isDraft --jq "map(select(.tagName == \"$TAG\")) | first | .isDraft")"
           case "$draft" in
             false) echo "::error::$TAG is published already"; exit 1 ;;

@@ -138,9 +138,18 @@ func _device_options(editing_slot: int) -> Array:
 			var key := str(players[i].get("device", ""))
 			used.append("kb1" if key == "kb_solo" else key)
 	var result: Array = []
+	var first_human := true
+	if T.mobile:
+		for i in mini(editing_slot, players.size()):
+			if players[i].get("kind", "cpu") == "human":
+				first_human = false
+				break
 	for key: String in ["kb1", "kb2"]:
 		if not used.has(key):
-			result.append([key, "Keyboard left" if key == "kb1" else "Keyboard right", {"type": "keyboard", "profile": key}])
+			var label := "Keyboard left" if key == "kb1" else "Keyboard right"
+			if T.mobile and first_human:
+				label = "Touch + " + label.to_lower()
+			result.append([key, label, {"type": "keyboard", "profile": key}])
 	for id in Input.get_connected_joypads():
 		var key := "pad%d" % id
 		if not used.has(key):
@@ -178,6 +187,8 @@ func _refresh() -> void:
 			p.name = Save.username() if humans == 0 else "Player %d" % (humans + 1)
 			var device := str(p.get("device", "kb1"))
 			p.device_label = "Gamepad %d" % (int(device.trim_prefix("pad")) + 1) if device.begins_with("pad") else str({"kb1": "Keyboard left", "kb2": "Keyboard right"}.get(device, "Keyboard"))
+			if T.mobile and humans == 0 and not device.begins_with("pad"):
+				p.device_label = "Touch"
 			humans += 1
 		else:
 			p.name = "CPU %d" % (i + 1)

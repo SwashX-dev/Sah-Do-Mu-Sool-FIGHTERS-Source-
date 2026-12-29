@@ -168,6 +168,8 @@ func _begin(id: String, title: String = "") -> void:
 	_block(INSET,977,1732,2,T.LINE)
 	_label("MINIGAMES     /     2 – 6 PLAYERS",INSET,987,560,60,23,T.PAPER_DIM,&"strong")
 	var footer_line := "Use your fight bindings   ·   Keyboard or controller"
+	if T.mobile:
+		footer_line = "Touch controls for P1   ·   Add a controller or keyboard for local play"
 	if room:
 		footer_line = "Private room   /   %s" % str(Net.lobby.get("code",""))
 	var tail := _label(footer_line,720,987,1106,60,23,T.PAPER_DIM,&"strong")
@@ -439,6 +441,8 @@ func _cpu(add: bool) -> void:
 
 
 func _bindings(slot: int = 0) -> String:
+	if slot == 0 and Controls.touch != null and not Controls.touch.pad_active:
+		return "Stick    Jump    Throw / Deflect    Catch    Dodge" if mode == "dodge" else "Stick    Jump    Hit    Block    Dodge"
 	var labels := []
 	for key in ["jump","light","block","dodge"]:
 		labels.append(Controls.glyph_for_slot(slot,key))
@@ -464,7 +468,10 @@ func _setup(focus: String = "") -> void:
 	_label(_bindings(),126,630,756,51,27,T.PAPER,&"strong")
 	if not room and humans > 1:
 		_label("P2    "+_bindings(1),126,681,758,51,26,T.PAPER,&"strong")
-		options.layout = _button(["Devices   /   Auto","Devices   /   Split keys","Devices   /   Keyboard + pads"][layout],126,754,510,_cycle_layout)
+		var layouts := ["Devices   /   Auto","Devices   /   Split keys","Devices   /   Keyboard + pads"]
+		if T.mobile:
+			layouts = ["Devices   /   Auto","Devices   /   Touch + keyboard","Devices   /   Touch + pads"]
+		options.layout = _button(layouts[layout],126,754,510,_cycle_layout)
 	else:
 		_label("Move with your directional controls. Press Jump again in the air. Use Pause to leave a round.",126,682,754,119,24,MUTED,&"body",true)
 	_label("Equal stats   ·   Finish an active round for up to 30 coins",126,843,753,55,24,T.GOLD,&"strong")
@@ -575,6 +582,8 @@ func _play(next: Game) -> void:
 	court = Court.new()
 	_sheet.add_child(court)
 	court.configure(game,roster,_mine,room != null and not room.host)
+	if Controls.touch != null:
+		Controls.touch.bind_court(court, mode)
 	_refresh_prompts()
 	Controls.release_all()
 	var stage := Content.arena(game.arena)
@@ -584,6 +593,8 @@ func _play(next: Game) -> void:
 func _refresh_prompts() -> void:
 	if page == "play" and is_instance_valid(court):
 		court.controls = "P%d     /     " % (_mine+1) + _bindings() + "       ·       %s  Pause" % Controls.glyph_for_slot(0,"pause")
+		if Controls.touch != null and not Controls.touch.pad_active:
+			court.controls = "P%d     /     " % (_mine+1) + _bindings()
 
 
 func _physics_process(_delta: float) -> void:

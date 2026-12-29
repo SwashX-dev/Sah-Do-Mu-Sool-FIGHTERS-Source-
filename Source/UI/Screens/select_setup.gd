@@ -155,7 +155,7 @@ func step_rule(k: String, dir: int) -> void:
 
 
 func _list_rect() -> Rect2:
-	var w := minf(620.0, size.x * 0.36)
+	var w := minf(1176, size.x * 0.52) if T.mobile else minf(620.0, size.x * 0.36)
 	return Rect2(size.x - w - 48.0, 28.0, w, size.y - 52.0)
 
 
@@ -163,6 +163,15 @@ func _row_rect(i: int) -> Rect2:
 	var l := _list_rect()
 	var n := _rows.size() - int(_rows.has("start"))
 	var bh := (72.0 if n >= 6 else 84.0) if mode != "online" else 0.0
+	if T.mobile:
+		# Two columns give each rule a full thumb-sized row. The start target
+		# spans both columns and retains the existing controller order.
+		if _rows[i] == "start":
+			return Rect2(l.position.x, l.end.y - 86, l.size.x, 86)
+		var rows := ceili(n / 2.0)
+		var width := (l.size.x - 18.0) / 2.0
+		var step := (l.size.y - (98 if bh else 0)) / rows
+		return Rect2(l.position.x + floorf(float(i) / rows) * (width + 18), l.position.y + (i % rows) * step, width, step - 4)
 	var h := minf(58.0, (l.size.y - bh - 12.0) / float(n))
 	if _rows[i] == "start":
 		return Rect2(l.position.x, l.end.y - bh, l.size.x, bh)
@@ -200,6 +209,8 @@ func _turn_page(dir: int) -> void:
 
 func _page_rect(next: bool) -> Rect2:
 	var end := _list_rect().position.x - 64.0
+	if T.mobile:
+		return Rect2(end - 155 if next else 48, size.y - 90, 155, 76)
 	return Rect2(end - 100.0 if next else 48.0, size.y - 76.0, 100.0, 48.0)
 
 

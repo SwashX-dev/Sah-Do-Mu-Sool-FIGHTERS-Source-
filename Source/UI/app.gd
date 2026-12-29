@@ -50,6 +50,7 @@ var training_options: Dictionary = {
 	"refill_ultimate": true,
 }
 
+var _mobile: Node
 var _host: Control = null
 var _backdrop: Control = null
 var _overlay: CanvasLayer = null
@@ -80,6 +81,10 @@ func _exit_tree() -> void:
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
+	if T.mobile:
+		get_tree().quit_on_go_back = false
+		_mobile = load("res://UI/mobile/navigation.gd").new()
+		add_child(_mobile)
 	_setup_actions()
 	if Controls.has_method(&"apply_menu_bindings"):
 		Controls.call(&"apply_menu_bindings")
@@ -162,6 +167,15 @@ func _input(e: InputEvent) -> void:
 				if a != &"ui_accept":
 					get_viewport().set_input_as_handled()
 				return
+
+
+func _notification(what: int) -> void:
+	if _mobile == null:
+		return
+	if what == NOTIFICATION_WM_GO_BACK_REQUEST and not _busy:
+		_mobile.go_back()
+	elif what == NOTIFICATION_APPLICATION_PAUSED or what == NOTIFICATION_APPLICATION_FOCUS_OUT:
+		_mobile.cancel_touch()
 
 
 func _unhandled_input(e: InputEvent) -> void:
@@ -328,6 +342,8 @@ func _change(id: StringName, args: Dictionary, going_back: bool) -> void:
 	current = id
 	_args = args
 	_host.add_child(screen)
+	if _mobile != null:
+		_mobile.fit(screen)
 	# Screens may choose their background in _ready, so it is read after they enter the tree.
 	var bg: Variant = screen.get(&"bg")
 	_set_backdrop(StringName(bg) if bg != null else &"menu")
@@ -526,6 +542,8 @@ func push_modal(c: Control) -> void:
 	T.full(c)
 	_modals.append(c)
 	_modal_layer.add_child(c)
+	if _mobile != null:
+		_mobile.fit(c)
 	# A room can close this dialog before the deferred call runs.
 	_restore_focus.call_deferred()
 
@@ -566,6 +584,8 @@ func open_pause() -> void:
 	_pause.theme = T.theme()
 	T.full(_pause)
 	_modal_layer.add_child(_pause)
+	if _mobile != null:
+		_mobile.fit(_pause)
 	_pause.call(&"setup", match_cfg, _match_online, match_view)
 	if _match_online:
 		Controls.release_all()

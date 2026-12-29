@@ -132,7 +132,7 @@ func enter(args: Dictionary) -> void:
 		var tab := _choice("%02d   %s" % [i + 1, chapter_title.to_upper()], 26, 13, 113)
 		tab.resized.connect(_fit_tab.bind(tab))
 		tab.name = "Chapter%d" % (i + 1)
-		tab.custom_minimum_size.y = 45
+		tab.custom_minimum_size.y = 68 if T.mobile else 45
 		tab.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		# The last encounter may depend on a choice. Resolve it before
 		# asking for a portrait, just as we do for the fight itself.
@@ -276,7 +276,7 @@ func _open_chapter(index: int, row: int = -1, focus: bool = true) -> void:
 			preferred = i
 		var b := _choice(str(m.title), 22, 64, 104)
 		b.name = str(m.id)
-		b.custom_minimum_size.y = 49
+		b.custom_minimum_size.y = 84 if T.mobile else 49
 		if not available:
 			b.add_theme_color_override(&"font_color", T.PAPER_MUTE)
 		b.draw.connect(_draw_row.bind(b, i, score, available, StoryProgress.advanced(m.id)))

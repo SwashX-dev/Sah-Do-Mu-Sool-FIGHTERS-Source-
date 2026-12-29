@@ -236,7 +236,7 @@ func _build_pick() -> void:
 	var p := Prompts.new()
 	p.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT)
 	p.offset_left = T.MARGIN_X
-	p.offset_top = -62
+	p.offset_top = -82 if T.mobile else -62
 	p.offset_bottom = -22
 	add_child(p)
 	p.set_prompts([[&"nav", "Move"], [&"ui_accept", "Choose"], [&"ui_cancel", "Leave", _ask_leave]])

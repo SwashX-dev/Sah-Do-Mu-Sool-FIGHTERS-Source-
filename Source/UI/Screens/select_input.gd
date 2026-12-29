@@ -85,7 +85,9 @@ func read(e: InputEvent) -> Array:
 	return []
 
 
-static func device_label(key: String) -> String:
+static func device_label(key: String, slot := 0) -> String:
+	if OS.has_feature("android") and slot == 0 and key in ["kb1", "kb2", "kb_solo"]:
+		return "Touch"
 	if key == "kb1":
 		return "Keyboard left"
 	if key == "kb2":

@@ -69,8 +69,13 @@ class Project(unittest.TestCase):
 
     def test_export_settings(self):
         text = (SOURCE / "export_presets.cfg").read_text(encoding="utf-8")
-        self.assertEqual(re.findall(r'^platform="(.+)"', text, re.M), ["Windows Desktop", "macOS", "Linux"])
-        linux = text.split("[preset.2]")[1]
+        self.assertEqual(re.findall(r'^platform="(.+)"', text, re.M), ["Windows Desktop", "macOS", "Linux", "Android"])
+        android = text.split("[preset.3]")[1]
+        for option in ["architectures/arm64-v8a=true", "architectures/x86_64=true", "permissions/internet=true",
+                       "permissions/record_audio=true", "android.permission.REQUEST_INSTALL_PACKAGES",
+                       'package/unique_name="com.swashx.sahdomusoolfighters"']:
+            self.assertIn(option, android)
+        linux = text.split("[preset.2]")[1].split("[preset.3]")[0]
         self.assertIn('name="Linux"', linux)
         self.assertIn('binary_format/architecture="x86_64"', linux)
         self.assertIn('binary_format/embed_pck=false', linux)
@@ -100,7 +105,7 @@ class Project(unittest.TestCase):
         needed = {n.strip() for n in re.search(r"^    needs: \[(.*)\]$", publish, re.M)[1].split(",")}
         after, information = {"publish", "previous-client", "downloads"}, {"window"}
         self.assertEqual(needed, set(jobs) - after - information)
-        self.assertLessEqual({"windows", "linux", "macos", "macos-launch", "packages", "updater", "rehearsal"}, needed)
+        self.assertLessEqual({"windows", "linux", "android", "macos", "macos-launch", "packages", "updater", "rehearsal"}, needed)
         self.assertIn('unzip -q "dist/$NAME-Linux.zip"', jobs["linux"])
         self.assertIn('smoke --exe "unpacked/$NAME/$NAME.x86_64" --arch x86_64', jobs["linux"])
         self.assertIn("ubuntu-24.04", jobs["updater"])
@@ -111,7 +116,7 @@ class Project(unittest.TestCase):
         self.assertIn("cmp tested/update.json downloaded/update.json", jobs["downloads"])
         self.assertIn('smoke --exe "unpacked/$NAME/$NAME.x86_64" --arch x86_64', jobs["downloads"])
         self.assertIn("sha256sum --check SHA256SUMS.txt", publish)
-        for name in [*package.PUBLISHED, "update.json", "SHA256SUMS.txt"]:
+        for name in [*package.PUBLISHED, package.ANDROID_APK, package.ANDROID_FEED, "update.json", "SHA256SUMS.txt"]:
             self.assertIn("dist/" + name.replace(package.NAME, "$NAME"), publish)
         condition = re.search(r"^    if: (.*)$", publish, re.M)[1]
         self.assertEqual(condition, "(github.event_name == 'push' && github.ref_type == 'tag') || inputs.publish")

@@ -63,6 +63,9 @@ const FONT_FILES: Dictionary = {
 	&"hangul_text": "res://Assets/Fonts/GothicA1-SemiBold.ttf",
 }
 
+## Android keeps the desktop layout and bindings available to external pads,
+## but supplies touch-sized targets and a gesture layer for fingers.
+static var mobile := OS.has_feature("android")
 static var _fonts: Dictionary = {}
 static var _theme: Theme = null
 static var _theme_scale: float = 0.0

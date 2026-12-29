@@ -38,10 +38,10 @@ func _panel(title: String) -> VBoxContainer:
 	var col := T.vbox(12)
 	var panel := Panel2.make(col, &"full", Vector2(26, 24))
 	panel.set_anchors_and_offsets_preset(Control.PRESET_LEFT_WIDE)
-	panel.offset_top = 86
-	panel.offset_bottom = -86
+	panel.offset_top = 26 if T.mobile else 86
+	panel.offset_bottom = -26 if T.mobile else -86
 	panel.offset_left = T.MARGIN_X - 8
-	panel.offset_right = T.MARGIN_X + 578
+	panel.offset_right = T.MARGIN_X + (788 if T.mobile else 578)
 	add_child(panel)
 	col.add_child(Tools.line(title.to_upper(), T.GOLD, &"label"))
 	return col
@@ -146,7 +146,9 @@ func color_editor(key: String, title: String, initial: Color) -> void:
 		_sliders.append(slider)
 		channel.add_child(slider)
 		var value := Tools.field("0", 3)
-		value.custom_minimum_size.x = 110
+		value.custom_minimum_size.x = 136 if T.mobile else 110
+		if T.mobile:
+			value.virtual_keyboard_type = LineEdit.KEYBOARD_TYPE_NUMBER
 		value.size_flags_horizontal = Control.SIZE_FILL
 		value.text_changed.connect(_parse_rgb)
 		value.text_submitted.connect(_parse_rgb)

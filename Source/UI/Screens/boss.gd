@@ -160,6 +160,8 @@ func _partners() -> Array:
 
 func _seconds() -> Array:
 	var out: Array = [["cpu", "CPU Partner Trial"], ["kb2", "Local Cooperative Trial · Keyboard"]]
+	if T.mobile:
+		out[1][1] = "Local Trial · Touch + keyboard"
 	for d: Dictionary in Controls.devices():
 		if d["type"] == "pad":
 			out.append(["pad%d" % int(d["id"]), str(d["name"])])

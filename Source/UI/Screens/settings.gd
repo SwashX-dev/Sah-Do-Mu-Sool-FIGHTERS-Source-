@@ -185,6 +185,8 @@ func _show(i: int) -> void:
 		"game": _build_game()
 		_:
 			for key: String in Settings.SPEC:
+				if T.mobile and key in ["window_mode", "resolution", "vsync"]:
+					continue
 				if Settings.SPEC[key]["section"] == id:
 					_add(_row_for(key), TEXT.get(key, [key.capitalize(), ""])[0], TEXT.get(key, ["", ""])[1])
 	if id == "audio":

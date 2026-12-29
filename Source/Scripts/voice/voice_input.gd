@@ -20,6 +20,8 @@ static func devices() -> PackedStringArray:
 
 
 static func permission_hint() -> String:
+	if OS.has_feature("android"):
+		return "Allow microphone access for FIGHTERS in Android app permissions, then try again."
 	if OS.get_name() == "macOS":
 		return "Allow microphone access in System Settings > Privacy & Security > Microphone, then reopen the game."
 	return "Allow desktop apps to use the microphone in Windows Settings > Privacy & security > Microphone."
@@ -29,6 +31,8 @@ func start(parent: Node, device: String) -> String:
 	stop()
 	if not available():
 		return "Microphone input is unavailable in this build."
+	if OS.has_feature("android") and not OS.request_permission("RECORD_AUDIO"):
+		return permission_hint()
 	if device not in devices():
 		return "Select an available microphone. " + permission_hint()
 	_device = device

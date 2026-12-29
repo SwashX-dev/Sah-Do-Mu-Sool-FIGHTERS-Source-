@@ -16,7 +16,7 @@ func _ready() -> void:
 	v.offset_left = T.MARGIN_X
 	v.offset_bottom = -112
 	v.add_child(Lockup.make(256, true))
-	_prompt = T.label("Press any button", &"h3", T.PAPER)
+	_prompt = T.label("Tap to begin" if T.mobile else "Press any button", &"h3", T.PAPER)
 	v.add_child(_prompt)
 	add_child(v)
 	var ver := T.label("Version " + Content.game_version(), &"small", T.PAPER_DIM)

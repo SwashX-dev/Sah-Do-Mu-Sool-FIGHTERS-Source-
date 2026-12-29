@@ -14,6 +14,7 @@ signal code_changed(code: String)
 var cells: PackedStringArray = PackedStringArray(["", "", "", "", "", ""])
 var cursor := 0
 var _blink := 0.0
+var _mobile_edit: LineEdit
 
 
 func _init() -> void:
@@ -25,6 +26,38 @@ func _init() -> void:
 func _ready() -> void:
 	focus_entered.connect(queue_redraw)
 	focus_exited.connect(queue_redraw)
+	if T.mobile:
+		# A real LineEdit gives Android IME composition, paste, delete and submit.
+		# The six-cell rendering stays available to connected gamepads.
+		_mobile_edit = LineEdit.new()
+		_mobile_edit.set_meta(&"uppercase", true)
+		_mobile_edit.placeholder_text = "Tap to enter code"
+		_mobile_edit.alignment = HORIZONTAL_ALIGNMENT_CENTER
+		_mobile_edit.virtual_keyboard_type = LineEdit.KEYBOARD_TYPE_DEFAULT
+		_mobile_edit.add_theme_font_override(&"font", T.font(&"display"))
+		_mobile_edit.add_theme_font_size_override(&"font_size", 62)
+		_mobile_edit.clear_button_enabled = true
+		_mobile_edit.focus_mode = FOCUS_CLICK
+		add_child(T.full(_mobile_edit))
+		_mobile_edit.text_changed.connect(func(value: String) -> void:
+			var clean := ""
+			for ch in value.to_upper():
+				if ALPHABET.contains(ch) and clean.length() < LENGTH:
+					clean += ch
+			if clean.is_empty():
+				clear()
+			else:
+				set_code(clean))
+		_mobile_edit.text_submitted.connect(func(_value: String) -> void:
+			if is_complete():
+				completed.emit(code()))
+		_mobile_edit.visible = not App.using_gamepad()
+		App.device_kind_changed.connect(func(pad: bool) -> void:
+			var editing := _mobile_edit.has_focus()
+			_mobile_edit.visible = not pad
+			if pad and is_visible_in_tree() and editing:
+				grab_focus()
+			queue_redraw())
 
 
 func code() -> String:
@@ -56,6 +89,10 @@ func set_code(text: String) -> void:
 
 
 func _changed() -> void:
+	if _mobile_edit and _mobile_edit.text != code():
+		var caret := _mobile_edit.caret_column
+		_mobile_edit.text = code()
+		_mobile_edit.caret_column = caret if _mobile_edit.has_focus() else code().length()
 	queue_redraw()
 	code_changed.emit(code())
 
@@ -142,6 +179,8 @@ func _spin(dir: int) -> void:
 
 
 func _draw() -> void:
+	if _mobile_edit and _mobile_edit.visible:
+		return
 	var f := T.font(&"poster")
 	for i in LENGTH:
 		var r := _cell_rect(i)

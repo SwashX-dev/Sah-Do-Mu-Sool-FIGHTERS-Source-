@@ -194,7 +194,7 @@ func enter(args: Dictionary) -> void:
 		c.char_id = id
 		c.owned = save.call("owns", id)
 		c.owned_list = save.call("owned_rarities", id)
-		c.custom_minimum_size = Vector2(0, 82)
+		c.custom_minimum_size = Vector2(0, 106 if T.mobile else 82)
 		c.favorite = not Kit.favorite_variants(id).is_empty()
 		c.tooltip_text = "%s · %d / %d variants owned" % [Kit.char_name(id), c.owned_list.size(), Kit.variants(id).size()]
 		c.pressed.connect(_pick.bind(id))
@@ -362,6 +362,8 @@ func _on_equip() -> void:
 	var now: Dictionary = save.call("equipped")
 	if now.get("char", "") != char_id or now.get("rarity", "") != rarity:
 		_status.text = "Could not save. Please try again."
+		if T.mobile:
+			_layout()
 		Kit.ui_sound(&"error")
 		return
 	_status.text = ""
@@ -423,7 +425,7 @@ func _build_moves(c: Dictionary) -> void:
 
 func _move_row(title: String, key: String, dmg: float, act: Callable) -> void:
 	var b := Button.new()
-	b.custom_minimum_size = Vector2(0, T.scaled(60))
+	b.custom_minimum_size = Vector2(0, 84 if T.mobile else T.scaled(60))
 	for n: StringName in [&"normal", &"hover", &"pressed", &"focus"]:
 		b.add_theme_stylebox_override(n, StyleBoxEmpty.new())
 	b.draw.connect(func() -> void:
@@ -488,6 +490,8 @@ func _toggle_favorite() -> void:
 	var save := Kit.node("Save")
 	if not save.has_method("toggle_favorite") or not bool(save.call("toggle_favorite", char_id, rarity)):
 		_status.text = "Favorite could not be saved. Own this variant first, then try again."
+		if T.mobile:
+			_layout()
 		Kit.ui_sound(&"error")
 		return
 	_status.text = ""
@@ -602,12 +606,13 @@ func _layout() -> void:
 	var rx := w - margin - rw
 	var sx := margin + lw + 24.0
 	var sw := rx - sx - 24.0
+	var action_h := 80.0 if T.mobile else 48.0
 	_filter.position = Vector2(margin, top)
-	_filter.size = Vector2(lw, 48)
-	_creator.position = Vector2(margin, bottom - 48)
-	_creator.size = Vector2(lw, 48)
-	_scroll.position = Vector2(margin, top + 60)
-	_scroll.size = Vector2(lw, bottom - top - 120.0)
+	_filter.size = Vector2(lw, action_h)
+	_creator.position = Vector2(margin, bottom - action_h)
+	_creator.size = Vector2(lw, action_h)
+	_scroll.position = Vector2(margin, top + action_h + 12)
+	_scroll.size = Vector2(lw, bottom - top - 2 * (action_h + 12))
 	var new_per_page := 5 if sw >= 780.0 else (4 if sw >= 620.0 else (3 if sw >= 420.0 else 2))
 	if new_per_page != _per_page:
 		_per_page = new_per_page
@@ -616,12 +621,12 @@ func _layout() -> void:
 	var th := clampf((bottom - top) * 0.24, 140.0, 196.0)
 	var tw := (sw - 12.0 * float(_per_page - 1)) / float(_per_page)
 	_stage.position = Vector2(sx, top)
-	_stage.size = Vector2(sw, bottom - top - th - 78.0)
+	_stage.size = Vector2(sw, bottom - top - th - action_h - 30)
 	for i in _variants.size():
 		var tile := _variants[i]
 		tile.visible = i / _per_page == _page
 		tile.size = Vector2(tw, th)
-		tile.position = Vector2(sx + (tw + 12.0) * float(i % _per_page), bottom - 60.0 - th)
+		tile.position = Vector2(sx + (tw + 12.0) * float(i % _per_page), bottom - action_h - 12 - th)
 		if _variants.size() == 1:
 			tile.position.x = sx + (sw - tw) * 0.5
 		if tile.visible:
@@ -634,13 +639,13 @@ func _layout() -> void:
 			tile.focus_neighbor_left = _page_prev.get_path() if i % _per_page == 0 else _variants[i - 1].get_path()
 			tile.focus_neighbor_right = _page_next.get_path() if i % _per_page == _per_page - 1 or i == _variants.size() - 1 else _variants[i + 1].get_path()
 			tile.focus_neighbor_bottom = _page_next.get_path()
-	var bw := minf(140.0, sw * 0.29)
-	_page_prev.position = Vector2(sx, bottom - 48)
-	_page_prev.size = Vector2(bw, 48)
-	_page_next.position = Vector2(sx + sw - bw, bottom - 48)
-	_page_next.size = Vector2(bw, 48)
-	_page_label.position = Vector2(sx + bw, bottom - 48)
-	_page_label.size = Vector2(sw - bw * 2.0, 48)
+	var bw := minf(190 if T.mobile else 140, sw * 0.29)
+	_page_prev.position = Vector2(sx, bottom - action_h)
+	_page_prev.size = Vector2(bw, action_h)
+	_page_next.position = Vector2(sx + sw - bw, bottom - action_h)
+	_page_next.size = Vector2(bw, action_h)
+	_page_label.position = Vector2(sx + bw, bottom - action_h)
+	_page_label.size = Vector2(sw - bw * 2.0, action_h)
 	_page_label.text = "%d / %d" % [_page + 1, page_count()] if page_count() > 1 else "The only form"
 	_page_prev.visible = page_count() > 1
 	_page_next.visible = page_count() > 1
@@ -663,12 +668,12 @@ func _layout() -> void:
 	_shade.position = Vector2(rx - 12, top - 12)
 	_shade.size = Vector2(rw + 24, bottom - top + 12)
 	_tabs.position = Vector2(rx, top - 12)
-	_favorite.position = Vector2(rx, bottom - 128)
-	_favorite.size = Vector2(rw, 48)
+	_favorite.position = Vector2(rx, bottom - action_h - 80)
+	_favorite.size = Vector2(rw, action_h)
 	_equip.position = Vector2(rx, bottom - 68)
 	_equip.size = Vector2(rw, 68)
 	_equip.add_theme_font_size_override(&"font_size", Kit.fit_px(T.font(&"display"), _equip.text, T.fs(&"button"), rw - 84))
-	_status.position = Vector2(rx, bottom - 186)
+	_status.position = Vector2(rx, bottom - action_h - 138)
 	_status.size = Vector2(rw, 48)
 	_status.add_theme_font_size_override(&"font_size", 18)
 	_stars.font = T.font(&"num")
@@ -679,8 +684,9 @@ func _layout() -> void:
 	_stars.update_minimum_size()
 	_stars.queue_redraw()
 	for scroll: ScrollContainer in [_stats_scroll, _moves_scroll, _skills_scroll, _gear_scroll]:
-		scroll.position = Vector2(rx, top + 60)
-		scroll.size = Vector2(rw, maxf(60.0, bottom - 196.0 - top - 60.0))
+		scroll.position = Vector2(rx, top + (72 if T.mobile else 60))
+		var end := _favorite.position.y if T.mobile and _status.text.is_empty() else _status.position.y
+		scroll.size = Vector2(rw, maxf(60.0, end - 10 - scroll.position.y))
 		if scroll == _moves_scroll:
 			scroll.focus_mode = Control.FOCUS_ALL
 	for title: Label in _skill_titles.values():

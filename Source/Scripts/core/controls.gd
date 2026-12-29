@@ -87,6 +87,9 @@ var _device_profiles: Dictionary = {}
 var _pad_state: Dictionary = {}
 var _equipped := PackedByteArray([0, 0, 0, 0, 0, 0])
 var load_status := "new"
+## The phone is a second source for the first local slot, including online guests.
+## Its buttons use the exact same input shaping, simulation bits and rollback path.
+var touch: CanvasLayer
 
 var _stick_dead := 0.25
 var _trigger_dead := 0.3
@@ -132,6 +135,9 @@ func _ready() -> void:
 		_read_settings(settings)
 	# This signal comes before any screen can consume the event, so a key release is never missed.
 	get_tree().root.window_input.connect(handle_event)
+	if OS.has_feature("android"):
+		touch = load("res://UI/mobile/touch_controls.gd").new()
+		add_child(touch)
 	# Headless QA never discovers, polls or vibrates the user's physical controllers.
 	if DisplayServer.get_name() != "headless":
 		Input.joy_connection_changed.connect(_on_joy_connection_changed)
@@ -141,12 +147,14 @@ func _ready() -> void:
 
 
 func _notification(what: int) -> void:
-	if what == NOTIFICATION_APPLICATION_FOCUS_OUT or what == NOTIFICATION_WM_WINDOW_FOCUS_OUT:
+	if what == NOTIFICATION_APPLICATION_FOCUS_OUT or what == NOTIFICATION_WM_WINDOW_FOCUS_OUT or what == NOTIFICATION_APPLICATION_PAUSED:
 		release_all()
 
 
 ## Forgets every held key. Called when the window loses focus.
 func release_all() -> void:
+	if touch != null:
+		touch.reset()
 	_keys_down.clear()
 	_pad_state.clear()
 	for slot: int in MAX_SLOTS:
@@ -227,6 +235,8 @@ func _read_raw(slot: int) -> int:
 		bits = _read_keys(device["profile"])
 	elif device.get("connected", false):
 		bits = _read_pad(device["id"])
+	if slot == 0 and touch != null:
+		bits |= touch.sample()
 	if Engine.get_physics_frames() - _latch_frame[slot] <= 2:
 		bits |= _latch[slot]
 	_latch[slot] = 0
@@ -345,6 +355,12 @@ func _shape(slot: int, raw: int) -> int:
 
 ## Every input event of the window arrives here first.
 func handle_event(event: InputEvent) -> void:
+	if touch != null and (event is InputEventScreenTouch or event is InputEventScreenDrag):
+		if event is InputEventScreenTouch and event.pressed:
+			touch.using_pad(false)
+			_note_kind(false)
+		touch.handle_touch(event)
+		return
 	if event is InputEventKey:
 		var key := event as InputEventKey
 		var code := _key_id(key.physical_keycode if key.physical_keycode != KEY_NONE else key.keycode, key.location)
@@ -440,6 +456,8 @@ func _note_pad(id: int) -> void:
 		_auto_pad = id
 		if _slots[0].is_empty():
 			device_changed.emit(0, assigned(0))
+	if touch != null and slot_of_pad(id) == 0:
+		touch.using_pad(true)
 	_note_kind(true)
 	if different:
 		prompts_changed.emit()
@@ -646,6 +664,8 @@ func add_pad(id: int, pad_name: String, guid: String, vendor: int = 0, product: 
 
 
 func remove_pad(id: int) -> void:
+	if touch != null and slot_of_pad(id) == 0:
+		touch.using_pad(false)
 	# Player one normally has no assigned device. Losing the controller they are playing with still counts.
 	var in_use := _slots[0].is_empty() and _auto_pad == id and _last_pad == id and _gamepad_last
 	_pads.erase(id)
@@ -1344,6 +1364,8 @@ func glyph(profile: String, action: String) -> String:
 
 ## The name of the button this slot would press now.
 func glyph_for_slot(local_slot: int, action: String) -> String:
+	if local_slot == 0 and touch != null and not touch.pad_active:
+		return touch.glyph(action)
 	var device := assigned(local_slot)
 	if device.is_empty():
 		return ""

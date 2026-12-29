@@ -89,11 +89,19 @@ static func parse_manifest(body: PackedByteArray, platform: String) -> Dictionar
 	var sha := str(file.get("sha256", "")).to_lower()
 	var size_value: Variant = file.get("size", 0)
 	var size := int(size_value) if size_value is float or size_value is int else 0
-	if RegEx.create_from_string("^[A-Za-z0-9][A-Za-z0-9._-]*\\.zip$").search(name) == null \
+	var android := platform == "android"
+	var valid := name == "SahDoMuSoolFighters-Android.apk" if android else RegEx.create_from_string("^[A-Za-z0-9][A-Za-z0-9._-]*\\.zip$").search(name) != null
+	if not valid \
 			or RegEx.create_from_string("^[0-9a-f]{64}$").search(sha) == null \
 			or size <= 0 or size > MAX_PACKAGE_BYTES:
 		return {"error": "The update information is incomplete."}
-	return {
+	var result := {
 		"version": version.trim_prefix("v"), "minimum_version": minimum.trim_prefix("v"),
 		"name": name, "size": size, "sha256": sha, "notes": str(data.get("notes", "")).left(4000),
 	}
+	if android:
+		var code: Variant = file.get("version_code")
+		if not (code is float or code is int) or code < 1 or code > 2100000000 or int(code) != code:
+			return {"error": "The Android build number is invalid."}
+		result["version_code"] = int(code)
+	return result

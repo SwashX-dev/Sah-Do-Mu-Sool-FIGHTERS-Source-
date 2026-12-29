@@ -25,7 +25,7 @@ func _init() -> void:
 
 
 func _ready() -> void:
-	custom_minimum_size.y = maxf(custom_minimum_size.y, maxf(T.ROW_H, T.fs(&"label") * 1.9))
+	custom_minimum_size.y = maxf(custom_minimum_size.y, maxf(85 if T.mobile else T.ROW_H, T.fs(&"label") * 1.9))
 	focus_entered.connect(queue_redraw)
 	focus_exited.connect(queue_redraw)
 	resized.connect(queue_redraw)

@@ -108,6 +108,9 @@ var _caption: Label
 var _chooser: HBoxContainer
 var _cards: Array[Button] = []
 var _editor: HBoxContainer
+var _appearance: Control
+var _attributes: Control
+var _touch_save: Button
 var _summary: Label
 var _kit: Label
 var _look_preset: Cycler
@@ -172,7 +175,11 @@ func _input(event: InputEvent) -> void:
 		for i in 3:
 			if focus != null and _editor.get_child(i).is_ancestor_of(focus):
 				current = i
-		panels[posmod(current + (1 if event.is_action_pressed(&"menu_tab_next") else -1), panels.size())].grab_focus()
+		var target := posmod(current + (1 if event.is_action_pressed(&"menu_tab_next") else -1), panels.size())
+		if T.mobile and target in [0, 2]:
+			_switch_sheet(target == 2)
+		else:
+			panels[target].grab_focus()
 		get_viewport().set_input_as_handled()
 	elif event is InputEventKey and event.pressed and event.is_command_or_control_pressed() and event.keycode in [KEY_Z, KEY_Y]:
 		get_viewport().set_input_as_handled()
@@ -268,13 +275,19 @@ func _build() -> void:
 	top.add_child(home)
 	for action: Button in [_return_btn, home]:
 		action.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		action.custom_minimum_size.y = 64
+		action.custom_minimum_size.y = 80 if T.mobile else 64
 	var area := body(0, 156)
 	_editor = T.hbox(16)
 	area.add_child(_editor)
 	_build_options()
 	_build_stage()
 	_build_sheet()
+	if T.mobile:
+		_appearance = _editor.get_child(0)
+		_attributes = _editor.get_child(2)
+		for sheet: Control in [_appearance, _attributes]:
+			sheet.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			sheet.size_flags_stretch_ratio = 1.06
 	_chooser = T.hbox(28)
 	area.add_child(_chooser)
 
@@ -473,6 +486,23 @@ func _change_base() -> void:
 	_cards[0 if _original() else 1].grab_focus()
 
 
+## On a phone, give the live preview and the active sheet half a screen each.
+## Switching sheets never rebuilds the fighter or discards the draft.
+func _switch_sheet(attributes: bool, focus := true) -> void:
+	_attributes.visible = attributes
+	_appearance.visible = not attributes
+	if focus:
+		(_preset if attributes else _section).grab_focus()
+	footer([[&"menu_tab_prev", "Appearance", _switch_sheet.bind(false)],
+		[&"menu_tab_next", "Name & stats", _switch_sheet.bind(true)],
+		[&"ui_accept", _save.text, _save_and_return]])
+	_touch_save = prompts.get_child(2) as Button
+	_touch_save.visible = not attributes
+	_touch_save.disabled = _save.disabled
+	var active := prompts.get_child(1 if attributes else 0) as Button
+	active.add_theme_stylebox_override(&"normal", T.outlined(T.RED_DEEP, T.RED, 2, 27, 6))
+
+
 func _set_chooser(on: bool) -> void:
 	_selecting = on
 	if on and _cards.is_empty():
@@ -485,6 +515,9 @@ func _set_chooser(on: bool) -> void:
 	if on:
 		footer([[&"nav", "Choose base"], [&"ui_accept", "Select"], [&"ui_cancel", "Back", exit]])
 	else:
+		if T.mobile:
+			_switch_sheet(false, false)
+			return
 		footer([[&"nav", "Move"], [&"nav_h", "Change"], [&"ui_accept", "Select / mix color"],
 			[&"menu_tab_prev", "Prev panel"], [&"menu_tab_next", "Next panel"], [&"ui_cancel", "Back", exit]])
 
@@ -1161,6 +1194,9 @@ func _update_save() -> void:
 	_buy.visible = not _locked.is_empty()
 	_save.text = "Save all & exit" if _has_changes(_index) else "Save & exit"
 	_save.disabled = _buy.visible or Save.clean_username(_draft.name).is_empty() or not Custom.valid_stats(_draft.stats)
+	if is_instance_valid(_touch_save):
+		_touch_save.text = _save.text
+		_touch_save.disabled = _save.disabled
 	_store.disabled = _save.disabled
 	_new_slot.disabled = _save.disabled or _free_slot() < 0
 	if _buy.visible:

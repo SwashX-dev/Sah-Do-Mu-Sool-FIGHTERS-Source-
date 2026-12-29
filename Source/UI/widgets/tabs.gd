@@ -20,12 +20,15 @@ func setup(names: Array, start: int = 0) -> void:
 		c.queue_free()
 	_buttons.clear()
 	current = start
-	add_child(Glyph.make(&"menu_tab_prev"))
+	if not T.mobile:
+		add_child(Glyph.make(&"menu_tab_prev"))
 	for i in names.size():
 		var b := Button.new()
 		b.text = String(names[i]).to_upper()
 		b.theme = T.theme()
 		b.focus_mode = Control.FOCUS_NONE
+		if T.mobile:
+			b.custom_minimum_size.y = 74
 		b.add_theme_font_size_override(&"font_size", T.fs(&"h3"))
 		for n: StringName in [&"normal", &"hover", &"pressed", &"focus"]:
 			b.add_theme_stylebox_override(n, T.flat(Color(0, 0, 0, 0), 20, 12))
@@ -33,7 +36,8 @@ func setup(names: Array, start: int = 0) -> void:
 		b.draw.connect(_draw_tab.bind(b, i))
 		_buttons.append(b)
 		add_child(b)
-	add_child(Glyph.make(&"menu_tab_next"))
+	if not T.mobile:
+		add_child(Glyph.make(&"menu_tab_next"))
 	_paint()
 
 

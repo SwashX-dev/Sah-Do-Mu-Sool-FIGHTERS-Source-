@@ -32,6 +32,7 @@ var _stalled := false
 var _status_t := 0.0
 var _rule_labels: Array[String] = []
 var _winner_text := ""
+var _safe := Rect2()
 
 
 func _ready() -> void:
@@ -42,6 +43,8 @@ func _ready() -> void:
 
 func setup(match_view: Node) -> void:
 	_view = match_view
+	if OS.has_feature("android"):
+		get_node("/root/Controls").touch.bind_match(match_view)
 	var s: Variant = match_view.get("sim")
 	var c: Variant = match_view.get("cfg")
 	var ses: Variant = match_view.get("session")
@@ -85,7 +88,7 @@ func bind(new_sim: RefCounted, new_cfg: Dictionary, new_session: RefCounted = nu
 		# A match can replace a shop weapon with the fighter's signature kit.
 		var kit: Dictionary = loadouts[i] if loadouts is Array and i < loadouts.size() else {}
 		pl.setup(list[i], T.player_color(i), int(cfg.get("stocks", 3)), i, cfg, kit)
-		pl.set_compact(list.size() > 4)
+		pl.set_compact(list.size() > (2 if OS.has_feature("android") else 4))
 		# MatchView samples a device slot, which can differ from the fighter index online.
 		var human := str(list[i].get("kind", "human")) == "human"
 		if human and (mode != "online" or i == local_slot) and (mode != "training" or i == 0):
@@ -102,6 +105,9 @@ func _layout() -> void:
 	var n := _plates.size()
 	if n == 0:
 		return
+	if OS.has_feature("android"):
+		_mobile_layout(n)
+		return
 	# Five/six use purpose-sized plates so text stays readable at 720p.
 	var dimensions := Plate.COMPACT_SIZE if n > 4 else Plate.SIZE
 	var pitch := dimensions.x + (280.0 if n == 2 else (20.0 if n > 4 else 40.0))
@@ -115,6 +121,32 @@ func _layout() -> void:
 		var camera := _view.get("cam") as Camera2D
 		if camera != null and camera.has_method(&"set_hud_insets"):
 			camera.call(&"set_hud_insets", 72.0, dimensions.y * k + 28.0)
+
+
+## Reserve the thumb zones and keep the fight camera above the lower ribbon.
+## The creator's practice arena renders to a separate, differently sized viewport.
+func _mobile_layout(n: int) -> void:
+	var pad := get_node("/root/Controls").get("touch") as CanvasLayer
+	_safe = pad.safe_rect(get_viewport()) if get_viewport() == get_tree().root else Rect2(Vector2.ZERO, size)
+	var unit := minf(_safe.size.x / 1920.0, _safe.size.y / 1080.0)
+	var dimensions := Plate.COMPACT_SIZE if n > 2 else Plate.SIZE
+	var columns := n if n <= 3 else ceili(n * 0.5)
+	var rows := ceili(float(n) / columns)
+	var left := _safe.position.x + unit * 450
+	var right := _safe.end.x - unit * 600
+	var pitch := minf((right - left) / columns, (dimensions.x + 48) * unit)
+	var k := minf(unit * (1.08 if rows == 1 else 0.84), pitch / (dimensions.x + 12))
+	var height := (dimensions.y + 10.0) * k
+	for i in n:
+		var row := i / columns
+		var count := mini(columns, n - row * columns)
+		var center := (left + right) * 0.5 + (i % columns - (count - 1) * 0.5) * pitch
+		_plates[i].scale = Vector2(k, k)
+		_plates[i].position = Vector2(center - dimensions.x * k * 0.5, _safe.end.y - height * (rows - row) - 16 * unit)
+	if is_instance_valid(_view):
+		var camera := _view.get("cam") as Camera2D
+		if camera != null and camera.has_method(&"set_hud_insets"):
+			camera.call(&"set_hud_insets", _safe.position.y + 78 * unit, size.y - _safe.end.y + height * rows + 24 * unit)
 
 
 func _build_rules() -> void:
@@ -169,6 +201,8 @@ func _read_status() -> void:
 			if plate.input_slot >= 0:
 				plate.weapon_key = str(controls.call(&"glyph_for_slot", plate.input_slot, "weapon"))
 				plate.ability.button = str(controls.call(&"glyph_for_slot", plate.input_slot, "ultimate"))
+				if OS.has_feature("android") and plate.input_slot == 0 and not controls.touch.pad_active:
+					plate.weapon_key = "TAP"
 	if session == null or str(cfg.get("mode", "")) != "online" or not session.has_method("status"):
 		return
 	var st: Dictionary = session.call("status")
@@ -321,13 +355,14 @@ func _draw() -> void:
 
 func _draw_rules() -> void:
 	var f := T.font(&"display")
-	var pos := Vector2(24, 18)
+	var start := Vector2(24, 18) + _safe.position
+	var pos := start
 	var limit := maxf(270.0, size.x * 0.5 - 120)
 	for caption in _rule_labels:
 		var px := Kit.fit_px(f, caption, 22, limit - 44)
 		var width := f.get_string_size(caption, HORIZONTAL_ALIGNMENT_LEFT, -1, px).x + 22
-		if pos.x > 24 and pos.x + width > limit:
-			pos = Vector2(24, pos.y + 33)
+		if pos.x > start.x and pos.x + width > limit:
+			pos = Vector2(start.x, pos.y + 33)
 		var r := Rect2(pos, Vector2(width, 28))
 		draw_rect(r, Color(T.INK, 0.82))
 		Kit.text_c(self, f, r.get_center(), caption, px, T.PAPER_DIM)
@@ -344,13 +379,17 @@ func _draw_timer() -> void:
 	var px := 50 if hot else 44
 	var w := f.get_string_size("0:00", HORIZONTAL_ALIGNMENT_LEFT, -1, px).x + 52.0
 	var r := Rect2(size.x * 0.5 - w * 0.5, 0, w, 62)
-	draw_colored_polygon(PackedVector2Array([r.position, Vector2(r.end.x, 0), Vector2(r.end.x - 14, r.end.y), Vector2(r.position.x + 14, r.end.y)]), Color(T.INK, 0.72))
+	r.position.y = _safe.position.y
+	draw_colored_polygon(PackedVector2Array([r.position, Vector2(r.end.x, r.position.y), Vector2(r.end.x - 14, r.end.y), Vector2(r.position.x + 14, r.end.y)]), Color(T.INK, 0.72))
 	T.draw_stitch(self, Vector2(r.position.x + 20, r.end.y - 6), Vector2(r.end.x - 18, r.end.y - 6), Color(T.PAPER, 0.35), 1.5)
 	Kit.text_c(self, f, r.get_center() - Vector2(0, 4), text, px, Color("ef5a4a") if hot and fmod(_clock, 1.0) < 0.5 else T.PAPER)
 
 
 func _draw_ping() -> void:
 	var x := size.x - 34.0
+	if OS.has_feature("android"):
+		x = _safe.end.x - 184.0
+		draw_set_transform(Vector2(0, _safe.position.y))
 	var col: Color = [T.RED_HOT, T.RED_HOT, Color("ef8f5a"), T.PAPER, T.PAPER][_quality]
 	for i in 4:
 		var h := 8.0 + 6.0 * float(i)
@@ -361,3 +400,5 @@ func _draw_ping() -> void:
 		var w := f.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 26).x
 		draw_string_outline(f, Vector2(x - 52.0 - w, 45), text, HORIZONTAL_ALIGNMENT_LEFT, -1, 26, 6, T.INK)
 		draw_string(f, Vector2(x - 52.0 - w, 45), text, HORIZONTAL_ALIGNMENT_LEFT, -1, 26, T.PAPER)
+	if OS.has_feature("android"):
+		draw_set_transform(Vector2.ZERO)

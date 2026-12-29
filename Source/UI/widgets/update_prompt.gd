@@ -37,7 +37,15 @@ func build() -> void:
 		text = heading + "\n" + text
 	if required_for_online():
 		text += " Online play needs this update. You can still play offline without it."
-	setup("Version %s is available" % version if version != "" else "An update is available", text, [], 800)
+	if OS.has_feature("android"):
+		setup("Version %s" % version, "Android build %d" % int(l.get("version_code", 0)), [], 1020)
+		var notes := ScrollContainer.new()
+		notes.custom_minimum_size.y = 210
+		notes.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+		notes.add_child(T.paragraph(String(l.get("notes", "")), 980))
+		content.add_child(notes)
+	else:
+		setup("Version %s is available" % version if version != "" else "An update is available", text, [], 800)
 	_info = T.label("", &"small", T.PAPER_DIM)
 	var size := size_text(int(l.get("size", 0)))
 	_info.text = "Download size: " + size if size != "" else ""
@@ -95,7 +103,11 @@ func _on_state(s: int) -> void:
 			_bar.value = 1.0
 			_info.text = "Ready to install. The game restarts when it is done."
 			_go.text = "Install and restart"
+			if OS.has_feature("android"):
+				_go.text = "Install"
+				_info.text = Updater.error if not Updater.error.is_empty() else "APK verified. Android will ask you to confirm."
 			_go.disabled = false
+			_later.disabled = false
 			_later.text = "Later"
 			AudioDirector.play_ui(&"update_ready")
 			if is_inside_tree():
