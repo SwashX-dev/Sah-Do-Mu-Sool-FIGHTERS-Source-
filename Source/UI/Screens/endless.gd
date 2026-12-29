@@ -172,7 +172,7 @@ func _saved_panel() -> Control:
 	rows.add_child(T.label("Run in progress", &"h3", T.GOLD))
 	var where: String = "Wave %d cleared, an upgrade is waiting" % _saved.cleared if _saved.phase == "pick" else "Wave %d   ·   %s" % [w.number, w.title]
 	var names := PackedStringArray(_saved.heroes.map(func(h: Dictionary) -> String: return h.name))
-	rows.add_child(T.paragraph("%s\n%s   ·   %d stocks   ·   %d%% damage   ·   %d upgrades" % [where, " and ".join(names), hero.stocks, hero.damage / 10, hero.ups.size()], 480, &"small", T.PAPER))
+	rows.add_child(T.paragraph("%s\n%s   ·   %d stocks   ·   %d%%   ·   %d upgrades" % [where, " and ".join(names), hero.stocks, hero.damage / 10, hero.ups.size()], 480, &"small", T.PAPER))
 	if _saved.live == 1:
 		rows.add_child(T.paragraph("This wave was left unfinished. It starts over and costs %s." % ("one stock" if hero.stocks > 1 else "60% damage"), 480, &"small", T.GOLD))
 	var line := T.hbox(12)

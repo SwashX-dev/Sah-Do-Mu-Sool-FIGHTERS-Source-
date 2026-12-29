@@ -47,5 +47,11 @@ jobs:
       - uses: ./.github/actions/import-assets
         with:
           test-part: ${{ matrix.part }}
+      # Public matchmaking is also exercised from outside the development network.
+      # Use disposable profiles and exchange the private room code only on this runner.
+      - name: Play a match and rematch through public signaling
+        if: github.event_name != 'pull_request' && startsWith(matrix.part, '1/')
+        continue-on-error: true
+        run: python3 Tools/build/run_tests.py --godot "$GODOT" --all --filter Tests/net/test_e2e.gd
       - name: Run the headless tests
         run: python3 Tools/build/run_tests.py --godot "$GODOT" --part ${{ matrix.part }}

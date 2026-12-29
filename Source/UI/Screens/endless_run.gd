@@ -131,8 +131,9 @@ func _build_hud() -> void:
 	_banner = Control.new()
 	_banner.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_banner.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
-	_banner.offset_top = 176
-	_banner.offset_bottom = 420
+	# Above the fighters and clear of the timer and the countdown digits.
+	_banner.offset_top = 70
+	_banner.offset_bottom = 266
 	_banner.draw.connect(_draw_banner)
 	add_child(_banner)
 	var column := T.vbox(0)
@@ -141,6 +142,8 @@ func _build_hud() -> void:
 	_banner_wave = T.label("", &"h3", T.GOLD)
 	_banner_title = T.label("", &"title", T.PAPER)
 	_banner_rules = T.label("", &"body", T.PAPER_DIM)
+	_banner_rules.add_theme_font_size_override(&"font_size", mini(28, T.fs(&"body")))
+	_banner_wave.add_theme_font_size_override(&"font_size", mini(34, T.fs(&"h3")))
 	for l: Label in [_banner_wave, _banner_title, _banner_rules]:
 		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		column.add_child(l)
@@ -266,6 +269,8 @@ func _show(box: Control) -> void:
 	_shade.visible = box != null
 	# The playing field lies behind every panel. While one is open, the arrow keys must not find it.
 	_play_focus.focus_mode = Control.FOCUS_ALL if box == null else Control.FOCUS_NONE
+	if is_instance_valid(view) and view.hud_slot != null:
+		view.hud_slot.visible = box == null or box == _pause_box
 	for each: Control in [_pause_box, _pick_box, _over_box]:
 		each.visible = each == box
 
@@ -364,7 +369,7 @@ func _start_wave() -> void:
 	Fx.attach(view)
 	view.call(&"set_paused", true)
 	_show(null)
-	_hud_box.visible = true
+	_hud_box.visible = false # follows the title
 	_mode = Mode.STARTING
 	_hud_title.text = "WAVE %d" % w.number
 	var rules := PackedStringArray()
@@ -373,7 +378,7 @@ func _start_wave() -> void:
 	_hud_line.text = w.title + ("" if rules.is_empty() else "\n" + ",  ".join(rules))
 	_banner_wave.text = "WAVE %d   ·   %s" % [w.number, w.tier]
 	_banner_title.text = str(w.title).to_upper()
-	_banner_title.add_theme_font_size_override(&"font_size", Kit.fit_px(T.font(&"poster"), _banner_title.text, T.fs(&"title"), 1300))
+	_banner_title.add_theme_font_size_override(&"font_size", Kit.fit_px(T.font(&"poster"), _banner_title.text, 70, 1300))
 	var lines := PackedStringArray()
 	for id: String in w.rules:
 		var rule := Run.rule(id)
@@ -660,6 +665,8 @@ func _process(delta: float) -> void:
 		_banner_left -= delta
 		_banner.modulate.a = clampf(_banner_left / 0.4, 0.0, 1.0)
 		_banner.visible = _banner_left > 0.0
+	if _mode == Mode.PLAYING:
+		_hud_box.visible = not _banner.visible
 	_tick_ui += delta
 	if _tick_ui >= 0.1:
 		_tick_ui = 0.0

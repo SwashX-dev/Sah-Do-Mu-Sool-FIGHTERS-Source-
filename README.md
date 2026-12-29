@@ -57,6 +57,8 @@
 
 [See Fighter Studio, Friends, co-op, arena voting and Endless Dojo in pictures](Documentation/BEYOND.md)
 
+The first 2.2 launch keeps a backup of the previous profile in `profile.sav.pre-2.2.0`. All online players need the same game version. Friends discovery is off until you select **Go online**. Both players need a working connection to a shared signaling service. If matchmaking is unreachable, see the [optional signaling server](Multiplayer%20Server/README.md).
+
 ### Finding your way around
 
 ![Fighters menu with Collection and Create Character](Documentation/screenshots/menu.jpg)

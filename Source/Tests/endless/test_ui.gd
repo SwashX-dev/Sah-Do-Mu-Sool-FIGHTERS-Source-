@@ -45,7 +45,8 @@ func go(id: String, args: Dictionary = {}) -> void:
 
 ## Until the router is idle.
 func settle(frames := 3) -> void:
-	for k in 1200:
+	var since := Time.get_ticks_msec()
+	while Time.get_ticks_msec() - since < 60000:
 		await process_frame
 		if not app._busy and app._queued.is_empty():
 			break
@@ -188,7 +189,8 @@ func part_solo() -> void:
 		if s._mode == s.Mode.PLAYING:
 			break
 	t.check(s.run.wave == 2 and s.run.heroes[0].ups.has(after[2]) or Upgrades.FALLBACKS.has(after[2]), "choosing a card starts wave 2 with that upgrade")
-	# Leaving in the middle of a fight costs a stock.
+	# Leaving in the middle of a fight costs a stock. The chosen card may have added one.
+	var held: int = s.run.heroes[0].stocks
 	await key(KEY_ESCAPE)
 	s._ask_leave()
 	await settle()
@@ -199,7 +201,7 @@ func part_solo() -> void:
 	screen()._resume()
 	await settle()
 	s = screen()
-	t.check(s.run.heroes[0].stocks == 2 and s.run.wave == 2, "coming back starts wave 2 over with one stock less")
+	t.check(s.run.heroes[0].stocks == held - 1 and s.run.wave == 2, "coming back starts wave 2 over with one stock less")
 	# A failed save is offered again and nothing is lost.
 	for k in 200:
 		await process_frame
@@ -221,10 +223,11 @@ func part_solo() -> void:
 		await process_frame
 		if s._mode == s.Mode.PLAYING:
 			break
+	held = s.run.heroes[0].stocks
 	s.view.sim.S[C.H.PHASE] = C.Ph.FIGHT
 	s.view.sim.S[C.H.TIME_LEFT] = 1
 	await finish()
-	t.check(s._mode == s.Mode.STALLED and s.run.wave == 3 and s.run.attempt == 1 and s.run.heroes[0].stocks == 1 and focus() == s._resume, "an undecided wave starts again and costs a stock")
+	t.check(s._mode == s.Mode.STALLED and s.run.wave == 3 and s.run.attempt == 1 and s.run.heroes[0].stocks == held - 1 and focus() == s._resume, "an undecided wave starts again and costs a stock")
 	await key(KEY_ENTER)
 	await decide(false)
 	t.check(s._mode == s.Mode.OVER and s.run.phase == "over" and focus() == s._again and Records.suspended().is_empty(), "losing the last stock ends the run")

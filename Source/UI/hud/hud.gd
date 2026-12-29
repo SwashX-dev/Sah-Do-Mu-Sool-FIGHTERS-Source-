@@ -92,7 +92,9 @@ func bind(new_sim: RefCounted, new_cfg: Dictionary, new_session: RefCounted = nu
 			pl.input_slot = int(list[i].get("local_slot", 0))
 		_plates.append(pl)
 		_cd_max.append(PackedInt32Array([1, 1, 1, 1]))
-		_stocks.append(int(cfg.get("stocks", 3)))
+		# In the Endless Dojo a fighter can enter on the last stock. Only losing one is news.
+		var entry: Dictionary = list[i].get("start", {}) if cfg.has("endless") else {}
+		_stocks.append(int(entry.get("stocks", cfg.get("stocks", 3))))
 	_layout()
 
 

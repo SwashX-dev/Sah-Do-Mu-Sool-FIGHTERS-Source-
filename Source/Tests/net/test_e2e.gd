@@ -54,7 +54,7 @@ func run_pair(server: String, keep: String) -> void:
 	var t0 := Time.get_ticks_msec()
 	var host := spawn("host", dir, ["name=Alpha", "server=" + server, "keep=" + keep])
 	var code: String = await wait_file(dir.path_join("host.code"), 25.0)
-	check(code.length() == 6, "room created (%s)" % code)
+	check(code.length() == 6, "private room created")
 	if code.length() == 6:
 		var guest := spawn("guest", dir, ["name=Bravo", "server=" + server, "code=" + code, "keep=" + keep, "drop=" + opt.drop, "leave=" + opt.leave])
 		var gt: String = await wait_file(dir.path_join("guest.json"), 110.0)
