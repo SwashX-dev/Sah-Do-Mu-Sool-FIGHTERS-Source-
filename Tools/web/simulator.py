@@ -65,6 +65,7 @@ def main():
     # Run the production worker, scripts and data unchanged. A loopback-only
     # probe in the test response reports the game's startup handshake to CI.
     html = (args.site / "index.html").read_bytes()
+    audio = b"<script>" + Path(__file__).with_name("audio_probe.js").read_bytes() + b"</script>"
     probe = b"""<script>
     let sent=false, last='';
     const logs=[];
@@ -107,7 +108,9 @@ def main():
           }catch(e){record('Canvas capture failed', e)}
         }
         fetch('./__qa',{method:'POST',body:JSON.stringify({phase:document.body.dataset.phase,version:window.sdmsVersion,
-          canvas2d:window.fightersCanvas2D,contextLoss,logs,launch:document.getElementById('loader').innerText,ua:navigator.userAgent})});
+          canvas2d:window.fightersCanvas2D,contextLoss,logs,
+          audio:window.mix?.outputs[0]?.context.state, peak:window.mix?.peak,
+          launch:document.getElementById('loader').innerText,ua:navigator.userAgent})});
       }
     },500);
     </script>"""
@@ -149,7 +152,7 @@ def main():
                 return self.send_error(404)
             if self.path == PREFIX + "?play":
                 requested.set()
-                data = html.replace(b"</body>", ios_gameplay.SCRIPT + probe + b"</body>")
+                data = html.replace(b"</body>", audio + ios_gameplay.SCRIPT + probe + b"</body>")
                 self.send_response(200)
                 self.send_header("Content-Type", "text/html; charset=utf-8")
                 self.send_header("Content-Length", str(len(data)))

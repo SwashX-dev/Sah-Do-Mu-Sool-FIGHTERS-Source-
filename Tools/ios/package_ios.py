@@ -98,6 +98,15 @@ def split(src, parts):
                 b';else if(source.includes("out vec4 frag_color;"))source=' + frag + b';}'
             ) + hook)
             js = canvas_stream(js)
+        if b"GodotAudio.ctx=ctx;" in js:
+            # Keep the adapters with the verified runtime. A previously
+            # installed launcher can still be active during an update.
+            if js.count(b"GodotAudio.ctx=ctx;") != 1:
+                raise ValueError("Review the Godot Web Audio hook")
+            js = js.replace(b"GodotAudio.ctx=ctx;", b"GodotAudio.ctx=ctx;window.sdmsAudioReady(ctx);")
+            js = (HERE / "canvas2d.js").read_bytes() + b"\n" + (HERE / "audio.js").read_bytes() + b"\n" + js
+        elif b"GodotAudio" in js:
+            raise ValueError("Missing Godot Web Audio hook")
         stream = BytesIO(js)
     else:
         stream = src.open("rb")

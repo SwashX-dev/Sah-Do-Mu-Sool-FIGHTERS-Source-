@@ -27,7 +27,33 @@ def prepare(work):
         target = project / rel
         keep.add(target)
         target.parent.mkdir(parents=True, exist_ok=True)
-        if path.suffix == ".import":
+        if rel == Path("project.godot"):
+            # Use the engine mixer for music, UI and effects. The Web sample
+            # backend bypasses bus effects and cannot play all layered tracks.
+            text = path.read_text(encoding="utf8")
+            if text.count("[audio]") != 1:
+                raise ValueError("Expected one audio section in project.godot")
+            text = text.replace("[audio]", "[audio]\n\ngeneral/default_playback_type.web=0")
+            target.write_text(text, encoding="utf8", newline="\n")
+        elif rel == Path("Scripts/meta/founders.gd"):
+            # GitHub's cross-origin API neither accepts the cache-control
+            # request header nor exposes Date. Read a fresh response from
+            # Pages, which mirrors only the original release metadata.
+            text = path.read_text(encoding="utf8")
+            endpoint = 'const API := "https://swashx-dev.github.io/Sah-Do-Mu-Sool-FIGHTERS-Source-/founders.json"'
+            text, changed = re.subn(r"(?m)^const API := .*", endpoint, text)
+            if changed != 1 or 'const TAG := "v2.1.0"' not in text:
+                raise ValueError("Review the Pages Founders release mirror")
+            target.write_text(text, encoding="utf8", newline="\n")
+        elif rel == Path("UI/Screens/story.gd"):
+            # The touch dialogue already includes Mission List and Skip.
+            # Keep the chapter browser shortcuts and hardware key bindings.
+            text = path.read_text(encoding="utf8")
+            if text.count("\tfooter(keys)") != 1:
+                raise ValueError("Review web Story dialogue actions")
+            text = text.replace("\tfooter(keys)", "\tfooter([] if T.mobile else keys)")
+            target.write_text(text, encoding="utf8", newline="\n")
+        elif path.suffix == ".import":
             text = path.read_text(encoding="utf8")
             image = path.with_suffix("")
             # These full-screen layers scale to the viewport. Cap them at

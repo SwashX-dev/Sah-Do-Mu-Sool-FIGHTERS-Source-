@@ -4,6 +4,7 @@ from pathlib import Path
 
 
 STAGES = ("welcome", "thanks", "title", "nickname", "notes", "menu",
+          "story", "dialogue", "loaner", "lesson", "pause", "missions", "home",
           "match", "jump", "light", "released")
 
 
@@ -117,6 +118,32 @@ window.exerciseGame = async function () {
     await tap(785, h-45);
     const menu = await capture('menu', 3500);
     if (count(menu, red, 90, 150, 430, 85) < 70) throw Error('Play category not visible');
+    // Story loads a second render target. Seeing a HUD on an empty white
+    // rectangle is not sufficient. Check the arena behind the lesson text.
+    await tap(163, h/4);
+    await settle(1200);
+    await tap(850, 202);
+    await capture('story', 3200);
+    await tap(w/2+180, h-165);
+    await capture('dialogue', 2400);
+    await tap(w-540, h-165);
+    await capture('loaner', 1800);
+    await tap(w/2+85, h/2+116);
+    const deadline=performance.now()+65000;
+    while (count(read(),blue)<900 && performance.now()<deadline) await settle(1500);
+    const lesson=await capture('lesson', 4300);
+    if (count(lesson,blue)<900 || count(lesson,(r,g,b)=>r>247 && g>247 && b>247)>9000)
+        throw Error('The Story training floor is missing');
+    await tap(w-94, 93);
+    const pause=await capture('pause', 1800);
+    if (count(pause,red,w/2-240,h/2-48,480,86)<75)
+        throw Error('Missing Story resume action');
+    await tap(w/2,h/2+180);
+    await capture('missions', 3400);
+    await tap(684,h-46);
+    await capture('home', 3200);
+    await tap(155,202);
+    await settle(1200);
     await tap(850, 202);
     const limit = performance.now() + 85000;
     do {

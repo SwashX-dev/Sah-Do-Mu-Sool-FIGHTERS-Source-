@@ -53,6 +53,14 @@ jobs:
           python3 Tools/web/export.py --godot "$RUNNER_TEMP"/engine/Godot*_linux.x86_64 --work "$RUNNER_TEMP/web"
           python3 Tools/ios/package_ios.py --export "$RUNNER_TEMP/web/raw" --output site --version "$version"
           python3 Tools/ios/qa/smoke.py --site site --screenshot web.png
+      - name: Mirror the public Founders timestamp outside the offline cache
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/releases/tags/v2.1.0" |
+            jq -e 'select(.tag_name == "v2.1.0" and .draft == false and .prerelease == false and
+                          .published_at == "2026-12-28T22:24:56Z") |
+                   {tag_name, draft, prerelease, published_at}' > site/founders.json
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: safari-input

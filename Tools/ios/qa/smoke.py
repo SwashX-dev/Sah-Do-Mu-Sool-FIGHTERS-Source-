@@ -60,6 +60,9 @@ def main():
     with serve(args.site.resolve()) as (url, server), sync_playwright() as p:
         browser = launch(p, args.browser)
         page = browser.new_page(viewport={"width": 844, "height": 390}, has_touch=True, is_mobile=True)
+        # A running AudioContext may still be completely silent. Observe
+        # samples sent to the speakers without modifying the output chain.
+        page.add_init_script(path=Path(__file__).resolve().parents[2] / "web/audio_probe.js")
         page.on("console", lambda msg: print(msg.text[:400], flush=True) if msg.type in ("error", "warning") else None)
         page.on("pageerror", lambda exc: print("Page error", exc, flush=True))
         page.goto(url)
@@ -75,7 +78,10 @@ def main():
         first = capture()
         if args.screenshot:
             first.save(args.screenshot)
+        page.evaluate("async () => {await mix.outputs[0].context.suspend(); mix.peak=0}")
         page.touchscreen.tap(716, 329)
+        page.wait_for_function("mix.outputs[0].context.state==='running' && mix.peak>0.001", timeout=15000)
+        print("Mixer resumed with peak", page.evaluate("mix.peak"))
         page.wait_for_timeout(2000)
         second = capture()
         delta = ImageChops.difference(first, second).crop((265, 50, 770, 230))

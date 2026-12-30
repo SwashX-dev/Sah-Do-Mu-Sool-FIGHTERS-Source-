@@ -5,7 +5,9 @@
 (() => {
 'use strict';
 const surface = document.getElementById('canvas');
-const original = surface.getContext.bind(surface);
+// A cached launcher may have installed the previous adapter. Always wrap
+// the platform method directly so only this build owns the drawing state.
+const original = HTMLCanvasElement.prototype.getContext.bind(surface);
 let renderer;
 surface.getContext = (kind, ...args) => {
     if (globalThis.fightersCanvas2D && kind === 'webgl2') {
@@ -22,9 +24,38 @@ function plane(w,h) {
     p.width=w; p.height=h;
     return p;
 }
+function releaseTones(t) {
+    if (!t.tones) return;
+    for (const plane of t.tones.values()) plane.width=0;
+    t.tones.clear();
+}
 function half(n) {
     const e=(n>>10)&31;
     return (n&32768?-1:1)*(e?1+(n&1023)/1024:(n&1023)/2048)*2**(e-15);
+}
+// Story cards, dialogue and Endless use vertex fades across two triangles.
+// Fill their common rectangle once so the diagonal never cuts through text.
+function fadeRect(c,mesh,col,f,i,alpha) {
+    const v=mesh.buf.values, o=mesh.offset, s=mesh.stride;
+    const x=v[o], y=v[o+1], right=v[o+s], bottom=v[o+2*s+1];
+    if (x===right || y===bottom || v[o+s+1]!==y || v[o+2*s]!==right ||
+        v[o+3*s]!==x || v[o+3*s+1]!==bottom) return false;
+    const tint=col.buf.values;
+    const stops=[];
+    for(let k=0;k<4;k++){
+        const j=col.offset+k*col.stride;
+        const rgb=colors(tint[j]*f[i+8],tint[j+1]*f[i+9],tint[j+2]*f[i+10]);
+        stops.push(rgb.slice(0,-1)+','+Math.min(1,tint[j+3]*alpha)+')');
+    }
+    const horizontal=stops[0]===stops[3] && stops[1]===stops[2];
+    if (!horizontal && (stops[0]!==stops[1] || stops[2]!==stops[3])) return false;
+    const gradient=c.createLinearGradient(x,y,horizontal?right:x,horizontal?y:bottom);
+    gradient.addColorStop(0,stops[0]);
+    gradient.addColorStop(1,stops[2]);
+    c.fillStyle=gradient;
+    c.globalAlpha=1;
+    c.fillRect(x,y,right-x,bottom-y);
+    return true;
 }
 // Canvas equivalents for the two animated UI materials. Use the same fill,
 // cover and reveal values as the engine so focus and transitions stay in sync.
@@ -59,6 +90,7 @@ function upload(t,w,h,format,bytes,offset) {
     }
     c.putImageData(img,0,0);
     t.image=p;
+    releaseTones(t);
     t.tones=new Map();
 }
 function tinted(t, color) {
@@ -70,14 +102,36 @@ function tinted(t, color) {
     c.globalCompositeOperation='source-in';
     c.fillStyle=color;
     c.fillRect(0,0,p.width,p.height);
-    if(t.tones.size>=4) t.tones.delete(t.tones.keys().next().value);
+    if(t.tones.size>=4) {
+        const first=t.tones.keys().next().value;
+        t.tones.get(first).width=0;
+        t.tones.delete(first);
+    }
     t.tones.set(color,p);
     return p;
 }
-function makeRenderer(canvas,c) {
+function makeRenderer(canvas,screen) {
     const bindings={}, textures=[], base={attrs:[]};
     let vao=base, unit=0, frame=null, clearColor='#000', scissor=false, material;
     let clip=[0,0,0,0], view=[0,0,0,0], canvasData, program, solid=[1,1,1,1];
+    // Godot draws the root viewport first at startup. Later, embedded
+    // arenas render into other framebuffer attachments before the parent
+    // draws those textures. Dimensions alone cannot identify the target.
+    let root=null;
+    function target() {
+        if (!frame || !view[2] || !view[3]) return null;
+        if (!root && view[2]===canvas.width && view[3]===canvas.height) root=frame;
+        if (frame===root) return screen;
+        const t=frame.color;
+        if (!t || t.w!==view[2] || t.h!==view[3]) return null;
+        if (!t.context) {
+            const scale=Math.min(1,canvas.width/t.w,canvas.height/t.h);
+            t.image=plane(Math.max(1,Math.round(t.w*scale)),Math.max(1,Math.round(t.h*scale)));
+            t.context=t.image.getContext('2d');
+            t.context.scale(t.image.width/t.w,t.image.height/t.h);
+        }
+        return t.context;
+    }
     const buffer = target=>target===gl.ELEMENT_ARRAY_BUFFER?vao.index:bindings[target];
     function storage(b, length) {
         b.bytes=new Uint8Array(length);
@@ -93,7 +147,9 @@ function makeRenderer(canvas,c) {
     }
     function draw(mode,count,type,offset,instances) {
         const a=vao.attrs[8];
-        if (!a || !a.buf || !canvasData || !frame || view[2]!==canvas.width) return;
+        if (!a || !a.buf || !canvasData || !frame || program?.distortion) return;
+        const c=target();
+        if (!c) return;
         const f=a.buf.values, u=canvasData.values, tex=textures[0];
         if (!u || !f || !u[0]) return;
         c.save();
@@ -108,7 +164,8 @@ function makeRenderer(canvas,c) {
         const idx = type && vao.index ? (type===gl.UNSIGNED_INT?new Uint32Array(vao.index.bytes.buffer,offset,count):new Uint16Array(vao.index.bytes.buffer,offset,count)):null;
         for(let n=0;n<instances;n++) {
             const i=a.offset+a.stride*n;
-            c.setTransform(u[0],u[1],u[4],u[5],u[12],u[13]);
+            c.setTransform(c.canvas.width/view[2],0,0,c.canvas.height/view[3],0,0);
+            c.transform(u[0],u[1],u[4],u[5],u[12],u[13]);
             c.transform(f[i],f[i+1],f[i+2],f[i+3],f[i+4],f[i+5]);
             if(primitive) {
                 const h=new Uint16Array(f.buffer,(i+20)*4,4);
@@ -143,6 +200,8 @@ function makeRenderer(canvas,c) {
                     if(s1>s && t1>t) c.drawImage(img,s*img.width,t*img.height,(s1-s)*img.width,(t1-t)*img.height,x,y,r-x,b-y);
                     continue;
                 }
+                if(col?.buf?.values && count===6 && idx && Math.max(...idx)===3 &&
+                    fadeRect(c,mesh,col,f,i,alpha)) continue;
                 c.fillStyle=colors(solid[0]*f[i+8],solid[1]*f[i+9],solid[2]*f[i+10]);
                 c.globalAlpha=Math.min(1,alpha*solid[3]);
                 // Fill one path for solid-color polygons, so shared edges
@@ -213,6 +272,8 @@ function makeRenderer(canvas,c) {
         getUniformBlockIndex:()=>gl.INVALID_INDEX,getUniformLocation:()=>null,
         getShaderSource:s=>s.source, shaderSource(s,source){s.source=source},
         attachShader(p,s){
+            // The screen-reading ripple pass has no texture on Canvas 2D.
+            p.distortion ||= s.source.includes('m_ripple') && s.source.includes('m_stasis');
             p.brush ||= s.source.includes('float m_ragged;');
             p.wipe ||= s.source.includes('float m_reveal;') && s.source.includes('float m_cover;');
             p.mesh ||= s.source.includes('#define USE_ATTRIBUTES');
@@ -239,15 +300,23 @@ function makeRenderer(canvas,c) {
         disableVertexAttribArray(i){delete vao.attrs[i]},
         activeTexture(k){unit=k-gl.TEXTURE0},bindTexture(k,t){if(k===gl.TEXTURE_2D)textures[unit]=t},
         texImage2D(k,l,fmt,w,h,b,format,type,data,offset=0){
-            if(k===gl.TEXTURE_2D&&!l&&type===gl.UNSIGNED_BYTE)upload(textures[unit],w,h,format,data,offset);
+            const t=textures[unit];
+            if(k!==gl.TEXTURE_2D || l || !t)return;
+            t.w=w; t.h=h;
+            if(type===gl.UNSIGNED_BYTE)upload(t,w,h,format,data,offset);
         },
-        deleteTexture(t){if(t?.image){t.image.width=0;t.image=null;t.tones.clear()}},
+        deleteTexture(t){if(t?.image){t.image.width=0;t.image=null;t.context=null;releaseTones(t)}},
         bindFramebuffer(k,f){if(k!==gl.READ_FRAMEBUFFER)frame=f},
+        framebufferTexture2D(k,slot,kind,texture){
+            if(frame && k!==gl.READ_FRAMEBUFFER && slot===gl.COLOR_ATTACHMENT0)frame.color=texture;
+        },
+        deleteFramebuffer(f){if(f===root)root=null;if(f===frame)frame=null},
         viewport(...r){view=r},scissor(...r){clip=r},
         enable(k){if(k===gl.SCISSOR_TEST)scissor=true},disable(k){if(k===gl.SCISSOR_TEST)scissor=false},
         clearColor(r,g,b){clearColor=colors(r,g,b)},
-        clear(mask){if((mask&gl.COLOR_BUFFER_BIT)&&view[2]===canvas.width&&frame){
-            c.fillStyle=clearColor;c.fillRect(0,0,canvas.width,canvas.height);
+        clear(mask){if(mask&gl.COLOR_BUFFER_BIT){
+            const c=target();
+            if(c){c.fillStyle=clearColor;c.fillRect(0,0,view[2],view[3]);}
         }},
         drawElementsInstanced:draw,drawArraysInstanced:(m,o,n,i)=>draw(m,n,0,o,i),
         fenceSync:()=>({}), getSyncParameter:()=>gl.SIGNALED
