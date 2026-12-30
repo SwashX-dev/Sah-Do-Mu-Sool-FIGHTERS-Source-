@@ -4,6 +4,7 @@ extends "res://UI/widgets/screen.gd"
 const Rules := preload("res://Scripts/coop/coop_rules.gd")
 const Progress := preload("res://Scripts/story/story_progress.gd")
 const Setup := preload("res://Scripts/story/story_setup.gd")
+const Journey := preload("res://Scripts/story/story_journey.gd")
 const Card := preload("res://UI/widgets/lobby_card.gd")
 const Editor := preload("res://UI/widgets/battle_slot_editor.gd")
 const Cycler := preload("res://UI/widgets/cycler.gd")
@@ -167,7 +168,7 @@ func _action(parent: Node, caption: String, press: Callable, primary := false, d
 func _feature(parent: Control, fighter: String, speaker: String, text: String, after := false, plate := -1) -> void:
 	var art := TextureRect.new()
 	if plate >= 0:
-		var sheet := T.art("res://Assets/Story/%s.png" % ["rivals", "road", "legacy"][floori(plate / 4.0)])
+		var sheet := T.art(Journey.SHEETS[floori(plate / 4.0)])
 		if sheet != null:
 			var frame := AtlasTexture.new()
 			frame.atlas = sheet
@@ -239,9 +240,10 @@ func _lobby(left: VBoxContainer, right: VBoxContainer, opt: Dictionary) -> void:
 			levels.append([id, Setup.LEVEL_NAMES[id]])
 		_row(left, "Difficulty", levels, opt.difficulty, "difficulty")
 	if mode == "trials":
-		var arenas := [["random", "Random"]]
+		var arenas: Array = []
 		for id in Content.arena_ids():
 			arenas.append([id, Content.arena(id).get("name", id.capitalize())])
+		arenas.append(["random", "Random"])
 		_row(left, "Arena", arenas, settings.arena, "arena")
 		_row(left, "Weapons", ON_OFF, settings.weapons, "weapons")
 		_row(left, "Custom Fighters", ON_OFF, settings.custom_fighters, "custom_fighters")
@@ -400,7 +402,7 @@ func _scene(left: Node, right: Control, m: Dictionary, lines: Array, page: int, 
 	var id := speaker.to_lower().replace(" ", "")
 	if id not in ["tae", "mira", "sol"] and Content.character(id).is_empty():
 		id = str(Net.lobby.players[0].char)
-	_feature(right, id, speaker, entry.text, after, _plate(m.id, page, lines.size(), after))
+	_feature(right, id, speaker, entry.text, after, Journey.plate(entry))
 	left.add_child(T.paragraph("Chapter %d    •    %s" % [m.chapter, "After the match" if after else "Briefing"], 0, &"small", T.GOLD))
 	if not Net.is_host():
 		left.add_child(T.paragraph("Your partner is leading the conversation.", 0))
@@ -415,26 +417,6 @@ func _scene(left: Node, right: Control, m: Dictionary, lines: Array, page: int, 
 			_action(left, "Skip to Choice" if has_choice and page < lines.size() else "Skip Scene",
 				_page.bind(lines.size() if has_choice and page < lines.size() else -1, after))
 	_action(left, "Leave Room", _ask_leave)
-
-
-func _plate(id: String, page: int, count: int, after: bool) -> int:
-	if page >= count:
-		return -1
-	if after:
-		match id:
-			"c4m15": return 0 if page < 3 else 1
-			"c5m15": return 2
-			"c6m15", "c7m15": return 3 if page >= count - 2 else -1
-			"c8m15": return 5
-			"c9m15": return 6 if page < count - 1 else 7
-			"c10m15": return 8
-			"c11m15": return 9
-			"c12m15": return 10
-	elif id == "c7m02" and page < 3:
-		return 4
-	elif page == 0:
-		return {"c8m01": 3, "c9m01": 6, "c10m01": 7, "c10m15": 7, "c12m02": 10}.get(id, -1)
-	return -1
 
 
 func _decide(flag: String, value: String, next: int, after: bool) -> void:

@@ -32,11 +32,12 @@ func build(first_run: bool) -> void:
 	setup("Choose a username", "Other players see this name in online rooms. For your privacy, use a nickname instead of your real name.",
 		[["Save", true, &"primary"], ["Keep " + Save.username(), false, &"secondary"]] if first_run else [["Save", true, &"primary"], ["Cancel", false, &"secondary"]], 720)
 	_field = Field.make("Username", LIMIT, "" if is_default() else Save.username())
-	_note = T.label("Up to 16 characters", &"small", T.PAPER_MUTE)
+	_note = T.label("2–16 characters", &"small", T.PAPER_DIM)
+	_field.accessibility_description = _note.text
 	content.add_child(_field)
 	content.add_child(_note)
 	_field.connect(&"submitted", func(_t: String) -> void: _answer(true))
-	_field.text_changed.connect(func(_t: String) -> void: _set_note("Up to 16 characters", false))
+	_field.text_changed.connect(func(t: String) -> void: _set_note("%d / %d characters · Minimum 2" % [t.strip_edges().length(), LIMIT], false))
 
 
 func first_focus() -> Control:
@@ -46,7 +47,8 @@ func first_focus() -> Control:
 
 func _set_note(text: String, bad: bool) -> void:
 	_note.text = text
-	_note.add_theme_color_override(&"font_color", T.PAPER if bad else T.PAPER_MUTE)
+	_field.accessibility_description = text
+	_note.add_theme_color_override(&"font_color", T.PAPER if bad else T.PAPER_DIM)
 
 
 func _answer(v: Variant) -> void:

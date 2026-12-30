@@ -5,6 +5,7 @@ const Store := preload("res://Scripts/social/friend_store.gd")
 const Wire := preload("res://Scripts/social/friend_wire.gd")
 const Transport := preload("res://Scripts/social/friend_transport.gd")
 const Box := preload("res://Networking/crypto_box.gd")
+const KeyWork := preload("res://Networking/key_work.gd")
 const Proto := preload("res://Networking/protocol.gd")
 const Policy := preload("res://Scripts/social/chat_policy.gd")
 const Shop := preload("res://Scripts/meta/shop_service.gd")
@@ -25,7 +26,8 @@ signal invitation(id: String)
 signal join_confirmed(code: String)
 
 var _store := Store.new()
-var _loader: Thread
+var _loader: RefCounted # Thread, or key_work.gd in builds without threads
+var _folder := ""
 var _transport: Transport
 var _active := false
 var _cfg := {}
@@ -52,8 +54,13 @@ var _visits := {}
 func start(folder: String, config: Dictionary) -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	_cfg = config
-	_loader = Thread.new()
-	if _loader.start(_store.start.bind(folder)) != OK:
+	_folder = folder
+	if not KeyWork.has_threads():
+		# Reading a file is quick. Only a new identity needs time, and the page makes its key.
+		_loader = KeyWork.rsa() if Store.needs_key(folder) else KeyWork.nothing()
+	else:
+		_loader = Thread.new()
+	if _loader is Thread and _loader.start(_store.start.bind(folder)) != OK:
 		_loader = null
 		_store.error = "Unable to load your friend profile."
 	Net.lobby_changed.connect(_room_event)
@@ -191,7 +198,9 @@ func _process(_delta: float) -> void:
 	if _loader != null:
 		if _loader.is_alive():
 			return
-		_loader.wait_to_finish()
+		var made: Variant = _loader.wait_to_finish()
+		if not _loader is Thread:
+			_store.start(_folder, made)
 		_loader = null
 		_connect_routes()
 	if _transport == null:

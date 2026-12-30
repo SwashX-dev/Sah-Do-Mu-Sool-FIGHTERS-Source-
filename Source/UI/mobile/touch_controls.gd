@@ -1,10 +1,11 @@
 extends CanvasLayer
-## Android's first local input. Window.window_input supplies unscaled screen
+## Mobile's first local input. Window.window_input supplies unscaled screen
 ## coordinates before a screen or nested practice viewport can consume them.
 const C := preload("res://Scripts/sim/sim_const.gd")
 const Art := preload("res://UI/mobile/touch_art.gd")
 const AXES := [C.IN_LEFT, C.IN_RIGHT, C.IN_UP, C.IN_DOWN]
 const STICK := -1
+const PAUSE := -2
 const BUTTONS := { # Centre relative to the safe bottom right, radius
 	C.IN_JUMP: Vector3(-120, -159, 89), C.IN_LIGHT: Vector3(-316, -173, 90),
 	C.IN_DODGE: Vector3(-493, -139, 71), C.IN_SPECIAL: Vector3(-139, -349, 79),
@@ -36,7 +37,6 @@ var _edges := {}
 var _fingers := {}
 var _mask := 0
 var _reported := 0
-var _attack_motion := 0
 var _axes := PackedInt32Array(AXES)
 
 
@@ -53,12 +53,41 @@ func _ready() -> void:
 
 static func safe_rect(viewport: Viewport) -> Rect2:
 	var bounds := viewport.get_visible_rect()
-	if OS.has_feature("android"):
-		var physical := Rect2(DisplayServer.get_display_safe_area())
-		var clipped := bounds.intersection(viewport.get_final_transform().affine_inverse() * physical)
-		if clipped.has_area():
-			return clipped
-	return bounds
+	var physical := Rect2()
+	if OS.has_feature("web"):
+		# CSS pixels can differ from the canvas backing store on Retina screens.
+		# Sample on layout changes only. Account for an already inset canvas.
+		var raw: Variant = JavaScriptBridge.eval("""
+			(() => {
+				const canvas = document.getElementById('canvas');
+				const arena = document.getElementById('arena');
+				if (!canvas || !arena) return '';
+				const r = canvas.getBoundingClientRect();
+				// #arena is inset by env(safe-area-inset-*) in the iOS shell.
+				const safe = arena.getBoundingClientRect();
+				const values = [r.left, r.top, r.width, r.height, safe.left, safe.top, safe.right, safe.bottom];
+				return values.every(Number.isFinite) ? JSON.stringify(values) : '';
+			})()
+		""")
+		if raw is String and not raw.is_empty():
+			var metrics: Variant = JSON.parse_string(raw)
+			if metrics is Array and metrics.size() == 8:
+				var canvas := Rect2(metrics[0], metrics[1], metrics[2], metrics[3])
+				var safe := Rect2(metrics[4], metrics[5], metrics[6] - metrics[4], metrics[7] - metrics[5])
+				physical = canvas_safe_rect(Vector2(viewport.get_window().size), canvas, safe)
+	elif OS.has_feature("android") or OS.has_feature("ios"):
+		physical = Rect2(DisplayServer.get_display_safe_area())
+	if not physical.has_area():
+		return bounds
+	var clipped := bounds.intersection(viewport.get_final_transform().affine_inverse() * physical)
+	return clipped if clipped.has_area() else bounds
+
+
+static func canvas_safe_rect(size: Vector2, canvas: Rect2, safe: Rect2) -> Rect2:
+	var clipped := canvas.intersection(safe)
+	if not canvas.has_area() or not clipped.has_area():
+		return Rect2(Vector2.ZERO, size)
+	return Rect2((clipped.position - canvas.position) * size / canvas.size, clipped.size * size / canvas.size)
 
 
 func _resize() -> void:
@@ -67,6 +96,8 @@ func _resize() -> void:
 
 
 func layout(safe: Rect2) -> void:
+	if not safe.has_area():
+		return
 	area = safe
 	unit = minf(area.size.x / 1920.0, area.size.y / 1080.0)
 	stick = Vector2(area.position.x, area.end.y) + Vector2(244, -254) * unit
@@ -79,6 +110,12 @@ func layout(safe: Rect2) -> void:
 
 
 func glyph(action: String) -> String:
+	if action == "weapon" and armed:
+		return "Drop"
+	if mini != "" and action == "light":
+		return "Throw" if mini == "dodge" else "Hit"
+	if mini == "dodge" and action == "block":
+		return "Catch"
 	return LABELS.get(action, action.capitalize())
 
 
@@ -110,6 +147,10 @@ func practice() -> bool:
 	return _app != null and _app.current == &"creator"
 
 
+func pause_held() -> bool:
+	return _fingers.values().has(PAUSE)
+
+
 func pause_game() -> void:
 	if not in_game():
 		return
@@ -135,7 +176,6 @@ func reset() -> void:
 	_fingers.clear()
 	_edges.clear()
 	_reported = 0
-	_attack_motion = 0
 	down = 0
 	tilt = Vector2.ZERO
 	_ink.queue_redraw()
@@ -163,6 +203,19 @@ func _process(_delta: float) -> void:
 			enabled |= C.IN_ULTIMATE
 			charge = clampi(state[offset + C.F.ULT_METER], 0, C.ULT_MAX)
 	if not visible or enabled != _mask or armed != holding or meter != charge:
+		# A contextual key must be pressed afresh when it changes meaning.
+		var removed := _mask & ~enabled
+		if armed != holding:
+			removed |= C.IN_WEAPON
+		if removed:
+			for index: int in _fingers.keys():
+				if _fingers[index] > 0 and _fingers[index] & removed:
+					_fingers.erase(index)
+			for bit: int in _edges.keys():
+				if removed & bit:
+					_edges.erase(bit)
+			down &= ~removed
+			_reported &= ~removed
 		_mask = enabled
 		armed = holding
 		meter = charge
@@ -171,6 +224,8 @@ func _process(_delta: float) -> void:
 
 
 func hit(point: Vector2) -> int:
+	if not area.has_point(point):
+		return 0
 	var nearest := 0
 	var best := INF
 	for bit: int in buttons:
@@ -185,19 +240,31 @@ func hit(point: Vector2) -> int:
 
 func handle_touch(event: InputEvent) -> void:
 	if not in_game() or pad_active:
+		if not _fingers.is_empty() or not _edges.is_empty():
+			reset()
 		return
 	var index: int = event.index
 	var point: Vector2 = get_viewport().get_final_transform().affine_inverse() * event.position
 	if event is InputEventScreenTouch:
 		if not event.pressed or event.canceled:
+			if not _fingers.has(index):
+				return
+			if _fingers[index] == PAUSE and not event.canceled and point.distance_to(pause_at) <= 69.0 * unit:
+				# Let the release finish routing before opening a touchable menu.
+				pause_game.call_deferred()
 			if _fingers.get(index) == STICK:
 				tilt = Vector2.ZERO
 			_fingers.erase(index)
 			_collect(event.canceled)
 			return
+		if not area.has_point(point) or _fingers.has(index):
+			return
+		if not visible:
+			_process(0.0)
 		if not practice() and point.distance_to(pause_at) <= 69.0 * unit:
-			# Let the original touch finish routing before opening a touchable menu.
-			pause_game.call_deferred()
+			if not pause_held():
+				_fingers[index] = PAUSE
+				_ink.queue_redraw()
 			return
 		if not _fingers.values().has(STICK) and point.distance_to(stick) <= 206.0 * unit:
 			_fingers[index] = STICK
@@ -208,12 +275,22 @@ func handle_touch(event: InputEvent) -> void:
 			_fingers[index] = action
 	if not _fingers.has(index):
 		return
+	if _fingers[index] == PAUSE:
+		if point.distance_to(pause_at) > 69.0 * unit:
+			_fingers.erase(index)
+			_ink.queue_redraw()
+		return
 	if _fingers[index] == STICK:
 		tilt = ((point - stick) / (158.0 * unit)).limit_length()
 	else:
 		# Sliding clear releases a charge. Landing on another key rolls the
 		# thumb to that attack. A second finger on the same key retains it.
-		_fingers[index] = hit(point)
+		var next := hit(point)
+		# Rolling between attacks is useful. Dropping equipment or spending
+		# meter requires a direct press, never a swipe past the top row.
+		if next in [C.IN_WEAPON, C.IN_ULTIMATE] and _fingers[index] != next:
+			next = 0
+		_fingers[index] = next
 	_collect(false)
 
 
@@ -230,17 +307,15 @@ func _collect(cancelled: bool) -> void:
 				_edges.erase(bit)
 				_reported &= ~bit
 				continue
-			if held & bit and tilt != Vector2.ZERO:
-				# Preserve the direction of a quick chord even when both
-				# fingers lift before the next physics sample.
-				_attack_motion = _motion()
 			# Separate queues prevent a short tap getting lost between ticks
 			# or an early release eating the next press of a double jump.
+			# Save each chord's direction with its press, even if both fingers lift.
+			var edge := (bit | _motion()) if held & bit else 0
 			var queue: Array = _edges.get(bit, [])
 			if queue.size() < 6:
-				queue.append(held & bit)
+				queue.append(edge)
 			else:
-				queue[-1] = held & bit
+				queue[-1] = edge
 			_edges[bit] = queue
 	_ink.queue_redraw()
 
@@ -254,15 +329,17 @@ func _motion() -> int:
 
 func sample() -> int:
 	if pad_active or not in_game():
+		if down or _reported or not _fingers.is_empty() or not _edges.is_empty():
+			reset()
 		return 0
+	var motion := _motion()
 	if not _edges.is_empty():
 		for bit: int in _edges.keys():
 			var queue: Array = _edges[bit]
-			_reported = (_reported & ~bit) | int(queue.pop_front())
+			var edge := int(queue.pop_front())
+			_reported = (_reported & ~bit) | (edge & bit)
+			if motion == 0:
+				motion = edge & ~bit
 			if queue.is_empty():
 				_edges.erase(bit)
-	var motion := _motion()
-	if motion == 0 and _reported != 0:
-		motion = _attack_motion
-	_attack_motion = 0
 	return _reported | motion

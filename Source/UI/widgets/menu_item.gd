@@ -28,16 +28,16 @@ static func make(label_text: String, hint_text: String = "", on_press: Callable 
 
 
 func _ready() -> void:
+	accessibility_name = String(get_meta(&"label", ""))
+	accessibility_description = hint
+	mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	for n: StringName in [&"normal", &"hover", &"pressed", &"disabled", &"focus", &"hover_pressed"]:
 		add_theme_stylebox_override(n, StyleBoxEmpty.new())
 	_brush = Brush.new(T.RED, 130.0)
 	_brush.show_behind_parent = true
 	add_child(_brush)
 	_label = T.label(String(get_meta(&"label", "")), &"title" if big else &"item", T.PAPER_DIM)
-	if not big:
-		_label.uppercase = true
-	else:
-		_label.uppercase = true
+	_label.uppercase = true
 	_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	add_child(_label)
 	if compact:
@@ -49,15 +49,19 @@ func _ready() -> void:
 	resized.connect(_layout)
 	focus_entered.connect(_set_active.bind(true))
 	focus_exited.connect(_set_active.bind(false))
-	mouse_entered.connect(func() -> void:
-		if not disabled:
-			grab_focus())
 	pressed.connect(func() -> void: AudioDirector.play_ui(&"confirm"))
 	_layout()
 
 
+func _gui_input(event: InputEvent) -> void:
+	if event is InputEventMouseMotion and event.relative != Vector2.ZERO and event.button_mask == 0 \
+			and not disabled and not has_focus() and focus_mode == Control.FOCUS_ALL:
+		grab_focus()
+
+
 func set_label(t: String) -> void:
 	set_meta(&"label", t)
+	accessibility_name = t
 	if _label != null:
 		_label.text = t
 

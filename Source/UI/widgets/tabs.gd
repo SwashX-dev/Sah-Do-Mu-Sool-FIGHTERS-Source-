@@ -9,6 +9,7 @@ signal tab_changed(index: int)
 
 var current := 0
 var _buttons: Array[Button] = []
+var embedded := false
 
 
 func _init() -> void:
@@ -17,6 +18,7 @@ func _init() -> void:
 
 func setup(names: Array, start: int = 0) -> void:
 	for c in get_children():
+		remove_child(c)
 		c.queue_free()
 	_buttons.clear()
 	current = start
@@ -27,11 +29,12 @@ func setup(names: Array, start: int = 0) -> void:
 		b.text = String(names[i]).to_upper()
 		b.theme = T.theme()
 		b.focus_mode = Control.FOCUS_NONE
+		b.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 		if T.mobile:
 			b.custom_minimum_size.y = 74
-		b.add_theme_font_size_override(&"font_size", T.fs(&"h3"))
-		for n: StringName in [&"normal", &"hover", &"pressed", &"focus"]:
-			b.add_theme_stylebox_override(n, T.flat(Color(0, 0, 0, 0), 20, 12))
+		b.add_theme_font_size_override(&"font_size", clampi(T.fs(&"h3"), 34 if T.mobile else 27, 44))
+		b.add_theme_stylebox_override(&"hover", T.flat(T.INK_4, 20, 12))
+		b.add_theme_stylebox_override(&"pressed", T.flat(T.RED_DEEP, 20, 12))
 		b.pressed.connect(select.bind(i))
 		b.draw.connect(_draw_tab.bind(b, i))
 		_buttons.append(b)
@@ -54,7 +57,9 @@ func select(i: int, silent: bool = false) -> void:
 
 func _paint() -> void:
 	for i in _buttons.size():
-		var col := T.PAPER if i == current else T.PAPER_MUTE
+		_buttons[i].add_theme_stylebox_override(&"normal", T.flat(T.RED_DEEP if i == current else Color(T.INK_2, 0.75), 20, 12))
+		_buttons[i].accessibility_description = "Selected tab" if i == current else "Tab"
+		var col := T.PAPER if i == current else T.PAPER_DIM
 		for n: StringName in [&"font_color", &"font_hover_color", &"font_pressed_color"]:
 			_buttons[i].add_theme_color_override(n, T.PAPER if n == &"font_hover_color" else col)
 		_buttons[i].queue_redraw()
@@ -62,12 +67,13 @@ func _paint() -> void:
 
 func _draw_tab(b: Button, i: int) -> void:
 	if i == current:
-		var side := b.get_theme_stylebox(&"normal").get_margin(SIDE_LEFT)
-		b.draw_rect(Rect2(side, b.size.y - 8, b.size.x - side * 2.0, 5), T.RED)
+		b.draw_rect(Rect2(0, b.size.y - 5, b.size.x, 5), T.RED_HOT)
+		T.draw_stitch(b, Vector2(5, b.size.y - 3), Vector2(b.size.x - 5, b.size.y - 3), T.PAPER_DIM)
 
 
 func _unhandled_input(e: InputEvent) -> void:
-	if not is_visible_in_tree() or App.is_blocked():
+	# Settings can itself be the pause modal. A nested dialog hides it.
+	if not is_visible_in_tree() or (App.is_blocked() and not embedded):
 		return
 	if e.is_action_pressed(&"menu_tab_prev"):
 		select(current - 1)

@@ -3,6 +3,8 @@ extends Control
 
 func _ready() -> void:
 	App.attach(self)
+	if OS.has_feature("web"):
+		App.screen_changed.connect(_web_started)
 	Save.save_conflict.connect(_warn_conflict, CONNECT_DEFERRED)
 	if Save.load_status in ["unsupported", "migration_failed", "recovery_failed"]:
 		App.screen_changed.connect(_warn_profile)
@@ -11,6 +13,16 @@ func _ready() -> void:
 		if not synced.saved:
 			App.toast.call_deferred("Achievement rewards could not be saved. Open Achievements to retry.", &"error")
 	App.goto(&"boot")
+
+
+func _web_started(id: StringName) -> void:
+	if id not in [&"title", &"dedication"]:
+		return
+	App.screen_changed.disconnect(_web_started)
+	await get_tree().process_frame
+	JavaScriptBridge.eval("window.sdmsReady?.()", true)
+	if not OS.is_userfs_persistent():
+		App.toast("Browser storage is unavailable. Progress may be lost when you close the game.", &"error")
 
 
 func _warn_profile(id: StringName) -> void:

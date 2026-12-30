@@ -16,8 +16,6 @@ var disabled: bool = false:
 ## Share of the row used by the value.
 var value_width: float = 520.0
 
-var _hover := false
-
 
 func _init() -> void:
 	focus_mode = Control.FOCUS_ALL
@@ -25,18 +23,21 @@ func _init() -> void:
 
 
 func _ready() -> void:
-	custom_minimum_size.y = maxf(custom_minimum_size.y, maxf(85 if T.mobile else T.ROW_H, T.fs(&"label") * 1.9))
+	custom_minimum_size.y = maxf(custom_minimum_size.y, _row_height())
+	mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	accessibility_description = String(get_meta(&"hint", hint))
 	focus_entered.connect(queue_redraw)
 	focus_exited.connect(queue_redraw)
 	resized.connect(queue_redraw)
-	mouse_entered.connect(func() -> void:
-		_hover = true
-		if not disabled and not Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT):
-			grab_focus()
-		queue_redraw())
-	mouse_exited.connect(func() -> void:
-		_hover = false
-		queue_redraw())
+
+
+func refresh_type() -> void:
+	custom_minimum_size.y = _row_height()
+	queue_redraw()
+
+
+func _row_height() -> float:
+	return maxf(86 if T.mobile else T.ROW_H, T.fs(&"label") * 1.9)
 
 
 func value_rect() -> Rect2:
@@ -57,6 +58,8 @@ func _gui_input(e: InputEvent) -> void:
 		_activate()
 		accept_event()
 	elif e is InputEventMouse:
+		if e is InputEventMouseMotion and e.relative != Vector2.ZERO and e.button_mask == 0 and not has_focus():
+			grab_focus()
 		_mouse(e as InputEventMouse)
 
 
@@ -79,19 +82,26 @@ func _mouse(e: InputEventMouse) -> void:
 
 func _draw() -> void:
 	var on := has_focus()
+	var value := _value_label()
+	accessibility_name = label_text if value.is_empty() else "%s, %s" % [label_text, value]
 	if on:
 		draw_rect(Rect2(Vector2.ZERO, size), T.INK_4)
-		draw_rect(Rect2(0, 0, 6, size.y), T.RED)
+		draw_rect(Rect2(0, 0, 9, size.y), T.RED_HOT)
+		T.draw_stitch(self, Vector2(4, 4), Vector2(4, size.y - 4), T.PAPER_DIM, 2, 7, 5)
 	draw_line(Vector2(0, size.y - 1), Vector2(size.x, size.y - 1), T.LINE_SOFT, 1.0)
 	var col := T.PAPER if on else T.PAPER_DIM
 	if disabled:
-		col = Color(T.PAPER_MUTE, 0.6)
+		col = T.PAPER_MUTE
 	draw_text(label_text, Vector2(24, 0), size.x - value_rect().size.x - 60.0, HORIZONTAL_ALIGNMENT_LEFT, col)
 	_draw_value(value_rect(), col)
 
 
 func _draw_value(_r: Rect2, _col: Color) -> void:
 	pass
+
+
+func _value_label() -> String:
+	return ""
 
 
 ## Text centred vertically in the row.

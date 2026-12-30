@@ -22,8 +22,9 @@ const MASTERY_STRIP := "res://UI/widgets/mastery_strip.gd"
 
 const GAUNTLET_HEAL := 300 ## tenths of a percent recovered between gauntlet rounds
 const LOST := {
-	"stocks": "You ran out of stocks.", "ally": "Your partner ran out of stocks.", "time": "Time ran out before the objective was done.",
-	"limit": "You took too much damage.", "jumps": "You used too many jumps. Double jumps count too.",
+	"stocks": "You ran out of stocks. Take a breath, then bow back in.", "ally": "Your partner ran out of stocks. Stay close enough to help.",
+	"time": "Time ran out before the objective was done. You can start again whenever you are ready.",
+	"limit": "You took too much damage. Try keeping your guard up a little longer.", "jumps": "You used too many jumps. Double jumps count too.",
 }
 
 enum Mode { IDLE, STARTING, PLAYING, PAUSED, RESULT }
@@ -153,6 +154,9 @@ func _build_hud() -> void:
 	_say = T.paragraph("", 880, &"h3", T.PAPER)
 	_say.add_theme_font_size_override(&"font_size", mini(34, T.scaled(30)))
 	_say.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	# Read out coaching and the current task without moving focus away from the match.
+	_say.accessibility_live = AccessibilityServer.LIVE_POLITE
+	_objective.accessibility_live = AccessibilityServer.LIVE_POLITE
 	_say_box.add_child(_say)
 
 
@@ -319,8 +323,6 @@ func _start_round() -> void:
 		_frame_target(session.marker())
 		session.target_changed.connect(_frame_target)
 	Markers.dress_arena(view, int(mission.get("chapter", 0)), _round)
-	if mission.get("id") == "c8m15":
-		Markers.sunrise(view, _round, _rounds)
 	view.call(&"set_paused", true)
 	var markers := Markers.new()
 	markers.session = session
@@ -330,7 +332,7 @@ func _start_round() -> void:
 	_say_box.visible = false
 	_mode = Mode.STARTING
 	if _kind == "championship":
-		_speak("Championship", "Deciding bout" if _round == 2 else "Bout %d   •   First to two wins" % (_round + 1))
+		_speak("Best of three", "Deciding round" if _round == 2 else "Round %d   •   First to two" % (_round + 1))
 	elif _kind == "exchange":
 		_speak("Loan", "Bamboo staff" if _round == 0 else "Dual short swords")
 	elif _part.has("say"):
@@ -374,7 +376,8 @@ func _speak(who: String, line: String, seconds := 3.6) -> void:
 	_say.text = "%s:  %s" % [who, line]
 	_say_box.visible = true
 	_say_box.reset_size()
-	_say_left = seconds
+	# Longer lines stay up longer, so nobody has to race the text during a drill.
+	_say_left = maxf(seconds, 1.5 + 0.06 * line.length())
 
 
 func _destroy_view() -> void:
@@ -480,26 +483,27 @@ func _show_result(won: bool, totals: Dictionary) -> void:
 	Controls.release_all()
 	_outcome = totals.duplicate()
 	_outcome["won"] = won
-	var bonus_met := _bonus_met(totals)
+	var bonus_met := Setup.bonus_met(mission, totals)
 	var clean := int(totals["falls"]) == 0
 	_stars = 1 + int(clean) + int(bonus_met) if won else 0
-	_head.text = "MISSION COMPLETE" if won else "MISSION FAILED"
+	_head.text = "WELL DONE" if won else "KEEP PRACTICING"
 	if boss != "":
 		_head.text = str(mission["won_title"] if won else mission["lost_title"]).to_upper()
 	elif _secret:
-		_head.text = "YOU BEAT MASTER GEORGE"
+		_head.text = "EXTRA ROUND COMPLETE"
 	_star_row.filled = _stars
 	_star_row.visible = boss == "" and _kind not in ["secret_trial", "legacy_duel"]
 	_star_row.queue_redraw()
+	_star_row.accessibility_name = "%d of 3 stars" % _stars
 	var lines := PackedStringArray([str(mission.get("title", ""))])
 	if _kind == "championship":
-		lines.append("Regional final     %d – %d" % [_series_wins, _round + 1 - _series_wins])
+		lines.append("Best of three     %d – %d" % [_series_wins, _round + 1 - _series_wins])
 		if won:
-			_head.text = "REGIONAL CHAMPION"
+			_head.text = "SERIES COMPLETE"
 	if _kind in ["secret_trial", "legacy_duel"]:
 		if _kind == "secret_trial":
 			lines.append("Your knockouts  %d / 3" % session.value(0, C.F.KOS))
-		lines.append("Secret ending unlocked. Your exam rating is unchanged." if won else LOST.get(session.reason, LOST["stocks"]))
+		lines.append("Extra scene unlocked. Your test rating is unchanged." if won else LOST.get(session.reason, LOST["stocks"]))
 	elif won and boss == "":
 		lines.append("Objective: done")
 		lines.append("No stocks lost: %s" % ("done" if clean else "missed"))
@@ -611,23 +615,6 @@ func _exit_to_story() -> void:
 		App.goto(&"story", {"id": str(mission.get("id", "")), "after": after, "secret": after and _secret})
 
 
-# ---------------------------------------------------------------- bonus
-func _bonus_met(t: Dictionary) -> bool:
-	var n := int(mission.get("bonus_goal", 1))
-	match str(mission.get("bonus_rule", "falls")):
-		"taken": return int(t["taken"]) < n * 10 and int(t["falls"]) == 0
-		"dealt": return int(t["dealt"]) >= n * 10
-		"combo": return int(t["combo"]) >= n
-		"hits": return int(t["hits"]) >= n
-		"time": return int(t["ticks"]) <= n * C.TICK_RATE
-		"ultimate": return int(t["ultimate"]) >= n
-		"no_ultimate": return int(t["ultimate"]) == 0
-		"weapon": return int(t["pickups"]) >= n
-		"no_weapon": return int(t["pickups"]) == 0
-		"block", "dodge", "counter", "launch", "air", "throw": return int(t[mission["bonus_rule"]]) >= n
-	return int(t["falls"]) == 0
-
-
 # ---------------------------------------------------------------- HUD and input
 func _process(delta: float) -> void:
 	if _mode == Mode.STARTING and not App.is_blocked():
@@ -664,7 +651,7 @@ func _refresh_hud() -> void:
 		return
 	var extra := "  (%d%%)" % roundi(totals["taken"] / 10.0) if mission.get("bonus_rule") == "taken" else ""
 	_bonus_label.text = "Bonus: %s%s" % [mission["bonus"], extra]
-	_bonus_label.add_theme_color_override(&"font_color", T.GOLD if _bonus_met(totals) else T.PAPER_MUTE)
+	_bonus_label.add_theme_color_override(&"font_color", T.GOLD if Setup.bonus_met(mission, totals) else T.PAPER_MUTE)
 
 
 func _progress_text() -> String:
@@ -682,11 +669,13 @@ func _progress_text() -> String:
 				text = "Bell  %.1f / %d s" % [float(session.bell_ticks) / C.TICK_RATE, goal]
 			"damage":
 				text = "%s  %d%% / %d%%" % [now["text"], done, goal]
+			"duck", "punch", "kick", "block":
+				text += "\n" + Setup.drill_hint(str(now["do"]), Controls, session)
 		match _kind:
 			"limited_jump":
 				text += "\nJumps  %d / %d" % [session.jumps, session.jump_limit]
 			"rotation":
-				text += "\nOpponent  %d / %d" % [_round + 1, Setup.opening_rounds(mission)]
+				text += "\nPartner  %d / %d" % [_round + 1, Setup.opening_rounds(mission)]
 			"exchange":
 				text = "%s  •  %d / 2" % ["Staff" if _round == 0 else "Dual swords", _round + 1]
 			"riposte":
@@ -700,9 +689,9 @@ func _progress_text() -> String:
 			text += "\nDamage taken  %d%% / %d%%" % [session.value(0, C.F.DMG_TAKEN) / 10, session.limit]
 		return text
 	if _kind == "championship":
-		return "Bout %d    •    You  %d – %d  Mira" % [_round + 1, _series_wins, _round - _series_wins]
+		return "Round %d    •    You  %d – %d  %s" % [_round + 1, _series_wins, _round - _series_wins, view.cfg["players"][session.enemies[0]]["name"]]
 	if _kind in ["gauntlet", "tournament"]:
-		return "Opponent  %d / %d" % [_round + 1, Setup.opening_rounds(mission)]
+		return "Partner  %d / %d" % [_round + 1, Setup.opening_rounds(mission)]
 	var left := 0
 	for i in session.enemies:
 		left += int(session.value(i, C.F.STOCKS) > 0)

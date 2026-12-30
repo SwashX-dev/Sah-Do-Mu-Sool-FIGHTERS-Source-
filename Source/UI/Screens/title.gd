@@ -15,13 +15,20 @@ func _ready() -> void:
 	v.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	v.offset_left = T.MARGIN_X
 	v.offset_bottom = -112
-	v.add_child(Lockup.make(256, true))
-	_prompt = T.label("Tap to begin" if T.mobile else "Press any button", &"h3", T.PAPER)
-	v.add_child(_prompt)
+	v.add_child(Lockup.make(246, true))
+	var start := T.hbox(18)
+	var marker := T.spacer(26, 36)
+	marker.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	marker.draw.connect(func() -> void:
+		marker.draw_colored_polygon(PackedVector2Array([Vector2(0, 2), Vector2(24, 18), Vector2(0, 34)]), T.RED_HOT))
+	start.add_child(marker)
+	_prompt = T.label("Tap to begin" if T.mobile else "Press any button", &"h2", T.PAPER)
+	start.add_child(_prompt)
+	v.add_child(start)
 	add_child(v)
 	var ver := T.label("Version " + Content.game_version(), &"small", T.PAPER_DIM)
-	if Content.game_version() == "2.2.0":
-		ver.text = "Beyond the Dojo   /   " + ver.text
+	if Content.game_version() == "2.2.1":
+		ver.text = "Community Polish (1/3)   /   " + ver.text
 	# On the left, clear of the painted fighters.
 	ver.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT)
 	ver.grow_vertical = Control.GROW_DIRECTION_BEGIN
@@ -30,8 +37,8 @@ func _ready() -> void:
 	add_child(ver)
 	if not T.reduced_motion():
 		var tw := create_tween().set_loops()
-		tw.tween_property(_prompt, "modulate:a", 0.45, 1.1).set_trans(Tween.TRANS_SINE)
-		tw.tween_property(_prompt, "modulate:a", 1.0, 1.1).set_trans(Tween.TRANS_SINE)
+		tw.tween_property(marker, "modulate:a", 0.55, 0.95).set_trans(Tween.TRANS_SINE)
+		tw.tween_property(marker, "modulate:a", 1.0, 0.95).set_trans(Tween.TRANS_SINE)
 
 
 func enter(_args: Dictionary) -> void:

@@ -21,11 +21,12 @@ static func make(label_text: String, button_kind: StringName = &"secondary", on_
 
 func _ready() -> void:
 	theme = T.theme()
+	mouse_default_cursor_shape = CURSOR_POINTING_HAND
+	# The custom ring is outside the stitched face. Plain buttons use the theme ring.
+	add_theme_stylebox_override(&"focus", StyleBoxEmpty.new())
 	restyle()
 	focus_entered.connect(queue_redraw)
 	focus_exited.connect(queue_redraw)
-	mouse_entered.connect(_on_hover)
-	mouse_exited.connect(queue_redraw)
 	pressed.connect(_on_pressed)
 
 
@@ -37,7 +38,7 @@ func set_kind(k: StringName) -> void:
 
 
 func restyle() -> void:
-	custom_minimum_size.y = maxf(custom_minimum_size.y, 68.0)
+	custom_minimum_size.y = maxf(custom_minimum_size.y, 76.0 if T.mobile else 68.0)
 	match kind:
 		&"primary":
 			add_theme_stylebox_override(&"normal", T.flat(T.RED, 40, 12))
@@ -54,9 +55,10 @@ func restyle() -> void:
 				remove_theme_stylebox_override(n)
 
 
-func _on_hover() -> void:
-	queue_redraw()
-	if not disabled and focus_mode == Control.FOCUS_ALL:
+func _gui_input(event: InputEvent) -> void:
+	# A list scrolling under a stationary cursor must not take back pad focus.
+	if event is InputEventMouseMotion and event.relative != Vector2.ZERO and event.button_mask == 0 \
+			and not disabled and not has_focus() and focus_mode == Control.FOCUS_ALL:
 		grab_focus()
 
 
@@ -68,6 +70,6 @@ func _on_pressed() -> void:
 func _draw() -> void:
 	var r := Rect2(Vector2.ZERO, size)
 	if kind == &"primary" and not disabled:
-		T.draw_stitched_rect(self, r, Color(T.PAPER, 0.42), 6.0)
-	if has_focus():
-		T.draw_focus(self, r)
+		T.draw_stitched_rect(self, r, Color(T.PAPER, 0.60 if has_focus() else 0.42), 6.0)
+	if has_focus() and not disabled:
+		T.draw_focus(self, r.grow(-2.0))

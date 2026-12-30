@@ -1,41 +1,38 @@
 {
   "id": "c11",
   "order": 11,
-  "title": "Unsolved Rivalries",
-  "tagline": "The argument made it home first.",
-  "summary": "Kaden, Jonathan and Jovanni each claim the turn that won the final. Master George gives them a class to teach and takes away their favorite tricks.",
-  "arena": "original",
+  "title": "Practice Partners",
+  "tagline": "There's time for another try.",
+  "summary": "Another season passes. Work through a setback with your practice partners, study how they move and put your forms and techniques together before testing.",
+  "arena": "dojo",
   "badge": {
-    "name": "Three Rivals",
-    "text": "Helped three rivals teach their first class together"
+    "name": "Keep Showing Up",
+    "text": "Returned to a difficult form and finished it independently"
   },
   "missions": [
     {
       "id": "c11m01",
-      "title": "Back at the Dojo",
-      "kind": "recovery",
-      "goal": 3,
+      "title": "After the Break",
+      "kind": "technique",
+      "goal": 4,
       "opponents": ["$travel"],
-      "arena": "original",
-      "objective": "With {travel} watching, go beyond either outer edge and recover to the floor 3 times.",
-      "bonus": "Complete both homecoming drills in 130 seconds",
+      "arena": "dojo",
+      "objective": "Ease back in with {travel}. Visit 2 markers, duck, practice 3 punches, then 2 kicks.",
+      "bonus": "Finish both return drills within 130 seconds",
       "bonus_rule": "time",
       "bonus_goal": 130,
       "reward": 665,
       "dialogue": [
-        {"speaker": "You", "text": "Somebody washed the mats."},
-        {"speaker": "$travel", "text": "And put the mirror back. I nearly bowed to myself."},
-        {"speaker": "You", "text": "Is that the little boy from Mason's exhibition at the door?"},
-        {"speaker": "Mason", "text": "He and his dad rode the early bus. They'd like to try a class."},
-        {"speaker": "$travel", "text": "What do you start with after a long trip?"},
-        {"speaker": "You", "text": "Coming back in. Give me a little space at the edge."}
+        {"speaker": "$travel", "text": "It's good to see you. We missed you these last couple of weeks."},
+        {"speaker": "You", "text": "I missed you too. Between everything at home and getting here, I couldn't make it work."},
+        {"speaker": "$travel", "text": "How does it feel to be back?"},
+        {"speaker": "You", "text": "Like somebody took the middle out of every form I know."}
       ],
       "after": [
-        {"speaker": "Mason", "text": "They'd like to come on Saturday. Who's free?"},
-        {"speaker": "Kaden", "text": "I can teach that turn from the final."},
-        {"speaker": "Jonathan", "text": "You can help me demonstrate it."},
-        {"speaker": "Jovanni", "text": "Or you can both hold the pads while I explain how it works."},
-        {"speaker": "You", "text": "Was it this noisy in here before we left?"}
+        {"speaker": "$travel", "text": "Pick another form. We can go over it before we leave."},
+        {"speaker": "You", "text": "Could we just walk through it today?"},
+        {"speaker": "$travel", "text": "Sure. I could use a refresher myself."},
+        {"speaker": "You", "text": "Thanks for saving Thursday for me."}
       ],
       "passive": true,
       "stocks": 5,
@@ -44,51 +41,56 @@
       "stages": [
         {
           "kind": "assist",
-          "goal": 18,
+          "goal": 16,
           "opponents": ["kaden", "jovanni"],
-          "objective": "Rejoin {travel}. Land 18 hits on Kaden and Jovanni in the welcome bout.",
+          "objective": "Return to partner work with {travel}. Land 16 hits against Kaden and Jovanni.",
           "ally": "$travel",
           "stocks": 4,
           "seconds": 155,
           "weapons": false,
-          "say": ["$travel", "Mind the mirror. There's a whole class watching from the doorway."]
+          "say": ["$travel", "Right here, just like before."],
+          "ultimates": false
         }
       ],
       "music": "evening_practice",
       "aside": [
-        {"speaker": "You", "text": "Two prints from the medal ceremony?"},
-        {"speaker": "$travel", "text": "One for our wall, one in the mail for Reedbank. This one's the better shot."},
-        {"speaker": "You", "text": "Which one did you send them?"},
-        {"speaker": "$travel", "text": "The better shot. We get to keep the medal."}
-      ]
+        {"speaker": "You", "text": "How did your own practice go while I was away?"},
+        {"speaker": "$travel", "text": "I took your advice and asked somebody different every time."},
+        {"speaker": "You", "text": "Did you find a favorite?"},
+        {"speaker": "$travel", "text": "Just got back today."}
+      ],
+      "restriction": "close",
+      "steps": [
+        {"do": "marker", "count": 2, "text": "Walk to both markers", "say": ["$travel", "How does the floor feel?"]},
+        {"do": "duck", "count": 1, "text": "Duck once, then stand up", "say": ["$travel", "No hurry."]},
+        {"do": "punch", "count": 3, "text": "Practice 3 punches", "say": ["$travel", "I remember this bit."]},
+        {"do": "kick", "count": 2, "text": "Practice 2 kicks", "say": ["$travel", "Right back where we left off."]}
+      ],
+      "weapons": false
     },
     {
       "id": "c11m02",
-      "title": "The Argument Continues",
+      "title": "Three Suggestions",
       "kind": "rotation",
-      "goal": 8,
+      "goal": 7,
       "opponents": ["kaden", "jonathan", "jovanni"],
       "arena": "dojo",
-      "objective": "Land 8 hits each on Kaden, Jonathan and Jovanni. Carry your stocks and damage.",
-      "bonus": "Score 3 throws while they argue",
+      "objective": "Land 7 hits each on Kaden, Jonathan and Jovanni. Your stocks and damage carry over.",
+      "bonus": "Complete 3 throws during the rotation and group game",
       "bonus_rule": "throw",
       "bonus_goal": 3,
       "reward": 675,
       "dialogue": [
-        {"speaker": "Kaden", "text": "Start the replay where you leave the ground. See that tuck? I taught you that."},
-        {"speaker": "Jonathan", "text": "Go back three frames. Look where the front foot is."},
-        {"speaker": "Jovanni", "text": "And who got it there? Run it at full speed."},
-        {"speaker": "You", "text": "Are we still talking about one turn?"},
-        {"speaker": "Master George", "text": "We'll need three tries to find out. One with each of you."}
+        {"speaker": "Kaden", "text": "I'd start by working on a good stop."},
+        {"speaker": "Jonathan", "text": "I'd give yourself room to finish each movement."},
+        {"speaker": "Jovanni", "text": "I'd leave a little more time between them."},
+        {"speaker": "You", "text": "Can you watch the turn in my newest form? I want to see if you're all talking about the same thing."}
       ],
       "after": [
-        {"speaker": "Master George", "text": "How long will it take to teach that to a beginner?"},
-        {"speaker": "Kaden", "text": "Which bit?"},
-        {"speaker": "Master George", "text": "Exactly. Kaden, no jumps. Jonathan, stay close. Jovanni, take a breath between strikes."},
-        {"speaker": "Jovanni", "text": "For how long?"},
-        {"speaker": "Master George", "text": "Until you have a lesson you can teach together."},
-        {"speaker": "You", "text": "Who's going to run the class?"},
-        {"speaker": "Master George", "text": "Pick a captain. Someone needs to have the last word."}
+        {"speaker": "You", "text": "You were all looking at the same turn from different places."},
+        {"speaker": "Jovanni", "text": "Now you've got three ways to work on it."},
+        {"speaker": "Jonathan", "text": "We'll all practice with you."},
+        {"speaker": "Kaden", "text": "Pick somebody to watch it through from beginning to end."}
       ],
       "stocks": 5,
       "seconds": 150,
@@ -99,77 +101,74 @@
           "kind": "ffa",
           "goal": 1,
           "opponents": ["kaden", "jonathan", "jovanni"],
-          "objective": "Win a four-way scramble. Two stocks each and no weapons.",
+          "objective": "Try a four-player game with no teams or weapons. Win the round with 2 stocks each.",
           "stocks": 2,
           "seconds": 280,
           "weapons": false,
           "ultimates": false,
-          "say": ["Master George", "Let's see the turn with all three of you in the way."]
+          "say": ["Kaden", "Now you get to watch all three of us."]
         }
       ],
       "choice": {
         "flag": "captain",
         "when": "after",
-        "ask": "Who calls the class to order?",
+        "ask": "Who should watch your full run-through?",
         "options": [
           {
             "value": "kaden",
-            "label": "Kaden. Show us where to land.",
+            "label": "Kaden \u00b7 Balance",
             "reply": [
-              {"speaker": "Kaden", "text": "I'll put tape where everyone's feet go."},
-              {"speaker": "Jonathan", "text": "Start with your own."}
+              {"speaker": "Kaden", "text": "I'll watch where you stop."},
+              {"speaker": "You", "text": "Stand on my right. That's the side I still have to think about."}
             ]
           },
           {
             "value": "jonathan",
-            "label": "Jonathan. Make room for everyone.",
+            "label": "Jonathan \u00b7 Spacing",
             "reply": [
-              {"speaker": "Jonathan", "text": "I need the width of the room and a piece of string."},
-              {"speaker": "Jovanni", "text": "I'll get you the string."}
+              {"speaker": "Jonathan", "text": "I'll watch how much room you use."},
+              {"speaker": "You", "text": "From the side, please. That's how we spotted it last time."}
             ]
           },
           {
             "value": "jovanni",
-            "label": "Jovanni. Give us a count.",
+            "label": "Jovanni \u00b7 Rhythm",
             "reply": [
-              {"speaker": "Jovanni", "text": "Everybody ready? On three!"},
-              {"speaker": "Kaden", "text": "Saturday, Jovanni."}
+              {"speaker": "Jovanni", "text": "I'll listen for those feet."},
+              {"speaker": "You", "text": "No counting this time. Let's see if I can find the rhythm myself."}
             ]
           }
         ]
       },
       "music": "friendly_rivalry",
       "aside": [
-        {"speaker": "Nolan", "text": "I timed the turn. Half a second."},
-        {"speaker": "You", "text": "How long have they been arguing?"},
-        {"speaker": "Nolan", "text": "I had to plug the camera in."}
+        {"speaker": "Jonathan", "text": "Do you still have that notebook?"},
+        {"speaker": "You", "text": "I left it in my bag. Today I'd rather watch."},
+        {"speaker": "Jovanni", "text": "Here. You can sit where I was sitting."}
       ]
     },
     {
       "id": "c11m03",
-      "title": "Kaden Without Wings",
+      "title": "Feet on the Floor",
       "kind": "hits",
-      "goal": 18,
+      "goal": 16,
       "opponents": ["kyle"],
-      "arena": "original",
-      "objective": "As Kaden, land 18 hits on Kyle. Jumping is disabled for this drill.",
-      "bonus": "Answer 4 attacks after a block or dodge",
+      "arena": "dojo",
+      "objective": "Play as Kaden. Land 16 hits against Kyle with jumping switched off.",
+      "bonus": "Get 4 counters during Kaden's two drills",
       "bonus_rule": "counter",
       "bonus_goal": 4,
       "reward": 690,
       "dialogue": [
-        {"speaker": "Kaden", "text": "I put a bit of tape on the floor where I usually land."},
-        {"speaker": "Kyle", "text": "You're standing on it."},
-        {"speaker": "Kaden", "text": "That's the problem. I don't know what to do from here."},
-        {"speaker": "You", "text": "What do you tell someone who's afraid to jump?"},
-        {"speaker": "Kaden", "text": "Keep a foot down. Lean on me until you're ready."},
-        {"speaker": "Kyle", "text": "Start there. I'll give you something to lean against."}
+        {"speaker": "Kaden", "text": "Let's start with my suggestion. Watch me take this part very slowly."},
+        {"speaker": "You", "text": "Could you stay there a second? I want to see where your weight ends up."},
+        {"speaker": "Kaden", "text": "Right here?"},
+        {"speaker": "You", "text": "Yes. That's where I'm usually halfway into the next step."}
       ],
       "after": [
-        {"speaker": "Kaden", "text": "Every time I wanted to go up, I had to take a little step to the side instead."},
-        {"speaker": "You", "text": "Show me how little."},
-        {"speaker": "Kaden", "text": "About that much."},
-        {"speaker": "Jonathan", "text": "Leave the tape there. I need that step."}
+        {"speaker": "Kaden", "text": "Did you get the view you wanted?"},
+        {"speaker": "You", "text": "I did. I had my eyes on the foot that was moving. I should've watched the other one too."},
+        {"speaker": "Kyle", "text": "Want to see it from this side?"}
       ],
       "hero": "kaden",
       "stocks": 4,
@@ -182,49 +181,43 @@
           "kind": "bell",
           "goal": 19,
           "opponents": ["jonathan"],
-          "objective": "Hold the ring for 19 seconds total against Jonathan. Jumps are still off.",
+          "objective": "Keep Kaden in the marked circle for 19 seconds total against Jonathan. Jumps stay off.",
           "restriction": "grounded",
           "stocks": 4,
           "seconds": 165,
           "weapons": false,
           "ultimates": false,
-          "say": ["Kaden", "I've got this much room. Let's see if it's enough."]
+          "say": ["Jonathan", "See if you can hold that spot."]
         }
       ],
       "music": "instructors_trial",
       "aside": [
-        {"speaker": "Kaden", "text": "Can I stand on my toes?"},
-        {"speaker": "Master George", "text": "Yes."},
-        {"speaker": "Kaden", "text": "What if both heels come up really fast?"},
-        {"speaker": "Master George", "text": "Ask me again with your feet on the floor."}
+        {"speaker": "Kaden", "text": "It's a strange feeling, having an audience for one step."},
+        {"speaker": "You", "text": "How do you think I feel? I've had three of you watching it since Tuesday."}
       ]
     },
     {
       "id": "c11m04",
-      "title": "Jonathan's Close-Range Trial",
+      "title": "Elbow Room",
       "kind": "technique",
       "goal": 4,
       "opponents": ["gavin"],
-      "arena": "garage",
-      "objective": "As Jonathan, work inside Gavin's guard. No specials, weapons or ultimates.",
-      "bonus": "Connect a 3-hit combo at close range",
+      "arena": "dojo",
+      "objective": "As Jonathan, land 4 lights, block twice, throw once and land 2 heavies. Specials are off.",
+      "bonus": "Put together a 3-hit combo as Jonathan",
       "bonus_rule": "combo",
       "bonus_goal": 3,
       "reward": 705,
       "dialogue": [
-        {"speaker": "Jonathan", "text": "Could we move that pad over a little?"},
-        {"speaker": "Gavin", "text": "You could. There's a pillar behind it."},
-        {"speaker": "You", "text": "Remember this space? You taught me to turn here."},
-        {"speaker": "Jonathan", "text": "Yes. I was standing a comfortable distance away."},
-        {"speaker": "Gavin", "text": "Tell me when it gets uncomfortable."},
-        {"speaker": "Jonathan", "text": "Two steps ago."}
+        {"speaker": "Jonathan", "text": "We're sharing the floor with another group today. Can you see the end of their line?"},
+        {"speaker": "You", "text": "Yes. If I start here I'll end up right next to them."},
+        {"speaker": "Jonathan", "text": "What could you change before you begin?"},
+        {"speaker": "You", "text": "Where I stand. Would you check the room on the other side?"}
       ],
       "after": [
-        {"speaker": "Jonathan", "text": "My hand was already on your shoulder when you stepped past me."},
-        {"speaker": "Gavin", "text": "Why didn't you push?"},
-        {"speaker": "Jonathan", "text": "I wanted to see where you were going."},
-        {"speaker": "You", "text": "Can we teach that on Saturday?"},
-        {"speaker": "Jonathan", "text": "Give me another piece of tape. We'll need two pairs of footprints."}
+        {"speaker": "Gavin", "text": "Thanks for moving over. We were about to stop and ask."},
+        {"speaker": "You", "text": "Plenty of space now. Tell us if you need any more."},
+        {"speaker": "Jonathan", "text": "Take a look at where you finished. That's the whole form in half the room."}
       ],
       "hero": "jonathan",
       "stocks": 5,
@@ -233,53 +226,52 @@
       "weapons": false,
       "ultimates": false,
       "steps": [
-        {"do": "light", "count": 5, "text": "Land 5 light attacks"},
-        {"do": "block", "count": 2, "text": "Block Gavin twice", "say": [ "Gavin", "Don't give up the space you just took." ]},
-        {"do": "throw", "count": 2, "text": "Throw Gavin twice", "say": [ "Gavin", "You're close enough. Turn me." ]},
-        {"do": "heavy", "count": 2, "text": "Connect with 2 heavy attacks", "say": [ "Jonathan", "There's room for the hip now." ]}
+        {"do": "light", "count": 4, "text": "Connect with 4 light strikes", "say": ["Jonathan", "Start where you have room."]},
+        {"do": "block", "count": 2, "text": "Block twice against Gavin", "say": ["Gavin", "My turn to come in."]},
+        {"do": "throw", "count": 1, "text": "Make one close throw", "say": ["Jonathan", "Close the space now."]},
+        {"do": "heavy", "count": 2, "text": "End on 2 heavy hits", "say": ["Gavin", "Keep an eye on the line."]}
       ],
       "stages": [
         {
           "kind": "no_ultimate",
           "goal": 1,
           "opponents": ["jovanni"],
-          "objective": "Beat Jovanni at close quarters. Two stocks, no specials, weapons or ultimates.",
-          "arena": "original",
+          "objective": "Play Jonathan against Jovanni in a two-stock bout. Win without specials, weapons or ultimates.",
+          "arena": "dojo",
           "restriction": "close",
           "stocks": 2,
           "seconds": 240,
           "weapons": false,
           "ultimates": false,
-          "say": ["Jovanni", "Can I try getting through that gap?"]
+          "say": ["Jovanni", "I'll start over here."]
         }
       ],
       "music": "midnight_training"
     },
     {
       "id": "c11m05",
-      "title": "Jovanni's Patience Test",
+      "title": "Wait for Me",
       "kind": "riposte",
       "goal": 4,
       "opponents": ["logan"],
-      "arena": "backstreet",
-      "objective": "As Jovanni, score 4 counters on Logan. Pause between light or heavy strikes.",
-      "bonus": "Block 6 attacks while waiting for an opening",
+      "arena": "dojo",
+      "objective": "Play as Jovanni and counter Logan 4 times. Leave a brief pause between light or heavy attacks.",
+      "bonus": "Make 6 blocks during the timing drills",
       "bonus_rule": "block",
       "bonus_goal": 6,
       "reward": 720,
       "dialogue": [
-        {"speaker": "Jovanni", "text": "He's late."},
-        {"speaker": "You", "text": "By about a second."},
-        {"speaker": "Jovanni", "text": "I've got my hand up ready to block and he's still winding up."},
-        {"speaker": "Logan", "text": "I can hear both of you."},
-        {"speaker": "Jovanni", "text": "He's been doing it since we came out here. How do you tell a beginner to wait just the right amount of time?"},
-        {"speaker": "Logan", "text": "Give them something to wait for."}
+        {"speaker": "Jovanni", "text": "You're taking off as soon as I open my mouth."},
+        {"speaker": "You", "text": "I know what's coming next."},
+        {"speaker": "Jovanni", "text": "Listen all the way through this time. Ready to..."},
+        {"speaker": "You", "text": "Yes!"},
+        {"speaker": "Jovanni", "text": "...take a water break?"}
       ],
       "after": [
-        {"speaker": "Jovanni", "text": "He blinks right before the slow one."},
-        {"speaker": "Logan", "text": "I got rain in my eye."},
-        {"speaker": "Jovanni", "text": "Then I guess I'll have to look at you every time."},
-        {"speaker": "Logan", "text": "There you go. That's the lesson."}
+        {"speaker": "You", "text": "I almost did it again."},
+        {"speaker": "Jovanni", "text": "I saw. You gave yourself time to hear the rest of the question."},
+        {"speaker": "You", "text": "So are we taking that break?"},
+        {"speaker": "Jovanni", "text": "Absolutely. I've been trying to ask you for ten minutes."}
       ],
       "hero": "jovanni",
       "stocks": 5,
@@ -292,52 +284,49 @@
           "kind": "evaluation",
           "goal": 3,
           "opponents": ["mason"],
-          "objective": "Keep the pause between strikes. Dodge twice, wait out Mason and land 3 heavy attacks.",
+          "objective": "Keep the pause as Jovanni. Dodge Mason twice, last 24 seconds and land 3 heavy hits.",
           "stocks": 4,
           "seconds": 175,
           "restriction": "patient",
           "weapons": false,
           "ultimates": false,
           "steps": [
-            {"do": "dodge", "count": 2, "text": "Dodge 2 incoming attacks"},
-            {"do": "survive", "count": 24, "text": "Hold on for 24 seconds", "say": [ "Jovanni", "All right. I'll watch." ]},
-            {"do": "heavy", "count": 3, "text": "Land 3 heavy attacks", "say": [ "Mason", "Now make each one count." ]}
+            {"do": "dodge", "count": 2, "text": "Evade 2 incoming attacks", "say": ["Mason", "Watch for the second one."]},
+            {"do": "survive", "count": 24, "text": "Last 24 seconds against Mason", "say": ["Jovanni", "You have time."]},
+            {"do": "heavy", "count": 3, "text": "Finish on 3 spaced heavy hits", "say": ["Mason", "Leave a beat in between."]}
           ],
-          "say": ["Mason", "Let's see how you do with somebody who's happy to wait."]
+          "say": ["Mason", "Listen for the end of the count."]
         }
       ],
       "music": "neon_current",
       "aside": [
-        {"speaker": "Logan", "text": "We could do this under the awning."},
-        {"speaker": "Jovanni", "text": "There's a line for the noodle shop."},
-        {"speaker": "Logan", "text": "I know. I put our names down before the warm-up."}
+        {"speaker": "Logan", "text": "Did you know he was going to do that?"},
+        {"speaker": "You", "text": "Absolutely no idea."},
+        {"speaker": "Logan", "text": "Neither did I. I'm getting my water before he changes his mind."}
       ]
     },
     {
       "id": "c11m06",
-      "title": "Kyle's Heavy Weapon Challenge",
+      "title": "The Long End",
       "kind": "armed",
-      "goal": 10,
+      "goal": 8,
       "opponents": ["tae"],
-      "arena": "bamboo",
-      "objective": "As Kyle, land 10 hits with the loaned bamboo staff against Tae. Keep it equipped.",
-      "bonus": "Launch an opponent 4 times with the staff equipped",
+      "arena": "dojo",
+      "objective": "In the staff game, play as Kyle and land 8 staff hits against Tae. The staff stays equipped.",
+      "bonus": "Earn 4 launches in the staff game",
       "bonus_rule": "launch",
       "bonus_goal": 4,
       "reward": 735,
       "dialogue": [
-        {"speaker": "Kyle", "text": "Who signed the rest of us up for this?"},
-        {"speaker": "$captain", "text": "We get to watch you solve the same problem. That's only fair."},
-        {"speaker": "Tae", "text": "I brought the heaviest practice staff we have. Hold it at the end."},
-        {"speaker": "Kyle", "text": "I train with a longer one than this."},
-        {"speaker": "Tae", "text": "Bring it to a stop before it touches my palm."},
-        {"speaker": "Kyle", "text": "Oh. Could you move your hand a little?"}
+        {"speaker": "Kyle", "text": "I brought the long pad you asked for."},
+        {"speaker": "You", "text": "I thought the longer one would make it easier to find the middle."},
+        {"speaker": "Tae", "text": "Doesn't it?"},
+        {"speaker": "You", "text": "I'm about to find out. Kyle, would you watch my distance while Tae holds it?"}
       ],
       "after": [
-        {"speaker": "Kyle", "text": "I had to start slowing it down almost as soon as I swung."},
-        {"speaker": "Tae", "text": "Could a beginner stop it there?"},
-        {"speaker": "Kyle", "text": "With two hands. Here, put yours next to mine."},
-        {"speaker": "$captain", "text": "That's going on the board. Somebody draw me four hands."}
+        {"speaker": "Kyle", "text": "Where did you make contact?"},
+        {"speaker": "You", "text": "Toward the end. Then closer to the middle once I moved."},
+        {"speaker": "Tae", "text": "Want to trade? I'd like you to tell me where mine lands."}
       ],
       "hero": "kyle",
       "stocks": 4,
@@ -350,46 +339,43 @@
           "kind": "weapon",
           "goal": 1,
           "opponents": ["sol"],
-          "objective": "Win a two-stock bout with the staff locked in against Sol's training blades.",
+          "objective": "Keep Kyle's staff equipped and win a two-stock round against Sol's twin swords.",
           "stocks": 2,
           "seconds": 255,
           "restriction": "heavy",
           "weapons": true,
           "ultimates": false,
-          "say": ["Sol", "How quickly can you turn it around?"]
+          "say": ["Sol", "Let's change the distance."]
         }
       ],
       "music": "forest",
       "aside": [
-        {"speaker": "Tae", "text": "I brought something back from Reedbank for you. Mira had a copy made."},
-        {"speaker": "You", "text": "It's the picture of both schools. Where did she get the frame?"},
-        {"speaker": "Tae", "text": "Those are the two halves of an old staff."}
+        {"speaker": "Tae", "text": "Did we bring the pad back last time?"},
+        {"speaker": "You", "text": "I know a whole page of little check marks that says yes."}
       ]
     },
     {
       "id": "c11m07",
-      "title": "Isaiah Without Knockback",
+      "title": "Just Enough",
       "kind": "damage",
-      "goal": 155,
+      "goal": 140,
       "opponents": ["owen"],
-      "arena": "gym",
-      "objective": "Play as Isaiah. Deal 155% damage with greatly reduced knockback and no ultimate.",
-      "bonus": "Chain 4 hits with reduced knockback",
+      "arena": "dojo",
+      "objective": "As Isaiah, deal 140% damage to Owen. Knockback is reduced so you can stay close.",
+      "bonus": "Build a 4-hit combo while knockback is reduced",
       "bonus_rule": "combo",
       "bonus_goal": 4,
       "reward": 745,
       "dialogue": [
-        {"speaker": "Isaiah", "text": "Every time we practice with the big shield I have to fetch Owen from the far wall."},
-        {"speaker": "Owen", "text": "And sometimes I take the shield with me."},
-        {"speaker": "You", "text": "Those two coming on Saturday won't have a shield."},
-        {"speaker": "Isaiah", "text": "All right. How do you know if I'm pulling the kick enough?"},
-        {"speaker": "Owen", "text": "If I'm still here for the next one."}
+        {"speaker": "Isaiah", "text": "How do you know you're using the amount of contact your partner expects?"},
+        {"speaker": "You", "text": "We agree on it before we start."},
+        {"speaker": "Owen", "text": "What's the other half of that?"},
+        {"speaker": "You", "text": "Check again while we're practicing. Owen, was that comfortable?"}
       ],
       "after": [
-        {"speaker": "Owen", "text": "That's the first time I've seen what comes after the side kick."},
-        {"speaker": "Isaiah", "text": "Me too. I usually have a minute to get my feet back under me."},
-        {"speaker": "Owen", "text": "Write that down. Put your foot somewhere you can use it again."},
-        {"speaker": "Isaiah", "text": "Can I just draw the foot?"}
+        {"speaker": "Owen", "text": "That was fine. Can you keep it that way when we speed up?"},
+        {"speaker": "You", "text": "Could we go up a little at a time? I want to be sure."},
+        {"speaker": "Isaiah", "text": "I'll stay with you both while you try."}
       ],
       "hero": "isaiah",
       "stocks": 4,
@@ -402,47 +388,45 @@
           "kind": "technique",
           "goal": 3,
           "opponents": ["mason"],
-          "objective": "Keep the force down. Throw Mason, land 6 light strikes, then 3 heavy strikes.",
+          "objective": "Still as Isaiah, throw Mason once, land 4 lights and finish with 3 heavies. Knockback stays low.",
           "stocks": 4,
           "seconds": 180,
           "restriction": "control",
           "weapons": false,
           "ultimates": false,
           "steps": [
-            {"do": "throw", "count": 1, "text": "Throw Mason"},
-            {"do": "light", "count": 6, "text": "Land 6 light attacks", "say": [ "Isaiah", "Check my footing after each one." ]},
-            {"do": "heavy", "count": 3, "text": "Land 3 heavy attacks", "say": [ "Mason", "I'm still here. Keep going." ]}
+            {"do": "throw", "count": 1, "text": "Complete a throw against Mason", "say": ["Mason", "First one slowly."]},
+            {"do": "light", "count": 4, "text": "Make 4 light attacks connect", "say": ["Isaiah", "Check the pace."]},
+            {"do": "heavy", "count": 3, "text": "Connect with 3 heavy attacks", "say": ["Mason", "Still here with you."]}
           ],
-          "say": ["Mason", "I'll stand in for the shield. Same control."]
+          "say": ["Mason", "Keep that same control."]
         }
       ],
       "music": "friendly_rivalry"
     },
     {
       "id": "c11m08",
-      "title": "Gavin Without Reality",
+      "title": "The Old Habit",
       "kind": "combo",
       "goal": 3,
       "opponents": ["nolan"],
-      "arena": "seoul",
-      "objective": "As Gavin, connect a 3-hit combo on Nolan without specials or Reality Manipulation.",
-      "bonus": "Finish both rooftop rounds in 145 seconds",
+      "arena": "dojo",
+      "objective": "Use Gavin's basic attacks to land a 3-hit combo on Nolan. Specials and ultimates are disabled.",
+      "bonus": "Complete both of Gavin's rounds within 145 seconds",
       "bonus_rule": "time",
       "bonus_goal": 145,
       "reward": 750,
       "dialogue": [
-        {"speaker": "Gavin", "text": "I've got twenty seconds of good advice."},
-        {"speaker": "Nolan", "text": "That's how long Reality Manipulation lasts."},
-        {"speaker": "Gavin", "text": "Exactly. Slow everything down. Pick your spot."},
-        {"speaker": "You", "text": "What do you tell the people in the class who can't do that?"},
-        {"speaker": "Gavin", "text": "Hang on. I'm trying to remember what I did before I could."}
+        {"speaker": "You", "text": "It came back. I thought that extra step was gone for good."},
+        {"speaker": "Gavin", "text": "The one after the turn?"},
+        {"speaker": "You", "text": "Yes. Five clean tries and then I did it again in front of everybody."},
+        {"speaker": "Nolan", "text": "I was there. What did you do next?"}
       ],
       "after": [
-        {"speaker": "Nolan", "text": "You took half a step back every time I sped up."},
-        {"speaker": "Gavin", "text": "Gave me time for a good look."},
-        {"speaker": "You", "text": "What did you see?"},
-        {"speaker": "Gavin", "text": "You're smiling before you come in, Nolan. You know that?"},
-        {"speaker": "Nolan", "text": "I was getting you to back up. I've been trying for months."}
+        {"speaker": "You", "text": "I finished the form."},
+        {"speaker": "Nolan", "text": "That part was new. You used to go right back to the beginning."},
+        {"speaker": "You", "text": "You noticed that?"},
+        {"speaker": "Nolan", "text": "We had a lot of time to learn the beginning."}
       ],
       "hero": "gavin",
       "stocks": 4,
@@ -455,48 +439,45 @@
           "kind": "no_ultimate",
           "goal": 1,
           "opponents": ["kyle"],
-          "objective": "Beat Kyle in two stocks without using specials or ultimates.",
+          "objective": "As Gavin, win a two-stock game against Kyle using the same limits on specials and ultimates.",
           "stocks": 2,
           "seconds": 250,
           "restriction": "reality",
           "weapons": false,
           "ultimates": false,
-          "say": ["Kyle", "I can lend you about half a second. Use it well."]
+          "say": ["Kyle", "Stay with it all the way through."]
         }
       ],
       "music": "rooftop",
       "aside": [
-        {"speaker": "Gavin", "text": "We're putting all this on one board?"},
-        {"speaker": "$captain", "text": "Yes. You've got about that much space left."},
-        {"speaker": "Gavin", "text": "Give me the chalk. I can do it in two words."}
+        {"speaker": "Gavin", "text": "If it's any comfort, I still check where the window is."},
+        {"speaker": "You", "text": "You too?"},
+        {"speaker": "Gavin", "text": "I liked that trick until somebody told me my back was to it."}
       ]
     },
     {
       "id": "c11m09",
-      "title": "Owen's Precision Test",
+      "title": "Owen's Challenge",
       "kind": "precision",
-      "goal": 6,
+      "goal": 5,
       "opponents": ["annemarie"],
-      "arena": "crimson",
-      "objective": "As Owen, land 6 heavy attacks on Anne Marie. Light attacks are disabled.",
-      "bonus": "Slip past 3 incoming strikes during the test",
+      "arena": "dojo",
+      "objective": "Play as Owen and land 5 heavy attacks against Anne Marie. Light attacks are unavailable.",
+      "bonus": "Dodge 3 attacks across Owen's challenges",
       "bonus_rule": "dodge",
       "bonus_goal": 3,
       "reward": 765,
       "dialogue": [
-        {"speaker": "Owen", "text": "Why'd you bring a sheet of paper?"},
-        {"speaker": "Anne Marie", "text": "Hold it by the corners. I'm going to kick the middle."},
-        {"speaker": "Owen", "text": "There's a crease now. Right down the fold."},
-        {"speaker": "Anne Marie", "text": "Your turn."},
-        {"speaker": "Owen", "text": "Would you like to put that up on a stand first?"},
-        {"speaker": "Anne Marie", "text": "Yes. That's a very good suggestion."}
+        {"speaker": "Owen", "text": "Will you watch the end of my form today?"},
+        {"speaker": "You", "text": "Sure. What are you working on?"},
+        {"speaker": "Owen", "text": "Seeing it through. Somebody in this room reminded me that's worth practicing."},
+        {"speaker": "You", "text": "Nolan told you?"},
+        {"speaker": "Owen", "text": "Nolan tells a good story."}
       ],
       "after": [
-        {"speaker": "Owen", "text": "I almost forgot to ask. What did Gavin put on the board?"},
-        {"speaker": "$captain", "text": "Step back."},
-        {"speaker": "Owen", "text": "He used up the last space. Where do I put mine?"},
-        {"speaker": "Anne Marie", "text": "Try folding that paper again. You only need a little target."},
-        {"speaker": "Owen", "text": "There. Dad can hold one end and his son can point to the spot."}
+        {"speaker": "You", "text": "You held still long enough at the end for me to know you were done."},
+        {"speaker": "Owen", "text": "That's what I wanted you to see."},
+        {"speaker": "You", "text": "Can we try it together? I think I've been walking away before I finish."}
       ],
       "hero": "owen",
       "restriction": "precise",
@@ -509,56 +490,53 @@
           "kind": "landing",
           "goal": 5,
           "opponents": ["noel"],
-          "objective": "Jump and land on 5 marked targets under pressure from Noel. No light attacks.",
+          "objective": "Guide Owen into 5 marked landings with Noel nearby. Jump into each ring. Light stays off.",
           "stocks": 5,
           "seconds": 170,
           "restriction": "precise",
           "weapons": false,
           "ultimates": false,
           "skill": -1,
-          "say": ["Noel", "Aim your feet before you take off."]
+          "say": ["Noel", "Show me where you want to finish."]
         },
         {
           "kind": "limited_jump",
-          "goal": 12,
+          "goal": 11,
           "opponents": ["annemarie"],
-          "objective": "Hit Anne Marie 12 times using at most 4 jumps and no light attacks.",
+          "objective": "Land 11 hits on Anne Marie. No light attacks and at most 4 jumps, including double jumps.",
           "jumps": 4,
           "restriction": "precise",
           "weapons": false,
           "ultimates": false,
           "stocks": 4,
           "seconds": 145,
-          "say": ["Anne Marie", "Last sheet. Let's get this one right."]
+          "say": ["Anne Marie", "Use the space you have left."]
         }
       ],
       "music": "jade_wind"
     },
     {
       "id": "c11m10",
-      "title": "Nolan Takes Charge",
-      "kind": "traverse",
-      "goal": 8,
+      "title": "A Spot in Front",
+      "kind": "technique",
+      "goal": 4,
       "opponents": ["nolan"],
-      "arena": "subway",
-      "objective": "Follow Nolan's route through 8 marked stations in 105 seconds.",
-      "bonus": "Land 23 hits across Nolan's class",
+      "arena": "dojo",
+      "objective": "Follow Nolan through 2 markers, then kick, duck and block twice within 105 seconds.",
+      "bonus": "Land 23 hits over the full practice with Nolan",
       "bonus_rule": "hits",
       "bonus_goal": 23,
       "reward": 780,
       "dialogue": [
-        {"speaker": "Nolan", "text": "I read the board from the doorway. Lost my place before I got to the hands."},
-        {"speaker": "$captain", "text": "Eight lessons. We can do eight."},
-        {"speaker": "Nolan", "text": "How long is Saturday's class?"},
-        {"speaker": "You", "text": "Half an hour. Ten minutes of that is getting everyone to take their shoes off."},
-        {"speaker": "Nolan", "text": "Then pack up. I've got until the next train to teach you all eight."}
+        {"speaker": "Nolan", "text": "There's a new student by the front who's had a hand up for a while."},
+        {"speaker": "You", "text": "I'll ask what they need. Could you get Kyle?"},
+        {"speaker": "Nolan", "text": "Sure. Everything okay?"},
+        {"speaker": "You", "text": "I think they just want to know where to stand. I remember that feeling."}
       ],
       "after": [
-        {"speaker": "You", "text": "You let me pick the route the second time."},
-        {"speaker": "Nolan", "text": "Did I? Tell me where we ended up."},
-        {"speaker": "You", "text": "Back where we started. Holding a hand out for the next person."},
-        {"speaker": "$captain", "text": "Nolan, can you come on Saturday?"},
-        {"speaker": "Nolan", "text": "I'll be the one taking the shoes."}
+        {"speaker": "Nolan", "text": "Kyle found them a spot. They waved at you on the way out."},
+        {"speaker": "You", "text": "I didn't catch their name."},
+        {"speaker": "Nolan", "text": "They caught yours. You might have company before class next week."}
       ],
       "stocks": 4,
       "seconds": 105,
@@ -570,58 +548,63 @@
           "kind": "assist",
           "goal": 16,
           "opponents": ["gavin", "isaiah"],
-          "objective": "Team up with Nolan and land 16 hits against Gavin and Isaiah.",
+          "objective": "Move into pairs. Land 16 hits beside Nolan against Isaiah and Gavin.",
           "ally": "nolan",
           "stocks": 4,
           "seconds": 160,
           "weapons": false,
-          "say": ["Nolan", "You know the stations. Now pick your own route."]
+          "say": ["Nolan", "There's room on my side."],
+          "ultimates": false
         },
         {
           "kind": "team_survival",
           "goal": 42,
           "opponents": ["kyle", "owen"],
-          "objective": "Keep yourself and Nolan standing for 42 seconds against Kyle and Owen.",
+          "objective": "Keep yourself and Nolan in play together for 42 seconds against Owen and Kyle.",
           "ally": "nolan",
           "stocks": 4,
           "weapons": false,
-          "say": ["Nolan", "Here's our stop. Let them through first."]
+          "say": ["Nolan", "I'll stay close."],
+          "ultimates": false
         }
       ],
       "music": "neon_current",
       "aside": [
-        {"speaker": "You", "text": "What if the train gets here early?"},
-        {"speaker": "Nolan", "text": "That one's ours. We'll stay put for the next one."},
-        {"speaker": "You", "text": "Looks like you're getting good at changing the first step."},
-        {"speaker": "Nolan", "text": "I'm getting good at missing trains."}
+        {"speaker": "You", "text": "Were you nervous your first week?"},
+        {"speaker": "Nolan", "text": "I lined up twice. Once with my class and once with the people waiting to leave."},
+        {"speaker": "You", "text": "How far did you get?"},
+        {"speaker": "Nolan", "text": "I made it to the door."}
+      ],
+      "restriction": "close",
+      "steps": [
+        {"do": "marker", "count": 2, "text": "Visit the 2 floor marks", "say": ["Nolan", "Ready? This way."]},
+        {"do": "kick", "count": 1, "text": "Practice a single kick", "say": ["Nolan", "Right on your spot."]},
+        {"do": "duck", "count": 1, "text": "Duck once to change levels", "say": ["Nolan", "Come back up when ready."]},
+        {"do": "block", "count": 2, "text": "Block 2 strikes from Nolan", "say": ["Nolan", "I'll come to you."]}
       ]
     },
     {
       "id": "c11m11",
-      "title": "An Instructor Swap",
+      "title": "Two Good Views",
       "kind": "mirror",
-      "goal": 6,
+      "goal": 5,
       "opponents": ["annemarie"],
-      "arena": "lotus",
-      "objective": "Borrow Anne Marie's moveset and land 6 specials against her at the lake.",
-      "bonus": "Land 6 jumping attacks while changing teachers",
+      "arena": "dojo",
+      "objective": "Try Anne Marie's moves in a mirror game. Connect with 5 specials against her.",
+      "bonus": "Make 6 aerial attacks connect during the review",
       "bonus_rule": "air",
       "bonus_goal": 6,
       "reward": 790,
       "dialogue": [
-        {"speaker": "Anne Marie", "text": "Natalie left me her lesson plan for the afternoon."},
-        {"speaker": "You", "text": "Let me see."},
-        {"speaker": "Anne Marie", "text": "That's all there is. A circle."},
-        {"speaker": "You", "text": "She goes into that guard of hers, waits for me to attack and turns it back on me."},
-        {"speaker": "Anne Marie", "text": "That's how Natalie teaches it. How would I do it?"},
-        {"speaker": "You", "text": "You'd have me turn with you."}
+        {"speaker": "Anne Marie", "text": "It's been a few months since you showed me that first form."},
+        {"speaker": "You", "text": "I've been saving it for the start of practice lately."},
+        {"speaker": "Natalie", "text": "Mind if I watch from the other end?"},
+        {"speaker": "You", "text": "Please do. I want to know if you both see the same thing."}
       ],
       "after": [
-        {"speaker": "Natalie", "text": "Did she show you my lesson plan?"},
-        {"speaker": "You", "text": "The circle? We figured it out."},
-        {"speaker": "Natalie", "text": "Oh, good. I was afraid she'd miss it."},
-        {"speaker": "Anne Marie", "text": "What was I supposed to see?"},
-        {"speaker": "Natalie", "text": "The meeting place. We waited by the lake for half an hour."}
+        {"speaker": "Anne Marie", "text": "I saw you finish a turn without that little extra step."},
+        {"speaker": "Natalie", "text": "I saw your eyes come up in time for the next one."},
+        {"speaker": "You", "text": "I felt both. Can we go through it once more before I put this in the book?"}
       ],
       "stocks": 4,
       "seconds": 165,
@@ -632,116 +615,120 @@
           "kind": "demo",
           "goal": 3,
           "opponents": ["natalie"],
-          "objective": "Switch back to your style. Copy Natalie's short sequence of turns and strikes.",
-          "arena": "crimson",
+          "objective": "Switch back to your style. Match Natalie's calls for 3 specials, 4 lights and 3 heavy hits.",
+          "arena": "dojo",
           "seconds": 180,
           "stocks": 4,
           "weapons": false,
           "ultimates": false,
           "steps": [
-            {"do": "special", "count": 3, "text": "Match 3 specials"},
-            {"do": "light", "count": 4, "text": "Match 4 light attacks", "say": [ "Natalie", "Smaller circle. Watch my hands." ]},
-            {"do": "heavy", "count": 3, "text": "Match 3 heavy attacks", "say": [ "Natalie", "All the way around." ]}
+            {"do": "special", "count": 3, "text": "Start with 3 special hits", "say": ["Natalie", "First, my turn."]},
+            {"do": "light", "count": 4, "text": "Follow with 4 light hits", "say": ["Natalie", "See the change of pace?"]},
+            {"do": "heavy", "count": 3, "text": "End on 3 heavy hits", "say": ["Natalie", "Give the finish room."]}
           ],
-          "say": ["Natalie", "Anne Marie left me three moves. Try them with me."]
+          "say": ["Natalie", "Wait for each demonstration."]
         },
         {
           "kind": "team",
           "goal": 1,
           "opponents": ["kaden", "jonathan"],
-          "objective": "Put both lessons to work. Team up with Anne Marie to beat Kaden and Jonathan.",
-          "arena": "crimson",
+          "objective": "Win a two-stock team game with Anne Marie against Jonathan and Kaden.",
+          "arena": "dojo",
           "ally": "annemarie",
           "stocks": 2,
           "seconds": 255,
           "weapons": false,
-          "say": ["Anne Marie", "This time I'll follow your turn."]
+          "say": ["Anne Marie", "I've got the other side."],
+          "ultimates": false
         }
       ],
       "music": "jade_wind",
       "aside": [
-        {"speaker": "You", "text": "What did you leave Natalie besides the moves?"},
-        {"speaker": "Anne Marie", "text": "A map. With a very clear arrow."},
-        {"speaker": "You", "text": "Which end of the lake did you send her to?"},
-        {"speaker": "Anne Marie", "text": "Oh."}
+        {"speaker": "Natalie", "text": "I like what you wrote in the margin."},
+        {"speaker": "You", "text": "Which part?"},
+        {"speaker": "Natalie", "text": "The arrow pointing back three pages."},
+        {"speaker": "You", "text": "That's how far back I had to go to find another day like this."}
       ]
     },
     {
       "id": "c11m12",
-      "title": "The Improvised Tournament",
-      "kind": "tournament",
-      "goal": 1,
-      "opponents": ["logan", "nolan", "gavin"],
-      "arena": "train",
-      "objective": "Play out Logan's train bracket. Win 3 straight one-stock bouts from 100% damage.",
-      "bonus": "Win the entire bracket without using an ultimate",
-      "bonus_rule": "no_ultimate",
-      "bonus_goal": 1,
+      "title": "With People Watching",
+      "kind": "evaluation",
+      "goal": 5,
+      "opponents": ["logan"],
+      "arena": "dojo",
+      "objective": "Perform a pattern for Logan. Block twice, kick twice, duck, punch 3 times and kick twice more.",
+      "bonus": "Practice 5 kicks during the run-through",
+      "bonus_rule": "kick",
+      "bonus_goal": 5,
       "reward": 815,
       "dialogue": [
-        {"speaker": "Logan", "text": "Pick a seat. I've got a tournament for the ride home."},
-        {"speaker": "You", "text": "In this carriage?"},
-        {"speaker": "Logan", "text": "On the roof. Here, pass the notebook back."},
-        {"speaker": "Nolan", "text": "He drew the whole route. Each page is a different bout. You get to pick who advances."},
-        {"speaker": "You", "text": "And if I put myself down to win the lot?"},
-        {"speaker": "Logan", "text": "Then you'd better be able to show us how."}
+        {"speaker": "Logan", "text": "We're going to sit here and watch the whole thing, if that's okay."},
+        {"speaker": "You", "text": "All three of you? I was hoping for one."},
+        {"speaker": "Nolan", "text": "Want us to go?"},
+        {"speaker": "You", "text": "No. I need to get used to doing it with people watching. Just give me a second."}
       ],
       "after": [
-        {"speaker": "Gavin", "text": "I'm giving you the train. The bit with the crane is ridiculous."},
-        {"speaker": "Logan", "text": "You asked for more headroom."},
-        {"speaker": "You", "text": "What's on the last page?"},
-        {"speaker": "Nolan", "text": "A seating plan for Saturday. He's drawn the two visitors right at the back."},
-        {"speaker": "Logan", "text": "That's where they sat to watch. We never asked where they want to stand."}
+        {"speaker": "You", "text": "I could hear somebody opening a snack the entire time."},
+        {"speaker": "Gavin", "text": "Sorry. The bag was really stuck."},
+        {"speaker": "You", "text": "It helped. Once I knew it was you, I stopped worrying about who was watching."}
       ],
-      "stocks": 1,
+      "stocks": 4,
       "seconds": 160,
       "weapons": false,
-      "start_damage": 100,
       "stages": [
         {
-          "kind": "aerial",
-          "goal": 6,
+          "kind": "landing",
+          "goal": 5,
           "opponents": ["jovanni"],
-          "objective": "Finish the last page. Land 6 jumping attacks on Jovanni above the skyline.",
-          "arena": "construction",
+          "objective": "Repeat the finish for Jovanni. Jump and settle inside 5 landing rings.",
+          "arena": "dojo",
           "stocks": 5,
           "seconds": 170,
           "weapons": false,
-          "say": ["Logan", "Turn the page sideways. That's the crane."]
+          "say": ["Jovanni", "We'll wait until you're all the way done."],
+          "ultimates": false
         }
       ],
       "music": "final_stock",
       "aside": [
-        {"speaker": "You", "text": "Why is there an arrow out of the window?"},
-        {"speaker": "Logan", "text": "That's the view. I didn't want anyone to miss the lake while they were reading."}
-      ]
+        {"speaker": "Logan", "text": "Can we clap when you're done?"},
+        {"speaker": "You", "text": "Only if I finish facing you."},
+        {"speaker": "Logan", "text": "That sounds like a challenge for the audience."}
+      ],
+      "passive": true,
+      "restriction": "close",
+      "steps": [
+        {"do": "block", "count": 2, "text": "Block 2 attacks to start", "say": ["Logan", "Take a breath."]},
+        {"do": "kick", "count": 2, "text": "Practice 2 kicks", "say": ["Logan", "Focus on your own pace."]},
+        {"do": "duck", "count": 1, "text": "Duck once in the middle", "say": ["Logan", "Take a moment here."]},
+        {"do": "punch", "count": 3, "text": "Practice 3 punches", "say": ["Logan", "Stay with the sequence."]},
+        {"do": "kick", "count": 2, "text": "Repeat the pair of kicks", "say": ["Logan", "Finish it for yourself."]}
+      ],
+      "ultimates": false
     },
     {
       "id": "c11m13",
-      "title": "Three Rivals, One Team",
+      "title": "From Your Side",
       "kind": "squad",
       "goal": 1,
       "opponents": ["mason", "natalie", "annemarie"],
-      "arena": "gym",
-      "objective": "Lead the three rivals as {captain}. Defeat the instructors in a three-on-three bout.",
-      "bonus": "Launch the instructors 5 times as Kaden",
+      "arena": "dojo",
+      "objective": "Play as {captain}. Win a 3-on-3 game against Anne Marie, Mason and Natalie.",
+      "bonus": "As Kaden, score 5 launches in the group game",
       "bonus_rule": "launch",
       "bonus_goal": 5,
       "reward": 850,
       "dialogue": [
-        {"speaker": "Mason", "text": "We'd like a rehearsal first. Let us be your beginners."},
-        {"speaker": "Jovanni", "text": "All three of you?"},
-        {"speaker": "Natalie", "text": "I'll be the one who already knows everything."},
-        {"speaker": "Anne Marie", "text": "I'll be the one who can't tell left from right once the teacher turns around."},
-        {"speaker": "Mason", "text": "And I'm here because my son asked me to come."},
-        {"speaker": "$captain", "text": "I think we can work with that. Everyone on the same line."}
+        {"speaker": "$captain", "text": "I've watched your run-through so many times I know the face you make before the turn."},
+        {"speaker": "You", "text": "What face?"},
+        {"speaker": "$captain", "text": "You're making it now."},
+        {"speaker": "You", "text": "All right. Show me what it looks like from your side."}
       ],
       "after": [
-        {"speaker": "Mason", "text": "I stood in the wrong place on purpose. Who saw me?"},
-        {"speaker": "Jonathan", "text": "All of us."},
-        {"speaker": "Mason", "text": "Who came and stood next to me?"},
-        {"speaker": "$captain", "text": "I did. It was easier than trying to shout across the room."},
-        {"speaker": "Natalie", "text": "There's the first thing you've all agreed on. Who's got the chalk?"}
+        {"speaker": "You", "text": "I can see why you asked me to relax. My shoulders are up by my ears."},
+        {"speaker": "$captain", "text": "They settle down as soon as you get past that spot."},
+        {"speaker": "You", "text": "I'll try to remember what that feels like a little sooner."}
       ],
       "hero": "kaden",
       "ally": "jonathan",
@@ -756,69 +743,65 @@
             "ally": "jonathan",
             "ally2": "jovanni",
             "aside": [
-              {"speaker": "Kaden", "text": "How far apart should we stand?"},
-              {"speaker": "Jonathan", "text": "Far enough to jump."},
-              {"speaker": "Kaden", "text": "You're giving me that much room?"},
-              {"speaker": "Jonathan", "text": "You did it for me."}
+              {"speaker": "Kaden", "text": "Can you see my feet from there?"},
+              {"speaker": "You", "text": "Yes. Is that where you've been standing the whole time?"},
+              {"speaker": "Kaden", "text": "Best seat in the house."}
             ]
           },
           "jonathan": {
             "hero": "jonathan",
             "ally": "jovanni",
             "ally2": "kaden",
-            "bonus": "Throw the instructors 3 times as Jonathan",
+            "bonus": "As Jonathan, finish 3 throws in the team game",
             "bonus_rule": "throw",
             "bonus_goal": 3,
             "aside": [
-              {"speaker": "Jonathan", "text": "All the way in when I give the signal."},
-              {"speaker": "Jovanni", "text": "What signal?"},
-              {"speaker": "Jonathan", "text": "You'll see my hand on your shoulder."}
+              {"speaker": "Jonathan", "text": "I know we've been talking about space all year."},
+              {"speaker": "You", "text": "And now we're sharing it with four other people."},
+              {"speaker": "Jonathan", "text": "Five. Count me too."}
             ]
           },
           "jovanni": {
             "hero": "jovanni",
             "ally": "kaden",
             "ally2": "jonathan",
-            "bonus": "Score 3 counters as Jovanni",
+            "bonus": "As Jovanni, answer 3 attacks with counters",
             "bonus_rule": "counter",
             "bonus_goal": 3,
             "aside": [
-              {"speaker": "Jovanni", "text": "On three. One..."},
-              {"speaker": "Kaden", "text": "You waiting for something?"},
-              {"speaker": "Jovanni", "text": "Anne Marie. She's tying her shoe."}
+              {"speaker": "Jovanni", "text": "Ready when you are."},
+              {"speaker": "You", "text": "You're waiting for me to say it, aren't you?"},
+              {"speaker": "Jovanni", "text": "Just making sure I hear the whole question."}
             ]
           }
         }
       },
-      "music": "friendly_rivalry"
+      "music": "friendly_rivalry",
+      "ultimates": false
     },
     {
       "id": "c11m14",
-      "title": "The Impossible Match",
+      "title": "When to Ask",
       "kind": "survive",
-      "goal": 38,
+      "goal": 35,
       "opponents": ["kaden", "jonathan", "jovanni"],
-      "arena": "original",
-      "objective": "Face all three rivals alone. Survive 38 seconds with 5 stocks.",
-      "bonus": "Deal 200% damage across both attempts",
+      "arena": "dojo",
+      "objective": "Stay in play alone for 35 seconds against Kaden, Jonathan and Jovanni. Start with 5 stocks.",
+      "bonus": "Deal 200% damage across the solo and partner rounds",
       "bonus_rule": "dealt",
       "bonus_goal": 200,
       "reward": 875,
       "dialogue": [
-        {"speaker": "You", "text": "I'd like to try the lesson now."},
-        {"speaker": "$captain", "text": "You're the champion. We might have to make it a little harder for you."},
-        {"speaker": "You", "text": "Don't. I'm coming in as someone who's never done this before."},
-        {"speaker": "Kaden", "text": "Stand right there."},
-        {"speaker": "Jonathan", "text": "Back up a little."},
-        {"speaker": "Jovanni", "text": "Go on three."},
-        {"speaker": "You", "text": "Hang on. Which of you am I supposed to be looking at?"}
+        {"speaker": "You", "text": "I thought by now I should be able to do this entirely on my own."},
+        {"speaker": "$captain", "text": "You've done the form on your own plenty of times."},
+        {"speaker": "You", "text": "I mean getting ready. All of you have given up so much practice time for me."},
+        {"speaker": "$captain", "text": "Do you remember who stayed when I needed a partner last week?"}
       ],
       "after": [
-        {"speaker": "You", "text": "The first time, all I could hear was my own name."},
-        {"speaker": "$captain", "text": "What about the second time?"},
-        {"speaker": "You", "text": "One voice. I could even hear the feet behind me."},
-        {"speaker": "Master George", "text": "You have a few minutes. The early bus is pulling up."},
-        {"speaker": "$captain", "text": "Right. Leave the tape. Take everything else off the board."}
+        {"speaker": "You", "text": "I thought you were doing me a favor."},
+        {"speaker": "$captain", "text": "That's the funny part. We both did."},
+        {"speaker": "You", "text": "Shall we keep our practice time after testing?"},
+        {"speaker": "$captain", "text": "I was hoping you'd ask."}
       ],
       "stocks": 5,
       "skill": -1,
@@ -827,63 +810,68 @@
       "stages": [
         {
           "kind": "assist",
-          "goal": 20,
+          "goal": 18,
           "opponents": ["jonathan", "jovanni"],
-          "objective": "Take Kaden's side. Land 20 hits against the other two rivals.",
+          "objective": "Now work with Kaden. Land 18 hits against Jonathan and Jovanni.",
           "ally": "kaden",
           "stocks": 4,
           "seconds": 180,
           "weapons": false,
-          "say": ["Kaden", "Just listen to me. I'll tell you when they start to turn."]
+          "say": ["Kaden", "Just like last week."],
+          "ultimates": false
         }
       ],
       "variants": {
         "captain": {
           "kaden": {
             "aside": [
-              {"speaker": "Kaden", "text": "I'll be right in front of you if you need a hand."},
-              {"speaker": "You", "text": "That's where all three of you are standing."},
-              {"speaker": "Kaden", "text": "Ah. I see."}
+              {"speaker": "Kaden", "text": "Where do you want me to stand today?"},
+              {"speaker": "You", "text": "Could you watch from the front?"},
+              {"speaker": "Kaden", "text": "Want to see my face when you finish?"},
+              {"speaker": "You", "text": "I do."}
             ]
           },
           "jonathan": {
             "stages": [
               {
                 "kind": "assist",
-                "goal": 20,
+                "goal": 18,
                 "opponents": ["kaden", "jovanni"],
-                "objective": "Join Jonathan and land 20 hits on Kaden and Jovanni.",
+                "objective": "Now work with Jonathan. Land 18 hits against Kaden and Jovanni.",
                 "ally": "jonathan",
                 "stocks": 4,
                 "seconds": 180,
                 "weapons": false,
-                "say": ["Jonathan", "Step when I step. You don't have to watch all three of us."]
+                "say": ["Jonathan", "I'll give you room on the left."],
+                "ultimates": false
               }
             ],
             "aside": [
-              {"speaker": "Jonathan", "text": "I measured this space for three."},
-              {"speaker": "You", "text": "How many of us are there?"},
-              {"speaker": "Jonathan", "text": "Four. Give me a second."}
+              {"speaker": "Jonathan", "text": "Still using that diagram?"},
+              {"speaker": "You", "text": "It's folded inside the notebook."},
+              {"speaker": "Jonathan", "text": "Do you need it?"},
+              {"speaker": "You", "text": "No. I just like the drawing."}
             ]
           },
           "jovanni": {
             "stages": [
               {
                 "kind": "assist",
-                "goal": 20,
+                "goal": 18,
                 "opponents": ["kaden", "jonathan"],
-                "objective": "Join Jovanni and land 20 hits on Kaden and Jonathan.",
+                "objective": "Now work with Jovanni. Land 18 hits against Kaden and Jonathan.",
                 "ally": "jovanni",
                 "stocks": 4,
                 "seconds": 180,
                 "weapons": false,
-                "say": ["Jovanni", "One count this time. I'll wait until you nod."]
+                "say": ["Jovanni", "No count this time."],
+                "ultimates": false
               }
             ],
             "aside": [
-              {"speaker": "Jovanni", "text": "How fast do you want the count?"},
-              {"speaker": "You", "text": "Can we stop for a second?"},
-              {"speaker": "Jovanni", "text": "Sure. You tell me when to start it again."}
+              {"speaker": "Jovanni", "text": "Want me to count you in?"},
+              {"speaker": "You", "text": "Would you mind if I start in silence?"},
+              {"speaker": "Jovanni", "text": "Sure. I'll save my voice for afterward."}
             ]
           }
         }
@@ -892,38 +880,28 @@
     },
     {
       "id": "c11m15",
-      "title": "A Different Kind of Victory",
+      "title": "All the Way Through",
       "kind": "landing",
       "goal": 5,
       "opponents": ["$captain"],
       "arena": "dojo",
-      "objective": "Demonstrate the first step with {captain}. Jump and land on 5 marked spots.",
-      "bonus": "Teach the three exercises in 160 seconds",
+      "objective": "Begin the review by jumping into 5 target rings while {captain} watches your balance.",
+      "bonus": "Finish the full review in 160 seconds or less",
       "bonus_rule": "time",
       "bonus_goal": 160,
       "reward": 1400,
       "dialogue": [
-        {"speaker": "Mason", "text": "They've been standing in the doorway for a while."},
-        {"speaker": "You", "text": "Is he nervous?"},
-        {"speaker": "Mason", "text": "His dad is. He thought he could watch from the chairs."},
-        {"speaker": "$captain", "text": "Would you come up front and help me, please?"},
-        {"speaker": "You", "text": "Me?"},
-        {"speaker": "$captain", "text": "Both of you. We'll start on the tape. You show the class, then Dad can try it with his son."}
+        {"speaker": "Master George", "text": "You asked {captain} to watch your new form today. May I watch it too?", "plate": 9},
+        {"speaker": "You", "text": "Yes, sir. Could you wait until the end to tell me how I did?"},
+        {"speaker": "Master George", "text": "Of course. Take the time you need."},
+        {"speaker": "$captain", "text": "We'll be right here."}
       ],
       "after": [
-        {"speaker": "Kaden", "text": "He stepped off his mark."},
-        {"speaker": "Jonathan", "text": "So did his dad."},
-        {"speaker": "Jovanni", "text": "Wait. Let them go."},
-        {"speaker": "You", "text": "Look where they're headed."},
-        {"speaker": "Mason", "text": "There's someone at the door."},
-        {"speaker": "$captain", "text": "He took the tape up. He's putting another mark down for her."},
-        {"speaker": "Master George", "text": "Did anybody tell him to do that?"},
-        {"speaker": "You", "text": "No."},
-        {"speaker": "Master George", "text": "Then I think your lesson took."},
-        {"speaker": "Jovanni", "text": "Who gets the point?"},
-        {"speaker": "Jonathan", "text": "Give it to the kid."},
-        {"speaker": "Kaden", "text": "Seconded."},
-        {"speaker": "Master George", "text": "Stay a minute, all of you. Something arrived with the photograph from Reedbank."}
+        {"speaker": "You", "text": "That's the whole new form. I got all the way through without stopping to check the next move."},
+        {"speaker": "$captain", "text": "I think that's the first time you smiled before we did."},
+        {"speaker": "Master George", "text": "You've put years into this. I think you're ready to test for your black belt."},
+        {"speaker": "You", "text": "I was hoping you'd say that. I think I'm ready too."},
+        {"speaker": "Master George", "text": "Then I'm glad I got to see the whole form. We'll talk through the plans for Saturday."}
       ],
       "stocks": 4,
       "passive": true,
@@ -932,40 +910,42 @@
       "seconds": 125,
       "stages": [
         {
-          "kind": "demo",
-          "goal": 3,
+          "kind": "technique",
+          "goal": 5,
           "opponents": ["$captain"],
-          "objective": "Follow {captain} through three pad drills. Copy the movement after each cue.",
+          "objective": "Link the whole pattern as {captain} watches. Kick, punch, duck, kick again, then punch.",
           "stocks": 4,
           "seconds": 185,
           "weapons": false,
           "ultimates": false,
           "steps": [
-            {"do": "light", "count": 4, "text": "Show 4 light strikes"},
-            {"do": "heavy", "count": 2, "text": "Show 2 heavy strikes", "say": [ "Jonathan", "The step goes here." ]},
-            {"do": "special", "count": 2, "text": "Show 2 specials", "say": [ "Jovanni", "Give them time to turn." ]}
+            {"do": "kick", "count": 1, "text": "Start with one kick", "say": ["$captain", "The floor is yours."]},
+            {"do": "punch", "count": 1, "text": "Practice one punch", "say": ["$captain", "Take your time."]},
+            {"do": "duck", "count": 1, "text": "Duck and rise once", "say": ["$captain", "Halfway there."]},
+            {"do": "kick", "count": 1, "text": "Repeat the kick", "say": ["$captain", "You have the space."]},
+            {"do": "punch", "count": 1, "text": "End with a single punch", "say": ["$captain", "Follow through to the end."]}
           ],
-          "say": ["$captain", "I'll face the same way as the class when we do it for real."]
+          "say": ["$captain", "I'll leave the count to you."],
+          "passive": true,
+          "restriction": "close"
         },
         {
           "kind": "team_survival",
           "goal": 50,
           "opponents": ["kyle", "mason"],
-          "objective": "Finish the demonstration. You and {captain} must both last 50 seconds.",
+          "objective": "Keep both you and {captain} in play against Kyle and Mason for 50 seconds.",
           "ally": "$captain",
           "stocks": 4,
           "weapons": false,
           "ultimates": false,
-          "say": ["Kaden", "One last thing. Show them how we look after a partner."]
+          "say": ["$captain", "We've practiced this together."]
         }
       ],
       "music": "legacy",
       "aside": [
-        {"speaker": "You", "text": "Do you miss having all those notes up there?"},
-        {"speaker": "$captain", "text": "A little. We worked hard on them."},
-        {"speaker": "You", "text": "Turn around."},
-        {"speaker": "$captain", "text": "They're on the back of the door."},
-        {"speaker": "You", "text": "For us. We can read them on our way in."}
+        {"speaker": "You", "text": "That tape is starting to curl up at the ends.", "plate": 9},
+        {"speaker": "$captain", "text": "We can pick it up after this.", "plate": 9},
+        {"speaker": "You", "text": "I'd like to try one without it first.", "plate": 9}
       ]
     }
   ]

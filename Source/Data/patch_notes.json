@@ -2,6 +2,25 @@
   "schema": 1,
   "releases": [
     {
+      "version": "2.2.1",
+      "display_version": "2.2.1",
+      "name": "COMMUNITY POLISH (1/3)",
+      "published": true,
+      "release_date": "2026-12-29",
+      "artwork": "res://Assets/UI/title_bg.webp",
+      "welcome": [
+        "Read a dedication to the O’Fallon community when you start the game. Find it again in Credits.",
+        "Quick Play takes you straight to the main training floor at Sah Do Mu Sul."
+      ],
+      "training": [
+        "Meet Kyle for an Intro Class. Return for your uniform, train with a partner and take your first Saturday belt test. Follow the class through a tournament, candidacy and black belt promotion.",
+        "Existing students keep their mission history, stars and rewards. Replay Chapter 1 to see where it all begins."
+      ],
+      "accessibility": [
+        "Follow clearer focus highlights, controller prompts and touch feedback across the menus and during training."
+      ]
+    },
+    {
       "version": "2.2.0",
       "display_version": "2.2",
       "name": "BEYOND THE DOJO",

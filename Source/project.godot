@@ -5,7 +5,7 @@ config_version=5
 
 config/name="Sah Do Mu Sool: FIGHTERS"
 config/description="Online platform fighter built around Sah Do Mu Sool."
-config/version="2.2.0"
+config/version="2.2.1"
 run/main_scene="res://UI/Main.tscn"
 config/features=PackedStringArray("4.7", "GL Compatibility")
 config/use_custom_user_dir=true
@@ -48,6 +48,7 @@ window/size/mode.android=3
 [input_devices]
 
 pointing/emulate_mouse_from_touch.android=false
+pointing/emulate_mouse_from_touch.web=false
 
 [physics]
 

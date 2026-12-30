@@ -16,7 +16,7 @@ func _draw() -> void:
 	_draw_stick(pad.tilt)
 	if not pad.practice():
 		draw_set_transform(pad.pause_at, 0, scale_by)
-		_disc(54, false, EDGE)
+		_disc(54, pad.pause_held(), EDGE)
 		for x: int in [-16, 4]:
 			draw_rect(Rect2(x, -18, 12, 36), T.PAPER)
 	for bit: int in pad.buttons:
@@ -50,6 +50,9 @@ func _draw() -> void:
 
 
 func _disc(radius: float, pressed: bool, accent: Color) -> void:
+	if pressed:
+		# Keep the held state visible around the fingertip.
+		draw_circle(Vector2.ZERO, radius + 8, Color(Color.WHITE, 0.65), false, 3, true)
 	draw_circle(Vector2.ZERO, radius + 3, Color(T.INK, 0.40), true, -1, true)
 	draw_circle(Vector2.ZERO, radius, ACTIVE if pressed else WASH, true, -1, true)
 	draw_circle(Vector2.ZERO, radius, Color.WHITE if pressed else accent, false, 5 if pressed else 3, true)

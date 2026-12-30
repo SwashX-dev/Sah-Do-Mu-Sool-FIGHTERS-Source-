@@ -10,14 +10,14 @@ const INK := Color("070608")
 const INK_2 := Color("0e0b0e")
 const INK_3 := Color("141014")
 const INK_4 := Color("1f191e") ## raised surface, row focus
-const LINE := Color("3a3035") ## hairlines on ink
-const LINE_SOFT := Color("272024")
+const LINE := Color("53454a") ## hairlines on ink
+const LINE_SOFT := Color("372d32")
 const RED := Color("b3121b")
 const RED_DEEP := Color("6d0a10")
 const RED_HOT := Color("d01c26") ## hover and pressed feedback on red only
 const PAPER := Color("f1e9dc")
-const PAPER_DIM := Color("c9bfb1")
-const PAPER_MUTE := Color("988d82")
+const PAPER_DIM := Color("d9cfc1")
+const PAPER_MUTE := Color("afa399")
 const GOLD := Color("d9a441")
 const GOLD_DEEP := Color("8a6320")
 ## Default player colours. Prefer player_color(slot), which follows the colour-blind setting.
@@ -63,9 +63,9 @@ const FONT_FILES: Dictionary = {
 	&"hangul_text": "res://Assets/Fonts/GothicA1-SemiBold.ttf",
 }
 
-## Android keeps the desktop layout and bindings available to external pads,
-## but supplies touch-sized targets and a gesture layer for fingers.
-static var mobile := OS.has_feature("android")
+## The web build is the home-screen edition for phones and tablets.
+## Keep hardware bindings enabled alongside touch input.
+static var mobile := OS.has_feature("android") or OS.has_feature("web") or OS.has_feature("ios")
 static var _fonts: Dictionary = {}
 static var _theme: Theme = null
 static var _theme_scale: float = 0.0
@@ -327,7 +327,9 @@ static func draw_stitched_rect(c: CanvasItem, r: Rect2, color: Color, inset: flo
 
 ## Focus mark: one clear shape used by every control.
 static func draw_focus(c: CanvasItem, r: Rect2) -> void:
-	c.draw_rect(r.grow(5.0), PAPER, false, 3.0)
+	# An ink keyline separates the ring from both bright portraits and dark panels.
+	c.draw_rect(r.grow(4.0), INK, false, 7.0)
+	c.draw_rect(r.grow(4.0), PAPER, false, 3.0)
 
 
 # ---- Godot theme for plain controls ----
@@ -345,12 +347,12 @@ static func theme() -> Theme:
 	for n: StringName in [&"font_color", &"font_hover_color", &"font_focus_color", &"font_pressed_color", &"font_hover_pressed_color"]:
 		t.set_color(n, &"Button", PAPER)
 	t.set_color(&"font_disabled_color", &"Button", PAPER_MUTE)
-	t.set_stylebox(&"normal", &"Button", outlined(INK_3, LINE, 2, 32, 14))
+	t.set_stylebox(&"normal", &"Button", outlined(INK_3, Color("796a68"), 2, 32, 14))
 	t.set_stylebox(&"hover", &"Button", outlined(INK_4, PAPER_MUTE, 2, 32, 14))
 	t.set_stylebox(&"pressed", &"Button", outlined(RED_DEEP, RED, 2, 32, 14))
 	t.set_stylebox(&"disabled", &"Button", outlined(INK_2, LINE_SOFT, 2, 32, 14))
-	t.set_stylebox(&"focus", &"Button", StyleBoxEmpty.new())
-	t.set_stylebox(&"normal", &"LineEdit", outlined(INK, LINE, 2, 20, 14))
+	t.set_stylebox(&"focus", &"Button", outlined(Color.TRANSPARENT, PAPER, 3))
+	t.set_stylebox(&"normal", &"LineEdit", outlined(INK, Color("796a68"), 2, 20, 14))
 	t.set_stylebox(&"focus", &"LineEdit", outlined(Color(0, 0, 0, 0), PAPER, 3, 20, 14))
 	t.set_stylebox(&"read_only", &"LineEdit", outlined(INK_2, LINE_SOFT, 2, 20, 14))
 	t.set_color(&"font_color", &"LineEdit", PAPER)
@@ -362,9 +364,9 @@ static func theme() -> Theme:
 	t.set_stylebox(&"focus", &"ScrollContainer", StyleBoxEmpty.new())
 	t.set_stylebox(&"scroll", &"VScrollBar", flat(Color(PAPER, 0.06), 4, 0))
 	t.set_stylebox(&"scroll_focus", &"VScrollBar", flat(Color(PAPER, 0.06), 4, 0))
-	t.set_stylebox(&"grabber", &"VScrollBar", flat(LINE, 4, 0))
-	t.set_stylebox(&"grabber_highlight", &"VScrollBar", flat(PAPER_MUTE, 4, 0))
-	t.set_stylebox(&"grabber_pressed", &"VScrollBar", flat(RED, 4, 0))
+	t.set_stylebox(&"grabber", &"VScrollBar", flat(PAPER_MUTE, 5, 9))
+	t.set_stylebox(&"grabber_highlight", &"VScrollBar", flat(PAPER, 5, 9))
+	t.set_stylebox(&"grabber_pressed", &"VScrollBar", flat(RED_HOT, 5, 9))
 	t.set_stylebox(&"panel", &"TooltipPanel", outlined(INK_2, LINE, 1, 14, 8))
 	_theme = t
 	return t

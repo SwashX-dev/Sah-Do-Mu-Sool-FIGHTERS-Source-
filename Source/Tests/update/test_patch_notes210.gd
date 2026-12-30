@@ -24,7 +24,7 @@ func _run() -> void:
 		PackedStringArray(["Date: Fri, 02 Jan 2026 12:00:00 GMT"]), JSON.stringify(release).to_utf8_buffer()]
 	var notes: GDScript = load("res://UI/Screens/patch_notes.gd")
 	var catalog: Array = notes._catalog()
-	t.check(catalog.size() >= 7 and catalog[0].version == "2.2.0" and catalog[0].published, "2.2 leads the published archive")
+	t.check(catalog.size() >= 8 and catalog[0].version == "2.2.1" and catalog[0].published, "2.2.1 leads the published archive")
 	t.check(notes.should_show(), "unread installed version appears on first launch")
 	var settings := root.get_node("Settings")
 	var updater := root.get_node("Updater")
@@ -42,7 +42,7 @@ func _run() -> void:
 		await process_frame
 		await process_frame
 		t.check(screen._heading.text == "2.1 — RIVALS & LEGACY", "display version opens the official update")
-		t.check(screen._art.texture != null and screen._art.texture.resource_path == catalog[1].artwork, "featured painting loaded")
+		t.check(screen._art.texture != null and screen._art.texture.resource_path == catalog[2].artwork, "featured painting loaded")
 		var event: Button = screen._scroll.get_node(screen._scroll.focus_neighbor_left)
 		var discord: Button = screen._scroll.get_node(screen._scroll.focus_neighbor_right)
 		t.check(event.text.contains("5d ") and event.pressed.has_connections(), "shared event countdown and route")
@@ -70,7 +70,7 @@ func _run() -> void:
 		screen._next_section()
 		t.check(article.scroll_vertical == 0, "jump at end returns to top")
 		screen._step(1)
-		t.check(screen._selected == 2 and screen._heading.text.contains("The Legacy Update"), "archive navigation retains 2.0")
+		t.check(screen._selected == 3 and screen._heading.text.contains("The Legacy Update"), "archive navigation retains 2.0")
 		screen._step(-1)
 		updater.latest = {"version": "2.1.0", "notes": "**Synthetic announcement**"}
 		screen._on_update(updater.S.UP_TO_DATE)
@@ -82,9 +82,13 @@ func _run() -> void:
 		t.check(not screen._full and screen._sections.size() >= 8, "returns to local summary")
 		screen._step(-1)
 		await process_frame
-		t.check(screen._heading.text == "2.2 — BEYOND THE DOJO" and screen._art.texture.resource_path == catalog[0].artwork,
+		t.check(screen._heading.text == "2.2 — BEYOND THE DOJO" and screen._art.texture.resource_path == catalog[1].artwork,
 			"new campaign artwork and title")
 		t.check(screen._sections.size() >= 7, "2.2 includes campaign, co-op, creator, endless, maps, platform and menu notes")
+		screen._step(-1)
+		await process_frame
+		t.check(screen._heading.text == "2.2.1 — COMMUNITY POLISH (1/3)" and screen._sections.size() >= 3,
+			"current community release can be read from the archive")
 		screen.leave()
 		screen.queue_free()
 		await process_frame

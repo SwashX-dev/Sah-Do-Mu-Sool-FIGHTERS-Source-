@@ -135,7 +135,7 @@ func _ready() -> void:
 		_read_settings(settings)
 	# This signal comes before any screen can consume the event, so a key release is never missed.
 	get_tree().root.window_input.connect(handle_event)
-	if OS.has_feature("android"):
+	if preload("res://UI/theme/ui_theme.gd").mobile:
 		touch = load("res://UI/mobile/touch_controls.gd").new()
 		add_child(touch)
 	# Headless QA never discovers, polls or vibrates the user's physical controllers.
@@ -356,7 +356,7 @@ func _shape(slot: int, raw: int) -> int:
 ## Every input event of the window arrives here first.
 func handle_event(event: InputEvent) -> void:
 	if touch != null and (event is InputEventScreenTouch or event is InputEventScreenDrag):
-		if event is InputEventScreenTouch and event.pressed:
+		if event is InputEventScreenTouch and event.pressed and not event.canceled:
 			touch.using_pad(false)
 			_note_kind(false)
 		touch.handle_touch(event)
@@ -405,10 +405,15 @@ func handle_event(event: InputEvent) -> void:
 		var axes: Dictionary = _observed_state(motion.device)["axes"]
 		var before := float(axes.get(int(motion.axis), 0.0))
 		axes[int(motion.axis)] = clampf(motion.axis_value, -1.0, 1.0)
-		if absf(motion.axis_value) > 0.5:
-			_note_pad(motion.device)
-		if motion.axis in [JOY_AXIS_TRIGGER_LEFT, JOY_AXIS_TRIGGER_RIGHT] and motion.axis_value > before:
-			_latch_trigger(motion.device, int(motion.axis), before, motion.axis_value)
+		if motion.axis in [JOY_AXIS_TRIGGER_LEFT, JOY_AXIS_TRIGGER_RIGHT]:
+			if motion.axis_value > before:
+				_latch_trigger(motion.device, int(motion.axis), before, motion.axis_value)
+		elif motion.axis in STICK_AXES and absf(motion.axis_value) > 0.5:
+			# Ignore jitter from a held stick when a finger takes over.
+			var profile := str(_pads[motion.device]["profile"])
+			var threshold := maxf(0.5, pad_options(profile)["stick_deadzone"])
+			if absf(motion.axis_value) > threshold and (absf(before) <= threshold or before * motion.axis_value < 0):
+				_note_pad(motion.device)
 	elif event is InputEventMouseButton:
 		_note_kind(false)
 	elif event is InputEventMouseMotion and (event as InputEventMouseMotion).relative.length_squared() > 9.0:
@@ -417,12 +422,13 @@ func handle_event(event: InputEvent) -> void:
 
 ## Block and dodge sit on the triggers by default. A quick tap must count there too, as it does on a button.
 func _latch_trigger(id: int, axis: int, before: float, now: float) -> void:
-	var slot := slot_of_pad(id)
-	if slot < 0:
-		return
 	var profile := str(_pads[id].get("profile", "pad"))
 	var dead := float(pad_options(profile)["trigger_deadzone"])
 	if before > dead or now <= dead:
+		return
+	_note_pad(id)
+	var slot := slot_of_pad(id)
+	if slot < 0:
 		return
 	for entry: Array in _compiled[profile]["triggers"]:
 		if int(entry[0]) == axis:
@@ -661,6 +667,7 @@ func add_pad(id: int, pad_name: String, guid: String, vendor: int = 0, product: 
 		_auto_pad = id
 	apply_menu_bindings()
 	pads_changed.emit()
+	prompts_changed.emit()
 
 
 func remove_pad(id: int) -> void:
@@ -672,6 +679,8 @@ func remove_pad(id: int) -> void:
 	_pad_state.erase(id)
 	if _last_pad == id:
 		_last_pad = -1
+		_last_family = "generic"
+		_note_kind(false)
 	if _auto_pad == id:
 		_auto_pad = _first_free_pad()
 		if _slots[0].is_empty():
@@ -699,9 +708,16 @@ func _on_joy_connection_changed(id: int, connected: bool) -> void:
 
 static func pad_family(pad_name: String, vendor: int = 0, product: int = 0) -> String:
 	var lower := pad_name.to_lower()
-	if product in [0x0ce6, 0x0df2] and vendor == 0x054c or lower.contains("dualsense") or lower.contains("ps5"):
+	# Some browsers report only the Gamepad API name and USB IDs.
+	if vendor == 0:
+		for code: String in ["054c", "057e", "045e"]:
+			if lower.begins_with(code + "-") or lower.contains("vendor: " + code):
+				vendor = code.hex_to_int()
+				break
+	var sony5 := vendor == 0x054c and (product in [0x0ce6, 0x0df2] or lower.contains("0ce6") or lower.contains("0df2"))
+	if sony5 or lower.contains("dualsense") or lower.contains("dual sense") or lower.contains("ps5") or lower.contains("playstation 5"):
 		return "ps5"
-	if vendor == 0x054c or lower.contains("dualshock") or lower.contains("ps4") or lower.contains("playstation") or lower.contains("sony"):
+	if vendor == 0x054c or lower.contains("dualshock") or lower.contains("dual shock") or lower.contains("ps4") or lower.contains("playstation") or lower.contains("sony"):
 		return "ps4"
 	if vendor == 0x057e or lower.contains("nintendo") or lower.contains("switch") or lower.contains("joy-con"):
 		return "switch"
@@ -1293,6 +1309,14 @@ func prompt_binding(action: String, local_slot: int = -1) -> Dictionary:
 	var actual := str(mapped.get(action, action))
 	var device := prompt_device(local_slot)
 	var entries := binding(str(device.get("profile", "kb_solo")), actual)
+	# The app installs shortcuts separately from the remappable menu actions.
+	# Use their physical keys too, so AZERTY/QWERTZ labels follow the OS.
+	if entries.is_empty() and action in ["menu_alt", "menu_extra", "menu_tab_prev", "menu_tab_next"] and InputMap.has_action(action):
+		for event: InputEvent in InputMap.action_get_events(action):
+			if event is InputEventKey and device.get("type") == "keyboard":
+				entries.append(_k(event.physical_keycode if event.physical_keycode != KEY_NONE else event.keycode, event.location))
+			elif event is InputEventJoypadButton and device.get("type") == "pad" and event.device in [-1, device.id]:
+				entries.append(_b(event.button_index))
 	if entries.is_empty():
 		return {}
 	return {"event": entries[0], "family": str(device.get("family", "keyboard")), "label": event_label(entries[0], str(device.get("family", "keyboard")))}
@@ -1350,10 +1374,23 @@ func menu_action_for_event(event: InputEvent) -> StringName:
 
 # ---- Names on buttons ----
 
+## The bindings screen can be opened by mouse or keyboard. Prefer a controller
+## using this profile, even if a different device is navigating the menu.
+func family_for_profile(profile: String) -> String:
+	if not is_pad_profile(profile):
+		return "keyboard"
+	if _pads.has(_last_pad) and _pads[_last_pad]["profile"] == profile:
+		return _last_family
+	for device: Dictionary in _pads.values():
+		if device["profile"] == profile:
+			return device["family"]
+	return "generic"
+
+
 ## The name of the first button of an action, such as "J" or "Cross".
 ## For "pad" it follows the gamepad used last. "pad:ps5", "pad:ps4", "pad:xbox", "pad:switch" and "pad:generic" choose one.
 func glyph(profile: String, action: String) -> String:
-	var family := _last_family
+	var family := family_for_profile(profile)
 	var id := profile
 	if profile.begins_with("pad:"):
 		family = profile.trim_prefix("pad:")
@@ -1414,10 +1451,16 @@ static func _key_label(code: int, location: int) -> String:
 			key_name = "Command"
 		elif code == KEY_ALT and OS.get_name() == "macOS":
 			key_name = "Option"
+		elif code == KEY_META and OS.get_name() == "Windows":
+			key_name = "Windows"
+		elif code == KEY_META and OS.get_name() == "Linux":
+			key_name = "Super"
 		return ["", "Left ", "Right "][location] + key_name
 	var label := code
 	if code < KEY_SPECIAL and DisplayServer.get_name() != "headless":
 		label = DisplayServer.keyboard_get_label_from_physical(code as Key)
+		if label == KEY_NONE:
+			label = code
 	var symbols := {
 		KEY_COMMA: ",", KEY_PERIOD: ".", KEY_SLASH: "/", KEY_SEMICOLON: ";", KEY_APOSTROPHE: "'", KEY_BRACKETLEFT: "[",
 		KEY_BRACKETRIGHT: "]", KEY_MINUS: "-", KEY_EQUAL: "=", KEY_BACKSLASH: "\\", KEY_QUOTELEFT: "`", KEY_ESCAPE: "Esc",

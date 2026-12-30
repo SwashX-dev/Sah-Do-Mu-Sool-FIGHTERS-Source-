@@ -8,6 +8,7 @@ const SHADER := preload("res://UI/theme/breathe.gdshader")
 var char_id := ""
 var _rect: TextureRect
 var _t := 0.0
+var _entrance: Tween
 
 
 func _init() -> void:
@@ -27,13 +28,16 @@ func _init() -> void:
 ## Returns false when there is no art for this character yet.
 func show_character(id: String, kind: String = "select") -> bool:
 	char_id = id
+	if _entrance:
+		_entrance.kill()
+	# Animate only the image. The parent may be anchored or container-managed.
+	_rect.position.x = 0
+	_rect.modulate.a = 1.0
 	_rect.texture = T.portrait(id, kind)
 	if _rect.texture != null and is_inside_tree() and not T.reduced_motion():
-		modulate.a = 0.0
-		position.x += 40
-		var tw := create_tween().set_parallel()
-		tw.tween_property(self, "modulate:a", 1.0, 0.35)
-		tw.tween_property(self, "position:x", position.x - 40, 0.45).set_trans(Tween.TRANS_QUART).set_ease(Tween.EASE_OUT)
+		_entrance = create_tween().set_parallel()
+		_entrance.tween_property(_rect, "modulate:a", 1.0, T.MED).from(0.0)
+		_entrance.tween_property(_rect, "position:x", 0.0, 0.32).from(28.0).set_trans(Tween.TRANS_QUART).set_ease(Tween.EASE_OUT)
 	return _rect.texture != null
 
 

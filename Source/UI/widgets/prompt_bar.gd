@@ -7,7 +7,7 @@ const Glyph := preload("res://UI/widgets/glyph.gd")
 
 
 func _init() -> void:
-	add_theme_constant_override(&"separation", 14 if T.mobile else 36)
+	add_theme_constant_override(&"separation", 14 if T.mobile else 30)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 
 
@@ -22,6 +22,8 @@ func set_prompts(list: Array) -> void:
 		var h := T.hbox(12)
 		h.add_child(Glyph.make(p[0]))
 		var l := T.label(String(p[1]), &"small", T.PAPER_DIM)
+		l.add_theme_font_override(&"font", T.font(&"strong"))
+		l.add_theme_font_size_override(&"font_size", clampi(T.fs(&"small"), 21, 28))
 		l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		h.add_child(l)
 		if p.size() > 2:
@@ -51,7 +53,7 @@ func _touch_actions(list: Array) -> void:
 		b.theme = T.theme()
 		b.add_theme_font_size_override(&"font_size", clampi(T.fs(&"button"), 30, 35))
 		var primary := key == &"ui_accept"
-		b.add_theme_stylebox_override(&"normal", T.outlined(T.RED if primary else T.INK_3, T.RED if primary else T.LINE, 2, 27, 6))
+		b.add_theme_stylebox_override(&"normal", T.outlined(T.RED if primary else T.INK_3, T.RED if primary else T.PAPER_MUTE, 2, 27, 6))
 		b.add_theme_stylebox_override(&"hover", T.outlined(T.RED if primary else T.INK_4, T.PAPER_MUTE, 2, 27, 6))
 		b.add_theme_stylebox_override(&"pressed", T.outlined(T.RED_DEEP, T.RED_HOT, 2, 27, 6))
 		if p.size() > 2:

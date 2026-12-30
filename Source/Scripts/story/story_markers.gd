@@ -2,74 +2,26 @@ extends Node2D
 ## The target of an agility mission, drawn inside the match world. Purely visual: the session decides.
 
 const T := preload("res://UI/theme/ui_theme.gd")
-const SUMMIT := "res://Assets/Story/summit.png"
 
 var session: RefCounted
 var _clock := 0.0
 
 
 ## Decorate the match instance, never the global arena used by other modes.
-## Hang the event colors behind the fighters, with lanterns at the final exam.
+## Ordinary classes look like the training floor. Only the two tournament chapters hang event colors.
 static func dress_arena(view: Node2D, chapter: int, part: int) -> void:
-	if chapter < 4 or chapter > 6:
+	if chapter < 7 or chapter > 8:
 		return
 	var stage: Node2D = view.get("arena_view")
-	var tint: Color = [Color("ffead6"), Color("f8f1ff"), Color("d8defa")][chapter - 4]
+	var tint: Color = [Color("ffead6"), Color("f8f1ff")][chapter - 7]
 	stage.modulate = tint.lerp(Color.WHITE, 0.4 if part % 2 == 0 else 0.12)
 	if T.reduced_motion():
 		return
-	var colors: Array = [["#932723", "#264463"], ["#553187", "#264590"], ["#851824", "#851824"]][chapter - 4]
+	var colors: Array = [["#932723", "#264463"], ["#553187", "#264590"]][chapter - 7]
 	for i in 2:
 		var x := -560 if i == 0 else 560
 		var flag := {"kind": "banner", "pos": [x, -780], "len": 392, "width": 76, "color": colors[i]}
 		stage.call(&"_part", Callable(stage, "_draw_prop").bind(flag), -9, 0.78, false)
-		if chapter == 6:
-			var lamp := {"kind": "lantern", "pos": [x * 0.8, -760], "len": 226, "scale": 1.3, "color": "#df5d37"}
-			stage.call(&"_part", Callable(stage, "_draw_prop").bind(lamp), -8, 0.8, false)
-
-
-## Only the scenery grades from moonlight through first light. The students,
-## combat effects and objective markers keep their normal contrast.
-static func sunrise(view: Node2D, part: int, total: int) -> void:
-	var stage: Node2D = view.get("arena_view")
-	if not stage:
-		return
-	var night := Color("606197")
-	var dawn := Color(1.06, 1.0, 0.94)
-	var start := float(part) / maxi(1, total)
-	var finish := float(part + 1) / maxi(1, total)
-	var still := T.reduced_motion()
-	var light := finish if still else start
-	stage.modulate = night.lerp(dawn, light)
-	var fade := stage.create_tween().set_parallel().set_trans(Tween.TRANS_SINE) if not still else null
-	if fade:
-		fade.tween_property(stage, "modulate", night.lerp(dawn, finish), 14.0)
-	# The dawn painting is a child of the sky, so overscan and camera
-	# parallax match even in the last exchange on the highest platform.
-	if stage.data.get("id") != "thunder":
-		return
-	for layer: Dictionary in stage._layers:
-		var sky: Sprite2D = layer.node
-		if sky.z_index != -100 or not ResourceLoader.exists(SUMMIT):
-			continue
-		var day := Sprite2D.new()
-		day.texture = load(SUMMIT)
-		day.scale = sky.texture.get_size() / day.texture.get_size()
-		day.modulate.a = light
-		sky.add_child(day)
-		if fade:
-			fade.tween_property(day, "modulate:a", finish, 14.0)
-		break
-	for weather: RefCounted in stage._swarms:
-		if weather.kind == "rain":
-			weather.part.modulate.a = 1.0 - light
-			if fade:
-				fade.tween_property(weather.part, "modulate:a", 1.0 - finish, 14.0)
-	if stage.environment:
-		var intensity := float(stage.environment.flash)
-		stage.environment.flash = intensity * (1.0 - light)
-		if fade:
-			fade.tween_property(stage.environment, "flash", intensity * (1.0 - finish), 14.0)
 
 
 func _ready() -> void:

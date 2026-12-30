@@ -34,11 +34,12 @@ var _maps: Button
 
 
 static func arena_options() -> Array:
-	var out: Array = [["random", "Random arena"]]
+	var out: Array = []
 	for id in Content.arena_ids():
 		out.append([id, str(Content.arena(id).get("name", id.capitalize()))])
-	if out.size() == 1:
-		out.append(["dojo", "Mountain Dojo"])
+	if out.is_empty():
+		out.append(["dojo", "Sah Do Mu Sul • O'Fallon"])
+	out.append(["random", "Random arena"])
 	return out
 
 

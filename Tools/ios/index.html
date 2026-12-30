@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#090709">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="FIGHTERS">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <title>Sah Do Mu Sool: FIGHTERS</title>
+  <meta name="description" content="Play the free martial arts platform fighter on iPhone or iPad. Add it to your Home Screen from Safari.">
+  <link rel="apple-touch-icon" sizes="180x180" href="icon-180.png">
+  <link rel="icon" href="icon-192.png">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="stylesheet" href="style.css">
+  <script src="updates.js" defer></script>
+  <script src="app.js" defer></script>
+</head>
+<body data-phase="landing">
+  <div id="arena"><canvas id="canvas" tabindex="0" aria-label="Sah Do Mu Sool FIGHTERS"></canvas></div>
+  <div id="rotate" role="status">
+    <svg viewBox="0 0 48 48" aria-hidden="true"><rect x="13" y="5" width="22" height="38" rx="4" transform="rotate(45 24 24)"/><path d="M8 21A16 16 0 0 1 24 6m-5-4 6 4-5 5"/></svg>
+    Turn your device sideways
+  </div>
+  <main id="shell">
+    <header><img src="icon-180.png" alt="" width="40" height="40">
+      <span id="device">iPhone &amp; iPad</span>
+      <span id="version">v@VERSION@</span>
+    </header>
+    <div id="panel">
+      <h1>Sah Do Mu Sool <strong>Fighters</strong></h1>
+      <section id="install">
+        <h2>Install free on <span id="platform">iOS</span></h2>
+        <ol>
+          <li><span>Open this page in <b>Safari</b> and tap
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 9H4v13h16V9h-4M12 15V2m-5 5 5-5 5 5"/></svg><b>Share</b>.</span></li>
+          <li><span><span id="more">Scroll down and </span>choose <b>Add to Home Screen</b>.</span></li>
+          <li><span>Enable <b>Open as Web App</b> if shown, then tap <b>Add</b>.</span></li>
+        </ol>
+        <p>Launch <b>FIGHTERS</b> from your Home Screen. Use Wi-Fi for the first download (about @SIZE@ MB).</p>
+        <button id="play" type="button">Play in browser <span aria-hidden="true">▸</span></button>
+        <small>Browser saves may stay separate from the app.</small>
+        <noscript>Enable JavaScript to launch the game.</noscript>
+      </section>
+      <section id="loader" hidden>
+        <h2 id="status" role="status">Preparing your game</h2>
+        <progress id="progress" aria-label="Installation progress"></progress>
+        <p id="detail"></p>
+        <button id="retry" hidden type="button">Try again</button>
+      </section>
+    </div>
+  </main>
+</body>
+</html>

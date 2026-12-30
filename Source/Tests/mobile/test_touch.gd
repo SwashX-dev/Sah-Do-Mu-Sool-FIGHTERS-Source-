@@ -1,5 +1,5 @@
 extends SceneTree
-## Feed the same raw unscaled window events received from Android. No device
+## Feed the same raw unscaled window events received from mobile. No device
 ## polling, input injection, wall clock delays or changes to the user's settings.
 const Harness := preload("res://Tests/meta/harness.gd")
 const Pad := preload("res://UI/mobile/touch_controls.gd")
@@ -44,7 +44,11 @@ func _run() -> void:
 	c = root.get_node("Controls")
 	c.use_single_player_devices()
 	c.release_all()
-	t.check(c.touch == null or OS.has_feature("android"), "desktop starts without touch controls")
+	t.check((c.touch != null) == preload("res://UI/theme/ui_theme.gd").mobile, "only mobile starts with touch controls")
+	var safe := Rect2(47, 0, 750, 369)
+	t.check(Pad.canvas_safe_rect(Vector2(1688, 780), Rect2(0, 0, 844, 390), safe) == Rect2(94, 0, 1500, 738), "Retina CSS pixels convert to backing pixels")
+	t.check(Pad.canvas_safe_rect(Vector2(1500, 738), safe, safe) == Rect2(0, 0, 1500, 738), "a pre-inset web canvas has no second margin")
+	t.check(Pad.canvas_safe_rect(Vector2(1500, 738), Rect2(), safe) == Rect2(0, 0, 1500, 738), "transient zero-sized canvas has a usable fallback")
 	if c.touch == null:
 		c.touch = Pad.new()
 		c.add_child(c.touch)
@@ -94,6 +98,30 @@ func _run() -> void:
 	_touch(4, Vector2.ZERO, false)
 	_touch(5, Vector2.ZERO, false)
 	t.check(c._read_raw(0) == C.IN_UP | C.IN_SPECIAL and c._read_raw(0) == 0, "sub-tick recovery chord keeps direction")
+	for side: int in [-1, 1]:
+		_touch(4, pad.stick + Vector2(120 * side, 0) * pad.unit)
+		_touch(5, pad.buttons[C.IN_SPECIAL])
+		_touch(4, Vector2.ZERO, false)
+		_touch(5, Vector2.ZERO, false)
+	for direction: int in [C.IN_LEFT, C.IN_RIGHT]:
+		t.check(c._read_raw(0) == direction | C.IN_SPECIAL and c._read_raw(0) == 0, "queued chords retain their own direction")
+	_touch(3, pad.buttons[C.IN_LIGHT])
+	_drag(3, pad.buttons[C.IN_ULTIMATE])
+	_drag(3, pad.buttons[C.IN_WEAPON])
+	_touch(3, Vector2.ZERO, false)
+	t.check(c._read_raw(0) == C.IN_LIGHT and c._read_raw(0) == 0, "swiping past ultimate and drop cannot spend them")
+	_touch(3, pad.buttons[C.IN_ULTIMATE])
+	t.check(c._read_raw(0) == C.IN_ULTIMATE, "intentional ultimate tap still works")
+	_touch(3, Vector2.ZERO, false)
+	_touch(3, pad.pause_at)
+	t.check(pad.pause_held(), "a pressed pause button gives immediate feedback")
+	_drag(3, pad.area.get_center())
+	t.check(not pad.pause_held(), "sliding off pause disarms it")
+	_touch(3, pad.pause_at, false)
+	_touch(4, pad.pause_at)
+	_touch(4, pad.pause_at, false, true)
+	await process_frame
+	t.check(pad.visible and c._read_raw(0) == 0, "sliding away or canceling does not pause")
 	_touch(5, pad.buttons[C.IN_BLOCK])
 	_touch(6, pad.buttons[C.IN_BLOCK])
 	_touch(5, Vector2.ZERO, false)
@@ -112,11 +140,45 @@ func _run() -> void:
 	b.pressed = true
 	c.handle_event(b)
 	t.check(pad.pad_active and not pad.visible and c._read_raw(0) == C.IN_JUMP, "gamepad takes control")
+	_touch(8, pad.buttons[C.IN_BLOCK], true, true)
+	_drag(8, pad.buttons[C.IN_SPECIAL])
+	t.check(pad.pad_active and not pad.visible, "stale drag and canceled touches leave gamepad prompts in place")
 	b.pressed = false
 	c.handle_event(b)
 	_touch(8, pad.buttons[C.IN_LIGHT])
 	t.check(not pad.pad_active and c._read_raw(0) == C.IN_LIGHT, "first tap returns control")
+	_touch(8, Vector2.ZERO, false)
+	var motion := InputEventJoypadMotion.new()
+	motion.device = 201
+	motion.axis = JOY_AXIS_LEFT_X
+	motion.axis_value = 0.1
+	c.handle_event(motion)
+	t.check(not pad.pad_active and c._read_raw(0) == 0, "stick drift cannot hide touch buttons")
+	motion.axis_value = 0.8
+	c.handle_event(motion)
+	t.check(pad.pad_active, "intentional stick movement swaps to pad")
+	_touch(3, pad.buttons[C.IN_BLOCK])
+	motion.axis_value = 0.79
+	c.handle_event(motion)
+	t.check(not pad.pad_active and pad.down == C.IN_BLOCK, "held stick noise cannot steal control back")
+	motion.axis_value = 0.0
+	c.handle_event(motion)
+	motion.axis = JOY_AXIS_TRIGGER_RIGHT
+	motion.axis_value = 0.4
+	c.handle_event(motion)
+	t.check(pad.pad_active and c._read_raw(0) == C.IN_DODGE, "trigger crossing its binding threshold takes control")
 	c.remove_pad(201)
+	pad._process(0.0)
+	t.check(not pad.pad_active and pad.visible and c._read_raw(0) == 0, "disconnect restores neutral touch controls immediately")
+	c.add_pad(202, "Xbox", "test_second")
+	c.assign(1, {"type": "pad", "id": 202})
+	b.device = 202
+	b.pressed = true
+	c.handle_event(b)
+	t.check(not pad.pad_active and c._read_raw(0) == 0 and c._read_raw(1) == C.IN_JUMP, "a second player cannot steal the touch seat")
+	c.remove_pad(202)
+	c.use_single_player_devices()
+	_touch(1, pad.buttons[C.IN_HEAVY])
 	view.paused = true
 	pad._process(0.0)
 	t.check(c._read_raw(0) == 0 and not pad.visible, "pause clears held controls")
@@ -127,8 +189,15 @@ func _run() -> void:
 	view.sim.S[C.H.SIZE+C.F.WEAPON] = 1
 	pad._process(0.0)
 	t.check(pad.armed and pad.hit(pad.buttons[C.IN_WEAPON]) == C.IN_WEAPON, "pickup becomes discard")
+	_touch(1, pad.buttons[C.IN_WEAPON])
+	view.sim.S[C.H.SIZE+C.F.WEAPON] = 0
+	pad._process(0.0)
+	t.check(c._read_raw(0) == 0 and not pad.down, "a disappearing weapon action drops its buffered press")
+	_touch(1, pad.buttons[C.IN_HEAVY])
 	view.menu_has_input = true
-	t.check(not pad.in_game(), "online menu protects the current draft")
+	t.check(not pad.in_game() and c._read_raw(0) == 0, "online menu protects the current draft")
+	view.menu_has_input = false
+	t.check(c._read_raw(0) == 0, "no buffered attack after a modal between redraws")
 	view.queue_free()
 	pad.queue_free()
 	c.touch = null

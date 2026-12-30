@@ -63,6 +63,13 @@ func _objective(what: String) -> int:
 	var x := _v(0, C.F.X)
 	var inside := x > left + 60 * C.SUB and x < right - 60 * C.SUB
 	match what:
+		"duck":
+			return _tap(C.IN_DOWN, 12) if grounded else 0
+		"punch", "kick":
+			# Practice in place. Wait for the stance to reset between repetitions.
+			if not grounded or state > C.St.CROUCH or _v(0, C.F.COMBO_T) > 0:
+				return 0
+			return _tap(C.IN_LIGHT if what == "punch" else session.kick_button())
 		"marker", "landing", "bell":
 			var at: Vector2 = session.marker()
 			var me := Vector2(_v(0, C.F.X), _v(0, C.F.Y)) / C.SUB
@@ -82,6 +89,8 @@ func _objective(what: String) -> int:
 				return 0
 			return -1
 		"block":
+			if session.passive and grounded:
+				return C.IN_BLOCK if _v(foe, C.F.STATE) == C.St.ATTACK else 0
 			if grounded and inside and absi(dx) < 380 and absi(dy) < 240:
 				return C.IN_BLOCK
 		"dodge":

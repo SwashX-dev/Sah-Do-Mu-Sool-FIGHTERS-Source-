@@ -2,7 +2,7 @@
   "stage": {
     "size": [
       2416,
-      816
+      296
     ],
     "top_y": 8,
     "left": 8,
@@ -11,7 +11,7 @@
   "platform": {
     "size": [
       1016,
-      216
+      96
     ],
     "top_y": 8,
     "left": 8,
@@ -23,6 +23,6 @@
     "mid.webp",
     "near.webp"
   ],
-  "light": "#FFDB9D",
-  "notes": "Golden morning light from upper left. Official school emblems printed on the near banners. Coordinates are zero-based and inclusive. Draw each layer at the same center, with overscan for camera movement."
+  "light": "#d6edff",
+  "notes": "O'Fallon main training floor. The two rear layers share a transform to register the framed flags and glass. The blue mats and padded fan post have independent depth. Surface coordinates are zero-based and inclusive."
 }

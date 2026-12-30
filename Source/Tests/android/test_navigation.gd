@@ -61,6 +61,21 @@ func _run() -> void:
 	await _settle()
 	var menu = app.screen
 	var list = menu._panels[0]
+	var category_center: Vector2 = menu._categories[2].get_global_rect().get_center()
+	_finger(category_center, true)
+	_finger(category_center, false, true)
+	await _settle()
+	t.check(menu._panels[0].visible, "canceled category press cannot change pages")
+	await _swipe(category_center, category_center + Vector2(65, 0))
+	t.check(menu._panels[0].visible, "swipe across a category is not a tap")
+	_finger(category_center, true)
+	nav._resize()
+	_finger(category_center, false)
+	await _settle()
+	t.check(menu._panels[0].visible, "resize cancels the pending menu tap")
+	nav._insets = Rect2(92, 0, 1828, 1050)
+	nav.fit(menu)
+	await _settle()
 	var origin: Vector2 = list.get_global_rect().get_center()
 	await _swipe(origin, origin - Vector2(0, 280))
 	t.check(app.current == &"menu" and list.scroll_vertical > 200, "drag scrolls destinations without opening a match")
@@ -192,9 +207,10 @@ func _point(p: Vector2) -> void:
 	await _settle()
 
 
-func _finger(p: Vector2, down: bool) -> void:
+func _finger(p: Vector2, down: bool, canceled := false) -> void:
 	var ev := InputEventScreenTouch.new()
 	ev.pressed = down
+	ev.canceled = canceled
 	ev.position = p
 	root.push_input(ev, true)
 

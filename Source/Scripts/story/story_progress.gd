@@ -209,11 +209,19 @@ static func complete(source: Dictionary, earned: int, secret := false, difficult
 	return true
 
 
+## True while a mission can still award its extra scene. An older receipt stays valid either way.
+static func has_extra_round(id: String) -> bool:
+	if id in ["c6m15", "c12m15"]:
+		return true
+	var source := _find(id)
+	return ENDINGS.has(id) and ([source] + source.get("stages", [])).any(func(p: Dictionary) -> bool: return int(p.get("secret_falls", 0)) > 0)
+
+
 static func beat_the_master(id := "c3m15") -> bool:
 	return ENDINGS.has(id) and _story().get(ENDINGS[id]) == true
 
 
-## Repeating only the final round never counts as a five-part exam clear.
+## Repeating only the final round never counts as clearing the whole test.
 static func finish_secret_trial(victory: bool, id := "c6m15") -> bool:
 	var prior := stars(id)
 	return victory and id in ["c6m15", "c12m15"] and prior > 0 and complete(mission(id), prior, true)

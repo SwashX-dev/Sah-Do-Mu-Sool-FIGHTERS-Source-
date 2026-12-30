@@ -10,6 +10,10 @@ func _step(_dir: int) -> void:
 	pass
 
 
+func _value_label() -> String:
+	return value_text
+
+
 func _activate() -> void:
 	AudioDirector.play_ui(&"confirm")
 	pressed.emit()

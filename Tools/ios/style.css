@@ -1,0 +1,160 @@
+@font-face {font-family: Anton; src: url(Anton-Regular.ttf); font-display: swap}
+@font-face {font-family: Barlow; src: url(Barlow-Medium.ttf); font-display: swap}
+:root {
+    color-scheme: dark;
+    --ground: #090709;
+    --gold: #ffbd76;
+    --paper: #fff1df;
+    --top: env(safe-area-inset-top, 0px);
+    --right: env(safe-area-inset-right, 0px);
+    --bottom: env(safe-area-inset-bottom, 0px);
+    --left: env(safe-area-inset-left, 0px);
+}
+* {box-sizing: border-box}
+[hidden] {display: none !important}
+body {
+    margin: 0;
+    color: var(--paper);
+    background: var(--ground);
+    font: 17px/1.4 Barlow, system-ui, sans-serif;
+    -webkit-text-size-adjust: 100%;
+}
+#shell {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    min-height: 100vh;
+    min-height: 100dvh;
+    padding: calc(var(--top) + 4vh) calc(var(--right) + 6vw) calc(var(--bottom) + 4vh) calc(var(--left) + 7vw);
+    background: linear-gradient(90deg,#090709 0%,#090709ee 25%,transparent 55%),
+                url(title_bg.webp) right center / cover no-repeat;
+    isolation: isolate;
+}
+header {
+    display: flex;
+    align-items: center;
+    gap: .8em;
+    color: #fbddbb;
+    text-transform: uppercase;
+    font-size: .79em;
+    letter-spacing: .14em;
+}
+header img {width: 2.8em; height: 2.8em; border-radius: 50%}
+#version {padding-left: .95em; border-left: 1px solid #ffffff55; color: #d1bfaf; letter-spacing: .06em}
+#panel {margin: auto 0; padding: 4vh 0; width: min(40vw, 26em)}
+h1, h2, button, #rotate {
+    font: 400 1.55em/1.15 Anton, Impact, sans-serif;
+    text-transform: uppercase;
+}
+h1 {
+    width: fit-content;
+    margin: 0 0 1em;
+    font-size: min(3.15vw, 5.35vh, 3.1rem);
+    letter-spacing: .125em;
+    line-height: 1;
+    transform: rotate(-3deg) skewX(-8deg);
+    text-shadow: 0 .1em .14em #0008;
+}
+h1 strong {
+    display: block;
+    margin: .05em 0 .18em -.025em;
+    font-weight: 400;
+    font-size: 2.82em;
+    letter-spacing: -.022em;
+}
+h1::after {
+    content: "";
+    position: absolute;
+    background: url(brush_line.webp) center/100% 100%;
+    width: 120%;
+    height: 1.35em;
+    left: -5%;
+    bottom: -.88em;
+    transform: rotate(-3deg);
+}
+h2 {margin: 0; color: var(--gold); letter-spacing: .035em}
+ol {list-style: none; padding: 0; counter-reset: steps}
+li {display: flex; gap: .85em; margin: .7em 0; align-items: baseline}
+li::before {
+    counter-increment: steps;
+    content: '0' counter(steps);
+    font: 400 .9em Anton;
+    color: #ff6c54;
+}
+b {font-weight: 700; color: white}
+svg {width: 1.2em; height: 1.2em; margin-right: .22em; vertical-align: text-bottom; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linejoin: round}
+p, small {color: #cebfba; font-size: .93em}
+small {display: block; margin-top: .72em; font-size: .8em}
+button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 2em;
+    padding: .58em 1.6em;
+    min-height: 44px;
+    color: white;
+    background: #ba161b;
+    border: none;
+    cursor: pointer;
+    font-size: 1.08em;
+    letter-spacing: .05em;
+    clip-path: polygon(4% 0,100% 0,96% 100%,0 100%);
+}
+button:hover, button:focus-visible {background: #e42124; text-decoration: underline}
+button span {font: 1.3em/1 system-ui}
+progress {width: 100%; height: .75em; margin-top: 1.1em; accent-color: #f5372d}
+#detail {font-variant-numeric: tabular-nums}
+#arena, #rotate {position: fixed; top: var(--top); right: var(--right); bottom: var(--bottom); left: var(--left)}
+#arena {visibility: hidden; overflow: hidden; touch-action: none}
+#canvas {width: 100%; height: 100%; display: block; outline: none; -webkit-touch-callout: none; -webkit-user-select: none; user-select: none}
+#rotate {display: none; background: var(--ground); text-align: center; place-content: center; padding: 1em}
+#rotate svg {width: 3em; height: 3em; margin: 0 auto 1em; stroke: var(--gold)}
+body[data-phase=playing] {overflow: hidden; overscroll-behavior: none; touch-action: none}
+[data-phase=playing] #arena {visibility: visible}
+[data-phase=playing] #shell {display: none}
+@media (max-aspect-ratio: 3/2) and (orientation: landscape) {
+    #shell {background-size: cover, auto 100%; background-position: center, 72% center}
+    #panel {width: 43vw}
+}
+@media (orientation: landscape) and (max-height: 640px) {
+    body {font-size: 15px}
+    #shell {padding-block: calc(var(--top) + 1em) calc(var(--bottom) + 1em); padding-left: calc(var(--left) + 4vw)}
+    #panel {width: min(49vw, 26em); padding: 1em 0}
+    h1 {font-size: min(3.4vw, 7vh)}
+    ol, li, p {margin-block: .55em}
+    h2 {font-size: 1.32em}
+    #shell {background-size: cover, 100% auto; background-position: center, top right}
+    body:not([data-phase=landing]) #panel {padding: 0}
+}
+@media (orientation: landscape) and (max-height: 470px) {
+    body {font-size: 14px}
+    #shell {
+        padding-block: calc(var(--top) + .6em) calc(var(--bottom) + .6em);
+        background-image: linear-gradient(90deg, #090709 20%, #090709a8 46%, transparent 65%), url(title_bg.webp);
+    }
+    header {font-size: .74em}
+    header img {width: 2.2em; height: 2.2em}
+    #panel {padding: .55em 0 0; width: min(50vw, 27em)}
+    h1 {font-size: min(3vw, 5.3vh)}
+    h2 {font-size: 1.22em}
+    ol, li, p {margin-block: .38em}
+    small {margin-top: .35em}
+}
+@media (orientation: portrait) {
+    #shell {
+        background: linear-gradient(to bottom,transparent 39vw,var(--ground) 78vw),
+                    url(title_bg.webp) right top/145% auto no-repeat;
+        padding: calc(var(--top) + 1em) calc(var(--right) + 7vw) calc(var(--bottom) + 1.35em) calc(var(--left) + 7vw);
+    }
+    header {font-size: .68em; text-shadow: 0 1px 4px black}
+    #panel {margin: auto; padding: min(46vw,38vh) 0 0; width: min(100%,27em)}
+    h1 {font-size: min(8vw, 3rem)}
+    #install button {width: 100%}
+    small {text-align: center}
+    [data-phase=playing] #rotate {display: grid}
+    [data-phase=playing] #arena {visibility: hidden}
+}
+@media (max-width: 420px) {
+    body {font-size: 16px}
+    #shell {padding-inline: calc(var(--left) + 6vw) calc(var(--right) + 6vw)}
+}

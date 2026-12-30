@@ -147,6 +147,14 @@ func clear_extra() -> void:
 		queue_redraw()
 
 
+func _value_label() -> String:
+	var events: Array = Controls.binding(profile, action)
+	if slot >= events.size():
+		return "Add binding" if has_focus() else "Combined"
+	var family := str(Controls.prompt_device().get("family", "generic")) if Controls.is_pad_profile(profile) else "generic"
+	return Controls.event_label(events[slot], family)
+
+
 func _draw_value(_r: Rect2, col: Color) -> void:
 	var events: Array = Controls.binding(profile, action)
 	var family := "generic"

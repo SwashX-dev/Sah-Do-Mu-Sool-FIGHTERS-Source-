@@ -32,34 +32,51 @@ static func from_secret(secret: PackedByteArray, label: String) -> RefCounted:
 	return box
 
 
-## Slow on purpose. Call it from a worker thread.
+## Slow on purpose. Use key_work.gd, which keeps the game running meanwhile.
 static func pbkdf2(password: PackedByteArray, salt: PackedByteArray, iterations: int) -> PackedByteArray:
-	var c := Crypto.new()
+	var state := pbkdf2_start(password, salt)
+	pbkdf2_step(password, state, iterations - 1)
+	return pbkdf2_result(state)
+
+
+## The same in parts: start, any number of steps that add up to iterations - 1, result.
+static func pbkdf2_start(password: PackedByteArray, salt: PackedByteArray) -> Array:
 	var first := salt.duplicate()
 	first.append_array(PackedByteArray([0, 0, 0, 1]))
-	var u := c.hmac_digest(HashingContext.HASH_SHA256, password, first)
-	var a := u.decode_s64(0)
-	var b := u.decode_s64(8)
-	var d := u.decode_s64(16)
-	var e := u.decode_s64(24)
-	for _i in iterations - 1:
+	var u := Crypto.new().hmac_digest(HashingContext.HASH_SHA256, password, first)
+	return [u, u.decode_s64(0), u.decode_s64(8), u.decode_s64(16), u.decode_s64(24)]
+
+
+static func pbkdf2_step(password: PackedByteArray, state: Array, rounds: int) -> void:
+	var c := Crypto.new()
+	var u: PackedByteArray = state[0]
+	var a: int = state[1]
+	var b: int = state[2]
+	var d: int = state[3]
+	var e: int = state[4]
+	for _i in rounds:
 		u = c.hmac_digest(HashingContext.HASH_SHA256, password, u)
 		a ^= u.decode_s64(0)
 		b ^= u.decode_s64(8)
 		d ^= u.decode_s64(16)
 		e ^= u.decode_s64(24)
+	state.assign([u, a, b, d, e])
+
+
+static func pbkdf2_result(state: Array) -> PackedByteArray:
 	var out := PackedByteArray()
 	out.resize(32)
-	out.encode_s64(0, a)
-	out.encode_s64(8, b)
-	out.encode_s64(16, d)
-	out.encode_s64(24, e)
+	for i in 4:
+		out.encode_s64(i * 8, state[i + 1])
 	return out
 
 
 ## {"master", "topic"} for a room code.
 static func derive_room(code: String) -> Dictionary:
-	var master := pbkdf2(code.to_utf8_buffer(), SALT.to_utf8_buffer(), PBKDF2_ITERATIONS)
+	return room_keys(pbkdf2(code.to_utf8_buffer(), SALT.to_utf8_buffer(), PBKDF2_ITERATIONS))
+
+
+static func room_keys(master: PackedByteArray) -> Dictionary:
 	var topic := Crypto.new().hmac_digest(HashingContext.HASH_SHA256, master, "topic".to_utf8_buffer())
 	return {"master": master, "topic": topic.slice(0, 16).hex_encode()}
 

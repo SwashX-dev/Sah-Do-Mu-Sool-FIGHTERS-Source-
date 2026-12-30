@@ -5,7 +5,7 @@ extends Node
 ## worker thread and all traffic is polled once per frame.
 ##
 ## room_error kinds: network, invalid_code, not_found, full, version, protocol, content, connect_failed,
-## closed. Every kind comes with a sentence that can be shown as is.
+## unsupported, closed. Every kind comes with a sentence that can be shown as is.
 
 enum S { OFFLINE, CREATING, WAITING, CONNECTING, LOBBY, IN_MATCH, RESULTS }
 
@@ -49,6 +49,8 @@ const Box := preload("res://Networking/crypto_box.gd")
 const NetConfig := preload("res://Networking/net_config.gd")
 const Signaling := preload("res://Networking/signaling.gd")
 const PeerLink := preload("res://Networking/peer_link.gd")
+const Browser := preload("res://Networking/browser.gd")
+const KeyWork := preload("res://Networking/key_work.gd")
 const Rollback := preload("res://Networking/rollback_session.gd")
 const ArenaBook := preload("res://Scripts/meta/arena_book.gd")
 const COOP_RULES := "res://Scripts/coop/coop_rules.gd"
@@ -73,6 +75,10 @@ const LOADING_MS := 12000
 const START_TIMEOUT_MS := 6000
 const LINGER_MS := 3000
 const PING_EVERY_MS := 400
+## Longer than any frame: this machine slept, or its browser tab was hidden during a match.
+const STALL_MS := 2000
+const RECHECK_MS := 3000
+const OFFLINE_AFTER_MS := 2500
 const MAX_CTL_PER_SECOND := 120
 const MAX_BAD_MESSAGES := 20
 ## [per second, at once]. Senders keep to the first of each pair of limits, receivers allow for bunched arrivals.
@@ -104,6 +110,9 @@ const TEXT := {
 	"protocol": "Different network versions. Both players need the latest update.",
 	"content": "Game files do not match the host's. Both players need the same, unmodified version.",
 	"connect_failed": "Found the room but could not connect directly. One of the networks blocks peer-to-peer traffic.",
+	"unsupported": "Online play needs WebRTC, which is not available on this system.",
+	"offline": "This device is offline. Check your internet connection.",
+	"insecure": "The matchmaking server has an unencrypted ws:// address, which browsers block on secure pages. It needs wss://.",
 	"closed": "The host closed the room.",
 }
 const REJECTED := {
@@ -130,7 +139,7 @@ var _rsa: CryptoKey
 var _pub := ""
 var _sig: RefCounted
 var _generation := 0
-var _jobs: Array = [] ## [task id, result holder, callback, generation]
+var _jobs: Array = [] ## [key_work.gd, callback, generation]
 var _phase := ""
 var _phase_at := 0
 var _probe := ""
@@ -149,6 +158,10 @@ var _link: RefCounted
 var _welcomed := false
 var _interrupted := false
 var _lost_since := 0
+var _poll_at := 0
+var _awake_at := 0 ## end of the last stall. Silence before that says nothing about the others.
+var _ctl_extra := 0 ## messages that piled up during it
+var _recheck_at := 0
 var _closing: Array = [] ## [link, close at ms]
 var _bad := 0
 var _ctl_count := 0
@@ -195,6 +208,7 @@ func _ready() -> void:
 	process_priority = -100
 	process_physics_priority = -100
 	config = NetConfig.load_config()
+	Browser.watch(_poll_hidden, _page_closing, _back_online)
 
 
 func _process(_delta: float) -> void:
@@ -218,7 +232,7 @@ func _notification(what: int) -> void:
 				c[0].close()
 			_closing.clear()
 		for j: Array in _jobs:
-			WorkerThreadPool.wait_for_task_completion(j[0])
+			j[0].wait_to_finish()
 		_jobs.clear()
 
 
@@ -237,6 +251,8 @@ func create_room(opts: Dictionary = {}) -> void:
 	_fixed_code = Proto.normalise_code(str(opts.get("code", "")))
 	diagnostics = {"role": "host", "began": Time.get_ticks_msec()}
 	_set_state(S.CREATING)
+	if not _can_connect():
+		return
 	_new_code()
 
 
@@ -254,16 +270,21 @@ func join_room(code: String) -> void:
 	_tries = 0
 	diagnostics = {"role": "guest", "began": Time.get_ticks_msec()}
 	_set_state(S.CONNECTING)
+	if not _can_connect():
+		return
 	_enter_phase("keys")
 	_open_signaling(PackedStringArray(["j"]))
-	_run_job(func() -> Dictionary: return Box.derive_room(clean),
+	_run_job(KeyWork.room(clean),
 	func(r: Dictionary) -> void:
 		_room = {"code": clean, "master": r.master, "topic": r.topic}
 		_sig.set_room(_room)
 		_keys_done())
-	_run_job(func() -> Dictionary: return {"rsa": Crypto.new().generate_rsa(Box.RSA_BITS)},
-	func(r: Dictionary) -> void:
-		_rsa = r.rsa
+	_run_job(KeyWork.rsa(),
+	func(key: CryptoKey) -> void:
+		if key == null:
+			_fail("unsupported")
+			return
+		_rsa = key
 		_pub = _rsa.save_to_string(true)
 		_keys_done())
 
@@ -437,7 +458,7 @@ func _new_code() -> void:
 	var code := _fixed_code if _fixed_code != "" else Box.random_code(Proto.ALPHABET, Proto.CODE_LENGTH)
 	_open_signaling(PackedStringArray(["h", "j"]))
 	_enter_phase("route")
-	_run_job(func() -> Dictionary: return Box.derive_room(code),
+	_run_job(KeyWork.room(code),
 	func(r: Dictionary) -> void:
 		_room = {"code": code, "master": r.master, "topic": r.topic}
 		_mark("keys_ms")
@@ -677,7 +698,7 @@ func _make_link(as_host: bool, attempt: Dictionary = {}) -> bool:
 			_attempts.erase(a.nj)
 		else:
 			_attempt = {}
-			_fail("connect_failed")
+			_fail("unsupported")
 		return false
 	return true
 
@@ -796,7 +817,7 @@ func _interrupt(slot: int = -1) -> void:
 			return
 		var p: Dictionary = _peers[slot]
 		p.interrupted = true
-		p.lost = p.link.last_rx_ms if p.link != null else Time.get_ticks_msec()
+		p.lost = maxi(p.link.last_rx_ms, _awake_at) if p.link != null else Time.get_ticks_msec()
 		_set_connected(false, slot)
 		_session_peer(slot, Rollback.Peer.INTERRUPTED)
 		_send({"t": "peer_state", "slot": slot, "state": Rollback.Peer.INTERRUPTED})
@@ -805,7 +826,7 @@ func _interrupt(slot: int = -1) -> void:
 	if _interrupted or (_token == "" and not _welcomed):
 		return
 	_interrupted = true
-	_lost_since = _link.last_rx_ms if _link != null else Time.get_ticks_msec()
+	_lost_since = maxi(_link.last_rx_ms, _awake_at) if _link != null else Time.get_ticks_msec()
 	_quality = 0
 	_session_peer(0, Rollback.Peer.INTERRUPTED)
 	_set_connected(false)
@@ -947,6 +968,9 @@ func _poll() -> void:
 		return
 	_polling = true
 	var now := Time.get_ticks_msec()
+	if _poll_at != 0 and now - _poll_at > STALL_MS and state != S.OFFLINE:
+		_after_stall(now, now - _poll_at)
+	_poll_at = now
 	_reap_jobs()
 	for i in range(_closing.size() - 1, -1, -1):
 		_closing[i][0].poll()
@@ -989,12 +1013,63 @@ func _poll() -> void:
 	_polling = false
 
 
+## Time during which nothing here ran does not count against anybody. Without this, a guest whose connection
+## could be repaired would be given up in the same instant this machine wakes up.
+func _after_stall(now: int, gap: int) -> void:
+	_awake_at = now
+	_ctl_extra = mini(gap, COOP_GRACE_MS) * MAX_CTL_PER_SECOND / 1000
+	_phase_at += gap
+	_lost_since += gap
+	for waiting: Dictionary in [_attempt, _start] + _attempts.values() + _pending.values():
+		for key: String in ["at", "sent_at", "answer_at"]:
+			if waiting.has(key):
+				waiting[key] += gap
+	for p: Dictionary in _peers.values():
+		p.lost += gap
+	if _sig != null:
+		_sig.recheck()
+
+
+## Keeps a room open while the tab is hidden. Not during a match: the simulation cannot go on without frames,
+## and the others should not wait longer for a hidden tab than for any other player who is gone.
+func _poll_hidden() -> void:
+	if state not in [S.OFFLINE, S.IN_MATCH]:
+		_poll()
+
+
+func _page_closing() -> void:
+	leave_room()
+
+
+func _back_online() -> void:
+	if _sig != null:
+		_sig.recheck()
+
+
+func _can_connect() -> bool:
+	if Browser.has_webrtc():
+		return true
+	_fail("unsupported")
+	return false
+
+
+func _no_route() -> void:
+	_fail("network", "", "insecure" if _sig != null and not _sig.blocked.is_empty() else "offline" if Browser.offline() else "")
+
+
 func _check_timers(now: int) -> void:
+	if _sig != null and _phase in ["keys", "route", "find"] and _sig.ready_count() == 0 and _token == "" \
+			and (_sig.is_hopeless() and not _sig.blocked.is_empty() or now - _phase_at > OFFLINE_AFTER_MS and Browser.offline()):
+		_no_route()
+		return
+	if _sig != null and _any_interrupted() and now - _recheck_at > RECHECK_MS:
+		_recheck_at = now
+		_sig.recheck()
 	var age := now - _phase_at
 	match _phase:
 		"route":
 			if age > ROUTE_TIMEOUT_MS:
-				_fail("network")
+				_no_route()
 				return
 		"probe":
 			if age > PROBE_MS:
@@ -1006,7 +1081,7 @@ func _check_timers(now: int) -> void:
 						_fail("not_found" if _tries == 0 else "connect_failed")
 						return
 				elif age > ROUTE_TIMEOUT_MS:
-					_fail("network")
+					_no_route()
 					return
 			if _sig != null and _sig.ready_count() > 0 and now - _find_at > (1000 if age < 6000 else 2000):
 				_send_find()
@@ -1058,7 +1133,7 @@ func _check_line(now: int) -> void:
 				p.ping_at = now
 				p.link.send_input(Proto.encode_ping(Proto.PK_PING, now))
 			var loading: bool = state == S.IN_MATCH and _session != null and not _session.has_begun()
-			var quiet: int = now - p.link.last_rx_ms
+			var quiet: int = now - maxi(p.link.last_rx_ms, _awake_at)
 			if quiet > (LOADING_MS if loading else INTERRUPT_MS) or p.link.is_dead():
 				_interrupt(slot)
 			elif p.interrupted:
@@ -1075,7 +1150,7 @@ func _check_line(now: int) -> void:
 			_link.send_input(Proto.encode_ping(Proto.PK_PING, now))
 		if not _welcomed:
 			return
-		var quiet: int = now - _link.last_rx_ms
+		var quiet: int = now - maxi(_link.last_rx_ms, _awake_at)
 		var loading: bool = state == S.IN_MATCH and _session != null and not _session.has_begun()
 		if quiet > (LOADING_MS if loading else INTERRUPT_MS):
 			_interrupt()
@@ -1156,7 +1231,7 @@ func _on_ctl_channel(link: RefCounted, b: PackedByteArray) -> void:
 			peer.ctl_window = now
 			peer.ctl_count = 0
 		peer.ctl_count += 1
-		if peer.ctl_count > MAX_CTL_PER_SECOND:
+		if peer.ctl_count > MAX_CTL_PER_SECOND + (_ctl_extra if now - _awake_at < STALL_MS else 0):
 			_peer_gone("protocol", sender)
 			return
 	else:
@@ -1164,7 +1239,7 @@ func _on_ctl_channel(link: RefCounted, b: PackedByteArray) -> void:
 			_ctl_window = now
 			_ctl_count = 0
 		_ctl_count += 1
-		if _ctl_count > MAX_CTL_PER_SECOND * Proto.MAX_PLAYERS:
+		if _ctl_count > (MAX_CTL_PER_SECOND + (_ctl_extra if now - _awake_at < STALL_MS else 0)) * Proto.MAX_PLAYERS:
 			_peer_gone("protocol")
 			return
 	if b[0] == Proto.PK_RELAY:
@@ -1809,13 +1884,22 @@ func _mark(key: String) -> void:
 	diagnostics[key] = Time.get_ticks_msec() - int(diagnostics.get("began", 0))
 
 
-func _fail(kind: String, info: String = "") -> void:
-	var text: String = TEXT[kind]
-	if kind == "version":
-		text = text % [_version(), Proto.clean_name(info)]
+## `text_key`: another entry of TEXT that explains this case better.
+func _fail(kind: String, info: String = "", text_key: String = "") -> void:
+	var text := message_for(kind if text_key == "" else text_key, _version(), info, Browser.active())
 	_reset()
 	_set_state(S.OFFLINE)
 	room_error.emit(kind, text)
+
+
+static func message_for(key: String, mine: String, theirs: String, web: bool) -> String:
+	var text: String = Browser.TEXT.get(key, TEXT[key]) if web else TEXT[key]
+	if key == "version":
+		text = text % [mine, Proto.clean_name(theirs)]
+		if web:
+			# A page is as old as the browser's copy of it. The updater of the other builds does not exist here.
+			text += " The host has to update." if mine.naturalnocasecmp_to(theirs) > 0 else " Reload this page to update."
+	return text
 
 
 func _reset() -> void:
@@ -1867,20 +1951,18 @@ func _reset() -> void:
 	_slot = 0
 
 
-func _run_job(work: Callable, done: Callable) -> void:
-	var holder := {}
-	var id := WorkerThreadPool.add_task(func() -> void: holder["r"] = work.call(), false, "room keys")
-	_jobs.append([id, holder, done, _generation])
+func _run_job(work: RefCounted, done: Callable) -> void:
+	_jobs.append([work, done, _generation])
 
 
 func _reap_jobs() -> void:
 	for i in range(_jobs.size() - 1, -1, -1):
 		var j: Array = _jobs[i]
-		if WorkerThreadPool.is_task_completed(j[0]):
-			WorkerThreadPool.wait_for_task_completion(j[0])
+		if not j[0].is_alive():
 			_jobs.remove_at(i)
-			if j[3] == _generation:
-				j[2].call(j[1].r)
+			var made: Variant = j[0].wait_to_finish()
+			if j[2] == _generation:
+				j[1].call(made)
 
 
 func _content_ids(method: String) -> PackedStringArray:

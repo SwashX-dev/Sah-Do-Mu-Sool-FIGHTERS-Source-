@@ -3,7 +3,6 @@ extends SceneTree
 const Files = preload("res://Scripts/meta/user_files.gd")
 const Story = preload("res://Scripts/story/story_progress.gd")
 const Setup = preload("res://Scripts/story/story_setup.gd")
-const Markers = preload("res://Scripts/story/story_markers.gd")
 const C = preload("res://Scripts/sim/sim_const.gd")
 
 
@@ -40,13 +39,6 @@ func _run() -> void:
 		var player = sim.loadouts[0]
 		var cfg: Dictionary = game.view.cfg
 		var verified: bool = game.session.fight_ticks > 0 and cfg.arena == game.mission.arena
-		if mission.id == "c8m15":
-			var painted := false
-			for layer: Dictionary in game.view.arena_view._layers:
-				for sprite in layer.node.get_children():
-					if sprite is Sprite2D and sprite.texture.resource_path == Markers.SUMMIT:
-						painted = true
-			verified = verified and painted
 		if game.session.marker().is_finite():
 			verified = verified and game.view.objective_points == PackedVector2Array([game.session.marker()])
 		if game.mission.has("hero"):

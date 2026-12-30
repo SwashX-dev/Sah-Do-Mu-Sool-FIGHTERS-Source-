@@ -169,7 +169,7 @@ static func _story(v: Node, s: Session, report: Dictionary) -> Dictionary:
 		win = wins >= 2
 	if not win:
 		return {"won": false, "note": str(s.part.get("objective", m.title))}
-	var stars := 1 + int(totals.falls == 0) + int(_bonus(m, totals))
+	var stars := 1 + int(totals.falls == 0) + int(Setup.bonus_met(m, totals))
 	var note := "Helped your partner. Unlock this mission in your campaign to earn its rewards."
 	var save := (Engine.get_main_loop() as SceneTree).root.get_node("Save")
 	if Progress.unlocked(m.id):
@@ -182,19 +182,3 @@ static func _story(v: Node, s: Session, report: Dictionary) -> Dictionary:
 			note = "Campaign could not be saved."
 	var lines: Array = m.secret_after if secret and not m.secret_after.is_empty() else m.after
 	return {"won": true, "title": "%d / 3 stars" % stars, "note": note, "lines": lines}
-
-
-static func _bonus(m: Dictionary, t: Dictionary) -> bool:
-	var n := int(m.get("bonus_goal", 1))
-	match m.get("bonus_rule", "falls"):
-		"taken": return t.taken < n * 10 and t.falls == 0
-		"dealt": return t.dealt >= n * 10
-		"combo": return t.combo >= n
-		"hits": return t.hits >= n
-		"time": return t.ticks <= n * C.TICK_RATE
-		"ultimate": return t.ultimate >= n
-		"no_ultimate": return t.ultimate == 0
-		"weapon": return t.pickups >= n
-		"no_weapon": return t.pickups == 0
-		"block", "dodge", "counter", "launch", "air", "throw": return int(t[m.bonus_rule]) >= n
-	return t.falls == 0

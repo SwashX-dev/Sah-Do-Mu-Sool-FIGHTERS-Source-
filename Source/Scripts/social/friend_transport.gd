@@ -4,6 +4,7 @@ extends RefCounted
 ## needs a short-lived send connection on the opposite, unsubscribed direction.
 const Mqtt := preload("res://Networking/mqtt_client.gd")
 const Ws := preload("res://Networking/ws_signal_client.gd")
+const Browser := preload("res://Networking/browser.gd")
 const Wire := preload("res://Scripts/social/friend_wire.gd")
 const MAX_QUEUE := 128
 const MAX_PAYLOAD := 4096
@@ -30,6 +31,8 @@ func open(config: Dictionary, key: CryptoKey) -> void:
 	_key.load_from_string(key.save_to_string())
 	_id = Wire.fingerprint(key.save_to_string(true))
 	_relay = config.get("signaling_url", "")
+	if not Browser.can_dial(_relay):
+		_relay = ""
 	if _relay != "":
 		_subscribe(Ws.new(), _relay)
 	for url: String in config.get("mqtt_brokers", []):

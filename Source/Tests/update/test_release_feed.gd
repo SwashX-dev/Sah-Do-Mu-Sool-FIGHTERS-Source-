@@ -16,6 +16,7 @@ func _initialize() -> void:
 	_release_manifest("2.0.0", "Sah Do Mu Sool: FIGHTERS — The Legacy Update", ["1.0.0", "1.1.0", "1.1.1", "1.1.2"])
 	_release_manifest("2.1.0", "Sah Do Mu Sool: FIGHTERS — Rivals & Legacy", ["1.0.0", "1.1.0", "1.1.1", "1.1.2", "2.0.0"])
 	_release_manifest("2.2.0", "Sah Do Mu Sool: FIGHTERS — Beyond the Dojo", ["1.0.0", "1.1.0", "1.1.1", "1.1.2", "2.0.0", "2.1.0"], true)
+	_release_manifest("2.2.1", "Sah Do Mu Sool: FIGHTERS — Community Polish (1/3)", ["1.0.0", "1.1.0", "1.1.1", "1.1.2", "2.0.0", "2.1.0", "2.2.0"], true)
 	_no_linux_package()
 	_package_limit()
 	quit(1 if _failed else 0)

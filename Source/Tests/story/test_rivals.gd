@@ -10,6 +10,7 @@ const Custom := preload("res://Scripts/story/custom_fighter.gd")
 const Sim := preload("res://Scripts/sim/match_sim.gd")
 const C := preload("res://Scripts/sim/sim_const.gd")
 const Pilot := preload("res://Tests/story/pilot.gd")
+const Journey := preload("res://Scripts/story/story_journey.gd")
 
 var t := Harness.new()
 var content: Node
@@ -28,10 +29,14 @@ func _run() -> void:
 	content = root.get_node("Content")
 	student = Setup.student({"base": "gavin", "name": "Student", "moveset": "kaden", "ultimate": "owen",
 		"stats": Custom.preset("Balanced Fighter"), "gear": {"weapon": "batons"}})
-	_rules()
-	_exam()
-	_beyond()
-	await _dialogue()
+	# No argument runs everything. "rules" and "screens" are independent parts.
+	var parts := OS.get_cmdline_user_args()
+	if not parts.has("screens"):
+		_rules()
+		_exam()
+		_beyond()
+	if not parts.has("rules"):
+		await _dialogue()
 	# The battle runs faster than real time. Finish the outstanding match cues
 	# and the chapter music transition before the dummy audio driver exits.
 	root.get_node("AudioDirector").stop_music(0.0)
@@ -40,8 +45,9 @@ func _run() -> void:
 	t.finish(self)
 
 
-func _start(id: String, index := 0) -> Session:
-	var mission := Progress.resolved(Progress.mission(id))
+## A mission id, or the rules of a round written out here. Rules that no chapter has to use are tested on their own.
+func _start(source: Variant, index := 0) -> Session:
+	var mission: Dictionary = source if source is Dictionary else Progress.resolved(Progress.mission(source))
 	var cfg := Setup.config(content, mission, [student], "normal", index, 2137)
 	var sim := Sim.new()
 	sim.setup(cfg, content.loadouts_for(cfg), content.arena(cfg.arena))
@@ -142,36 +148,37 @@ func _beyond() -> void:
 
 func _rules() -> void:
 	var snapshot := student.duplicate(true)
-	var first := _start("c5m11")
-	var second := _start("c5m11", 1)
+	var loans := {"kind": "exchange", "opponents": ["jonathan", "jovanni"]}
+	var first := _start(loans)
+	var second := _start(loans, 1)
 	t.check(first.value(0, C.F.WEAPON) == 1 and second.value(0, C.F.WEAPON) == 1 and first.sim.loadouts[0].weapon.id == "bamboo_staff"
 		and second.sim.loadouts[0].weapon.id == "dual_swords", "the exchange lends two different compiled weapon kits")
-	var mirror := _start("c4m09")
+	var mirror := _start({"kind": "mirror", "goal": 2, "opponents": ["nolan"]})
 	t.check(mirror.sim.loadouts[0].custom.moveset == "nolan" and mirror.sim.loadouts[0].ultimate_id == "owen"
 		and student == snapshot, "borrowing a moveset or weapon never changes the saved fighter")
-	var duel := _start("c5m06")
+	var duel := _start({"kind": "no_ultimate", "opponents": ["natalie"]})
 	t.check(not duel.sim.cfg.ultimates and not duel.sim.cfg.weapons, "Natalie's restrictions reach combat")
-	var tour := _start("c5m14", 2)
+	var tour := _start({"kind": "tournament", "opponents": ["noel", "kyle", "isaiah"]}, 2)
 	t.check(tour.sim.n == 2 and tour.value(0, C.F.STOCKS) == 1 and tour.value(1, C.F.STOCKS) == 1
 		and tour.value(0, C.F.DAMAGE) == 1200 and tour.value(1, C.F.DAMAGE) == 1200, "final sudden-death round starts fresh")
-	var guard := _start("c5m12")
+	var guard := _start({"kind": "guard", "goal": 40, "ally": "mastergeorge", "opponents": ["gavin", "kyle"]})
 	t.check(guard.value(1, C.F.STOCKS) == 1 and guard.value(0, C.F.STOCKS) == 3, "only the instructor gets one stock")
 	guard.sim.S[C.H.PHASE] = C.Ph.FIGHT
 	guard.put(1, C.F.STOCKS, 0)
 	guard._watch()
 	t.check(guard.outcome == -1 and guard.reason == "ally", "instructor loss ends the mission")
-	var jumps := _start("c4m04")
+	var jumps := _start({"kind": "limited_jump", "goal": 5, "jumps": 4, "opponents": ["jonathan"]})
 	jumps.sim.S[C.H.PHASE] = C.Ph.FIGHT
 	for i in jumps.jump_limit:
 		jumps._note([C.Ev.JUMP, 0])
 	jumps.sim.events = [[C.Ev.DJUMP, 0]]
 	jumps._watch()
 	t.check(jumps.outcome == -1 and jumps.reason == "jumps", "an extra double jump loses the trial")
-	var landing := _start("c4m03")
+	var landing := _start({"kind": "landing", "goal": 3, "opponents": ["kaden"]})
 	landing.put(0, C.F.X, roundi(landing.marker().x * C.SUB))
 	landing._watch_marker()
 	t.check(landing.amount() == 0, "walking into a landing target earns no credit")
-	var bell := _start("c5m03")
+	var bell := _start({"kind": "bell", "goal": 4, "opponents": ["jovanni"]})
 	bell.put(0, C.F.X, roundi(bell.marker().x * C.SUB))
 	for tick in 90:
 		bell._watch_marker()
@@ -179,8 +186,67 @@ func _rules() -> void:
 	for tick in 30:
 		bell._watch_marker()
 	t.check(bell.bell_ticks == 90 and bell.amount() == 1, "air time and incomplete seconds cannot capture a bell")
-	var charged := _start("c6m09")
+	var charged := _start({"kind": "survive", "goal": 30, "first_ultimate": true, "opponents": ["kaden"]})
 	t.check(charged.value(1, C.F.ULT_METER) == C.ULT_MAX and charged.value(0, C.F.ULT_METER) == 0, "only Kaden opens with a charged ultimate")
+	_lessons()
+
+
+## The first classes: ducking, striking the air, and a teacher who only throws what the student can block.
+func _lessons() -> void:
+	for id: String in content.character_ids():
+		var form := _form(id)
+		form.sim.S[C.H.PHASE] = C.Ph.FIGHT
+		form.hold_input()
+		_hold(form, 0, 2)
+		_hold(form, C.IN_DOWN, 30)
+		var held := int(form.counts.duck)
+		_hold(form, 0, 12)
+		_hold(form, C.IN_DOWN, 12)
+		var ducked := form.step
+		for button: int in [C.IN_LIGHT, form.kick_button()]:
+			for swing in 2:
+				_hold(form, 0, 90)
+				_hold(form, button, 2)
+		t.check(held == 1 and ducked == 1 and form.outcome == 1 and form.value(1, C.F.DMG_TAKEN) == 0,
+			"%s: one duck per crouch and the suggested punch and kick work without a target (%s)" % [id, form.counts])
+	var class_drill := {"kind": "technique", "passive": true, "opponents": ["kyle"], "restriction": "close", "seconds": 0,
+		"steps": [{"do": "marker", "count": 1}, {"do": "block", "count": 3}, {"do": "duck", "count": 1}]}
+	for teacher: String in content.character_ids() + PackedStringArray(["mira", "tae", "sol"]):
+		class_drill.opponents = [teacher]
+		var drill := _start(class_drill)
+		drill.sim.S[C.H.PHASE] = C.Ph.FIGHT
+		_hold(drill, 0, 240)
+		var waited: bool = drill._swings[1] == 0
+		drill.step = 1
+		drill._begin_step()
+		var ticks := 0
+		while drill.step == 1 and ticks < 60 * 40:
+			_hold(drill, C.IN_BLOCK, 1)
+			ticks += 1
+		var thrown := drill._swings[1]
+		_hold(drill, 0, 240)
+		t.check(waited and drill.step == 2 and drill._swings[1] <= thrown and drill.value(0, C.F.FALLS) == 0,
+			"%s waits, feeds blockable strikes (%d in %d s), then waits again" % [teacher, thrown, ticks / 60])
+	var missed := _start({"kind": "technique", "passive": true, "opponents": ["kyle"], "restriction": "close", "seconds": 0, "steps": [{"do": "block", "count": 3}]})
+	missed.sim.S[C.H.PHASE] = C.Ph.FIGHT
+	_hold(missed, 0, 60 * 45)
+	t.check(missed.outcome == 0 and missed.value(0, C.F.FALLS) == 0 and missed._swings[1] > 5, "a student who never blocks is not knocked out in 45 seconds (%d%%)" % (missed.value(0, C.F.DAMAGE) / 10))
+	for rule: String in ["duck", "punch", "kick"]:
+		t.check(Setup.bonus_met({"bonus_rule": rule, "bonus_goal": 3}, {rule: 3}) and not Setup.bonus_met({"bonus_rule": rule, "bonus_goal": 3}, {rule: 2}), "bonus rule " + rule)
+
+
+func _form(moveset: String) -> Session:
+	var keep := student
+	student = Setup.student({"base": "gavin", "name": "Student", "moveset": moveset, "ultimate": "owen", "stats": Custom.preset("Balanced Fighter"), "gear": {}})
+	var session := _start({"kind": "technique", "passive": true, "opponents": ["noel"], "restriction": "close", "seconds": 0,
+		"steps": [{"do": "duck", "count": 2}, {"do": "punch", "count": 2}, {"do": "kick", "count": 2}]})
+	student = keep
+	return session
+
+
+func _hold(session: Session, button: int, ticks: int) -> void:
+	for i in ticks:
+		session.advance(PackedInt32Array([button, 0]))
 
 
 func _exam() -> void:
@@ -317,13 +383,14 @@ func _dialogue() -> void:
 	for tab: Button in screen._tabs:
 		var width := tab.get_theme_font("font").get_string_size(tab.text, HORIZONTAL_ALIGNMENT_LEFT, -1, tab.get_theme_font_size("font_size")).x
 		t.check(width + 126 <= tab.size.x, "uncut chapter title " + tab.text)
-	for path: String in screen.PLATE_SHEETS + [screen.REEDBANK_PORTRAITS]:
+	for path: String in Journey.SHEETS + [screen.REEDBANK_PORTRAITS]:
 		t.check(ResourceLoader.exists(path), "illustrations imported " + path)
 	var panels := {}
+	var declared := {}
 	var asides := 0
 	var choices := 0
 	var lines := 0
-	for mission: Dictionary in Progress.missions().slice(45):
+	for mission: Dictionary in Progress.missions():
 		screen._find_mission(mission.id)
 		await process_frame
 		await process_frame
@@ -345,6 +412,11 @@ func _dialogue() -> void:
 					screen._advance.pressed.emit()
 				valid = valid and screen._speech.text == expected[i].text and screen._speaker.text == str(expected[i].speaker).to_upper()
 				lines += 1
+				var plate := Journey.plate(expected[i])
+				valid = valid and screen._plate == plate and (not expected[i].has("plate") or plate >= 0)
+				valid = valid and screen._opening.visible == (mission.id.ends_with("m01") and i == 0 and not after)
+				if plate >= 0:
+					declared[plate] = true
 				if screen._plate >= 0:
 					panels[screen._plate] = true
 			if not screen._question().is_empty():
@@ -365,11 +437,11 @@ func _dialogue() -> void:
 			await process_frame
 			screen.handle_back()
 		t.check(valid, str(mission.id) + " brief, dialogue, choices and epilogue")
-	t.check(panels.size() == 11 and asides >= 12 and choices >= 12, "%d panels, %d side talks, %d choices and %d lines" % [panels.size(), asides, choices, lines])
-	t.check(not screen._ending.visible and screen._trial.visible and screen._trial.text == "Full Duel", "an ordinary clear unlocks the full duel only")
+	t.check(panels == declared and panels.size() >= 6 and asides >= 12 and choices >= 12, "%d panels, %d side talks, %d choices and %d lines" % [panels.size(), asides, choices, lines])
+	t.check(not screen._ending.visible and screen._trial.visible and screen._trial.text == "Full Round", "an ordinary clear unlocks the optional full round only")
 	screen._find_mission("c6m15")
 	t.check(not screen._ending.visible, "the ordinary clear leaves the secret scene locked")
-	t.check(screen._trial.visible and screen._trial.text == "150s Trial", "the 150-second replay appears after the normal clear")
+	t.check(screen._trial.visible and screen._trial.text == "150s Round", "the 150-second replay appears after the normal clear")
 	await _secret_trial()
 	screen._find_mission("c6m15")
 	await process_frame
@@ -385,6 +457,6 @@ func _dialogue() -> void:
 	await process_frame
 	t.check(screen._ending.visible and screen._play.get_global_rect().end.x <= 1810, "legacy replay actions fit")
 	screen._ending.pressed.emit()
-	t.check(screen._plate == 11 and screen._speech.text == screen._mission.secret_after[0].text, "the secret illustration opens with the new ending")
+	t.check(screen._plate == Journey.plate(screen._mission.secret_after[0]) and screen._speech.text == screen._mission.secret_after[0].text, "the secret illustration opens with the new ending")
 	screen.queue_free()
 	await process_frame

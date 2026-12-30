@@ -25,7 +25,7 @@ const DESCRIPTIONS := [
 ]
 const ROUTES := [
 	[
-		["Quick Play", "Fight a CPU now with your equipped fighter in a random arena.", &"quick"],
+		["Quick Play", "Fight a CPU with your equipped fighter in the O'Fallon dojo.", &"quick"],
 		["Online Multiplayer", "Play in a private room with up to six players.", &"online"],
 		["Create Room", "Host an online match and share a room code.", &"online", {"pane":"create"}],
 		["Join Room", "Enter a friend's six-character room code.", &"online", {"pane":"join"}],
@@ -214,14 +214,14 @@ func _build_navigation() -> void:
 			row.focus_entered.connect(_focus_row.bind(i, j))
 			_groups[i].append(row)
 			panel.add_child(row)
-	_hint = T.label("", &"body", T.PAPER)
+	_hint = T.label("", &"label", T.PAPER)
 	_hint.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT)
-	_hint.offset_left = T.MARGIN_X
+	_hint.offset_left = T.MARGIN_X + 22
 	_hint.offset_top = -298
 	_hint.offset_bottom = -208
 	_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_hint.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	_hint.add_theme_font_size_override(&"font_size", mini(T.fs(&"body"), 32))
+	_hint.add_theme_font_size_override(&"font_size", clampi(T.fs(&"body"), 24, 30))
 	add_child(_hint)
 	if T.mobile:
 		_swipe = T.label("Swipe to browse", &"label", T.PAPER_DIM)
@@ -243,6 +243,9 @@ func _build_shortcuts() -> void:
 	band.offset_top = -202
 	band.offset_bottom = -104
 	band.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	band.draw.connect(func() -> void:
+		band.draw_line(Vector2.ZERO, Vector2(band.size.x, 0), T.LINE, 2)
+		T.draw_stitch(band, Vector2(0, 7), Vector2(band.size.x, 7), T.LINE))
 	add_child(band)
 	_quick = T.hbox(0)
 	T.full(_quick)
@@ -259,7 +262,7 @@ func _build_shortcuts() -> void:
 	for i in SHORTCUTS.size():
 		var b := _choice(SHORTCUTS[i], Choice.Kind.SHORTCUT)
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		b.size_flags_stretch_ratio = [1.16, 1.04, 1.3, 0.85, 0.95][i]
+		b.size_flags_stretch_ratio = [1.0, 1.1, 1.2, 0.95, 1.05][i]
 		b.focus_entered.connect(_describe.bind(b.hint))
 		_quick.add_child(b)
 		_shortcuts.append(b)
@@ -297,6 +300,9 @@ func _build_footer() -> void:
 
 func _choice(row: Array, kind: Choice.Kind) -> Choice:
 	var b := Choice.new()
+	if OS.has_feature("web") and row[2] == &"exit":
+		b.configure("Title Screen", "Return to the title screen.", kind, App.goto.bind(&"title"))
+		return b
 	var description: String = row[1]
 	if T.mobile and row[0] == "Local Multiplayer":
 		description = "Play on one device with a second controller or keyboard."
@@ -313,7 +319,8 @@ func _layout() -> void:
 		width = clampf(size.x * 0.61, 1170, 1450)
 		_nav.offset_top = 148
 		_nav.offset_bottom = -278
-		_hint.offset_top = -276
+		_hint.offset_top = -278
+		_hint.offset_bottom = -202
 	_nav.offset_right = _nav.offset_left + width
 	_stage.offset_left = _nav.offset_right + 18
 	var h := size.y - (426 if T.mobile else 480)
@@ -336,15 +343,19 @@ func _layout() -> void:
 	if T.mobile:
 		_swipe.offset_left = _hint.offset_right - 228
 		_swipe.offset_right = _hint.offset_right
-		_hint.offset_right -= 248.0
+		_hint.offset_right -= 228.0
 		_swipe.visible = _groups[_page].size() > maxf(6, floorf(h / 104.0))
 	_nav.queue_redraw()
 
 
 func _draw_nav() -> void:
 	var box := Rect2(_sub_x - 10, 0, _nav.size.x - _sub_x + 24, _nav.size.y)
-	_nav.draw_rect(box, Color(T.INK, 0.62))
+	_nav.draw_rect(box, Color(T.INK, 0.78))
 	T.draw_double(_nav, box.position, box.position + Vector2(0, box.size.y), Color(T.PAPER_MUTE, 0.47), -7.0)
+	# Keep the help line legible across bright floor reflections.
+	var help := Rect2(0, _nav.size.y + (0 if T.mobile else 8), _nav.size.x + 14, 76 if T.mobile else 96)
+	_nav.draw_rect(help, Color(T.INK, 0.84))
+	_nav.draw_rect(Rect2(18, help.get_center().y - 16, 6, 32), T.RED_HOT)
 
 
 func enter(_args: Dictionary) -> void:
@@ -390,7 +401,7 @@ func _refresh_social() -> void:
 
 
 func _refresh_update(state: int) -> void:
-	var show_update := state in [Updater.S.AVAILABLE, Updater.S.DOWNLOADING, Updater.S.READY]
+	var show_update := not OS.has_feature("web") and state in [Updater.S.AVAILABLE, Updater.S.DOWNLOADING, Updater.S.READY]
 	if not show_update and _update.has_focus():
 		_profile.grab_focus()
 	_update.visible = show_update
@@ -480,8 +491,8 @@ func _animate_panel() -> void:
 	if T.reduced_motion():
 		return
 	_transition = create_tween().set_parallel().set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_CUBIC)
-	_transition.tween_property(panel, "position:x", _sub_x, T.MED).from(_sub_x - 18)
-	_transition.tween_property(panel, "modulate:a", 1.0, T.MED).from(0.25)
+	_transition.tween_property(panel, "position:x", _sub_x, 0.18).from(_sub_x + 12)
+	_transition.tween_property(panel, "modulate:a", 1.0, 0.18).from(0.6)
 
 
 func _wire_navigation() -> void:
@@ -580,6 +591,6 @@ func _quick_match() -> Dictionary:
 	cfg.mode = "solo"
 	cfg.difficulty = difficulty
 	cfg.seed = randi() & 0x7fffffff
-	cfg.arena = Rules.resolve_arena("random", cfg.seed)
+	cfg.arena = "dojo"
 	cfg.players = [human, cpu]
 	return cfg

@@ -46,10 +46,14 @@ func _step(dir: int) -> void:
 	queue_redraw()
 
 
+func _value_label() -> String:
+	return String(options[index][1]) if not options.is_empty() else ""
+
+
 func _draw_value(r: Rect2, col: Color) -> void:
 	if options.is_empty():
 		return
-	draw_text(String(options[index][1]), Vector2(r.position.x + 40, 0), r.size.x - 80, HORIZONTAL_ALIGNMENT_CENTER, col)
+	draw_text(_value_label(), Vector2(r.position.x + 40, 0), r.size.x - 80, HORIZONTAL_ALIGNMENT_CENTER, col)
 	var arrow := T.PAPER if has_focus() else T.PAPER_MUTE
 	if disabled or options.size() < 2:
 		return

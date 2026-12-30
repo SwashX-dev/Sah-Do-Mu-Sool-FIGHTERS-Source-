@@ -7,6 +7,8 @@ signal became_ready()
 
 const KEEPALIVE_S := 50
 const CONNECT_TIMEOUT_MS := 15000
+const ANSWER_MS := 4000
+const REDIAL_MS := 250
 const MAX_BUFFER := 131072
 const MAX_PAYLOAD := 16384
 const BURST := 24.0
@@ -27,6 +29,7 @@ var _next_try := 0
 var _fails := 0
 var _last_tx := 0
 var _last_rx := 0
+var _check_at := 0 ## a ping from recheck() that has no answer yet
 var _tokens := BURST
 var _token_at := 0
 var _stopped := true
@@ -58,6 +61,19 @@ func close() -> void:
 		_ws = null
 
 
+## Something about the network changed. A closed route is dialed now instead of at the end of its pause. An open one
+## has to answer a ping: after a change of network a dead socket can look open for more than a minute.
+func recheck() -> void:
+	if _stopped:
+		return
+	var now := Time.get_ticks_msec()
+	if _ws == null:
+		_next_try = mini(_next_try, now + REDIAL_MS)
+	elif ready and _check_at == 0:
+		_check_at = now
+		_send(0xC0, PackedByteArray())
+
+
 func publish(topic: String, payload: PackedByteArray) -> bool:
 	if not ready or payload.size() > MAX_PAYLOAD:
 		return false
@@ -85,7 +101,8 @@ func poll() -> void:
 	if st == WebSocketPeer.STATE_OPEN:
 		if not _connect_sent:
 			_connect_sent = true
-			_ws.set_no_delay(true)
+			if not OS.has_feature("web"):
+				_ws.set_no_delay(true)
 			var body := _string("MQTT")
 			body.append_array(PackedByteArray([4, 2, 0, KEEPALIVE_S]))
 			body.append_array(_string("sf" + Crypto.new().generate_random_bytes(10).hex_encode()))
@@ -93,6 +110,7 @@ func poll() -> void:
 		while _ws != null and _ws.get_available_packet_count() > 0:
 			_buf.append_array(_ws.get_packet())
 			_last_rx = now
+			_check_at = 0
 			if _buf.size() > MAX_BUFFER:
 				_drop("oversized data")
 				return
@@ -103,6 +121,11 @@ func poll() -> void:
 			_send(0xC0, PackedByteArray())
 		if ready and now - _last_rx > KEEPALIVE_S * 1500:
 			_drop("silent")
+		elif _check_at > 0 and now - _check_at > ANSWER_MS:
+			_drop("silent")
+			_next_try = now
+		if _ws == null:
+			return
 	elif st == WebSocketPeer.STATE_CLOSED:
 		_drop("closed %d" % _ws.get_close_code())
 		return
@@ -118,6 +141,7 @@ func _dial() -> void:
 	_buf.clear()
 	_connect_sent = false
 	_accepted = false
+	_check_at = 0
 	_attempt_at = Time.get_ticks_msec()
 	_last_rx = _attempt_at
 	if _ws.connect_to_url(url) != OK:

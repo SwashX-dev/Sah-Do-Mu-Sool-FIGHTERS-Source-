@@ -93,6 +93,12 @@ func _load_key() -> bool:
 	_account = ""
 	_draft.clear()
 	if data.is_empty() and _book.balance() >= 0:
+		if OS.has_feature("web"):
+			# The single-threaded web template cannot start a worker thread.
+			if not _book.initialize(_generate_key()):
+				error = "Could not save your gift key. Check browser storage and try again."
+				return false
+			return _load_key()
 		if _worker == null:
 			_worker = Thread.new()
 			if _worker.start(_generate_key) != OK:

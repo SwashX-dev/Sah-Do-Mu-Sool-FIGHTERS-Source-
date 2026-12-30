@@ -17,7 +17,7 @@ const MATCH_SIM := "res://Scripts/sim/match_sim.gd"
 const MAIN_SCENE_FRAMES := 30
 const SIM_TICKS := 600
 const TIME_LIMIT_MS := 400000 # 40 maps and 180 missions. Tools/build/package.py waits a little longer.
-const RELEASE_VERSION := "2.2.0"
+const RELEASE_VERSION := "2.2.1"
 const FIGHTERS: PackedStringArray = ["noel", "kyle", "kaden", "gavin", "isaiah", "logan", "nolan", "mason", "owen", "jonathan",
 	"jovanni", "natalie", "annemarie", "younggeorge", "mastergeorge"]
 ## The ordinary rarities. Grandmaster is separate and belongs to Master George alone.
@@ -286,8 +286,8 @@ func _check_patch_notes() -> void:
 			if entry.get("version") != RELEASE_VERSION:
 				continue
 			var artwork := str(entry.get("artwork", ""))
-			_check(entry.get("display_version") == "2.2" and str(entry.get("name")).to_upper() == "BEYOND THE DOJO",
-				"patch notes identify Beyond the Dojo 2.2")
+			_check(entry.get("display_version") == "2.2.1" and str(entry.get("name")).to_upper() == "COMMUNITY POLISH (1/3)",
+				"patch notes identify Community Polish 2.2.1")
 			_check(ResourceLoader.exists(artwork) and load(artwork) is Texture2D, "featured patch artwork loads")
 			return
 	_check(false, "patch notes include " + RELEASE_VERSION)

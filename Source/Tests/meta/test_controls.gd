@@ -195,6 +195,8 @@ func run() -> void:
 	t.check(ControlsScript.pad_family("DualSense Wireless Controller", 0x054c, 0x0ce6) == "ps5", "DualSense is recognised")
 	t.check(ControlsScript.pad_family("Wireless Controller", 0x054c, 0x09cc) == "ps4", "DualShock 4 is recognised")
 	t.check(ControlsScript.pad_family("Xbox Series X Controller") == "xbox" and ControlsScript.pad_family("USB Gamepad") == "generic", "Xbox and generic are recognised")
+	t.check(ControlsScript.pad_family("Wireless Controller (STANDARD GAMEPAD Vendor: 054c Product: 0ce6)") == "ps5" and ControlsScript.pad_family("054c-09cc-Wireless Controller") == "ps4", "browser USB descriptors distinguish PlayStation controllers")
+	t.check(ControlsScript.pad_family("057e-2009-Pro Controller") == "switch" and ControlsScript.pad_family("Gamepad (Vendor: 045e Product: 02fd)") == "xbox", "browser names identify Nintendo and Microsoft pads")
 	t.check(c.glyph("pad:ps5", "jump") == "Cross" and c.glyph("pad:xbox", "jump") == "A" and c.glyph("pad:ps4", "block") == "L2" and c.glyph("pad:xbox", "block") == "LT", "names follow the gamepad")
 
 	# Hot-plug.
@@ -398,9 +400,16 @@ func check_expansion_controls() -> void:
 	c.handle_event(button(JOY_BUTTON_A, 69))
 	var nintendo: Dictionary = c.prompt_binding("ui_accept")
 	t.check(changes[0] > initial and xbox["label"] == "A" and nintendo["label"] == "B", "prompts switch Xbox to Nintendo without a keyboard event")
+	t.check(c.prompt_binding("menu_alt").get("label") == "Y" and c.prompt_binding("menu_tab_next").get("label") == "R", "Nintendo shortcut prompts use the installed face and shoulder buttons")
+	t.check(c.set_pad_profile(67, "pad") and c.set_pad_profile(68, profile) and c.glyph(profile, "light") == "Y" and c.glyph("pad", "jump") == "B", "profile picker uses the matching connected pad for each remap")
+	c.handle_event(button(JOY_BUTTON_A, 68))
+	t.check(c.prompt_binding("ui_accept").get("label") == "RB" and c.prompt_binding("light").get("label") == "Y", "named controller prompts show its saved bindings")
+	c.remove_pad(68)
+	t.check(not c.last_input_is_gamepad() and c.prompt_device().get("type") == "keyboard", "unplugging the active controller clears stale prompts")
 	t.check(ControlsScript.pad_family("Joy-Con (L)") == "switch" and ControlsScript.pad_family("DirectInput USB Gamepad") == "generic", "Joy-Con and generic HID names retain appropriate mapping-based labels")
 	c.handle_event(key(KEY_J))
 	t.check(c.prompt_binding("light")["label"] == "J", "gameplay glyphs follow the actual last keyboard binding")
+	t.check(c.prompt_binding("menu_tab_prev").get("event", {}).get("c") == KEY_Q, "tab hint follows the installed physical keyboard shortcut")
 	c.prompts_changed.disconnect(listener)
 	for id: int in range(60, 70):
 		c.remove_pad(id)

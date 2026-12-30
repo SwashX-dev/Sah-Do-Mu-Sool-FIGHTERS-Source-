@@ -1392,6 +1392,12 @@ class Pilot:
 		var toward := _go(d.x)
 		var tap := referee.fight_ticks % 3 == 0
 		match task:
+			"duck":
+				return C.IN_DOWN if grounded and referee.fight_ticks % 12 == 0 else 0
+			"punch", "kick":
+				if not tap or not grounded or state > C.St.CROUCH or _hero(C.F.COMBO_T) > 0:
+					return 0
+				return C.IN_LIGHT if task == "punch" else referee.kick_button()
 			"ultimate":
 				return C.IN_ULTIMATE if grounded and tap else 0
 			"armed":
@@ -1404,6 +1410,8 @@ class Pilot:
 					return C.IN_WEAPON if tap else 0
 				return _approach(Vector2(item.x, item.y) / C.SUB - at)
 			"block", "dodge", "counter":
+				if task == "block" and referee.passive and grounded:
+					return C.IN_BLOCK if referee.value(foe, C.F.STATE) == C.St.ATTACK else 0
 				if referee.counts.block != blocks:
 					blocks = referee.counts.block
 					punish = referee.fight_ticks + 68

@@ -1,577 +1,641 @@
 {
   "id": "c1",
   "order": 1,
-  "title": "The New Student",
-  "tagline": "Everyone has a favorite technique. Find yours.",
-  "summary": "Your first weeks at the dojo. Learn from every instructor, then hold your own against Kyle.",
+  "title": "Intro Class",
+  "tagline": "Kyle waves you in from the other side of the glass.",
+  "summary": "Step onto the mat at Sah Do Mu Sul in O'Fallon. In one Intro Class with Kyle, try a few steps, a duck, a punch, a kick and a block.",
   "arena": "dojo",
   "badge": {
-    "name": "First Trial",
-    "text": "Passed Kyle's instructor evaluation"
+    "name": "First Visit",
+    "text": "Finished the Intro Class with Kyle"
   },
   "missions": [
     {
       "id": "c1m01",
-      "title": "First Day at the Dojo",
-      "kind": "duel",
+      "title": "The Wave in the Window",
+      "kind": "technique",
       "goal": 1,
-      "opponents": ["owen"],
-      "skill": -1,
+      "opponents": ["kyle"],
+      "passive": true,
+      "restriction": "close",
+      "weapons": false,
+      "ultimates": false,
+      "seconds": 0,
+      "arena": "dojo",
+      "objective": "Walk to the first mark on the mat with Kyle.",
+      "steps": [
+        {"do": "marker", "count": 1, "text": "Walk to the mark", "say": ["Kyle", "Take your time. I'll meet you over here."]}
+      ],
       "stages": [
         {
           "kind": "technique",
-          "opponents": ["owen"],
-          "objective": "Learn to move: touch 4 markers, then tag Owen 3 times.",
-          "say": ["Owen", "Now the tour. Four marks on the floor, then tag me three times."],
-          "skill": -1,
+          "goal": 1,
+          "opponents": ["kyle"],
+          "passive": true,
+          "restriction": "close",
+          "weapons": false,
+          "ultimates": false,
+          "seconds": 0,
+          "objective": "Follow both marks across the mat.",
+          "say": ["Kyle", "There you go. Can you find your way back, too?"],
           "steps": [
-            {"do": "marker", "count": 4, "text": "Reach the marker"},
-            {"do": "hit", "count": 3, "text": "Tag Owen 3 times"}
+            {"do": "marker", "count": 2, "text": "Follow the marks"}
           ]
         }
       ],
-      "arena": "dojo",
-      "objective": "Win a friendly welcome match against Owen.",
-      "bonus": "Land a 3-hit combo",
-      "bonus_rule": "combo",
-      "bonus_goal": 3,
+      "bonus": "Stay on the mat for both walks",
+      "bonus_rule": "falls",
+      "bonus_goal": 1,
       "reward": 100,
       "dialogue": [
-        {"speaker": "Master George", "text": "Welcome. Shoes by the door, bag on the bench. Owen, show our new student how we say hello."},
-        {"speaker": "Owen", "text": "We say hello by sparring. It saves a lot of small talk."},
-        {"speaker": "You", "text": "Works for me. Do I get a warm-up?"},
-        {"speaker": "Owen", "text": "This is the warm-up."}
+        {"speaker": "Kyle", "text": "Hi! Are you here for the Intro Class?"},
+        {"speaker": "You", "text": "Oh, you were waving at me! I thought I was waving at my own reflection."},
+        {"speaker": "Kyle", "text": "That was me. I'm Kyle. Welcome to Sah Do Mu Sul!"},
+        {"speaker": "You", "text": "Do I need to go change?"},
+        {"speaker": "Kyle", "text": "You're fine as you are. Come on over. See that mark on the mat?"}
+      ],
+      "aside": [
+        {"speaker": "You", "text": "Where should I put my water bottle?"},
+        {"speaker": "Kyle", "text": "Right by mine. The one with the dent in it."},
+        {"speaker": "You", "text": "The big dent or the little one?"},
+        {"speaker": "Kyle", "text": "Yep, you found it."}
       ],
       "after": [
-        {"speaker": "Owen", "text": "Not bad. You kept your hands up, which puts you ahead of my first day."},
-        {"speaker": "Master George", "text": "Everyone here will tell you their way is the best way. Listen to all of them."}
+        {"speaker": "You", "text": "I think I can stop looking at my feet now."},
+        {"speaker": "Kyle", "text": "Good timing. You're about to need those eyes up here."}
       ]
     },
     {
       "id": "c1m02",
-      "title": "Learning the Fundamentals",
+      "title": "Mind Your Hair",
       "kind": "technique",
-      "goal": 4,
-      "steps": [
-        {"do": "light", "count": 3, "text": "Land 3 light attacks"},
-        {"do": "heavy", "count": 2, "text": "Land 2 heavy attacks"},
-        {"do": "special", "count": 2, "text": "Land 2 special attacks"},
-        {"do": "air", "count": 1, "text": "Land a jumping attack"}
-      ],
-      "opponents": ["noel"],
+      "goal": 1,
+      "opponents": ["kyle"],
       "passive": true,
-      "stages": [
-        {
-          "kind": "technique",
-          "opponents": ["noel"],
-          "objective": "Practice what people forget: a throw, your weapon and your ultimate.",
-          "say": ["Noel", "Now the things people forget. Grab me, pick up your weapon, then use your ultimate."],
-          "passive": true,
-          "steps": [
-            {"do": "throw", "count": 2, "text": "Grab and throw Noel 2 times"},
-            {"do": "armed", "count": 2, "text": "Pick up your weapon and land 2 hits"},
-            {"do": "ultimate", "count": 1, "text": "Use your ultimate"}
-          ]
-        }
+      "restriction": "close",
+      "weapons": false,
+      "ultimates": false,
+      "seconds": 0,
+      "arena": "dojo",
+      "objective": "Press Down to duck. Stand up between your two ducks.",
+      "steps": [
+        {"do": "duck", "count": 2, "text": "Duck twice", "say": ["Kyle", "Picture a low doorway. Here comes the top of it!"]}
       ],
-      "arena": "courtyard",
-      "objective": "Work through Noel's list on the training floor.",
-      "bonus": "Finish in 110 seconds",
-      "bonus_rule": "time",
-      "bonus_goal": 110,
+      "bonus": "Keep both ducks on the mat",
+      "bonus_rule": "falls",
+      "bonus_goal": 1,
       "reward": 110,
       "dialogue": [
-        {"speaker": "Noel", "text": "Forget the fancy stuff for now. Light hits, heavy hits, your specials, then one from the air."},
-        {"speaker": "You", "text": "Are you going to hit back?"},
-        {"speaker": "Noel", "text": "Not today. I'm the training dummy. Enjoy it while it lasts."}
+        {"speaker": "Kyle", "text": "Imagine there's a doorway about this high. Can you fit under it?"},
+        {"speaker": "You", "text": "My head can. I don't know about my hair."},
+        {"speaker": "Kyle", "text": "Let's give your hair a little room. Bend your knees and keep looking at me."}
       ],
       "after": [
-        {"speaker": "Noel", "text": "Good. Light attacks start a conversation. Heavy attacks end it. Most people get that backwards."}
+        {"speaker": "You", "text": "Did I make it?"},
+        {"speaker": "Kyle", "text": "By a hair."}
       ]
     },
     {
       "id": "c1m03",
-      "title": "Noel's Training Challenge",
-      "kind": "combo",
+      "title": "Two Low Doorways",
+      "kind": "technique",
       "goal": 3,
-      "opponents": ["noel"],
-      "stages": [
-        {
-          "kind": "damage",
-          "opponents": ["noel"],
-          "objective": "Use your combos in a live match and deal 60% damage.",
-          "say": ["Noel", "That was the drill. This time I hit back."],
-          "goal": 60,
-          "skill": -1
-        }
+      "opponents": ["kyle"],
+      "passive": true,
+      "restriction": "close",
+      "weapons": false,
+      "ultimates": false,
+      "seconds": 0,
+      "arena": "dojo",
+      "objective": "Duck, walk to the mark and duck again.",
+      "steps": [
+        {"do": "duck", "count": 1, "text": "Duck under the first one"},
+        {"do": "marker", "count": 1, "text": "Walk to the mark", "say": ["Kyle", "Stand up and walk to the next door."]},
+        {"do": "duck", "count": 1, "text": "Duck under the second one", "say": ["Kyle", "This one's just as low."]}
       ],
-      "arena": "blossoms",
-      "objective": "Land a 3-hit combo on Noel.",
-      "bonus": "Finish in 140 seconds",
-      "bonus_rule": "time",
-      "bonus_goal": 140,
+      "bonus": "Try three ducks in all",
+      "bonus_rule": "duck",
+      "bonus_goal": 3,
       "reward": 120,
       "dialogue": [
-        {"speaker": "Noel", "text": "Your single hits are fine. Now connect them. Three in a row, no gaps."},
-        {"speaker": "Kyle", "text": "Only three? I do three before breakfast."},
-        {"speaker": "Noel", "text": "And your stance falls apart by lunch. Basics first, then speed."},
-        {"speaker": "Kyle", "text": "Come find me after this, new student. We'll see who's right."}
+        {"speaker": "You", "text": "Is the whole building going to be like this?"},
+        {"speaker": "Kyle", "text": "Only this hallway. Two low doors, with plenty of room to stand up in between."},
+        {"speaker": "You", "text": "OK. I'll tell you when it's safe to come through."}
+      ],
+      "after": [
+        {"speaker": "You", "text": "All clear, Kyle!"},
+        {"speaker": "Kyle", "text": "Thanks. I would've walked right into that second one."}
       ]
     },
     {
       "id": "c1m04",
-      "title": "Kyle's Speed Drill",
-      "kind": "survive",
-      "goal": 40,
+      "title": "A Very Small Punch",
+      "kind": "technique",
+      "goal": 1,
       "opponents": ["kyle"],
-      "stages": [
-        {
-          "kind": "hits",
-          "opponents": ["kyle"],
-          "objective": "Turn it around: land 10 hits on Kyle in 90 seconds.",
-          "say": ["Kyle", "Your turn to attack. Ten hits. I'll be the one running."],
-          "goal": 10,
-          "seconds": 90
-        }
+      "passive": true,
+      "restriction": "close",
+      "weapons": false,
+      "ultimates": false,
+      "seconds": 0,
+      "arena": "dojo",
+      "objective": "Try two easy punches. Bring your hand back each time.",
+      "steps": [
+        {"do": "punch", "count": 2, "text": "Practice a punch", "say": ["Kyle", "Easy does it. Let your shoulders relax."]}
       ],
-      "arena": "rooftop",
-      "objective": "Stay in the match against Kyle for 40 seconds.",
-      "bonus": "Block 3 strikes",
-      "bonus_rule": "block",
-      "bonus_goal": 3,
+      "bonus": "Add one duck to the drill",
+      "bonus_rule": "duck",
+      "bonus_goal": 1,
       "reward": 130,
       "dialogue": [
-        {"speaker": "Kyle", "text": "Simple drill. I attack for forty seconds, and you try to still be here at the end."},
-        {"speaker": "You", "text": "Any advice?"},
-        {"speaker": "Kyle", "text": "Block early. If you wait until you see it, you're already late."}
+        {"speaker": "Kyle", "text": "Want to try a punch?"},
+        {"speaker": "You", "text": "Where do I aim?"},
+        {"speaker": "Kyle", "text": "Pick a spot in the air right in front of you. Reach out and bring your hand back."},
+        {"speaker": "You", "text": "That's it?"},
+        {"speaker": "Kyle", "text": "For this one, that's it."}
       ],
       "after": [
-        {"speaker": "Kyle", "text": "Still standing. Okay, that's annoying. In a good way."},
-        {"speaker": "Noel", "text": "He blocked, Kyle. It's a real technique. You should try it."}
+        {"speaker": "You", "text": "I was squeezing my other hand so hard!"},
+        {"speaker": "Kyle", "text": "Go ahead and shake them both out. We've got time."}
       ]
     },
     {
       "id": "c1m05",
-      "title": "Logan's Mobility Test",
-      "kind": "traverse",
-      "goal": 8,
-      "opponents": ["logan"],
-      "skill": -1,
-      "seconds": 120,
-      "stages": [
-        {
-          "kind": "aerial",
-          "opponents": ["logan"],
-          "objective": "Catch Logan with 3 jumping attacks.",
-          "say": ["Logan", "Okay, now catch me. Feet off the floor or it doesn't count."],
-          "goal": 3
-        }
+      "title": "Bubbles",
+      "kind": "technique",
+      "goal": 2,
+      "opponents": ["kyle"],
+      "passive": true,
+      "restriction": "close",
+      "weapons": false,
+      "ultimates": false,
+      "seconds": 0,
+      "arena": "dojo",
+      "objective": "Pop two pretend bubbles with punches, then duck under a big one.",
+      "steps": [
+        {"do": "punch", "count": 2, "text": "Punch two bubbles", "say": ["Kyle", "One for you and one for me."]},
+        {"do": "duck", "count": 1, "text": "Duck under the big bubble", "say": ["Kyle", "Leave that one! Let's see how far it goes."]}
       ],
-      "arena": "mist",
-      "objective": "Reach 8 markers around the platforms while Logan gets in your way.",
-      "bonus": "Finish with under 80% damage",
-      "bonus_rule": "taken",
-      "bonus_goal": 80,
+      "bonus": "Pop one more bubble before you duck",
+      "bonus_rule": "punch",
+      "bonus_goal": 3,
       "reward": 140,
       "dialogue": [
-        {"speaker": "Logan", "text": "Kyle says speed wins. Noel says basics win. Neither of them can keep up with me up here."},
-        {"speaker": "You", "text": "So I have to catch you?"},
-        {"speaker": "Logan", "text": "Easier than that. Touch all eight markers. I'll only get in the way a little."}
+        {"speaker": "You", "text": "Picking a spot is hard when there's nothing there."},
+        {"speaker": "Kyle", "text": "How about bubbles? Little ones you can pop with a punch."},
+        {"speaker": "You", "text": "What about that enormous one right over your head?"},
+        {"speaker": "Kyle", "text": "Oh, we have to let that one go by."}
       ],
       "after": [
-        {"speaker": "Logan", "text": "You used the platforms going down, too. Nobody does that on the first try."}
+        {"speaker": "You", "text": "It's heading for the door."},
+        {"speaker": "Kyle", "text": "Good. Somebody's already got it open."}
       ]
     },
     {
       "id": "c1m06",
-      "title": "Gavin's Close-Range Challenge",
-      "kind": "damage",
-      "goal": 80,
-      "opponents": ["gavin"],
-      "stages": [
-        {
-          "kind": "technique",
-          "opponents": ["gavin"],
-          "objective": "Hold your ground up close: block 2 strikes, then land 2 heavy attacks.",
-          "say": ["Gavin", "You can hit. Now stay close while I'm the one swinging."],
-          "steps": [
-            {"do": "block", "count": 2, "text": "Block 2 strikes"},
-            {"do": "heavy", "count": 2, "text": "Land 2 heavy attacks"}
-          ]
-        }
+      "title": "A Place for Your Foot",
+      "kind": "technique",
+      "goal": 1,
+      "opponents": ["kyle"],
+      "passive": true,
+      "restriction": "close",
+      "weapons": false,
+      "ultimates": false,
+      "seconds": 0,
+      "arena": "dojo",
+      "objective": "Practice two kicks at a comfortable height.",
+      "steps": [
+        {"do": "kick", "count": 2, "text": "Try a kick", "say": ["Kyle", "Give yourself a moment between kicks."]}
       ],
-      "arena": "temple",
-      "objective": "Deal 80% damage to Gavin.",
-      "bonus": "Finish without using an ultimate",
-      "bonus_rule": "no_ultimate",
+      "bonus": "Warm up with one punch",
+      "bonus_rule": "punch",
       "bonus_goal": 1,
       "reward": 150,
       "dialogue": [
-        {"speaker": "Gavin", "text": "Everyone here loves to run around. Muay Thai is easier to explain. Stand close."},
-        {"speaker": "You", "text": "How close?"},
-        {"speaker": "Gavin", "text": "If you're asking, closer. Elbows and knees don't travel far, so make yours count first."}
+        {"speaker": "You", "text": "Do I have to kick as high as you?"},
+        {"speaker": "Kyle", "text": "No. Start low enough to put your foot right back where you found it."},
+        {"speaker": "You", "text": "I like that. I already know where it goes."}
+      ],
+      "aside": [
+        {"speaker": "You", "text": "What if I wobble?"},
+        {"speaker": "Kyle", "text": "Put your foot down. I'll still be here when you're ready."}
+      ],
+      "after": [
+        {"speaker": "Kyle", "text": "You looked down to check, didn't you?"},
+        {"speaker": "You", "text": "Just the first time."}
       ]
     },
     {
       "id": "c1m07",
-      "title": "Learning to Recover",
-      "kind": "recovery",
+      "title": "Hands and Feet",
+      "kind": "technique",
       "goal": 3,
-      "opponents": ["kaden"],
-      "skill": -1,
-      "stages": [
-        {
-          "kind": "survive",
-          "opponents": ["kaden"],
-          "objective": "Stay in for 30 seconds. You start at 70% damage.",
-          "say": ["Kaden", "Last part. You're tired, you're near the edge, and I'm not leaving."],
-          "goal": 30,
-          "stocks": 2,
-          "start_damage": 70,
-          "skill": -1
-        }
+      "opponents": ["kyle"],
+      "passive": true,
+      "restriction": "close",
+      "weapons": false,
+      "ultimates": false,
+      "seconds": 0,
+      "arena": "dojo",
+      "objective": "Do one punch, one kick and one more punch in order.",
+      "steps": [
+        {"do": "punch", "count": 1, "text": "Punch once"},
+        {"do": "kick", "count": 1, "text": "Kick once", "say": ["Kyle", "Give your feet a turn."]},
+        {"do": "punch", "count": 1, "text": "Punch again", "say": ["Kyle", "Back to your hands."]}
       ],
-      "arena": "forest",
-      "objective": "Get back to the stage 3 times after leaving the edge.",
-      "bonus": "Finish in 150 seconds",
-      "bonus_rule": "time",
-      "bonus_goal": 150,
+      "bonus": "Fit a duck between two calls",
+      "bonus_rule": "duck",
+      "bonus_goal": 1,
       "reward": 160,
       "dialogue": [
-        {"speaker": "Kaden", "text": "Everybody gets knocked off sooner or later. The good ones make coming back look planned."},
-        {"speaker": "You", "text": "And the rest?"},
-        {"speaker": "Kaden", "text": "They use everything at once and panic. Save your second jump, then aim for the ledge."},
-        {"speaker": "Master George", "text": "Three good returns, please. Falling is allowed. Staying down there is not."}
+        {"speaker": "Kyle", "text": "I'll call out which one to try. Leave a little space between them."},
+        {"speaker": "You", "text": "How much space?"},
+        {"speaker": "Kyle", "text": "Enough for me to say the next word without losing my breath."}
       ],
       "after": [
-        {"speaker": "Kaden", "text": "See? Planned."},
-        {"speaker": "You", "text": "I nearly missed the ledge twice."},
-        {"speaker": "Kaden", "text": "And nobody watching could tell. That's the technique."}
+        {"speaker": "You", "text": "I knew which one you were going to say at the end."},
+        {"speaker": "Kyle", "text": "Did I give it away?"},
+        {"speaker": "You", "text": "A little. You were waving both hands."}
       ]
     },
     {
       "id": "c1m08",
-      "title": "Nolan's Sparring Match",
-      "kind": "duel",
-      "goal": 1,
-      "opponents": ["nolan"],
-      "phases": [
-        {"falls": 1, "skill": 1, "say": "Got it. Now I do it back to you."}
+      "title": "You Pick the Game",
+      "kind": "technique",
+      "goal": 2,
+      "opponents": ["kyle"],
+      "passive": true,
+      "restriction": "close",
+      "weapons": false,
+      "ultimates": false,
+      "seconds": 0,
+      "arena": "dojo",
+      "objective": "Practice two punches and a kick with Kyle.",
+      "steps": [
+        {"do": "punch", "count": 2, "text": "Punch twice"},
+        {"do": "kick", "count": 1, "text": "Finish with a kick", "say": ["Kyle", "Now try it with your foot."]}
       ],
-      "stages": [
-        {
-          "kind": "technique",
-          "opponents": ["nolan"],
-          "objective": "Beat the copy with basics: 3 light, 2 heavy and 1 special attack.",
-          "say": ["Nolan", "Noel's basics. I know those. Show me yours are cleaner."],
-          "steps": [
-            {"do": "light", "count": 3, "text": "Land 3 light attacks"},
-            {"do": "heavy", "count": 2, "text": "Land 2 heavy attacks"},
-            {"do": "special", "count": 1, "text": "Land a special attack"}
-          ]
-        }
-      ],
-      "arena": "harbor",
-      "objective": "Defeat Nolan in a one-on-one match.",
-      "bonus": "Finish with under 120% damage",
-      "bonus_rule": "taken",
-      "bonus_goal": 120,
+      "bonus": "Keep your game on the mat",
+      "bonus_rule": "falls",
+      "bonus_goal": 1,
       "reward": 170,
       "dialogue": [
-        {"speaker": "Nolan", "text": "I've been watching you train. A bit of Noel, a bit of Kyle, and something that might be Gavin."},
-        {"speaker": "You", "text": "Is that a problem?"},
-        {"speaker": "Nolan", "text": "No, it's what I do. So now we find out which of us copies better."}
+        {"speaker": "Kyle", "text": "All right, your pick. Which part would you like to do again?"},
+        {"speaker": "You", "text": "Even the silly one?"},
+        {"speaker": "Kyle", "text": "Especially the silly one."}
       ],
-      "variants": {
-        "style": {
-          "kyle": {
-            "stages": [
-              {
-                "kind": "technique",
-                "opponents": [
-                  "nolan"
-                ],
-                "objective": "Out-speed the copy: land a 3-hit combo, then 5 more hits.",
-                "say": [
-                  "Nolan",
-                  "Kyle, then. Quick hands. Mine are learning."
-                ],
-                "steps": [
-                  {
-                    "do": "combo",
-                    "count": 3,
-                    "text": "Land a 3-hit combo"
-                  },
-                  {
-                    "do": "hit",
-                    "count": 5,
-                    "text": "Land 5 more hits"
-                  }
-                ]
-              }
-            ]
-          },
-          "gavin": {
-            "stages": [
-              {
-                "kind": "technique",
-                "opponents": [
-                  "nolan"
-                ],
-                "objective": "Stay close: block 2 strikes, counter once, then launch Nolan.",
-                "say": [
-                  "Nolan",
-                  "Gavin. So you like standing where it hurts."
-                ],
-                "steps": [
-                  {
-                    "do": "block",
-                    "count": 2,
-                    "text": "Block 2 strikes"
-                  },
-                  {
-                    "do": "counter",
-                    "count": 1,
-                    "text": "Counter after a block or dodge"
-                  },
-                  {
-                    "do": "launch",
-                    "count": 1,
-                    "text": "Launch Nolan"
-                  }
-                ]
-              }
-            ]
-          }
-        }
-      },
       "choice": {
         "flag": "style",
         "when": "before",
-        "ask": "Whose lessons did you practice most?",
+        "ask": "What sounds fun?",
         "options": [
           {
             "value": "noel",
-            "label": "Noel. Clean basics.",
+            "label": "Two punches and a kick.",
             "reply": [
-              {
-                "speaker": "Nolan",
-                "text": "Sensible. I'll copy that in round two."
-              }
+              {"speaker": "You", "text": "Let's try both. Hands first."},
+              {"speaker": "Kyle", "text": "I'll count the punches. You tell me when it's time to kick."}
             ]
           },
           {
             "value": "kyle",
-            "label": "Kyle. Fast hands.",
+            "label": "Play the bubble game again.",
             "reply": [
-              {
-                "speaker": "Nolan",
-                "text": "I can tell. You blink like him. I'll copy that in round two."
-              }
+              {"speaker": "You", "text": "Can we have the bubbles back?"},
+              {"speaker": "Kyle", "text": "Sure. Here come two little ones, a big one and two more little ones."}
             ]
           },
           {
             "value": "gavin",
-            "label": "Gavin. Up close.",
+            "label": "Go back through the low doors.",
             "reply": [
-              {
-                "speaker": "Nolan",
-                "text": "Brave. I'll copy that in round two. Mind the elbows."
-              }
+              {"speaker": "You", "text": "I want to kick the door open this time."},
+              {"speaker": "Kyle", "text": "Two low doors and a little kick at the end. Got it."}
             ]
           }
         ]
+      },
+      "after": [
+        {"speaker": "You", "text": "One, two... kick!"},
+        {"speaker": "Kyle", "text": "I like the way you call it. I had time to get ready."}
+      ],
+      "variants": {
+        "style": {
+          "kyle": {
+            "goal": 3,
+            "objective": "Punch twice, duck under the big bubble and punch twice more.",
+            "steps": [
+              {"do": "punch", "count": 2, "text": "Pop two bubbles"},
+              {"do": "duck", "count": 1, "text": "Duck under the big one", "say": ["Kyle", "Let that one float by."]},
+              {"do": "punch", "count": 2, "text": "Pop the last two", "say": ["Kyle", "Two more just came in."]}
+            ],
+            "after": [
+              {"speaker": "You", "text": "I think that big one's following us."},
+              {"speaker": "Kyle", "text": "It's having a good time, too."}
+            ]
+          },
+          "gavin": {
+            "goal": 2,
+            "objective": "Duck twice and open the pretend door with a kick.",
+            "steps": [
+              {"do": "duck", "count": 2, "text": "Duck under both doors"},
+              {"do": "kick", "count": 1, "text": "Kick the last door open", "say": ["Kyle", "Go ahead. I checked the other side."]}
+            ],
+            "after": [
+              {"speaker": "You", "text": "I didn't even touch the handle."},
+              {"speaker": "Kyle", "text": "Handy when you're carrying groceries."}
+            ]
+          }
+        }
       }
     },
     {
       "id": "c1m09",
-      "title": "Mason's Defensive Lesson",
+      "title": "Can You Still See Me?",
       "kind": "technique",
-      "goal": 3,
+      "goal": 1,
+      "opponents": ["kyle"],
+      "passive": true,
+      "restriction": "close",
+      "weapons": false,
+      "ultimates": false,
+      "seconds": 0,
+      "arena": "dojo",
+      "objective": "Face Kyle and practice a block.",
       "steps": [
-        {"do": "block", "count": 3, "text": "Block 3 strikes"},
-        {"do": "dodge", "count": 2, "text": "Dodge 2 strikes"},
-        {"do": "counter", "count": 2, "text": "Hit back after a block or dodge"}
+        {"do": "block", "count": 1, "text": "Raise your guard", "say": ["Kyle", "Use Block. Can you still see me?"]}
       ],
-      "opponents": ["mason"],
-      "seconds": 180,
-      "arena": "citadel",
-      "objective": "Pass Mason's defensive lesson: block, dodge, then answer back.",
-      "bonus": "Finish with under 70% damage",
-      "bonus_rule": "taken",
-      "bonus_goal": 70,
+      "bonus": "Duck once before you block",
+      "bonus_rule": "duck",
+      "bonus_goal": 1,
       "reward": 180,
       "dialogue": [
-        {"speaker": "Mason", "text": "Everybody wants to learn how to hit. Nobody asks what to do in between."},
-        {"speaker": "You", "text": "What do you do in between?"},
-        {"speaker": "Mason", "text": "Not get hit. Block three, dodge two, then answer back while I'm still recovering."}
+        {"speaker": "Kyle", "text": "Your hands can help you look after yourself, too. Bring them up like mine."},
+        {"speaker": "You", "text": "I can't see you."},
+        {"speaker": "Kyle", "text": "A little farther apart... there you are! That's where I want your hands when you block."}
       ],
       "after": [
-        {"speaker": "Mason", "text": "That gap after a miss? That's the whole match, right there."}
+        {"speaker": "You", "text": "I could see you that time."},
+        {"speaker": "Kyle", "text": "Good. Let's give your arms a rest."}
       ]
     },
     {
       "id": "c1m10",
-      "title": "Isaiah's Knockback Demonstration",
-      "kind": "launch",
-      "goal": 4,
-      "opponents": ["isaiah"],
+      "title": "Knock, Knock",
+      "kind": "technique",
+      "goal": 1,
+      "opponents": ["kyle"],
+      "passive": true,
+      "restriction": "close",
+      "weapons": false,
+      "ultimates": false,
+      "seconds": 0,
+      "arena": "dojo",
+      "objective": "Practice one block for the first knock.",
+      "steps": [
+        {"do": "block", "count": 1, "text": "Block once", "say": ["Kyle", "Knock, knock."]}
+      ],
       "stages": [
         {
-          "kind": "sudden",
-          "opponents": ["isaiah"],
-          "objective": "Win a one-fall match against Isaiah. Both of you start at 120% damage.",
-          "say": ["Isaiah", "Now we're both one good hit away. Whose will it be?"],
-          "skill": -1
+          "kind": "technique",
+          "goal": 2,
+          "opponents": ["kyle"],
+          "passive": true,
+          "restriction": "close",
+          "weapons": false,
+          "ultimates": false,
+          "seconds": 0,
+          "objective": "Duck through the doorway and block again.",
+          "say": ["Kyle", "Same door, same low ceiling. Duck first!"],
+          "steps": [
+            {"do": "duck", "count": 1, "text": "Duck through the doorway"},
+            {"do": "block", "count": 1, "text": "Block again", "say": ["Kyle", "Here's the other knock."]}
+          ]
         }
       ],
-      "arena": "summit",
-      "objective": "Send Isaiah flying 4 times with strong hits.",
-      "bonus": "Finish in 180 seconds",
-      "bonus_rule": "time",
-      "bonus_goal": 180,
+      "bonus": "Practice a punch before the first knock",
+      "bonus_rule": "punch",
+      "bonus_goal": 1,
       "reward": 190,
       "dialogue": [
-        {"speaker": "Isaiah", "text": "They've all had their say about speed and footwork. My argument is shorter."},
-        {"speaker": "You", "text": "Let me guess. You hit things."},
-        {"speaker": "Isaiah", "text": "Once, usually. Today you try it. Wear me down, then put your weight behind it. Four good launches."}
+        {"speaker": "Kyle", "text": "Knock, knock."},
+        {"speaker": "You", "text": "Who's there?"},
+        {"speaker": "Kyle", "text": "You're supposed to block."},
+        {"speaker": "You", "text": "Oh! Do it again. I can do both."}
       ],
       "after": [
-        {"speaker": "Isaiah", "text": "The fourth one had some weight in it. I felt that one in my lunch."}
+        {"speaker": "You", "text": "So who's there?"},
+        {"speaker": "Kyle", "text": "A duck."},
+        {"speaker": "You", "text": "I walked right into that."}
       ]
     },
     {
       "id": "c1m11",
-      "title": "Staff Training",
-      "kind": "armed",
-      "goal": 6,
-      "opponents": ["jonathan"],
-      "stages": [
-        {
-          "kind": "weapon",
-          "opponents": ["logan"],
-          "objective": "Win a one-stock weapons match against Logan.",
-          "say": ["Logan", "My turn. And no, I'm not paying for the light."],
-          "stocks": 1,
-          "skill": -1
-        }
+      "title": "Back to Your Cheeks",
+      "kind": "technique",
+      "goal": 3,
+      "opponents": ["kyle"],
+      "passive": true,
+      "restriction": "close",
+      "weapons": false,
+      "ultimates": false,
+      "seconds": 0,
+      "arena": "dojo",
+      "objective": "Punch, block and try a second punch.",
+      "steps": [
+        {"do": "punch", "count": 1, "text": "Punch once"},
+        {"do": "block", "count": 1, "text": "Practice a block", "say": ["Kyle", "Bring that hand back up."]},
+        {"do": "punch", "count": 1, "text": "Punch once more", "say": ["Kyle", "Now you're ready again."]}
       ],
-      "arena": "reeds",
-      "objective": "Pick up your weapon and land 6 armed hits on Jonathan.",
-      "bonus": "Land a 3-hit combo",
-      "bonus_rule": "combo",
-      "bonus_goal": 3,
+      "bonus": "Add one duck before the last punch",
+      "bonus_rule": "duck",
+      "bonus_goal": 1,
       "reward": 200,
       "dialogue": [
-        {"speaker": "Jonathan", "text": "First rule of a staff, long or short: know where both ends are. Ask Logan about the ceiling light."},
-        {"speaker": "Logan", "text": "That light was already loose."},
-        {"speaker": "Jonathan", "text": "Second rule: use the reach. Grab your weapon when it lands and land six on me."}
+        {"speaker": "You", "text": "I get my hands in the right place. Then I punch and one of them forgets to come back."},
+        {"speaker": "Kyle", "text": "Give it a place to go, just like your foot. Try bringing it back by your cheek."}
+      ],
+      "after": [
+        {"speaker": "You", "text": "That makes the next punch easier."},
+        {"speaker": "Kyle", "text": "You felt the difference. That's what I was hoping for."}
       ]
     },
     {
       "id": "c1m12",
-      "title": "The First Team Battle",
-      "kind": "team",
-      "goal": 1,
-      "ally": "mason",
-      "opponents": ["logan", "nolan"],
-      "stages": [
-        {
-          "kind": "team",
-          "opponents": ["mason", "nolan"],
-          "objective": "Switch partners. Win a one-stock match with Logan against Mason and Nolan.",
-          "say": ["Master George", "Switch partners. A plan should survive new people."],
-          "ally": "logan",
-          "stocks": 1
-        }
+      "title": "A Little Elbow Room",
+      "kind": "technique",
+      "goal": 3,
+      "opponents": ["kyle"],
+      "passive": true,
+      "restriction": "close",
+      "weapons": false,
+      "ultimates": false,
+      "seconds": 0,
+      "arena": "dojo",
+      "objective": "Move to the mark, kick twice and block.",
+      "steps": [
+        {"do": "marker", "count": 1, "text": "Find the open spot"},
+        {"do": "kick", "count": 2, "text": "Practice two kicks", "say": ["Kyle", "Plenty of room here."]},
+        {"do": "block", "count": 1, "text": "Bring your guard up", "say": ["Kyle", "Hands back up by your cheeks."]}
       ],
-      "arena": "bridge",
-      "objective": "Win a two-on-two match against Logan and Nolan.",
-      "bonus": "Use your ultimate",
-      "bonus_rule": "ultimate",
+      "bonus": "Duck at the mark before you kick",
+      "bonus_rule": "duck",
       "bonus_goal": 1,
       "reward": 220,
       "dialogue": [
-        {"speaker": "Master George", "text": "I have heard the word \"best\" eleven times this morning. Today you will work in pairs."},
-        {"speaker": "Nolan", "text": "Logan takes the high ground and I cover the rest. We've got this planned."},
-        {"speaker": "Logan", "text": "We've got half of it planned."},
-        {"speaker": "You", "text": "That's half more than us. Let's go."}
+        {"speaker": "Kyle", "text": "Before you kick, take a look around. Do you have enough room?"},
+        {"speaker": "You", "text": "If you like your water bottle the way it is, I should move over."},
+        {"speaker": "Kyle", "text": "I like it very much. Thanks for looking."}
       ],
       "after": [
-        {"speaker": "Master George", "text": "Two people, one plan. Better than eleven opinions."},
-        {"speaker": "Mason", "text": "For the record, it was my plan."}
+        {"speaker": "You", "text": "No new dents."},
+        {"speaker": "Kyle", "text": "That's a very good day for that bottle."}
       ]
     },
     {
       "id": "c1m13",
-      "title": "Owen's Endurance Challenge",
-      "kind": "ffa",
-      "goal": 1,
-      "opponents": ["owen", "isaiah", "mason"],
-      "arena": "glacier",
-      "objective": "Be the last fighter standing against Owen, Isaiah and Mason.",
-      "bonus": "Land a 3-hit combo",
-      "bonus_rule": "combo",
-      "bonus_goal": 3,
+      "title": "The Other Way Around",
+      "kind": "technique",
+      "goal": 4,
+      "opponents": ["kyle"],
+      "passive": true,
+      "restriction": "close",
+      "weapons": false,
+      "ultimates": false,
+      "seconds": 0,
+      "arena": "dojo",
+      "objective": "Kick, duck and punch. Then duck again.",
+      "steps": [
+        {"do": "kick", "count": 1, "text": "Start with a kick"},
+        {"do": "duck", "count": 1, "text": "Duck down", "say": ["Kyle", "Low door!"]},
+        {"do": "punch", "count": 1, "text": "Come up and punch", "say": ["Kyle", "Little bubble."]},
+        {"do": "duck", "count": 1, "text": "Duck once more", "say": ["Kyle", "Very big bubble."]}
+      ],
+      "bonus": "Try a second kick before the last duck",
+      "bonus_rule": "kick",
+      "bonus_goal": 2,
       "reward": 240,
       "dialogue": [
-        {"speaker": "Owen", "text": "No teams, no turns. Whoever still has legs at the end wins."},
-        {"speaker": "Mason", "text": "I plan to stand in a corner and let you all get tired."},
-        {"speaker": "Isaiah", "text": "I plan to visit that corner."},
-        {"speaker": "Owen", "text": "See, this is why I like endurance day. Pace yourself, new student."}
+        {"speaker": "You", "text": "Can we play the hands and feet game again? Kicks first this time."},
+        {"speaker": "Kyle", "text": "Of course. What comes after that?"},
+        {"speaker": "You", "text": "I don't know yet. Could you call out the rest?"},
+        {"speaker": "Kyle", "text": "Sure. Keep an eye out for bubbles."}
+      ],
+      "after": [
+        {"speaker": "You", "text": "That last one was a surprise."},
+        {"speaker": "Kyle", "text": "You asked me to help. I couldn't leave out the best part."}
       ]
     },
     {
       "id": "c1m14",
-      "title": "The Instructor Evaluation",
-      "kind": "gauntlet",
-      "goal": 3,
-      "opponents": ["noel", "gavin", "jonathan"],
-      "skill": -1,
-      "arena": "falls",
-      "objective": "Defeat Noel, Gavin and Jonathan one after another.",
-      "bonus": "Finish without using an ultimate",
-      "bonus_rule": "no_ultimate",
+      "title": "Kyle Takes a Lesson",
+      "kind": "technique",
+      "goal": 2,
+      "opponents": ["kyle"],
+      "passive": true,
+      "restriction": "close",
+      "weapons": false,
+      "ultimates": false,
+      "seconds": 0,
+      "arena": "dojo",
+      "objective": "Show Kyle a block and two punches.",
+      "steps": [
+        {"do": "block", "count": 1, "text": "Start with a block"},
+        {"do": "punch", "count": 2, "text": "Show two punches", "say": ["Kyle", "Am I doing this right?"]}
+      ],
+      "stages": [
+        {
+          "kind": "technique",
+          "goal": 2,
+          "opponents": ["kyle"],
+          "passive": true,
+          "restriction": "close",
+          "weapons": false,
+          "ultimates": false,
+          "seconds": 0,
+          "objective": "Show a kick, then bring your guard back up.",
+          "say": ["You", "Try it with a kick this time, Kyle."],
+          "steps": [
+            {"do": "kick", "count": 1, "text": "Show a kick"},
+            {"do": "block", "count": 1, "text": "Finish with a block", "say": ["You", "Remember where your hands go, Kyle."]}
+          ]
+        }
+      ],
+      "bonus": "Show Kyle a duck, too",
+      "bonus_rule": "duck",
       "bonus_goal": 1,
       "reward": 280,
       "dialogue": [
-        {"speaker": "Master George", "text": "Three opponents, three distances. Do not show me their styles. Show me yours."},
-        {"speaker": "Noel", "text": "I'm up first. I'll know if you skipped your basics."},
-        {"speaker": "You", "text": "And if I pass?"},
-        {"speaker": "Master George", "text": "Then Kyle has asked for a word. A fast one, I expect."}
+        {"speaker": "Kyle", "text": "Your turn to teach. I just walked in. I've never done this before."},
+        {"speaker": "You", "text": "Hi, I'm... Wait. Am I still me?"},
+        {"speaker": "Kyle", "text": "Yes. I'm Kyle and I'm a little nervous."},
+        {"speaker": "You", "text": "That's OK, Kyle. I'll do it with you."}
+      ],
+      "after": [
+        {"speaker": "Kyle", "text": "Know what I liked best?"},
+        {"speaker": "You", "text": "The kick?"},
+        {"speaker": "Kyle", "text": "You said you'd do it with me. That helps a lot on your first day."}
       ]
     },
     {
       "id": "c1m15",
-      "title": "First Trial: Kyle",
-      "kind": "duel",
-      "goal": 1,
+      "title": "One More, Please",
+      "kind": "technique",
+      "goal": 3,
       "opponents": ["kyle"],
-      "stocks": 3,
-      "boss": true,
-      "phases": [
-        {"falls": 1, "skill": 1, "say": "Okay. Now I'm warm."},
-        {"falls": 2, "skill": 1, "ultimate": true, "say": "Last one. Try to keep up!"}
+      "passive": true,
+      "restriction": "close",
+      "weapons": false,
+      "ultimates": false,
+      "seconds": 0,
+      "arena": "dojo",
+      "objective": "Finish the Intro Class with two punches, a kick and a block.",
+      "say": ["Kyle", "Two punches and a kick. Let's add a block at the end."],
+      "steps": [
+        {"do": "punch", "count": 2, "text": "Two punches"},
+        {"do": "kick", "count": 1, "text": "One kick", "say": ["Kyle", "Leave yourself room."]},
+        {"do": "block", "count": 1, "text": "One block", "say": ["Kyle", "And I can still see you!"]}
       ],
-      "arena": "skyline",
-      "objective": "Defeat Kyle to pass your first trial. He speeds up as he falls behind.",
-      "bonus": "Finish in 180 seconds",
-      "bonus_rule": "time",
-      "bonus_goal": 180,
+      "bonus": "Finish your game on the mat",
+      "bonus_rule": "falls",
+      "bonus_goal": 1,
       "reward": 400,
       "dialogue": [
-        {"speaker": "Kyle", "text": "That drill on the rooftop? I was being polite. This is my real pace."},
-        {"speaker": "You", "text": "Good. I've been taking notes from everyone you argue with."},
-        {"speaker": "Kyle", "text": "Then let's settle it. Guard the rush, find the gap, and don't blink."},
-        {"speaker": "Master George", "text": "Whoever wins, the mats still need sweeping. Begin."}
+        {"speaker": "Kyle", "text": "That's our Intro Class. How do you feel?"},
+        {"speaker": "You", "text": "Like I could do one more."},
+        {"speaker": "Kyle", "text": "We've got time for one more. Want to finish with your game?"}
       ],
       "after": [
-        {"speaker": "Kyle", "text": "Nobody's stopped that last rush since Noel. Don't tell Noel I said that."},
-        {"speaker": "Noel", "text": "I'm right here."},
-        {"speaker": "Master George", "text": "You pass. You fight like yourself, and that is all I asked."},
-        {"speaker": "Kyle", "text": "So, whose team are you going to be on?"},
-        {"speaker": "You", "text": "There are teams?"}
-      ]
+        {"speaker": "You", "text": "I didn't realize how long we'd been out here."},
+        {"speaker": "Kyle", "text": "I'm glad you came in. Anything you want to ask me before we bow out?"},
+        {"speaker": "You", "text": "When can I come back?"},
+        {"speaker": "Kyle", "text": "Let's go look at the class schedule together."}
+      ],
+      "variants": {
+        "style": {
+          "kyle": {
+            "goal": 4,
+            "objective": "Pop two bubbles, duck, punch twice more and finish with a block.",
+            "say": ["Kyle", "Look what's floated back in."],
+            "steps": [
+              {"do": "punch", "count": 2, "text": "Pop two bubbles"},
+              {"do": "duck", "count": 1, "text": "Duck under the big one"},
+              {"do": "punch", "count": 2, "text": "Pop two more"},
+              {"do": "block", "count": 1, "text": "Finish with a block", "say": ["Kyle", "Hands back up."]}
+            ]
+          },
+          "gavin": {
+            "goal": 3,
+            "objective": "Duck through both doors, kick the last one open and block.",
+            "say": ["Kyle", "Last trip down the hallway."],
+            "steps": [
+              {"do": "duck", "count": 2, "text": "Duck twice"},
+              {"do": "kick", "count": 1, "text": "Kick the door open"},
+              {"do": "block", "count": 1, "text": "Finish with a block", "say": ["Kyle", "Stand tall and bring your hands up."]}
+            ]
+          }
+        }
+      }
     }
   ]
 }

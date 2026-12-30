@@ -6,6 +6,7 @@ extends RefCounted
 
 const Signaling := preload("res://Networking/signaling.gd")
 const Link := preload("res://Networking/peer_link.gd")
+const KeyWork := preload("res://Networking/key_work.gd")
 const Box := preload("res://Networking/crypto_box.gd")
 const Proto := preload("res://Networking/protocol.gd")
 const Policy := preload("res://Scripts/social/chat_policy.gd")
@@ -34,7 +35,7 @@ var blocked: Callable
 var contact: Callable
 var _cfg := {}
 var _sig: RefCounted
-var _thread: Thread
+var _thread: RefCounted # key_work.gd
 var _key: CryptoKey
 var _pub := ""
 var _links := {} # peer fingerprint -> pending or live connection
@@ -51,14 +52,7 @@ func start(profile: Dictionary, cfg: Dictionary) -> void:
 	_cfg = cfg
 	me = {"name": Proto.clean_name(profile.name), "char": profile.char, "id": "", "self": true}
 	_started = Time.get_ticks_msec()
-	_thread = Thread.new()
-	if _thread.start(_generate_key) != OK:
-		_thread = null
-		failure = "Could not start private key generation."
-
-
-static func _generate_key() -> CryptoKey:
-	return Crypto.new().generate_rsa(Box.RSA_BITS)
+	_thread = KeyWork.rsa()
 
 
 func _open() -> void:
@@ -76,7 +70,7 @@ func _open() -> void:
 	_sig.open(_cfg, PackedStringArray(["h", "j"]))
 	_sig.set_room({"master": TOPIC.sha256_buffer(), "topic": TOPIC.sha256_text().left(32)})
 	if _sig.route_count() == 0:
-		failure = "No discovery service configured."
+		failure = "No discovery service configured." if _sig.blocked.is_empty() else "This page cannot use an unencrypted discovery service."
 
 
 func close() -> void:

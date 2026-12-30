@@ -1,0 +1,134 @@
+"""Exercise real browser storage, fetch, update code and worker with a tiny fake engine."""
+import argparse
+import json
+from pathlib import Path
+import shutil
+import sys
+from tempfile import TemporaryDirectory
+
+from smoke import check, launch, serve, sync_playwright
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from package_ios import FILES, package
+
+ENGINE = """
+window.Engine = class {
+    constructor(c) { this.path = c.executable; }
+    async init() {
+        const r = await fetch(this.path + '.wasm');
+        if (await r.text() !== 'game.wasm') throw new Error('Wrong WASM');
+    }
+    async preloadFile(bytes) { this.version = new TextDecoder().decode(bytes.slice(0, 5)); }
+    async start() {
+        if (this.version !== sdmsVersion) throw new Error('Mixed engine and pack');
+        if (this.version === '2.2.6') throw new Error('Simulated broken scene');
+        sdmsReady();
+    }
+};
+"""
+
+
+def fixture(base, version):
+    raw = base / "raw"
+    raw.mkdir(exist_ok=True)
+    for name in FILES:
+        (raw / name).write_text(name)
+    (raw / "game.js").write_text(ENGINE)
+    (raw / "game.pck").write_bytes(version.encode() + b"a" * (8 * 1024 ** 2) + version.encode())
+    site = base / version
+    package(raw, site, version)
+    return site
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--browser")
+    parser.add_argument("--screenshots", type=Path)
+    args = parser.parse_args()
+    with TemporaryDirectory() as tmp, sync_playwright() as p:
+        root = Path(tmp)
+        site = fixture(root, "2.2.1")
+        browser = launch(p, args.browser)
+        context = browser.new_context(viewport={"width": 390, "height": 844}, has_touch=True, is_mobile=True)
+        context.add_init_script("""
+            Object.defineProperty(navigator, 'platform', {value:'MacIntel'});
+            Object.defineProperty(navigator, 'maxTouchPoints', {value:5});
+            Object.defineProperty(navigator, 'standalone', {get: () => location.search.includes('installed')});
+            if (location.search.includes('full')) navigator.storage.estimate = async () => ({usage: 10, quota: 10});
+        """)
+        page = context.new_page()
+        page.on("pageerror", lambda error: print("Page error", error))
+        with serve(site) as (url, server):
+            def publish(version):
+                source = fixture(root, version)
+                shutil.copytree(source / "parts", site / "parts", dirs_exist_ok=True)
+                shutil.copyfile(source / "version.json", site / "version.json")
+                data = json.loads((site / "version.json").read_text())
+                return [site / "parts" / (part["sha256"] + ".bin") for part in data["files"][-1]["parts"]]
+
+            def boot(version, flags=""):
+                server.requests.clear()
+                page.goto(url + "?installed" + flags)
+                check(page, "playing" if version else "stopped", timeout=30000)
+                if version:
+                    assert page.evaluate("sdmsVersion") == version
+                return [p for p in server.requests if p.startswith("/parts/")]
+
+            page.goto(url)
+            assert page.locator("#platform").inner_text().lower() == "ipad"
+            assert not any(r.startswith("/parts/") for r in server.requests)
+            if args.screenshots:
+                args.screenshots.mkdir(exist_ok=True)
+                for w, h in [(390, 844), (844, 390), (1440, 900), (768, 1024)]:
+                    page.set_viewport_size({"width": w, "height": h})
+                    page.screenshot(path=args.screenshots / f"install-{w}.png", full_page=True)
+            page.set_viewport_size({"width": 844, "height": 390})
+            page.locator("#play").click()
+            check(page)
+            assert page.evaluate("sdmsVersion") == "2.2.1"
+            page.add_style_tag(content=":root {--left: 44px; --right: 44px; --bottom: 20px}")
+            assert page.locator("#canvas").bounding_box() == {"x":44, "y":0, "width":756, "height":370}
+            page.set_viewport_size({"width": 390, "height": 844})
+            assert page.locator("#rotate").is_visible() and not page.locator("#canvas").is_visible()
+            page.set_viewport_size({"width": 844, "height": 390})
+            assert not boot("2.2.1")
+            assert server.requests == ["/version.json"], server.requests
+
+            parts = publish("2.2.2")
+            # Publishing cannot switch the game under an active match.
+            page.wait_for_timeout(300)
+            assert page.evaluate("sdmsVersion") == "2.2.1"
+            data = parts[-1].read_bytes()
+            parts[-1].write_bytes(b"x" * len(data))
+            assert len(boot("2.2.1")) == 2
+            parts[-1].write_bytes(data)
+            assert len(boot("2.2.2")) == 1  # resumed from the verified first part
+            parts = publish("2.2.3")
+            parts[-1].write_bytes(b"")
+            assert len(boot("2.2.2")) == 2
+            publish("2.2.4")
+            assert not boot("2.2.2", "&full")
+            # Simulate a damaged part reused by the next release.
+            await_damage = """async () => {
+                const cache = await caches.open('fighters:' + new URL('./', location.href).href + 'game');
+                const state = await (await cache.match('state')).json();
+                const key = 'parts/' + state.current.files[1].parts[0].sha256 + '.bin';
+                await cache.put(key, new Response('damaged'));
+            }"""
+            page.evaluate(await_damage)
+            assert len(boot("2.2.4")) == 3
+            (site / "version.json").write_text("{}")
+            assert not boot("2.2.4")
+            context.set_offline(True)
+            assert not boot("2.2.4")
+            context.set_offline(False)
+            publish("2.2.6")
+            boot(None)
+            assert "previous" in page.locator("#detail").inner_text()
+            assert not boot("2.2.4")
+            print("PASS: tab, standalone, hash rejection, resume, truncation, quota, offline, manifest, failed boot rollback")
+        browser.close()
+
+
+if __name__ == "__main__":
+    main()

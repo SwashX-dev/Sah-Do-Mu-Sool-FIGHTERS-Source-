@@ -4,6 +4,7 @@ extends "res://UI/widgets/screen.gd"
 const Bar := preload("res://UI/widgets/progress_bar.gd")
 const Lockup := preload("res://UI/widgets/title_lockup.gd")
 const UpdatePrompt := preload("res://UI/widgets/update_prompt.gd")
+const Dedication := preload("res://UI/Screens/dedication.gd")
 const CHECK_LIMIT := 6.0
 const PRELOAD: Array[String] = [
 	"res://UI/Screens/title.tscn", "res://UI/Screens/menu.tscn", "res://UI/Screens/online.tscn", "res://UI/Screens/select.tscn",
@@ -38,7 +39,8 @@ func enter(_args: Dictionary) -> void:
 func _run() -> void:
 	if _args_skip():
 		return
-	Updater.check()
+	if not OS.has_feature("web"):
+		Updater.check()
 	var todo: Array[String] = []
 	for p in PRELOAD:
 		if ResourceLoader.exists(p):
@@ -63,7 +65,7 @@ func _run() -> void:
 	if Updater.state == Updater.S.AVAILABLE or Updater.state == Updater.S.READY:
 		await UpdatePrompt.open()
 	if is_inside_tree():
-		App.goto(&"title")
+		App.goto(&"dedication" if Dedication.first_visit() else &"title")
 
 
 ## Tests drive the router themselves.

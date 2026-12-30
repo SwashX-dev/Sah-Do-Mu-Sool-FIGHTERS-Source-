@@ -2,34 +2,34 @@
   "modes": [
     {
       "id": "survival", "title": "Hold Your Ground", "kind": "survive", "goal": 180, "stocks": 3, "difficulty": "expert",
-      "arena": "caldera", "objective": "Stay in the match against Master George for 3 minutes.",
-      "about": "Three stocks, three minutes. Your longest stand is recorded, even when you fall early.",
-      "won_title": "You held your ground", "lost_title": "He outlasted you", "best": "longest_ticks"
+      "arena": "caldera", "objective": "Stay in the round with Master George for 3 minutes.",
+      "about": "Three stocks, three minutes. Your longest round is recorded, even when it ends early.",
+      "won_title": "You held your ground", "lost_title": "A little longer next time", "best": "longest_ticks"
     },
     {
-      "id": "damage", "title": "Leave a Mark", "kind": "damage", "goal": 150, "stocks": 3, "seconds": 90, "to_the_bell": true, "difficulty": "expert",
+      "id": "damage", "title": "Find the Opening", "kind": "damage", "goal": 150, "stocks": 3, "seconds": 90, "to_the_bell": true, "difficulty": "expert",
       "arena": "temple", "objective": "Deal as much damage as you can in 90 seconds. 150% passes.",
       "about": "Ninety seconds on the clock. Passing 150% completes it, but the clock runs on for your record.",
-      "won_title": "He felt that one", "lost_title": "Barely a scratch", "best": "best_damage"
+      "won_title": "You found the openings", "lost_title": "Keep looking", "best": "best_damage"
     },
     {
-      "id": "duel", "title": "Defeat the Grandmaster", "kind": "duel", "goal": 1, "stocks": 3, "seconds": 480, "difficulty": "nightmare",
-      "arena": "dojo", "objective": "Knock Master George out 3 times before he does it to you.",
-      "about": "A full match at his full strength. No tricks and no handicap. Very few students will ever clear this.",
-      "won_title": "You defeated the Grandmaster", "lost_title": "Not today", "best": "best_ticks"
+      "id": "duel", "title": "A Full Round", "kind": "duel", "goal": 1, "stocks": 3, "seconds": 480, "difficulty": "nightmare",
+      "arena": "dojo", "objective": "Take all three of Master George's stocks before he takes yours.",
+      "about": "He holds nothing back here. Most students need many tries, and every one of them is good practice.",
+      "won_title": "You won a full round", "lost_title": "Thank you for the round", "best": "best_ticks"
     },
     {
       "id": "coop", "title": "Two Against the Master", "kind": "team", "goal": 1, "stocks": 3, "seconds": 480, "difficulty": "nightmare", "partner": true,
-      "arena": "bridge", "objective": "Defeat Master George together.",
+      "arena": "bridge", "objective": "Win a full round with Master George, together.",
       "about": "Bring a friend on the same computer, or let a dojo partner fight beside you.",
-      "won_title": "You beat him together", "lost_title": "Two was not enough", "best": "best_ticks"
+      "won_title": "You did it together", "lost_title": "Talk it over, then try again", "best": "best_ticks"
     }
   ],
   "badges": [
-    {"id": "stood_a_minute", "mode": "survival", "needs": "seconds", "count": 60, "name": "Still Standing", "text": "Last 60 seconds against Master George", "reward": 500},
+    {"id": "stood_a_minute", "mode": "survival", "needs": "seconds", "count": 60, "name": "Still Standing", "text": "Last 60 seconds with Master George", "reward": 500},
     {"id": "held_ground", "mode": "survival", "needs": "win", "name": "Immovable", "text": "Complete the 3-minute survival challenge", "reward": 2000},
-    {"id": "left_a_mark", "mode": "damage", "needs": "win", "name": "Left a Mark", "text": "Deal 150% in 90 seconds", "reward": 1500},
-    {"id": "heavy_mark", "mode": "damage", "needs": "damage", "count": 300, "name": "He Noticed", "text": "Deal 300% in 90 seconds", "reward": 2500},
+    {"id": "left_a_mark", "mode": "damage", "needs": "win", "name": "Found the Opening", "text": "Deal 150% in 90 seconds", "reward": 1500},
+    {"id": "heavy_mark", "mode": "damage", "needs": "damage", "count": 300, "name": "Wide Open", "text": "Deal 300% in 90 seconds", "reward": 2500},
     {"id": "grandmaster_defeated", "mode": "duel", "needs": "win", "name": "Grandmaster's Equal", "text": "Defeat Master George in a full match", "reward": 10000},
     {"id": "strength_in_numbers", "mode": "coop", "needs": "win", "name": "Strength in Numbers", "text": "Defeat Master George with a partner", "reward": 4000}
   ]

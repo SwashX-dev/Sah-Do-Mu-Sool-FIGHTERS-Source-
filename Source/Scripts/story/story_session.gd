@@ -14,7 +14,8 @@ const C := preload("res://Scripts/sim/sim_const.gd")
 const Sim := preload("res://Scripts/sim/match_sim.gd")
 
 const DOES: Array[String] = ["hit", "damage", "combo", "light", "heavy", "special", "air", "armed", "throw", "launch",
-	"block", "dodge", "counter", "recover", "marker", "ultimate", "survive", "bell", "landing", "knockout"]
+	"block", "dodge", "counter", "recover", "marker", "ultimate", "survive", "bell", "landing", "knockout",
+	"duck", "punch", "kick"]
 const LAUNCH_FORCE := 350 ## event knockback at which a hit sends the victim tumbling
 const COUNTER_TICKS := 75 ## time to answer after a block or a dodge
 const THREAT_X := 340
@@ -22,7 +23,9 @@ const THREAT_Y := 280
 const OFFSTAGE_TICKS := 8
 const MARKER_REACH := 74
 const BELL_REACH := 125
-const DEMONSTRATIONS := {"light": C.IN_LIGHT, "heavy": C.IN_HEAVY, "special": C.IN_SPECIAL}
+const FEED_TICKS := 96 ## a gentle teacher throws one light strike this often
+const FEED_REACH := 84
+const DEMONSTRATIONS := {"light": C.IN_LIGHT, "heavy": C.IN_HEAVY, "special": C.IN_SPECIAL, "light_down": C.IN_DOWN | C.IN_LIGHT}
 
 var sim: Sim
 var kind := "duel"
@@ -41,6 +44,7 @@ var start_damage := 0 ## percent on every fighter, for one-touch matches
 var limit := 0 ## the hero fails at this much damage taken, percent. 0 = no limit
 var to_the_bell := false ## score attack: play the whole clock, then compare with the goal
 var protect := false
+var passive := false ## a teaching partner who never starts an attack, except to feed a defense drill
 var jump_limit := -1
 var jumps := 0
 var first_ultimate := false
@@ -85,7 +89,7 @@ func start(p_sim: RefCounted, _cfg: Dictionary) -> void:
 	counts.merge({"signatures": 0, "ult_hits": 0, "pickups": 0}, true)
 	_swings.resize(C.MAX_FIGHTERS)
 	for i in heroes:
-		_tracks.append({"last_strike": -60, "opening": 0, "reply": -1, "pending": {}, "credited": -1, "off": 0, "jumped": false, "landed": false})
+		_tracks.append({"last_strike": -60, "opening": 0, "reply": -1, "pending": {}, "credited": -1, "off": 0, "jumped": false, "landed": false, "ducked": false})
 	if hero_stocks > 0:
 		put(0, C.F.STOCKS, hero_stocks)
 		put(0, C.F.DAMAGE, hero_damage)
@@ -150,7 +154,9 @@ func advance(local_inputs: PackedInt32Array) -> int:
 	if sim.S[C.H.PHASE] == C.Ph.FIGHT:
 		if showing or kind == "riposte":
 			_teach(inputs)
-		if not reedbank.is_empty():
+		elif _feeding():
+			_feed(inputs)
+		if not passive and not reedbank.is_empty():
 			_reedbank_style(inputs)
 		if not restriction.is_empty():
 			_rules(inputs)
@@ -228,6 +234,10 @@ func _begin_step() -> void:
 	counts["combo"] = 0
 	if kind == "demo" and step < steps.size():
 		_lesson_move = str(steps[step]["do"])
+		if _lesson_move == "punch":
+			_lesson_move = "light"
+		elif _lesson_move == "kick":
+			_lesson_move = "heavy" if kick_button(enemies[0]) == C.IN_HEAVY else "light_down"
 		showing = DEMONSTRATIONS.has(_lesson_move)
 	if step < steps.size() and steps[step]["do"] == "ultimate":
 		for i in heroes:
@@ -291,6 +301,20 @@ func _rules(inputs: PackedInt32Array) -> void:
 				put(i, C.F.DURABILITY, value(i, C.F.DURABILITY_MAX))
 
 
+## Read the equipped moveset, including custom students. Neutral Heavy is a palm
+## or a punch for some students, whose grounded Down + Light is always a kick.
+func kick_button(seat := 0) -> int:
+	var kit: Dictionary = sim.loadouts[seat]
+	return C.IN_HEAVY if kit.moves[kit.move_index.heavy_side].trail == "foot" else C.IN_DOWN | C.IN_LIGHT
+
+
+func _nearest_learner(teacher: int) -> int:
+	if heroes == 2 and (value(0, C.F.STOCKS) <= 0 or (value(1, C.F.STOCKS) > 0
+			and absi(value(1, C.F.X) - value(teacher, C.F.X)) < absi(value(0, C.F.X) - value(teacher, C.F.X)))):
+		return 1
+	return 0
+
+
 ## Instructors use normal buttons. Let the CPU handle approach, recovery and facing.
 ## Show the requested technique before accepting a copy. In the exam George alternates
 ## his palm with a heavy strike, leaving the student an opening for a return hit.
@@ -298,10 +322,7 @@ func _teach(inputs: PackedInt32Array) -> void:
 	var teacher := enemies[0]
 	if teacher >= inputs.size() or value(teacher, C.F.GROUNDED) == 0:
 		return
-	var learner := 0
-	if heroes == 2 and (value(0, C.F.STOCKS) <= 0 or (value(1, C.F.STOCKS) > 0
-			and absi(value(1, C.F.X) - value(teacher, C.F.X)) < absi(value(0, C.F.X) - value(teacher, C.F.X)))):
-		learner = 1
+	var learner := _nearest_learner(teacher)
 	var dx := value(learner, C.F.X) - value(teacher, C.F.X)
 	if kind == "riposte" and (absi(dx) > 160 * C.SUB or absi(value(learner, C.F.Y) - value(teacher, C.F.Y)) > 110 * C.SUB):
 		return
@@ -310,6 +331,28 @@ func _teach(inputs: PackedInt32Array) -> void:
 		return
 	var button := int(DEMONSTRATIONS[_lesson_move]) if showing else (C.IN_SPECIAL if _swings[teacher] % 2 == 0 else C.IN_HEAVY)
 	inputs[teacher] = button if fight_ticks % 6 == 0 else 0
+
+
+func _feeding() -> bool:
+	return passive and step < steps.size() and steps[step]["do"] in ["block", "dodge", "counter"] and not enemies.is_empty()
+
+
+## In a passive defense lesson the teacher walks in, throws one light strike and waits.
+func _feed(inputs: PackedInt32Array) -> void:
+	var teacher := enemies[0]
+	if teacher >= inputs.size() or value(teacher, C.F.GROUNDED) == 0 or value(teacher, C.F.STATE) > C.St.CROUCH:
+		return
+	var learner := _nearest_learner(teacher)
+	# In the dojo the third seat starts on the side platform, above the students.
+	if value(teacher, C.F.PLATFORM) >= 0 and value(learner, C.F.Y) > value(teacher, C.F.Y):
+		inputs[teacher] = C.IN_DOWN | C.IN_JUMP
+		return
+	var dx := value(learner, C.F.X) - value(teacher, C.F.X)
+	var toward := C.IN_LEFT if dx < 0 else C.IN_RIGHT
+	if absi(dx) > FEED_REACH * C.SUB or dx * value(teacher, C.F.FACING) < 0:
+		inputs[teacher] = toward | C.IN_WALK
+	elif absi(value(learner, C.F.Y) - value(teacher, C.F.Y)) <= 70 * C.SUB and (fight_ticks - _step_tick) % FEED_TICKS == FEED_TICKS - 1:
+		inputs[teacher] = C.IN_LIGHT
 
 
 ## World position of the current marker, INF when this step has none.
@@ -386,6 +429,7 @@ func _watch() -> void:
 		return
 	for i in heroes:
 		_resolve_dodges(_tracks[i])
+		_watch_duck(i, _tracks[i])
 		counts["combo"] = maxi(int(counts["combo"]), value(i, C.F.COMBO_HITS))
 	if refill:
 		for i in enemies:
@@ -464,6 +508,8 @@ func _note(e: Array) -> void:
 					showing = false
 			if hero:
 				_tracks[who].last_strike = fight_ticks
+				if int(e[0]) == C.Ev.SWING and not (value(who, C.F.FLAGS) & C.FL_AIR_START):
+					_note_strike(sim.loadouts[who].moves[int(e[4])])
 				counts["ultimate"] += int(int(e[0]) == C.Ev.ULTIMATE)
 				counts["signatures"] += int(int(e[0]) == C.Ev.SPECIAL)
 		C.Ev.ULT_IMPACT:
@@ -486,6 +532,11 @@ func _note(e: Array) -> void:
 				_note_dodge(who)
 		C.Ev.HIT:
 			if hero:
+				# Allow a beginner to miss indefinitely without being launched off the mat.
+				if _feeding() and int(e[4]) == enemies[0]:
+					put(who, C.F.KBX, 0)
+					put(who, C.F.KBY, 0)
+					put(who, C.F.DAMAGE, maxi(0, value(who, C.F.DAMAGE) - int(e[5])))
 				_tracks[who].pending.erase(int(e[4]))
 				_tracks[who].opening = 0
 				_tracks[who].jumped = false
@@ -500,6 +551,27 @@ func _note(e: Array) -> void:
 				_tracks[who].opening = 0
 				_tracks[who].jumped = false
 				_tracks[who].pending.clear()
+
+
+## Practice scores a grounded attack when it actually starts, even in empty space.
+## The older light/heavy objectives still require a hit (see _note_hit).
+func _note_strike(move: Dictionary) -> void:
+	var id := str(move.id)
+	if not (id.begins_with("light") or id.begins_with("heavy")):
+		return
+	match str(move.get("trail", "")):
+		"hand": counts["punch"] += 1
+		"foot": counts["kick"] += 1
+
+
+## One duck is one trip down. Kicking from a crouch does not count as a second one.
+func _watch_duck(who: int, track: Dictionary) -> void:
+	var state := value(who, C.F.STATE)
+	if state == C.St.CROUCH and value(who, C.F.GROUNDED) == 1:
+		counts["duck"] += int(not track.ducked)
+		track.ducked = true
+	elif not (value(who, C.F.IN_PREV) & C.IN_DOWN):
+		track.ducked = false
 
 
 ## A move that connects several times is still one technique.

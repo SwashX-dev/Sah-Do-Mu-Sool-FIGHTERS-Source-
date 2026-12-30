@@ -36,6 +36,9 @@ func _ready() -> void:
 	sc.size_flags_horizontal = Control.SIZE_FILL
 	sc.custom_minimum_size.x = 640
 	row.add_child(sc)
+	var tribute := Btn.make("Community dedication", &"primary", func() -> void:
+		App.goto(&"dedication", {"replay": true}))
+	_list.add_child(tribute)
 	for i in ITEMS.size():
 		var r: Control = (load("res://UI/widgets/action_row.gd") as GDScript).new()
 		r.set(&"label_text", ITEMS[i][0])

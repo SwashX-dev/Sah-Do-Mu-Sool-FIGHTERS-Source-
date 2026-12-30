@@ -36,23 +36,58 @@ const STEP_KINDS := {
 }
 ## Decided by the mission's own list of steps.
 const LISTED_KINDS: Array[String] = ["technique", "evaluation", "demo"]
+const DRILL_ACTIONS := {"duck": "down", "punch": "light", "kick": "heavy", "block": "block"}
 const STEP_TEXT := {
 	"hit": "Land hits", "damage": "Deal damage", "combo": "Combo hits", "survive": "Hold on", "recover": "Return to the stage",
 	"marker": "Reach the marker", "counter": "Counter after a block or dodge", "air": "Land jumping attacks", "heavy": "Land heavy attacks",
 	"light": "Land light attacks", "special": "Land special attacks", "armed": "Hit with your weapon", "launch": "Launch your opponent",
 	"throw": "Throw your opponent", "block": "Block attacks", "dodge": "Dodge attacks", "ultimate": "Use your ultimate",
 	"bell": "Hold the bell", "landing": "Land in the ring", "knockout": "Your KOs",
+	"duck": "Duck", "punch": "Practice your punch", "kick": "Practice your kick",
 }
 const ALLY_KINDS: Array[String] = ["team", "protect", "guard", "team_survival", "assist", "squad"]
 const ARMED_KINDS: Array[String] = ["duel", "team", "ffa", "weapon", "gauntlet", "armed", "squad", "championship", "legacy_duel"]
-## Rules for the optional third star, see StoryMatch._bonus_met.
+## Rules for the optional third star, see bonus_met.
 const BONUSES: Array[String] = ["taken", "dealt", "combo", "hits", "time", "ultimate", "no_ultimate", "weapon", "no_weapon",
-	"block", "dodge", "counter", "launch", "air", "throw", "falls"]
+	"block", "dodge", "counter", "launch", "air", "throw", "duck", "punch", "kick", "falls"]
 ## Rules that belong to one part of a mission. A later part never inherits them.
 const PART_FIELDS: Array[String] = ["kind", "goal", "steps", "opponents", "ally", "skill", "stocks", "seconds", "weapons", "ultimates",
 	"passive", "start_damage", "limit", "to_the_bell", "phases", "secret_falls", "jumps", "first_ultimate", "ally2", "restriction"]
 const OBJECTIVE_SECONDS := 180
 const MATCH_SECONDS := 300
+
+
+## Each peer uses device zero locally, even when the guest plays the second student.
+static func drill_hint(what: String, controls: Node, session: RefCounted, seat := 0) -> String:
+	var actions := [DRILL_ACTIONS[what]]
+	if what == "kick" and session.kick_button(seat) != C.IN_HEAVY:
+		actions = ["down", "light"]
+	var labels := PackedStringArray()
+	for action: String in actions:
+		var glyph := str(controls.glyph_for_slot(0, action))
+		var button := action.capitalize()
+		if not glyph.is_empty() and glyph.to_lower() != action:
+			button += " (%s)" % glyph
+		labels.append(button)
+	return ("Hold " if what == "block" else "Tap ") + " + ".join(labels)
+
+
+## Shared by the solo screen and co-op, so the third star means the same thing in both.
+static func bonus_met(mission: Dictionary, t: Dictionary) -> bool:
+	var n := int(mission.get("bonus_goal", 1))
+	var rule := str(mission.get("bonus_rule", "falls"))
+	match rule:
+		"taken": return int(t["taken"]) < n * 10 and int(t["falls"]) == 0
+		"dealt": return int(t["dealt"]) >= n * 10
+		"combo": return int(t["combo"]) >= n
+		"hits": return int(t["hits"]) >= n
+		"time": return int(t["ticks"]) <= n * C.TICK_RATE
+		"ultimate": return int(t["ultimate"]) >= n
+		"no_ultimate": return int(t["ultimate"]) == 0
+		"weapon": return int(t["pickups"]) >= n
+		"no_weapon": return int(t["pickups"]) == 0
+		"block", "dodge", "counter", "launch", "air", "throw", "duck", "punch", "kick": return int(t[rule]) >= n
+	return int(t["falls"]) == 0
 
 
 static func known(kind: String) -> bool:
@@ -108,10 +143,10 @@ static func secret_trial(mission: Dictionary) -> Dictionary:
 		# A true stock battle. Keep the finale venue but remove exam rules.
 		for field in PART_FIELDS:
 			duel.erase(field)
-		duel.merge({"title": "The last bow", "kind": "legacy_duel", "opponents": ["mastergeorge"],
+		duel.merge({"title": "One Last Round", "kind": "legacy_duel", "opponents": ["mastergeorge"],
 			"stocks": 3, "seconds": 0, "weapons": true, "ultimates": true,
-			"objective": "Defeat Master George. Three stocks each, no time limit.",
-			"say": ["Master George", "The examination is over. Now we can both go all out."]}, true)
+			"objective": "Win a full round with Master George. Three stocks each, no time limit.",
+			"say": ["Master George", "Your test is finished, and nothing here can change it. This round is only for the two of us."]}, true)
 		return duel
 	if mission.get("id") != "c6m15" or rounds(mission) < 2:
 		return {}
@@ -119,11 +154,11 @@ static func secret_trial(mission: Dictionary) -> Dictionary:
 	if int(trial.get("secret_falls", 0)) != 3 or trial.get("opponents") != ["mastergeorge"]:
 		return {}
 	trial["kind"] = "secret_trial"
-	trial["title"] = "Secret Trial"
+	trial["title"] = "Extra Round"
 	trial["goal"] = 3
 	trial["seconds"] = SECRET_SECONDS
-	trial["objective"] = "Score 3 knockouts yourself before the bell. Surviving alone will not win this trial."
-	trial["say"] = ["Master George", "A longer round this time. Three knockouts. Ready?"]
+	trial["objective"] = "Score 3 knockouts yourself before the bell. Lasting the round is not enough this time."
+	trial["say"] = ["Master George", "This one is extra. A longer clock, three knockouts. Bow in when you are ready."]
 	return trial
 
 
@@ -235,6 +270,7 @@ static func config(content: Node, whole: Dictionary, heroes: Array, chosen: Stri
 static func referee(session: RefCounted, mission: Dictionary, cfg: Dictionary) -> void:
 	var kind := str(mission.get("kind", "duel"))
 	session.kind = kind
+	session.passive = mission.get("passive") == true
 	session.restriction = str(mission.get("restriction", ""))
 	session.steps = steps(mission)
 	session.refill = not session.steps.is_empty()

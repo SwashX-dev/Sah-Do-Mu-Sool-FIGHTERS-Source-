@@ -84,8 +84,13 @@ func _read(raw: String) -> bool:
 	return true
 
 
+static func needs_key(dir: String) -> bool:
+	return not FileAccess.file_exists(dir.path_join("friends-v1.json"))
+
+
 # Executed once on a worker, before use. Never rotate or overwrite a damaged key.
-func start(dir: String) -> void:
+# `made`: a new key made elsewhere, where there are no workers. See needs_key().
+func start(dir: String, made: CryptoKey = null) -> void:
 	error = "Friend profile unavailable. Check storage or close the other copy of the game."
 	if dir.is_empty() or DirAccess.make_dir_recursive_absolute(dir) != OK:
 		return
@@ -98,7 +103,7 @@ func start(dir: String) -> void:
 		if _read(Files.read_text(_file)):
 			error = ""
 		return
-	key = Crypto.new().generate_rsa(2048)
+	key = made if made != null else Crypto.new().generate_rsa(2048)
 	if not key:
 		return
 	id = Wire.fingerprint(key.save_to_string(true))

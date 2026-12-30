@@ -1,0 +1,16 @@
+{
+  "id": "./",
+  "name": "Sah Do Mu Sool: FIGHTERS",
+  "short_name": "FIGHTERS",
+  "description": "A free martial arts platform fighter for iPhone and iPad.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "landscape",
+  "background_color": "#090709",
+  "theme_color": "#090709",
+  "icons": [
+    { "src": "icon-192.png", "type": "image/png", "sizes": "192x192" },
+    { "src": "icon-512.png", "type": "image/png", "sizes": "512x512" }
+  ]
+}

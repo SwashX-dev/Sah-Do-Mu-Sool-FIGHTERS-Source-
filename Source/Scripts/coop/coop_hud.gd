@@ -2,6 +2,7 @@ extends CanvasLayer
 ## Attached to the lifetime of exactly one online MatchView.
 const T := preload("res://UI/theme/ui_theme.gd")
 const Markers := preload("res://Scripts/story/story_markers.gd")
+const Setup := preload("res://Scripts/story/story_setup.gd")
 const C := preload("res://Scripts/sim/sim_const.gd")
 var session: RefCounted
 var heading: Label
@@ -49,8 +50,6 @@ func _ready() -> void:
 			m.session = session.story
 			get_parent().add_child.call_deferred(m)
 			Markers.dress_arena(get_parent(), session.mission.chapter, get_parent().cfg.coop_state.get("round", 0))
-			if session.mission.id == "c8m15":
-				Markers.sunrise(get_parent(), get_parent().cfg.coop_state.get("round", 0), session.Setup.rounds(session.mission))
 			heading.text = str(session.mission.title).to_upper()
 			hint = str(session.part.get("objective", ""))
 		"trials":
@@ -113,6 +112,11 @@ func _process(delta: float) -> void:
 			_speak([speaker, str(ref.phases[last_phase - 1].get("say", ""))])
 	if ref.step < ref.steps.size():
 		line.text = "%s    %d / %d" % [ref.steps[ref.step].text, ref.amount(), ref.goal()]
+		var action := str(ref.steps[ref.step]["do"])
+		if ref.showing:
+			line.text = "Watch your instructor"
+		elif Setup.DRILL_ACTIONS.has(action):
+			line.text += "    " + Setup.drill_hint(action, Controls, ref, session.local_slot)
 	if ref.jump_limit >= 0:
 		line.text += "    Jumps %d / %d" % [ref.jumps, ref.jump_limit]
 	if until_tick > session.tick and not cue.is_empty():

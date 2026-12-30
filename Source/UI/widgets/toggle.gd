@@ -8,6 +8,8 @@ var _knob := 0.0
 static func make(text: String, val: bool, on_change: Callable = Callable()) -> Control:
 	var s: Control = (load("res://UI/widgets/toggle.gd") as GDScript).new()
 	s.set(&"label_text", text)
+	# The switch and its text need only the right edge. Give long names the rest.
+	s.set(&"value_width", 226.0)
 	s.set(&"on", val)
 	s.set(&"_knob", 1.0 if val else 0.0)
 	if on_change.is_valid():
@@ -47,9 +49,13 @@ func _mouse(e: InputEventMouse) -> void:
 		accept_event()
 
 
+func _value_label() -> String:
+	return "On" if on else "Off"
+
+
 func _draw_value(_r: Rect2, col: Color) -> void:
 	var box := Rect2(size.x - 24 - 76, size.y * 0.5 - 17, 76, 34)
 	draw_rect(box, T.LINE_SOFT.lerp(T.RED, _knob))
-	draw_rect(box, T.PAPER_MUTE if has_focus() else T.LINE, false, 2.0)
+	draw_rect(box, T.PAPER if has_focus() else T.PAPER_MUTE, false, 2.0)
 	draw_rect(Rect2(box.position.x + 5 + _knob * 36.0, box.position.y + 5, 30, 24), T.PAPER if on else T.PAPER_MUTE)
-	draw_text("On" if on else "Off", Vector2(box.position.x - 116, 0), 100, HORIZONTAL_ALIGNMENT_RIGHT, col)
+	draw_text(_value_label(), Vector2(box.position.x - 116, 0), 100, HORIZONTAL_ALIGNMENT_RIGHT, col)

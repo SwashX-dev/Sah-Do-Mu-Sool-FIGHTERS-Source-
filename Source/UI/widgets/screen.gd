@@ -70,7 +70,10 @@ func footer(list: Array) -> void:
 		line.offset_right = -T.MARGIN_X
 		line.offset_top = -T.MARGIN_BOTTOM + 8
 		line.offset_bottom = -T.MARGIN_BOTTOM + 20
-		line.draw.connect(func() -> void: T.draw_double(line, Vector2(0, 2), Vector2(line.size.x, 2), Color(T.PAPER_MUTE, 0.45), -6.0))
+		line.draw.connect(func() -> void:
+			# A consistent dark band keeps bindings readable over lit floorboards.
+			line.draw_rect(Rect2(-T.MARGIN_X, 1, line.size.x + 2 * T.MARGIN_X, T.MARGIN_BOTTOM), Color(T.INK, 0.78))
+			T.draw_double(line, Vector2(0, 2), Vector2(line.size.x, 2), Color(T.PAPER_MUTE, 0.45), -6.0))
 		add_child(line)
 		prompts = Prompts.new()
 		prompts.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT)

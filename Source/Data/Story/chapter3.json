@@ -1,301 +1,440 @@
 {
   "id": "c3",
   "order": 3,
-  "title": "The Dojo Championship",
-  "tagline": "One bracket to settle it.",
-  "summary": "Master George calls a championship. Fight through the bracket and face his final evaluation.",
-  "arena": "temple",
+  "title": "Saturday's Test",
+  "tagline": "Your first belt test will take most of the day.",
+  "summary": "Spend Saturday on the mat with Master George. Show your form, demonstrate techniques with a partner and find the courage to try a difficult part again.",
+  "arena": "dojo",
   "badge": {
-    "name": "Dojo Champion",
-    "text": "Completed the final evaluation"
+    "name": "First Promotion",
+    "text": "Earned your first promotion at the Saturday belt test"
   },
   "missions": [
     {
       "id": "c3m01",
-      "title": "Tournament Registration",
-      "kind": "precision",
-      "goal": 6,
-      "opponents": ["noel"],
+      "title": "Saturday Morning",
+      "kind": "technique",
+      "goal": 2,
+      "opponents": ["mastergeorge"],
+      "passive": true,
+      "restriction": "close",
+      "weapons": false,
+      "ultimates": false,
+      "seconds": 0,
       "arena": "dojo",
-      "objective": "Land 6 heavy attacks on Noel to earn your place in the bracket.",
-      "bonus": "Finish in 120 seconds",
-      "bonus_rule": "time",
-      "bonus_goal": 120,
+      "objective": "Take your place for the first belt test. Move to the mark and block twice.",
+      "steps": [
+        {"do": "marker", "count": 1, "text": "Join the line", "say": ["Master George", "Good morning. There's a place up here for you."]},
+        {"do": "block", "count": 2, "text": "Warm up with two blocks", "say": ["Master George", "Nice and easy while we get settled."]}
+      ],
+      "bonus": "Warm up with a duck before your first block",
+      "bonus_rule": "duck",
+      "bonus_goal": 1,
       "reward": 300,
       "dialogue": [
-        {"speaker": "Master George", "text": "You have all argued about who is best for weeks. So we will hold a championship, and I will enjoy the quiet afterward."},
-        {"speaker": "Noel", "text": "I'm running registration. Six committed strikes, full weight. Light taps don't go on the board."},
-        {"speaker": "You", "text": "Everyone else just signed a form."},
-        {"speaker": "Noel", "text": "Everyone else showed up on time."}
+        {"speaker": "Kyle", "text": "Good morning! Have you been out here long?"},
+        {"speaker": "You", "text": "Long enough to tie my belt again. Is that Master George coming over?"},
+        {"speaker": "Kyle", "text": "It is. Come on, I'll introduce you."},
+        {"speaker": "Master George", "text": "Good morning! Kyle tells me this is your first belt test."},
+        {"speaker": "You", "text": "Yes, sir. I don't know what happens next."},
+        {"speaker": "Master George", "text": "We've got most of Saturday together. I'll tell you what we're doing as we go. Let's bow in."}
       ],
       "choice": {
         "flag": "coach",
         "when": "after",
-        "ask": "Who do you want in your corner?",
+        "ask": "Who would help you settle in?",
         "options": [
           {
             "value": "mason",
-            "label": "Mason. Guard first.",
+            "label": "Mason can check my guard.",
             "reply": [
-              {"speaker": "Mason", "text": "Rule one: don't get hit. Rule two: see rule one. I made a chart."}
+              {"speaker": "You", "text": "Mason, I keep dropping my hands when I get nervous."},
+              {"speaker": "Mason", "text": "If you see me touch my cheek, you'll know why."}
             ]
           },
           {
             "value": "owen",
-            "label": "Owen. Outlast everybody.",
+            "label": "Owen can help me pace myself.",
             "reply": [
-              {"speaker": "Owen", "text": "We're going to run stairs. You'll hate it now and love it in the third round."}
+              {"speaker": "You", "text": "Owen, I go too fast when I get nervous."},
+              {"speaker": "Owen", "text": "I'll count with you for a bit. You can borrow my pace until you find yours."}
             ]
           },
           {
             "value": "logan",
-            "label": "Logan. Use the whole stage.",
+            "label": "Logan can help with footwork.",
             "reply": [
-              {"speaker": "Logan", "text": "Tip one: the floor is optional. I've got nineteen more of those."}
+              {"speaker": "You", "text": "Logan, I'm worried I'll turn the wrong way."},
+              {"speaker": "Logan", "text": "Let's find you a bit of room. I'll walk through it with you."}
             ]
           }
         ]
       },
       "after": [
-        {"speaker": "Noel", "text": "You're in. Every entry needs a coach in the corner. Three people have already volunteered. Loudly."}
+        {"speaker": "Master George", "text": "Mason, Owen and Logan are here to help with the rest of your warm-up. Who would you like nearby today?"}
       ]
     },
     {
       "id": "c3m02",
-      "title": "The Qualifying Round",
-      "kind": "ffa",
-      "goal": 1,
-      "opponents": ["noel", "gavin", "kyle"],
-      "skill": -1,
-      "stages": [
-        {
-          "kind": "duel",
-          "opponents": ["owen"],
-          "objective": "Owen won the other heat. Beat him in one stock to reach the bracket.",
-          "say": ["Owen", "I won the other heat. Only one of us goes on the board."],
-          "stocks": 1
-        }
+      "title": "Room to Warm Up",
+      "kind": "technique",
+      "goal": 3,
+      "opponents": ["$coach"],
+      "passive": true,
+      "restriction": "close",
+      "weapons": false,
+      "ultimates": false,
+      "seconds": 0,
+      "arena": "dojo",
+      "objective": "Follow two marks with {coach}, duck twice and try two easy kicks.",
+      "steps": [
+        {"do": "marker", "count": 2, "text": "Follow both marks"},
+        {"do": "duck", "count": 2, "text": "Duck twice", "say": ["$coach", "Shake out your shoulders while you're down there."]},
+        {"do": "kick", "count": 2, "text": "Warm up with two kicks"}
       ],
-      "arena": "courtyard",
-      "objective": "Be the last fighter standing in a four-way qualifier.",
-      "bonus": "Finish without using an ultimate",
-      "bonus_rule": "no_ultimate",
+      "bonus": "Try one punch between your walk and kicks",
+      "bonus_rule": "punch",
       "bonus_goal": 1,
       "reward": 310,
       "dialogue": [
-        {"speaker": "Gavin", "text": "Four in, one through. I like those odds."},
-        {"speaker": "Kyle", "text": "You liked your odds last week too."},
-        {"speaker": "Gavin", "text": "Last week I slipped. There was a towel on the floor."},
-        {"speaker": "Noel", "text": "It was your towel. Places, everyone."}
-      ]
-    },
-    {
-      "id": "c3m03",
-      "title": "Nolan and Logan",
-      "kind": "team",
-      "goal": 1,
-      "ally": "$partner",
-      "opponents": ["nolan", "logan"],
-      "arena": "bridge",
-      "objective": "Work with your partner to win the doubles match against Nolan and Logan.",
-      "bonus": "Finish in 150 seconds",
-      "bonus_rule": "time",
-      "bonus_goal": 150,
-      "reward": 320,
-      "dialogue": [
-        {"speaker": "Logan", "text": "We've got a system. I go high, Nolan goes low."},
-        {"speaker": "Nolan", "text": "I thought I was going high."},
-        {"speaker": "Logan", "text": "We've got most of a system."},
-        {"speaker": "$partner", "text": "We've got a whole one. Ready?"}
-      ]
-    },
-    {
-      "id": "c3m04",
-      "title": "Defensive Specialist",
-      "kind": "technique",
-      "goal": 3,
-      "steps": [
-        {"do": "throw", "count": 2, "text": "Throw Mason 2 times"},
-        {"do": "heavy", "count": 2, "text": "Land 2 heavy attacks"},
-        {"do": "launch", "count": 2, "text": "Launch Mason 2 times"}
-      ],
-      "opponents": ["mason"],
-      "seconds": 180,
-      "stages": [
-        {
-          "kind": "duel",
-          "opponents": ["mason"],
-          "objective": "Mason stops teaching. Beat him in a one-stock match.",
-          "say": ["Mason", "Lesson's over. I did bring the snack, by the way."],
-          "stocks": 1
-        }
-      ],
-      "arena": "citadel",
-      "objective": "Break Mason's guard: throw him, then make the openings count.",
-      "bonus": "Finish with under 130% damage",
-      "bonus_rule": "taken",
-      "bonus_goal": 130,
-      "reward": 330,
-      "dialogue": [
-        {"speaker": "Mason", "text": "I don't need to beat you. I just need you to get tired and make a mistake."},
-        {"speaker": "You", "text": "What if I don't?"},
-        {"speaker": "Mason", "text": "Then I packed a snack for nothing. Try a grab when I turtle up. Most people forget."}
+        {"speaker": "$coach", "text": "How are you doing?"},
+        {"speaker": "You", "text": "I was ready to start when I got here. Now everybody's watching and I can't get my knees to bend."},
+        {"speaker": "$coach", "text": "Let's take a walk down the line. You can tell me how many people are actually watching."}
       ],
       "after": [
-        {"speaker": "Mason", "text": "Grabs. Finally, somebody remembered grabs. I'm almost proud."}
-      ]
-    },
-    {
-      "id": "c3m05",
-      "title": "Owen's Challenge",
-      "kind": "survive",
-      "goal": 75,
-      "opponents": ["owen"],
-      "arena": "canyon",
-      "objective": "Stay in the match against Owen for 75 seconds.",
-      "bonus": "Dodge 3 attacks",
-      "bonus_rule": "dodge",
-      "bonus_goal": 3,
-      "reward": 340,
-      "dialogue": [
-        {"speaker": "Owen", "text": "Remember your first day? That was the warm-up."},
-        {"speaker": "You", "text": "You said that then, too."},
-        {"speaker": "Owen", "text": "Well, now you're warm. Seventy-five seconds. I'm not holding back this time."}
-      ]
-    },
-    {
-      "id": "c3m06",
-      "title": "Isaiah's Knockback Arena",
-      "kind": "recovery",
-      "goal": 4,
-      "opponents": ["isaiah"],
-      "stages": [
-        {
-          "kind": "launch",
-          "opponents": ["isaiah"],
-          "objective": "Your turn. Launch Isaiah 3 times.",
-          "say": ["Isaiah", "You've seen my view. Now send me to look at it."],
-          "goal": 3
-        }
-      ],
-      "arena": "skyline",
-      "objective": "Get back to the stage 4 times after leaving the edge.",
-      "bonus": "Finish in 200 seconds",
-      "bonus_rule": "time",
-      "bonus_goal": 200,
-      "reward": 350,
-      "dialogue": [
-        {"speaker": "Isaiah", "text": "I picked this arena myself. Great view. You'll be seeing a lot of it."},
-        {"speaker": "You", "text": "From the edge, I'm guessing."},
-        {"speaker": "Isaiah", "text": "From past the edge. Come back four times and I'll be impressed. Save a jump for the end."}
-      ],
-      "after": [
-        {"speaker": "Isaiah", "text": "Four times over the edge, four times back. I'm running out of edge."},
-        {"speaker": "You", "text": "Please don't look for more."}
-      ]
-    },
-    {
-      "id": "c3m07",
-      "title": "Anne Marie's Trial",
-      "kind": "combo",
-      "goal": 4,
-      "opponents": ["annemarie"],
-      "stages": [
-        {
-          "kind": "duel",
-          "opponents": ["annemarie"],
-          "objective": "Beat Anne Marie in a two-stock match and pass her trial.",
-          "say": ["Anne Marie", "That was the rhythm. This is the music."],
-          "stocks": 2,
-          "phases": [
-            {"falls": 1, "skill": 1, "say": "Both fans now. Try to keep up."}
-          ]
-        }
-      ],
-      "arena": "blossoms",
-      "objective": "Land a 4-hit combo on Anne Marie.",
-      "bonus": "Finish in 210 seconds",
-      "bonus_rule": "time",
-      "bonus_goal": 210,
-      "reward": 370,
-      "dialogue": [
-        {"speaker": "Anne Marie", "text": "You hit hard enough. What I want to see is rhythm. Four in a row, each one setting up the next."},
-        {"speaker": "You", "text": "And if I drop it at three?"},
-        {"speaker": "Anne Marie", "text": "Then you start again from one, and I get to use the fans."}
+        {"speaker": "You", "text": "Three. One of them was you."},
+        {"speaker": "$coach", "text": "And the other two?"},
+        {"speaker": "You", "text": "Kyle and Master George. They both waved."}
       ],
       "variants": {
-        "side": {
-          "fans": {
-            "dialogue": [
-              {"speaker": "Anne Marie", "text": "You took my side in the weapons dispute, so you get a hint: don't rush the third hit."},
-              {"speaker": "You", "text": "That's the whole hint?"},
-              {"speaker": "Anne Marie", "text": "It's a good hint. Four in a row. If you drop it, I get to use the fans."}
-            ]
+        "coach": {
+          "mason": {
+            "say": ["Mason", "Look over when you get there. I'll give you that little reminder."]
+          },
+          "owen": {
+            "say": ["Owen", "I'll walk with you. Let's take it nice and slow."]
+          },
+          "logan": {
+            "say": ["Logan", "Look how much room you have when you get to the second mark."]
           }
         }
       }
     },
     {
-      "id": "c3m08",
-      "title": "The SWAT Team Battle",
-      "kind": "protect",
-      "goal": 60,
-      "ally": "$partner",
-      "opponents": ["gavin", "mason"],
+      "id": "c3m03",
+      "title": "All Together",
+      "kind": "technique",
+      "goal": 3,
+      "opponents": ["mastergeorge"],
+      "passive": true,
+      "restriction": "close",
+      "weapons": false,
+      "ultimates": false,
+      "seconds": 0,
+      "arena": "dojo",
+      "objective": "Practice with the group. Block twice, punch twice and kick twice.",
+      "steps": [
+        {"do": "block", "count": 2, "text": "Two blocks", "say": ["Master George", "We'll start together."]},
+        {"do": "punch", "count": 2, "text": "Two punches", "say": ["Master George", "Give each one a little room."]},
+        {"do": "kick", "count": 2, "text": "Two kicks", "say": ["Master George", "Let your foot settle between kicks."]}
+      ],
       "stages": [
         {
-          "kind": "team",
-          "opponents": ["natalie", "jovanni"],
-          "objective": "The rest of the SWAT team steps in. Win a one-stock match with {partner}.",
-          "say": ["Natalie", "SWAT has more than two members. Jovanni, you're with me."],
-          "ally": "$partner",
-          "stocks": 1,
-          "skill": -1
+          "kind": "technique",
+          "goal": 3,
+          "opponents": ["mastergeorge"],
+          "passive": true,
+          "restriction": "close",
+          "weapons": false,
+          "ultimates": false,
+          "seconds": 0,
+          "objective": "Show one block, one punch and one kick at your own pace.",
+          "say": ["Master George", "One of each this time. Take the lead."],
+          "steps": [
+            {"do": "block", "count": 1, "text": "One block"},
+            {"do": "punch", "count": 1, "text": "One punch"},
+            {"do": "kick", "count": 1, "text": "One kick"}
+          ]
         }
       ],
-      "arena": "harbor",
-      "objective": "Keep {partner} in the match for 60 seconds against the SWAT team.",
-      "bonus": "Block at least one strike",
-      "bonus_rule": "block",
+      "bonus": "Stay on the mat for both sets",
+      "bonus_rule": "falls",
+      "bonus_goal": 1,
+      "reward": 320,
+      "dialogue": [
+        {"speaker": "Master George", "text": "Can you hear me all the way down there?"},
+        {"speaker": "You", "text": "I can, sir."},
+        {"speaker": "Master George", "text": "Good. We're starting with the basics together. If you get ahead of my count, just wait for me to catch up."}
+      ],
+      "after": [
+        {"speaker": "You", "text": "I could hear all the sleeves moving at once."},
+        {"speaker": "Master George", "text": "I could, too. That's one of my favorite sounds in here."}
+      ]
+    },
+    {
+      "id": "c3m04",
+      "title": "Waiting for Your Name",
+      "kind": "technique",
+      "goal": 4,
+      "opponents": ["$partner"],
+      "passive": true,
+      "restriction": "close",
+      "weapons": false,
+      "ultimates": false,
+      "seconds": 0,
+      "arena": "dojo",
+      "objective": "Review your starting position with {partner}. Step, block, punch and block.",
+      "steps": [
+        {"do": "marker", "count": 1, "text": "Walk to your place"},
+        {"do": "block", "count": 1, "text": "Block once", "say": ["$partner", "Here's where we practiced slowing down."]},
+        {"do": "punch", "count": 1, "text": "Punch once"},
+        {"do": "block", "count": 1, "text": "Block again"}
+      ],
+      "bonus": "Loosen up with a duck before you step out",
+      "bonus_rule": "duck",
+      "bonus_goal": 1,
+      "reward": 330,
+      "dialogue": [
+        {"speaker": "You", "text": "They've called two groups for forms already. What if I don't hear my name?"},
+        {"speaker": "$partner", "text": "You're sitting right beside me. I'll give you a nudge."},
+        {"speaker": "You", "text": "Could we go over the beginning while we're waiting?"},
+        {"speaker": "$partner", "text": "Sure. Let's move over here so we're out of everybody's way."}
+      ],
+      "after": [
+        {"speaker": "$partner", "text": "Did you need the nudge?"},
+        {"speaker": "You", "text": "No. I heard him that time."}
+      ]
+    },
+    {
+      "id": "c3m05",
+      "title": "Your Form, Your Pace",
+      "kind": "evaluation",
+      "goal": 4,
+      "opponents": ["mastergeorge"],
+      "passive": true,
+      "restriction": "close",
+      "weapons": false,
+      "ultimates": false,
+      "seconds": 0,
+      "arena": "dojo",
+      "objective": "Begin your form demonstration. Follow the first four cues in order.",
+      "steps": [
+        {"do": "marker", "count": 1, "text": "Take your place", "say": ["Master George", "Bow in. Take a moment before you start."]},
+        {"do": "block", "count": 1, "text": "Show your block"},
+        {"do": "punch", "count": 2, "text": "Show two punches"},
+        {"do": "kick", "count": 1, "text": "Show your kick"}
+      ],
+      "bonus": "Complete the opening on the mat",
+      "bonus_rule": "falls",
+      "bonus_goal": 1,
+      "reward": 340,
+      "dialogue": [
+        {"speaker": "Master George", "text": "Ready to show me your form?"},
+        {"speaker": "You", "text": "I think so, sir. Can I have a second?"},
+        {"speaker": "Master George", "text": "Certainly. I'll wait for you to start."}
+      ],
+      "aside": [
+        {"speaker": "You", "text": "Kyle, does it look different from where he's sitting?"},
+        {"speaker": "Kyle", "text": "A little. He can see your hands, and I can see your feet. You've got room on both sides."}
+      ],
+      "after": [
+        {"speaker": "You", "text": "Oh. I know what comes after this. I knew it a minute ago."},
+        {"speaker": "Master George", "text": "That's all right. Look at where you're standing. What did your feet just do?"},
+        {"speaker": "You", "text": "I turned. I think I turned a little too far."}
+      ]
+    },
+    {
+      "id": "c3m06",
+      "title": "Right Where You Stopped",
+      "kind": "evaluation",
+      "goal": 3,
+      "opponents": ["mastergeorge"],
+      "passive": true,
+      "restriction": "close",
+      "weapons": false,
+      "ultimates": false,
+      "seconds": 0,
+      "arena": "dojo",
+      "objective": "Pick up your form at the pause. Block, punch, then move to the mark.",
+      "steps": [
+        {"do": "block", "count": 1, "text": "Practice the block", "say": ["Master George", "Start with the part you remember."]},
+        {"do": "punch", "count": 1, "text": "Add the punch"},
+        {"do": "marker", "count": 1, "text": "Find the next mark", "say": ["Master George", "There's your next step."]}
+      ],
+      "stages": [
+        {
+          "kind": "evaluation",
+          "goal": 4,
+          "opponents": ["mastergeorge"],
+          "passive": true,
+          "restriction": "close",
+          "weapons": false,
+          "ultimates": false,
+          "seconds": 0,
+          "objective": "Repeat the block and punch, then continue with a kick and a block.",
+          "say": ["Master George", "All right. This time, keep going when you get there."],
+          "steps": [
+            {"do": "block", "count": 1, "text": "Repeat the block"},
+            {"do": "punch", "count": 1, "text": "Repeat the punch"},
+            {"do": "kick", "count": 1, "text": "Continue with the kick"},
+            {"do": "block", "count": 1, "text": "Finish with a block"}
+          ]
+        }
+      ],
+      "bonus": "Keep your footing through the restart",
+      "bonus_rule": "falls",
+      "bonus_goal": 1,
+      "reward": 350,
+      "dialogue": [
+        {"speaker": "You", "text": "I'm sorry, sir. Should I start all over?"},
+        {"speaker": "Master George", "text": "How much do you remember?"},
+        {"speaker": "You", "text": "Almost all of it. I just can't get past this one place."},
+        {"speaker": "Master George", "text": "Then let's spend a little time right here. You've done a lot of work to get this far."}
+      ],
+      "after": [
+        {"speaker": "You", "text": "I remembered as soon as I took that step!"},
+        {"speaker": "Master George", "text": "I saw it in your face. You knew where you were again."},
+        {"speaker": "You", "text": "May I finish my form, sir?"},
+        {"speaker": "Master George", "text": "Please do."}
+      ]
+    },
+    {
+      "id": "c3m07",
+      "title": "The Last Movement",
+      "kind": "evaluation",
+      "goal": 4,
+      "opponents": ["mastergeorge"],
+      "passive": true,
+      "restriction": "close",
+      "weapons": false,
+      "ultimates": false,
+      "seconds": 0,
+      "arena": "dojo",
+      "objective": "Finish the form section. Kick, block, punch twice, then return to the mark.",
+      "steps": [
+        {"do": "kick", "count": 1, "text": "Show the kick"},
+        {"do": "block", "count": 1, "text": "Bring your guard up"},
+        {"do": "punch", "count": 2, "text": "Show two punches"},
+        {"do": "marker", "count": 1, "text": "Return to your place", "say": ["Master George", "Take your time coming back."]}
+      ],
+      "bonus": "Finish on the mat with the group",
+      "bonus_rule": "falls",
+      "bonus_goal": 1,
+      "reward": 370,
+      "dialogue": [
+        {"speaker": "You", "text": "I can see the end from here."},
+        {"speaker": "Master George", "text": "Good. Give the last movement as much attention as the first one."}
+      ],
+      "after": [
+        {"speaker": "You", "text": "I was so worried about getting to the end, I nearly forgot to bow."},
+        {"speaker": "Master George", "text": "You caught yourself. Go get some water. We've still got quite a bit of the morning ahead of us."}
+      ]
+    },
+    {
+      "id": "c3m08",
+      "title": "Someone to Practice With",
+      "kind": "evaluation",
+      "goal": 3,
+      "opponents": ["$partner"],
+      "passive": true,
+      "restriction": "close",
+      "weapons": false,
+      "ultimates": false,
+      "seconds": 0,
+      "arena": "dojo",
+      "objective": "Demonstrate two blocks with {partner}, then two punches and a kick.",
+      "steps": [
+        {"do": "block", "count": 2, "text": "Block two taps", "say": ["$partner", "Ready? I'll go slowly."]},
+        {"do": "punch", "count": 2, "text": "Show two punches", "say": ["Master George", "Give your partner room."]},
+        {"do": "kick", "count": 1, "text": "Show one kick"}
+      ],
+      "stages": [
+        {
+          "kind": "technique",
+          "goal": 3,
+          "opponents": ["$partner"],
+          "passive": true,
+          "restriction": "close",
+          "weapons": false,
+          "ultimates": false,
+          "seconds": 0,
+          "objective": "Change places, then practice one block and one punch with {partner}.",
+          "say": ["$partner", "Let's switch places. I'll wait for you."],
+          "steps": [
+            {"do": "marker", "count": 1, "text": "Move to the mark"},
+            {"do": "block", "count": 1, "text": "Block one tap"},
+            {"do": "punch", "count": 1, "text": "Show a punch", "say": ["Master George", "Easy and controlled."]}
+          ]
+        }
+      ],
+      "bonus": "Practice a duck before your partner's first tap",
+      "bonus_rule": "duck",
       "bonus_goal": 1,
       "reward": 390,
       "dialogue": [
-        {"speaker": "Gavin", "text": "SWAT team, in position. Mason, check your radio."},
-        {"speaker": "Mason", "text": "It's a walkie-talkie from the lost and found, and you're standing right next to me."},
-        {
-          "speaker": "Master George",
-          "text": "The rule is simple. They go after {partner}. You make sure that goes badly for them."
-        }
+        {"speaker": "Master George", "text": "Let's see some of the techniques you've been practicing with a partner."},
+        {"speaker": "You", "text": "{partner}, are you ready?"},
+        {"speaker": "$partner", "text": "Almost. My sleeve's caught again."},
+        {"speaker": "You", "text": "Take your time. I'll wait for you."}
+      ],
+      "after": [
+        {"speaker": "Master George", "text": "Thank you for checking with each other. You can bow to your partner now."},
+        {"speaker": "$partner", "text": "You didn't even look over at the next pair today."},
+        {"speaker": "You", "text": "I had my own partner to watch."}
       ]
     },
     {
       "id": "c3m09",
-      "title": "Jonathan's Quarterfinal",
-      "kind": "weapon",
-      "goal": 1,
+      "title": "What Your Partner Sees",
+      "kind": "evaluation",
+      "goal": 3,
       "opponents": ["jonathan"],
-      "stocks": 2,
-      "phases": [
-        {"falls": 1, "skill": 1, "say": "I may have written one or two of the rules."}
+      "passive": true,
+      "restriction": "close",
+      "weapons": false,
+      "ultimates": false,
+      "seconds": 0,
+      "arena": "dojo",
+      "objective": "Show Jonathan two punches, a block and two more punches.",
+      "say": ["Jonathan", "Remember where you could reach without leaning?"],
+      "steps": [
+        {"do": "punch", "count": 2, "text": "Demonstrate two punches"},
+        {"do": "block", "count": 1, "text": "Block one tap", "say": ["Jonathan", "Good. I'll give you one to block."]},
+        {"do": "punch", "count": 2, "text": "Repeat the punches", "say": ["Jonathan", "Take the same amount of room."]}
       ],
-      "arena": "palace",
-      "objective": "Defeat Jonathan to reach the semifinals. Weapons are allowed and appear often.",
-      "bonus": "Pick up a weapon",
-      "bonus_rule": "weapon",
+      "bonus": "Keep your balance on the mat",
+      "bonus_rule": "falls",
       "bonus_goal": 1,
       "reward": 410,
       "dialogue": [
-        {"speaker": "Jonathan", "text": "Weapons are allowed in the quarterfinals. I promise I didn't write the rules."},
-        {"speaker": "You", "text": "Your handwriting is on the rule sheet."},
-        {"speaker": "Jonathan", "text": "I copied them out neatly. Stay at the end of my reach and this will be a short one."}
+        {"speaker": "Master George", "text": "Who helped you with your balance in class?"},
+        {"speaker": "You", "text": "Jonathan did. He watched how far I was reaching."},
+        {"speaker": "Master George", "text": "Will the two of you show me what helped?"}
+      ],
+      "after": [
+        {"speaker": "Jonathan", "text": "I hardly saw your shoulder move forward that time."},
+        {"speaker": "You", "text": "I remembered that spot on the floor. Thank you, Jonathan."}
       ],
       "variants": {
         "side": {
-          "reach": {
+          "fans": {
+            "goal": 3,
+            "opponents": ["annemarie"],
+            "objective": "Show Anne Marie two kicks, a block and two more kicks.",
+            "say": ["Anne Marie", "I'll watch where your feet come down."],
+            "steps": [
+              {"do": "kick", "count": 2, "text": "Demonstrate two kicks"},
+              {"do": "block", "count": 1, "text": "Block one tap", "say": ["Anne Marie", "Give yourself a moment."]},
+              {"do": "kick", "count": 2, "text": "Repeat the kicks", "say": ["Anne Marie", "Try to finish just as steady."]}
+            ],
             "dialogue": [
-              {"speaker": "Jonathan", "text": "Weapons are allowed in the quarterfinals. I promise I didn't write the rules."},
-              {"speaker": "You", "text": "I backed you in the weapons dispute, remember?"},
-              {"speaker": "Jonathan", "text": "I do, and thank you. I'm still going to use all of my reach."}
+              {"speaker": "Master George", "text": "Who helped you with your balance in class?"},
+              {"speaker": "You", "text": "Anne Marie did. She checked where my feet came down."},
+              {"speaker": "Master George", "text": "Will the two of you show me what helped?"}
+            ],
+            "after": [
+              {"speaker": "Anne Marie", "text": "You put your foot right back where you started."},
+              {"speaker": "You", "text": "I could tell without looking. Thank you, Anne Marie."}
             ]
           }
         }
@@ -303,148 +442,198 @@
     },
     {
       "id": "c3m10",
-      "title": "Jovanni's Semifinal",
-      "kind": "duel",
-      "goal": 1,
-      "opponents": ["jovanni"],
-      "stocks": 3,
-      "boss": true,
-      "phases": [
-        {"falls": 2, "skill": 1, "say": "There it is. That's your best. Now mine."}
+      "title": "Is It Afternoon Already?",
+      "kind": "technique",
+      "goal": 3,
+      "opponents": ["mastergeorge"],
+      "passive": true,
+      "restriction": "close",
+      "weapons": false,
+      "ultimates": false,
+      "seconds": 0,
+      "arena": "dojo",
+      "objective": "Ease back in after the break. Walk to two marks, duck and block twice.",
+      "steps": [
+        {"do": "marker", "count": 2, "text": "Walk to both marks", "say": ["Master George", "Let's get moving again."]},
+        {"do": "duck", "count": 1, "text": "Duck once"},
+        {"do": "block", "count": 2, "text": "Practice two blocks", "say": ["Master George", "Hands up when you're ready."]}
       ],
-      "arena": "tide",
-      "objective": "Defeat Jovanni and earn a place in the final rounds.",
-      "bonus": "Land 2 counters after a block or dodge",
-      "bonus_rule": "counter",
-      "bonus_goal": 2,
+      "bonus": "Try one warm-up punch before the blocks",
+      "bonus_rule": "punch",
+      "bonus_goal": 1,
       "reward": 440,
       "dialogue": [
-        {"speaker": "Jovanni", "text": "I watched your quarterfinal. You drop your guard after a big swing."},
-        {"speaker": "You", "text": "You're telling me before the match?"},
-        {"speaker": "Jovanni", "text": "I want to beat you at your best. Also, now you'll be thinking about it the whole time."}
+        {"speaker": "You", "text": "Is it really afternoon already?"},
+        {"speaker": "Kyle", "text": "It is. You were out on the mat when the clock went past noon."},
+        {"speaker": "You", "text": "I've been sitting since then. My legs feel like they belong to somebody else."},
+        {"speaker": "Master George", "text": "We'll take a little time to warm up again. Let me know if you need another break."}
+      ],
+      "aside": [
+        {"speaker": "You", "text": "Kyle, how many times have we filled these bottles today?"},
+        {"speaker": "Kyle", "text": "I lost count. You need a refill?"},
+        {"speaker": "You", "text": "I'm going that way. Want me to get yours?"},
+        {"speaker": "Kyle", "text": "Thank you. I think you know which one it is."}
       ],
       "after": [
-        {"speaker": "Jovanni", "text": "You kept your guard up after the big swing. I shouldn't have said anything."},
-        {"speaker": "You", "text": "Thanks for the tip."},
-        {"speaker": "Jovanni", "text": "Win the whole thing, so I can say it took a champion."}
+        {"speaker": "Master George", "text": "How are those legs now?"},
+        {"speaker": "You", "text": "Back where I left them, sir."}
       ]
     },
     {
       "id": "c3m11",
-      "title": "Natalie's High Honor Trial",
-      "kind": "damage",
-      "goal": 120,
-      "opponents": ["natalie"],
-      "stocks": 1,
+      "title": "A Better Look",
+      "kind": "evaluation",
+      "goal": 3,
+      "opponents": ["mastergeorge"],
+      "passive": true,
+      "restriction": "close",
+      "weapons": false,
+      "ultimates": false,
+      "seconds": 0,
+      "arena": "dojo",
+      "objective": "Show Master George two kicks, a punch and a block.",
+      "steps": [
+        {"do": "kick", "count": 2, "text": "Two kicks", "say": ["Master George", "Let me see where you finish."]},
+        {"do": "punch", "count": 1, "text": "One punch"},
+        {"do": "block", "count": 1, "text": "One block", "say": ["Master George", "Watch my hand."]}
+      ],
       "stages": [
         {
-          "kind": "technique",
-          "opponents": ["natalie"],
-          "objective": "Keep your form: block 3 strikes and answer with 2 counters.",
-          "say": ["Natalie", "That was power. High Honor is control. Show me your guard."],
+          "kind": "evaluation",
+          "goal": 4,
+          "opponents": ["mastergeorge"],
+          "passive": true,
+          "restriction": "close",
+          "weapons": false,
+          "ultimates": false,
+          "seconds": 0,
+          "objective": "Move to a new spot and repeat the two kicks, punch and block.",
+          "say": ["Master George", "I'd like to see that again from over here."],
           "steps": [
-            {"do": "block", "count": 3, "text": "Block 3 strikes"},
-            {"do": "counter", "count": 2, "text": "Counter after a block or dodge"}
+            {"do": "marker", "count": 1, "text": "Step to the mark"},
+            {"do": "kick", "count": 2, "text": "Repeat both kicks"},
+            {"do": "punch", "count": 1, "text": "Repeat the punch"},
+            {"do": "block", "count": 1, "text": "Block once more"}
           ]
         }
       ],
-      "arena": "observatory",
-      "objective": "Deal 120% damage to Natalie without losing your stock.",
-      "bonus": "Finish in 120 seconds",
-      "bonus_rule": "time",
-      "bonus_goal": 120,
+      "bonus": "Stay on the mat for both demonstrations",
+      "bonus_rule": "falls",
+      "bonus_goal": 1,
       "reward": 470,
       "dialogue": [
-        {"speaker": "Natalie", "text": "High Honor isn't about winning. It's about whether you keep your form when you're under pressure."},
-        {"speaker": "You", "text": "And where does the pressure come from?"},
-        {"speaker": "Natalie", "text": "Me. Bow first, then show me what you've learned."}
+        {"speaker": "You", "text": "Sir, you asked me to do that one again. Did I do something wrong?"},
+        {"speaker": "Master George", "text": "I was looking at your hands. Then I thought I saw something interesting in your footwork."},
+        {"speaker": "You", "text": "Good interesting?"},
+        {"speaker": "Master George", "text": "I think so. Will you show me again so I can be sure?"}
       ],
       "after": [
-        {"speaker": "Natalie", "text": "You were tired, you were behind, and you still bowed properly at the end. That's High Honor."},
-        {"speaker": "Natalie", "text": "The rest is paperwork. I love paperwork."}
+        {"speaker": "Master George", "text": "Good interesting. You put your foot down softly enough to move again right away."},
+        {"speaker": "You", "text": "That took me a lot of Wednesdays."},
+        {"speaker": "Master George", "text": "I'm glad I asked for another look."}
       ]
     },
     {
       "id": "c3m12",
-      "title": "The Instructor Championship",
-      "kind": "gauntlet",
+      "title": "A Familiar Face",
+      "kind": "evaluation",
       "goal": 3,
-      "opponents": ["kyle", "kaden", "natalie"],
-      "skill": -1,
-      "boss": true,
-      "arena": "summit",
-      "objective": "Defeat Kyle, Kaden and Natalie one after another.",
-      "bonus": "Block 5 strikes",
-      "bonus_rule": "block",
-      "bonus_goal": 5,
+      "opponents": ["mastergeorge"],
+      "passive": true,
+      "restriction": "close",
+      "weapons": false,
+      "ultimates": false,
+      "seconds": 0,
+      "arena": "dojo",
+      "objective": "Show a block, two punches and two kicks before a review with {coach}.",
+      "steps": [
+        {"do": "block", "count": 1, "text": "Show one block"},
+        {"do": "punch", "count": 2, "text": "Show two punches"},
+        {"do": "kick", "count": 2, "text": "Show two kicks", "say": ["Master George", "Give yourself time between them."]}
+      ],
+      "stages": [
+        {
+          "kind": "technique",
+          "goal": 3,
+          "opponents": ["$coach"],
+          "passive": true,
+          "restriction": "close",
+          "weapons": false,
+          "ultimates": false,
+          "seconds": 0,
+          "objective": "Practice a block, punch and second block with {coach}.",
+          "say": ["Mason", "Remember our signal? Check where your hands finish."],
+          "steps": [
+            {"do": "block", "count": 1, "text": "Block once"},
+            {"do": "punch", "count": 1, "text": "Show a punch"},
+            {"do": "block", "count": 1, "text": "Bring your guard back up"}
+          ]
+        }
+      ],
+      "bonus": "Add a warm-up duck before your review",
+      "bonus_rule": "duck",
+      "bonus_goal": 1,
       "reward": 520,
       "dialogue": [
-        {"speaker": "Kyle", "text": "I'm up first, so this might be over quickly."},
-        {"speaker": "Kaden", "text": "You said that at the first trial. I was there. I brought popcorn."},
-        {"speaker": "Natalie", "text": "Focus, please. Three instructors, one after another. Pace yourself, because we won't."}
+        {"speaker": "$coach", "text": "Hey. Still remember me?"},
+        {"speaker": "You", "text": "{coach}! I thought you'd gone home."},
+        {"speaker": "$coach", "text": "I was watching from the other side. How are you holding up?"},
+        {"speaker": "You", "text": "I'm getting tired. I could use that reminder we talked about this morning."}
       ],
       "after": [
-        {"speaker": "Natalie", "text": "That's the bracket. Congratulations, champion. Sign here, here and here."},
-        {"speaker": "Kaden", "text": "There's popcorn left, if you want some."},
-        {"speaker": "Master George", "text": "Eat later. I have something to show you first."}
+        {"speaker": "You", "text": "I saw you touch your cheek just before my punch."},
+        {"speaker": "Mason", "text": "And up came your hands. I can give my face a rest now."}
       ],
       "variants": {
         "coach": {
-          "mason": {
-            "bonus": "Mason's plan: block 5 strikes",
-            "bonus_rule": "block",
-            "bonus_goal": 5,
-            "stages": [
-              {
-                "kind": "duel",
-                "opponents": [
-                  "mason"
-                ],
-                "objective": "Your coach wants the last round. Win a one-stock match.",
-                "say": [
-                  "Mason",
-                  "One more. I'd like to see my own lesson from the front."
-                ],
-                "stocks": 1
-              }
-            ]
-          },
           "owen": {
-            "bonus": "Owen's plan: finish without using an ultimate",
-            "bonus_rule": "no_ultimate",
-            "bonus_goal": 1,
             "stages": [
               {
-                "kind": "duel",
-                "opponents": [
-                  "owen"
-                ],
-                "objective": "Your coach wants the last round. Win a one-stock match.",
-                "say": [
-                  "Owen",
-                  "You outlasted them. Now outlast your coach."
-                ],
-                "stocks": 1
+                "kind": "technique",
+                "goal": 3,
+                "opponents": ["$coach"],
+                "passive": true,
+                "restriction": "close",
+                "weapons": false,
+                "ultimates": false,
+                "seconds": 0,
+                "objective": "With {coach}, punch twice, block once and punch twice more.",
+                "say": ["Owen", "Count the first two with me. Then take it at your pace."],
+                "steps": [
+                  {"do": "punch", "count": 2, "text": "Two measured punches"},
+                  {"do": "block", "count": 1, "text": "One block", "say": ["Owen", "Now it's your count."]},
+                  {"do": "punch", "count": 2, "text": "Two more punches"}
+                ]
               }
+            ],
+            "after": [
+              {"speaker": "You", "text": "I could still hear you counting at the end."},
+              {"speaker": "Owen", "text": "I stopped after two. That was you."}
             ]
           },
           "logan": {
-            "bonus": "Logan's plan: land 5 jumping attacks",
-            "bonus_rule": "air",
-            "bonus_goal": 5,
             "stages": [
               {
-                "kind": "duel",
-                "opponents": [
-                  "logan"
-                ],
-                "objective": "Your coach wants the last round. Win a one-stock match.",
-                "say": [
-                  "Logan",
-                  "Champion versus coach. I've been stretching since round one."
-                ],
-                "stocks": 1
+                "kind": "technique",
+                "goal": 3,
+                "opponents": ["$coach"],
+                "passive": true,
+                "restriction": "close",
+                "weapons": false,
+                "ultimates": false,
+                "seconds": 0,
+                "objective": "Follow two marks with {coach}, then practice a kick and a block.",
+                "say": ["Logan", "Look where you want to go before you move."],
+                "steps": [
+                  {"do": "marker", "count": 2, "text": "Walk to both marks"},
+                  {"do": "kick", "count": 1, "text": "Show one kick"},
+                  {"do": "block", "count": 1, "text": "Finish with a block"}
+                ]
               }
+            ],
+            "after": [
+              {"speaker": "You", "text": "I looked where I wanted to go first."},
+              {"speaker": "Logan", "text": "I could tell. You had plenty of room at the end."}
             ]
           }
         }
@@ -452,118 +641,155 @@
     },
     {
       "id": "c3m13",
-      "title": "George's Earlier Years",
-      "kind": "technique",
-      "goal": 4,
+      "title": "The Part You Asked For",
+      "kind": "evaluation",
+      "goal": 5,
+      "opponents": ["mastergeorge"],
+      "passive": true,
+      "restriction": "close",
+      "weapons": false,
+      "ultimates": false,
+      "seconds": 0,
+      "arena": "dojo",
+      "objective": "Revisit the tricky part of your form. Block, punch, step, kick and block.",
       "steps": [
-        {"do": "light", "count": 4, "text": "Land 4 quick strikes"},
-        {"do": "armed", "count": 2, "text": "Pick up the cane and land 2 hits"},
-        {"do": "launch", "count": 1, "text": "Launch your opponent"},
-        {"do": "ultimate", "count": 1, "text": "Finish with Rising Master"}
+        {"do": "block", "count": 1, "text": "Begin with the block"},
+        {"do": "punch", "count": 1, "text": "Show a punch"},
+        {"do": "marker", "count": 1, "text": "Find your next step"},
+        {"do": "kick", "count": 1, "text": "Show the kick"},
+        {"do": "block", "count": 1, "text": "Complete the block"}
       ],
-      "hero": "younggeorge",
-      "weapons": true,
-      "opponents": ["nolan"],
-      "seconds": 240,
-      "music": "rising_master",
-      "stages": [
-        {
-          "kind": "duel",
-          "opponents": ["nolan"],
-          "objective": "Win the match from the old tape. Two stocks each.",
-          "say": ["Young George", "That was the demonstration. Now the part people paid to see."],
-          "stocks": 2,
-          "phases": [
-            {"falls": 1, "skill": 1, "say": "This is where it gets good on the tape!"}
-          ]
-        }
-      ],
-      "arena": "temple",
-      "objective": "Play as Young George and give his demonstration.",
-      "bonus": "Finish with under 130% damage",
-      "bonus_rule": "taken",
-      "bonus_goal": 130,
+      "bonus": "Keep your footing through all five cues",
+      "bonus_rule": "falls",
+      "bonus_goal": 1,
       "reward": 560,
       "dialogue": [
-        {"speaker": "Master George", "text": "Before the final, a little history. For one match, you will fight the way I did at twenty-five."},
-        {"speaker": "You", "text": "Was it very different?"},
-        {"speaker": "Young George", "text": "Is this the crowd? Good. I've been practicing one kick all month."},
-        {"speaker": "Nolan", "text": "I studied the old tapes, so I get to be the rival. This is the best day of my life."}
+        {"speaker": "You", "text": "Master George? Could I try the part I stopped on this morning one more time?"},
+        {"speaker": "Master George", "text": "You certainly can. Do you want me to talk you through it?"},
+        {"speaker": "You", "text": "I'd like to see if I can do it on my own."},
+        {"speaker": "Master George", "text": "All right. I'll be right here."}
       ],
       "after": [
-        {"speaker": "You", "text": "You were so fast."},
-        {"speaker": "Master George", "text": "I was in a hurry. It took me twenty years to learn I did not have to be."}
+        {"speaker": "You", "text": "There. That's how I wanted to do it the first time."},
+        {"speaker": "Master George", "text": "You came back to the very part that gave you trouble. That's perseverance."},
+        {"speaker": "You", "text": "I was hoping you'd let me try again."},
+        {"speaker": "Master George", "text": "I'm glad you asked."}
       ]
     },
     {
       "id": "c3m14",
-      "title": "A Challenge from the Master",
-      "kind": "hits",
-      "goal": 8,
-      "opponents": ["mastergeorge"],
-      "skill": -1,
-      "stocks": 5,
-      "music": "crimson_authority",
-      "arena": "caldera",
-      "objective": "Land 8 hits on Master George.",
-      "bonus": "Finish without using an ultimate",
-      "bonus_rule": "no_ultimate",
+      "title": "One Last Time Together",
+      "kind": "evaluation",
+      "goal": 3,
+      "opponents": ["$partner"],
+      "passive": true,
+      "restriction": "close",
+      "weapons": false,
+      "ultimates": false,
+      "seconds": 0,
+      "arena": "dojo",
+      "objective": "Demonstrate two blocks, two punches and two kicks with {partner}.",
+      "steps": [
+        {"do": "block", "count": 2, "text": "Block two taps", "say": ["$partner", "Ready when you are."]},
+        {"do": "punch", "count": 2, "text": "Show two punches"},
+        {"do": "kick", "count": 2, "text": "Show two kicks"}
+      ],
+      "stages": [
+        {
+          "kind": "evaluation",
+          "goal": 4,
+          "opponents": ["$partner"],
+          "passive": true,
+          "restriction": "close",
+          "weapons": false,
+          "ultimates": false,
+          "seconds": 0,
+          "objective": "Change places with {partner}, block, kick and bring your guard back up.",
+          "say": ["Master George", "Let me see the two of you work together one more time."],
+          "steps": [
+            {"do": "marker", "count": 1, "text": "Change places"},
+            {"do": "block", "count": 1, "text": "Block"},
+            {"do": "kick", "count": 1, "text": "Kick"},
+            {"do": "block", "count": 1, "text": "Block again"}
+          ]
+        }
+      ],
+      "bonus": "Finish both demonstrations on the mat",
+      "bonus_rule": "falls",
       "bonus_goal": 1,
       "reward": 620,
       "dialogue": [
-        {"speaker": "Master George", "text": "You do not have to beat me today. Touch me eight times. That is all."},
-        {"speaker": "Owen", "text": "My record is four."},
-        {"speaker": "Master George", "text": "Three. One of those was my sleeve."}
+        {"speaker": "$partner", "text": "Remember how I was going to give you a nudge this morning?"},
+        {"speaker": "You", "text": "Do you need one now?"},
+        {"speaker": "$partner", "text": "Maybe. I was watching the other group. Did he call us?"},
+        {"speaker": "Master George", "text": "{partner}, will the two of you come up for one last demonstration, please?"},
+        {"speaker": "You", "text": "That's us. Ready?"},
+        {"speaker": "$partner", "text": "I am now."}
       ],
       "after": [
-        {"speaker": "Master George", "text": "Eight. I counted twice."},
-        {"speaker": "Owen", "text": "Was one of them a sleeve?"},
-        {"speaker": "Master George", "text": "No. All eight were real. Come back tomorrow, on the first floor you stood on."}
+        {"speaker": "You", "text": "Thank you for practicing with me. All those Mondays and Wednesdays, too."},
+        {"speaker": "$partner", "text": "You're welcome. You know, I've been looking forward to Wednesdays."},
+        {"speaker": "You", "text": "Me too. Even the stairs are easier now."}
       ]
     },
     {
       "id": "c3m15",
-      "title": "Final Evaluation: Master George",
+      "title": "Your First Promotion",
       "kind": "evaluation",
-      "goal": 7,
-      "steps": [
-        {"do": "survive", "count": 20, "text": "Hold your ground"},
-        {"do": "dodge", "count": 2, "text": "Dodge 2 of his attacks", "say": ["Master George", "Good. Now do not be where I strike."]},
-        {"do": "block", "count": 2, "text": "Block 2 of his strikes", "say": ["Master George", "And when you cannot move, stand properly."]},
-        {"do": "hit", "count": 5, "text": "Land 5 hits", "say": ["Master George", "Now show me everyone who taught you."]},
-        {"do": "counter", "count": 1, "text": "Counter after a block or dodge", "say": ["Master George", "Mason tells me you answer back."]},
-        {"do": "ultimate", "count": 1, "text": "Use your ultimate", "say": ["Master George", "Do not save anything for later. This is later."]},
-        {"do": "survive", "count": 15, "text": "Stand with him to the end", "say": ["Master George", "One last stand. I will not make it easy, and you would not want me to."]}
-      ],
+      "goal": 4,
       "opponents": ["mastergeorge"],
-      "skill": -1,
-      "stocks": 5,
-      "seconds": 300,
-      "boss": true,
-      "music": "crimson_authority",
-      "secret_falls": 3,
+      "passive": true,
+      "restriction": "close",
+      "weapons": false,
+      "ultimates": false,
+      "seconds": 0,
       "arena": "dojo",
-      "objective": "Pass every part of Master George's evaluation. You do not need to defeat him.",
-      "bonus": "Land 2 counters after a block or dodge",
-      "bonus_rule": "counter",
-      "bonus_goal": 2,
+      "objective": "Join the final line. Show Master George a block, two punches and two kicks.",
+      "steps": [
+        {"do": "marker", "count": 1, "text": "Take your place", "say": ["Master George", "Front line, please."]},
+        {"do": "block", "count": 1, "text": "Show your block"},
+        {"do": "punch", "count": 2, "text": "Show two punches"},
+        {"do": "kick", "count": 2, "text": "Show two kicks", "say": ["Master George", "Give that last kick your full attention."]}
+      ],
+      "stages": [
+        {
+          "kind": "evaluation",
+          "goal": 4,
+          "opponents": ["mastergeorge"],
+          "passive": true,
+          "restriction": "close",
+          "weapons": false,
+          "ultimates": false,
+          "seconds": 0,
+          "objective": "Finish together with a punch, a kick and a block. Return to the mark.",
+          "say": ["Master George", "Let's finish this long Saturday together."],
+          "steps": [
+            {"do": "punch", "count": 1, "text": "One punch"},
+            {"do": "kick", "count": 1, "text": "One kick"},
+            {"do": "block", "count": 1, "text": "One block"},
+            {"do": "marker", "count": 1, "text": "Return to the line", "say": ["Master George", "Come on back. That's the end of your test."]}
+          ]
+        }
+      ],
+      "bonus": "Stay on the mat through the last set",
+      "bonus_rule": "falls",
+      "bonus_goal": 1,
       "reward": 1000,
       "dialogue": [
-        {"speaker": "Master George", "text": "Same floor as your first day. Stand, dodge, block, strike, and stand again. Use everything they taught you."},
-        {"speaker": "You", "text": "And if I try to win?"},
-        {"speaker": "Master George", "text": "Then knock me out three times. I will be delighted, and very surprised."},
-        {"speaker": "Owen", "text": "Nobody has ever done that."},
-        {"speaker": "Master George", "text": "Correct."}
+        {"speaker": "Master George", "text": "Look at that sunlight. It was on the other side of the room when we bowed in."},
+        {"speaker": "You", "text": "I thought I'd be scared the whole day."},
+        {"speaker": "Master George", "text": "Were you?"},
+        {"speaker": "You", "text": "Some of it. Then I got busy trying to remember my form."},
+        {"speaker": "Master George", "text": "One last set with everybody. Take your place when you're ready."}
       ],
       "after": [
-        {"speaker": "Master George", "text": "You arrived with a bag and a question about warming up. Look at the board now."},
-        {"speaker": "Noel", "text": "Basics did it."},
-        {"speaker": "Kyle", "text": "Speed did it."},
-        {"speaker": "You", "text": "It was a bit of everybody."},
-        {"speaker": "Master George", "text": "Good. That was the only answer I would have accepted."},
-        {"speaker": "Natalie", "text": "Sorry to interrupt. A letter came. The dojo across the river wants a team event in the spring."},
-        {"speaker": "Kyle", "text": "How many on a team?"},
-        {"speaker": "Master George", "text": "Sweep the mats first. Then we will talk."}
+        {"speaker": "Master George", "text": "Will you come up here, please?"},
+        {"speaker": "You", "text": "Yes, sir."},
+        {"speaker": "Master George", "text": "I watched you take care of your partner today, even when you were tired. That means a great deal to me."},
+        {"speaker": "Master George", "text": "I'm proud of you. You've passed your first belt test. Congratulations on your first promotion."},
+        {"speaker": "You", "text": "Thank you, Master George."},
+        {"speaker": "Kyle", "text": "Can you see me waving back here?"},
+        {"speaker": "You", "text": "I see you, Kyle. I knew who it was this time."}
       ]
     }
   ]

@@ -8,6 +8,7 @@ const Proto := preload("res://Networking/protocol.gd")
 const Mqtt := preload("res://Networking/mqtt_client.gd")
 const WsSignal := preload("res://Networking/ws_signal_client.gd")
 const NetConfig := preload("res://Networking/net_config.gd")
+const Browser := preload("res://Networking/browser.gd")
 
 signal message(msg: Dictionary)
 signal route_ready(count: int)
@@ -19,6 +20,8 @@ const REMEMBER := 512
 const MAX_CLOCK_SKEW_S := 86400
 
 var turn: Array = []
+## Addresses this page is not allowed to open, see Browser.can_dial().
+var blocked := PackedStringArray()
 ## Message types that are let through. The global chat brings its own.
 var schema: Dictionary = Proto.SIGNAL_SCHEMA
 var _box: RefCounted
@@ -39,10 +42,15 @@ func open(cfg: Dictionary, listen: PackedStringArray) -> void:
 	_cfg = cfg
 	_listen = listen
 	_opened_at = Time.get_ticks_msec()
-	if str(cfg.signaling_url) != "":
+	blocked.clear()
+	var server := str(cfg.signaling_url)
+	if server != "" and not Browser.can_dial(server):
+		blocked.append(server)
+		server = ""
+	if server != "":
 		var ws := WsSignal.new()
 		ws.relay_offered.connect(func(t: Array) -> void: turn = NetConfig.clean_turn(t))
-		_add(ws, cfg.signaling_url)
+		_add(ws, server)
 		_brokers_at = _opened_at + SERVER_HEAD_START_MS
 	else:
 		_open_brokers()
@@ -64,6 +72,17 @@ func close() -> void:
 
 func is_open() -> bool:
 	return not _routes.is_empty()
+
+
+## Nothing to connect to, now or later.
+func is_hopeless() -> bool:
+	return _routes.is_empty() and _brokers_at < 0
+
+
+## See mqtt_client.gd.
+func recheck() -> void:
+	for r in _routes:
+		r.recheck()
 
 
 func ready_count() -> int:

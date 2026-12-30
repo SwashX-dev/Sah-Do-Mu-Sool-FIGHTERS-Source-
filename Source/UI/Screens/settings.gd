@@ -67,6 +67,7 @@ var embedded := false
 signal answered(value: Variant)
 
 var _tabs: Tabs
+var _heading: Label
 var _box: VBoxContainer
 var _hint_title: Label
 var _hint: Label
@@ -88,15 +89,16 @@ func _ready() -> void:
 		shade.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		T.full(shade)
 		add_child(shade)
-	header("Settings")
+	_heading = header("Settings").get_child(0)
 	_tabs = Tabs.new()
+	_tabs.embedded = embedded
 	_tabs.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT)
 	_tabs.position = Vector2(T.MARGIN_X, 176)
 	add_child(_tabs)
 	_tabs.setup(SECTIONS.map(func(s: Array) -> String: return s[1]))
 	_tabs.tab_changed.connect(_show)
 
-	var row := T.hbox(72)
+	var row := T.hbox(32)
 	body(0.0, 268).add_child(row)
 	_box = T.vbox(0)
 	var pad := MarginContainer.new()
@@ -107,14 +109,15 @@ func _ready() -> void:
 	sc.size_flags_stretch_ratio = 2.6
 	row.add_child(sc)
 	var side := T.vbox(14)
-	side.custom_minimum_size.x = 380
-	side.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	side.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
-	row.add_child(side)
+	var tip := Panel2.make(side, &"top", Vector2(30, 28))
+	tip.set(&"accent", T.RED_HOT)
+	tip.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	tip.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	row.add_child(tip)
 	_hint_title = T.label("", &"h3")
 	_hint_title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	side.add_child(_hint_title)
-	_hint = T.paragraph("", 380)
+	_hint = T.paragraph("", 420)
 	side.add_child(_hint)
 	get_viewport().gui_focus_changed.connect(_on_focus)
 	Controls.pads_changed.connect(_devices_changed)
@@ -193,14 +196,21 @@ func _show(i: int) -> void:
 		load("res://Audio/music_controls.gd").populate(_box)
 	if id == "online":
 		_sync_delay()
+	_update_footer()
+	if is_inside_tree():
+		_grab.call_deferred()
+
+
+func _update_footer() -> void:
+	var id := String(SECTIONS[_section][0])
 	var list: Array = [[&"nav", "Move"], [&"nav_h", "Change"], [&"ui_cancel", "Back", App.back]]
 	if id == "buttons":
 		list = [[&"ui_accept", "Set button"], [&"menu_extra", "Remove button", _remove_binding], [&"menu_alt", "Reset layout", _reset], [&"ui_cancel", "Back", App.back]]
-	elif id != "game" and not (id == "controls" and _testing):
+	elif id == "game":
+		list[1] = [&"ui_accept", "Select"]
+	elif not (id == "controls" and _testing):
 		list.insert(2, [&"menu_alt", "Reset this tab", _reset])
 	footer(list)
-	if is_inside_tree():
-		_grab.call_deferred()
 
 
 func _grab() -> void:
@@ -222,7 +232,7 @@ func _row_for(key: String) -> Control:
 	var apply := func(v: Variant) -> void:
 		Settings.set_value(key, v)
 		if key == "ui_text_scale":
-			_restyle.call_deferred()
+			_refresh_type.call_deferred()
 		elif key == "input_delay_auto":
 			_sync_delay()
 	match String(spec["type"]):
@@ -252,13 +262,22 @@ func _sync_delay() -> void:
 			(c as Cycler).disabled = bool(Settings.get_value("input_delay_auto", true))
 
 
-## Text size changes every label, so the screen is built again on the same tab.
+## Keep the active slider alive through key repeat and pointer capture.
+func _refresh_type() -> void:
+	theme = T.theme()
+	T.style_label(_heading, &"title")
+	T.style_label(_hint_title, &"h3")
+	T.style_label(_hint, &"body", T.PAPER_DIM)
+	_tabs.setup(SECTIONS.map(func(s: Array) -> String: return s[1]), _section)
+	for row in _box.get_children():
+		if row is Row:
+			row.refresh_type()
+	_update_footer()
+
+
 func _restyle() -> void:
-	if embedded:
-		theme = T.theme()
-		_show(_section)
-	else:
-		App.goto(&"settings", {"tab": String(SECTIONS[_section][0])})
+	_refresh_type()
+	_show(_section)
 
 
 func _build_buttons() -> void:
@@ -437,7 +456,10 @@ func _build_game() -> void:
 			_show(_section))
 	if not embedded: # Not from the pause menu: installing restarts the game in the middle of a match.
 		_button_row("Redeem code", "Open", "Claim a promotional reward.", func() -> void: App.goto(&"redeem"))
-		_button_row("Updates", _update_text(), "The game also checks for updates when it starts.", _check_updates)
+		if OS.has_feature("web"):
+			_button_row("Version " + Content.game_version(), "Patch notes", "The game checks for updates each time you launch it online.", App.goto.bind(&"patch_notes"))
+		else:
+			_button_row("Updates", _update_text(), "The game also checks for updates when it starts.", _check_updates)
 		_button_row("Credits and licenses", "Open", "Software and fonts used in this game.", func() -> void: App.goto(&"credits"))
 	_button_row("Reset all settings", "Reset", "Every setting returns to its default. Your profile and buttons stay.", func() -> void:
 		if await App.confirm("Reset all settings?", "Your profile and buttons are not changed.", "Reset"):

@@ -8,6 +8,9 @@ const Feed := preload("res://Scripts/update/release_feed.gd")
 const EventsLink := preload("res://UI/Screens/events_link.gd")
 const CommunityLink := preload("res://UI/widgets/community_link.gd")
 const SECTIONS := {
+	"welcome": "For the Sah Do Mu Sul community",
+	"training": "Your first class to black belt",
+	"accessibility": "Controls and accessibility",
 	"beyond": "Story Mode   /   Chapters 7–12",
 	"partners": "Online co-op and invitations",
 	"creator": "Custom Base",

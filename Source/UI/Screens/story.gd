@@ -7,22 +7,21 @@ const Cycler := preload("res://UI/widgets/cycler.gd")
 const Catalog := preload("res://Scripts/match/arena_catalog.gd")
 const Custom := preload("res://Scripts/story/custom_fighter.gd")
 const Setup := preload("res://Scripts/story/story_setup.gd")
-const PLATES := "res://Assets/Story/rivals.png"
-const PLATE_SHEETS := [PLATES, "res://Assets/Story/road.png", "res://Assets/Story/legacy.png"]
+const Journey := preload("res://Scripts/story/story_journey.gd")
 const REEDBANK_PORTRAITS := "res://Assets/Story/reedbank.png"
 const CUSTOM_PORTRAIT := "res://Scripts/match/custom_portrait.gd"
 const MUSIC := {4: &"friendly_rivalry", 5: &"high_honor", 6: &"instructors_trial",
 	7: &"evening_practice", 8: &"high_honor", 9: &"friendly_rivalry", 10: &"high_honor", 11: &"friendly_rivalry", 12: &"instructors_trial"}
 const MISSION_TYPES := {
-	"duel": "Duel", "sudden": "One-fall match", "hits": "Strike drill", "damage": "Damage target", "survive": "Survival",
-	"combo": "Combo drill", "recovery": "Recovery", "weapon": "Weapons match", "unarmed": "Unarmed match", "armed": "Weapon training",
-	"team": "Team battle", "ffa": "Free-for-all", "protect": "Protect your partner", "gauntlet": "Gauntlet",
+	"duel": "Sparring match", "sudden": "One-touch round", "hits": "Strike drill", "damage": "Pressure drill", "survive": "Endurance round",
+	"combo": "Combo drill", "recovery": "Recovery", "weapon": "Weapon sparring", "unarmed": "Open-hand sparring", "armed": "Weapon training",
+	"team": "Team sparring", "ffa": "Open floor", "protect": "Look after your partner", "gauntlet": "Partner line",
 	"traverse": "Agility course", "counter": "Counter drill", "aerial": "Aerial drill", "precision": "Precision drill",
-	"launch": "Knockback trial", "technique": "Technique lesson", "evaluation": "Final evaluation",
-	"bell": "Capture the Bell", "guard": "Protect the Instructor", "exchange": "Weapon Exchange",
-	"rotation": "Rotating Opponents", "limited_jump": "Limited Jump Challenge", "landing": "Precision Landing",
-	"demo": "Instructor Demonstration", "riposte": "Counterattack Trial", "team_survival": "Team Survival",
-	"tournament": "Sudden Death Tournament", "no_ultimate": "No Ultimate Challenge", "mirror": "Opponent Moveset Challenge",
+	"launch": "Power drill", "technique": "Technique lesson", "evaluation": "Skills review",
+	"bell": "Hold the bell", "guard": "Look after the instructor", "exchange": "Weapon exchange",
+	"rotation": "Rotating partners", "limited_jump": "Limited jumps", "landing": "Landing drill",
+	"demo": "Watch, then try", "riposte": "Block and answer", "team_survival": "Partner endurance",
+	"tournament": "Short rounds", "no_ultimate": "Fundamentals sparring", "mirror": "Borrowed style",
 	"assist": "Partner drill", "squad": "Three against three", "championship": "Best of three",
 }
 
@@ -60,6 +59,7 @@ var _conversation: VBoxContainer
 var _scene: Control
 var _speaker: Label
 var _speech: Label
+var _opening: Label
 var _counter: Label
 var _previous: Button
 var _advance: Button
@@ -78,7 +78,6 @@ var _return_line := 0
 var _caption: VBoxContainer
 var _plate := -1
 var _wipe := 0.0
-var _ceremony := 0.0
 var _transition: Tween
 
 
@@ -133,6 +132,8 @@ func enter(args: Dictionary) -> void:
 		var tab := _choice("%02d   %s" % [i + 1, chapter_title.to_upper()], 26, 13, 113)
 		tab.resized.connect(_fit_tab.bind(tab))
 		tab.name = "Chapter%d" % (i + 1)
+		tab.accessibility_name = "Chapter %d, %s. %s. %d of %d missions cleared" % [i + 1, Journey.stage(i + 1), chapter_title, count, group.size()]
+		tab.tooltip_text = "%s\n%s" % [_books[i].get("tagline", chapter_title), _books[i].get("summary", "")]
 		tab.custom_minimum_size.y = 68 if T.mobile else 45
 		tab.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		# The last encounter may depend on a choice. Resolve it before
@@ -282,6 +283,8 @@ func _open_chapter(index: int, row: int = -1, focus: bool = true) -> void:
 		var b := _choice(str(m.title), 22, 64, 104)
 		b.name = str(m.id)
 		b.custom_minimum_size.y = 84 if T.mobile else 49
+		# Stars and the padlock are painted, so say them for a screen reader.
+		b.accessibility_name = "Mission %d, %s. %s" % [i + 1, m.title, ("%d of 3 stars" % score if score > 0 else "Not cleared yet") if available else "Locked. Clear the previous mission first"]
 		if not available:
 			b.add_theme_color_override(&"font_color", T.PAPER_MUTE)
 		b.draw.connect(_draw_row.bind(b, i, score, available, StoryProgress.advanced(m.id)))
@@ -355,10 +358,10 @@ func _select(index: int) -> void:
 	_title.text = str(_mission.title).to_upper()
 	var kind := str(MISSION_TYPES.get(_mission.kind, str(_mission.kind).capitalize()))
 	if index == _rows.size() - 1 and _mission.kind != "championship":
-		kind = "Chapter trial"
+		kind = "Chapter milestone"
 	elif _mission.get("boss") == true:
-		kind = "Boss match"
-	_kind.text = "MISSION %02d    /    %s" % [index + 1, kind.to_upper()]
+		kind = "Instructor round"
+	_kind.text = "%s    /    MISSION %02d    /    %s" % [Journey.stage(_chapter + 1).to_upper(), index + 1, kind.to_upper()]
 	_venue.text = str(Content.arena(arena).get("name", arena.capitalize()))
 	if str(_mission.ally) != "" and Setup.ALLY_KINDS.has(_mission.kind):
 		_venue.text += "    /    with " + str(Content.character(_mission.ally).get("name", str(_mission.ally).capitalize()))
@@ -376,24 +379,23 @@ func _select(index: int) -> void:
 	if index == _rows.size() - 1:
 		var badge: Dictionary = _books[_chapter].badge
 		_reward.text += "  /  Badge: %s" % badge.name
-		if _mission.id == "c12m15" and not StoryProgress.beat_the_master(_mission.id):
-			if score == 0:
-				_reward.text += "  /  Unlocks Full Duel"
-		elif StoryProgress.ENDINGS.has(_mission.id):
-			_reward.text += "  /  " + ("You beat the master" if StoryProgress.beat_the_master(_mission.id) else "Secret: beat him outright")
+		if StoryProgress.beat_the_master(_mission.id):
+			_reward.text += "  /  Extra round complete"
+		elif StoryProgress.has_extra_round(_mission.id) and score == 0:
+			_reward.text += "  /  Unlocks an optional extra round"
 	_read.visible = score > 0 and not _mission.get("dialogue", []).is_empty()
 	_ending.visible = score > 0 and not _mission.secret_after.is_empty() and StoryProgress.beat_the_master(_mission.id)
 	_trial.visible = score > 0 and _mission.id in ["c6m15", "c12m15"]
-	_trial.text = "Full Duel" if _mission.id == "c12m15" else "%ds Trial" % Setup.SECRET_SECONDS
-	_trial.tooltip_text = "Beat Master George with all abilities and no clock. Your exam rating stays intact." if _mission.id == "c12m15" else "Score three KOs in 150 seconds. Your exam rating stays intact."
-	# The final exam has up to four actions in the same space as the usual two.
+	_trial.text = "Full Round" if _mission.id == "c12m15" else "%ds Round" % Setup.SECRET_SECONDS
+	_trial.tooltip_text = "An optional full round with Master George. All abilities, no clock. Your test rating stays the same." if _mission.id == "c12m15" else "An optional longer round. Score three KOs in 150 seconds. Your test rating stays the same."
+	# The final test has up to four actions in the same space as the usual two.
 	for action: Button in [_read, _ending, _trial, _play]:
 		if _trial.visible:
 			action.add_theme_font_size_override(&"font_size", mini(27 if _ending.visible else 34, T.scaled(32)))
 		else:
 			action.remove_theme_font_size_override(&"font_size")
 	if _trial.visible and not _ending.visible:
-		_reward.text += "  /  Beat George in a 3-stock duel" if _mission.id == "c12m15" else "  /  %ds trial: 3 KOs" % Setup.SECRET_SECONDS
+		_reward.text += "  /  Optional: win a 3-stock round" if _mission.id == "c12m15" else "  /  Optional: 3 KOs in %d s" % Setup.SECRET_SECONDS
 	_play.disabled = not available
 	_play.text = "Replay Mission" if score > 0 else "Start Mission"
 	if not available:
@@ -449,7 +451,7 @@ func _build_brief(columns: HBoxContainer) -> void:
 	caption.offset_left = 32
 	caption.alignment = BoxContainer.ALIGNMENT_CENTER
 	_art.add_child(caption)
-	_kind = T.label("", &"small", T.PAPER_DIM)
+	_kind = _wrapped(&"small", T.PAPER_DIM)
 	caption.add_child(_kind)
 	_title = _wrapped(&"h2")
 	_title.add_theme_font_size_override(&"font_size", mini(44, T.scaled(42)))
@@ -470,9 +472,9 @@ func _build_brief(columns: HBoxContainer) -> void:
 	detail.add_child(actions)
 	_read = Btn.make("Read Dialogue", &"secondary", _read_dialogue)
 	actions.add_child(_read)
-	_ending = Btn.make("Secret Ending", &"secondary", _begin_epilogue.bind(true))
+	_ending = Btn.make("Extra Scene", &"secondary", _begin_epilogue.bind(true))
 	actions.add_child(_ending)
-	_trial = Btn.make("%ds Trial" % Setup.SECRET_SECONDS, &"secondary", _launch.bind(true))
+	_trial = Btn.make("%ds Round" % Setup.SECRET_SECONDS, &"secondary", _launch.bind(true))
 	actions.add_child(_trial)
 	_play = Btn.make("Start Mission", &"primary", _start)
 	_play.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -582,7 +584,7 @@ func _draw_art(canvas: Control, dialogue: bool) -> void:
 	if dialogue and not _lines.is_empty():
 		id = "student" if str(_lines[_line].speaker) == "You" and _student_bust else _speaker_id(str(_lines[_line].speaker))
 	if not dialogue and _chapter == 9 and _selected >= 12:
-		_draw_bracket(canvas)
+		_draw_series(canvas)
 		return
 	var width := minf(corner.x * 0.41, corner.y * (1.0 if Setup.REEDBANK.has(id) else 1.4))
 	var pos := Vector2(corner.x - width, maxf(0, corner.y - width))
@@ -595,35 +597,26 @@ func _draw_art(canvas: Control, dialogue: bool) -> void:
 	T.draw_double(canvas, Vector2(0, corner.y - 2), Vector2(corner.x, corner.y - 2), T.RED, -6)
 
 
-## The singles path follows the bracket from the player's quarterfinal.
-func _draw_bracket(canvas: Control) -> void:
-	var at := Vector2(canvas.size.x - 356, (canvas.size.y - 160) * 0.5)
-	var advanced := StoryProgress.stars("c10m14") > 0
-	var finished := StoryProgress.stars("c10m15") > 0
-	var right := at + Vector2(0, 18)
-	var names := ["Natalie", "Owen", "Mira"]
+## The last three rounds of this chapter form one practice series. List the partners, with no bracket to win.
+func _draw_series(canvas: Control) -> void:
+	var at := Vector2(canvas.size.x - 356, canvas.size.y * 0.5 - 72)
 	for i in 3:
-		var passed := advanced if i < 2 else finished
-		var ink := T.GOLD if passed else T.PAPER_DIM
-		var rival := right + Vector2(0, 52 + 10 * i)
-		var turn := (right + rival) * 0.5 + Vector2(98, 0)
-		for pos: Vector2 in [right, rival]:
-			var mine := pos == right
-			var title: String = ("You" if i == 0 or advanced else "TBD") if mine else str(names[i])
-			var rect := Rect2(pos - Vector2(0, 16), Vector2(86, 32))
-			canvas.draw_rect(rect, Color(T.INK, 0.94))
-			canvas.draw_rect(rect, T.GOLD if mine and title != "TBD" else ink, false, 1.0)
-			canvas.draw_string(T.font(&"strong"), pos + Vector2(0, 7), title, HORIZONTAL_ALIGNMENT_CENTER, 86, 19, T.PAPER)
-			canvas.draw_polyline(PackedVector2Array([pos + Vector2(86, 0), Vector2(turn.x, pos.y), turn]), ink, 2.0)
-		right = turn + Vector2(13, 0)
-		canvas.draw_line(turn, right, ink, 2.0)
-	Stars.star(canvas, right, 11, T.GOLD if finished else T.PAPER_MUTE)
+		var round_data := StoryProgress.resolved(_chapters[_chapter][12 + i])
+		var names := PackedStringArray()
+		for id: Variant in round_data.opponents:
+			names.append(str(Content.character(str(id)).get("name", str(id).capitalize())))
+		var done := StoryProgress.stars(round_data.id) > 0
+		var rect := Rect2(at + Vector2(0, 52 * i), Vector2(300, 42))
+		canvas.draw_rect(rect, Color(T.INK, 0.94))
+		canvas.draw_rect(rect, T.PAPER if _selected == 12 + i else (T.GOLD if done else T.PAPER_MUTE), false, 2.0)
+		canvas.draw_string(T.font(&"strong"), rect.position + Vector2(14, 28), "%d   %s" % [i + 1, ", ".join(names)], HORIZONTAL_ALIGNMENT_LEFT, 238, 21, T.PAPER)
+		Stars.star(canvas, rect.position + Vector2(274, 21), 10, T.GOLD if done else Color(T.PAPER, 0.26))
 
 
 ## The four panels are separated by hard cuts. Inset the source by two pixels
 ## to keep linear filtering from sampling a neighboring scene.
 func _draw_plate(canvas: Control) -> bool:
-	var sheet := T.art(PLATE_SHEETS[int(_plate / 4.0)])
+	var sheet := T.art(Journey.SHEETS[int(_plate / 4.0)])
 	if not sheet:
 		return false
 	var cell := sheet.get_size() * 0.5
@@ -632,19 +625,6 @@ func _draw_plate(canvas: Control) -> bool:
 	var area := Rect2(canvas.size.x - width, (canvas.size.y - width / 1.5) * 0.5, width, width / 1.5)
 	canvas.draw_rect(Rect2(Vector2.ZERO, canvas.size), Color(T.INK, 0.72))
 	canvas.draw_texture_rect_region(sheet, area, source)
-	if _plate == 8 and _ceremony > 0.0 and _ceremony < 1.0:
-		# Short, deterministic fall over the team photograph. Pause on the
-		# unobstructed image when the ribbons settle.
-		for i in 38:
-			var fall := _ceremony * 1.65 - fmod(i * 0.17, 0.56)
-			if fall <= 0.0 or fall >= 1.0:
-				continue
-			var x := area.position.x + 34 + fmod(i * 133.3, area.size.x - 68) + 21 * sin(i + 6.0 * fall)
-			var y := area.position.y + area.size.y * fall
-			var color: Color = [T.GOLD, T.RED_HOT, T.PAPER][i % 3]
-			color.a = 0.85 * smoothstep(0.0, 0.1, fall) * (1.0 - smoothstep(0.85, 1.0, fall))
-			var tilt := Vector2.from_angle(i * 0.88 + 5.0 * fall)
-			canvas.draw_line(Vector2(x, y), Vector2(x, y) + tilt * 13.0, color, 2.0 + 4.0 * absf(sin(i + fall * 12)), true)
 	if _wipe > 0.0:
 		canvas.draw_rect(Rect2(area.end.x - width * _wipe, area.position.y, width * _wipe, area.size.y), T.INK_2)
 	canvas.draw_rect(Rect2(area.position.x, area.position.y, 6, area.size.y), T.RED)
@@ -660,46 +640,14 @@ func _show_plate(index: int) -> void:
 	if _transition:
 		_transition.kill()
 	_wipe = 0.0
-	_ceremony = 0.0
 	if index >= 0 and not T.reduced_motion():
 		_transition = create_tween().set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 		_transition.tween_method(_reveal_plate, 1.0, 0.0, 0.48)
-		if index == 8:
-			_transition.tween_method(_celebrate, 0.0, 1.0, 4.5).set_trans(Tween.TRANS_LINEAR)
-
-
-func _celebrate(amount: float) -> void:
-	_ceremony = amount
-	_scene.queue_redraw()
 
 
 func _reveal_plate(remaining: float) -> void:
 	_wipe = remaining
 	_scene.queue_redraw()
-
-
-func _panel_for_line() -> int:
-	if _answered or not _return_lines.is_empty():
-		return -1
-	if not _epilogue:
-		match str(_mission.id):
-			"c7m02": return 4 if _line < 3 else -1
-			"c8m01": return 3 if _line == 0 else -1
-			"c9m01": return 6 if _line == 0 else -1
-			"c10m01", "c10m15": return 7 if _line == 0 else -1
-			"c12m02": return 10 if _line == 0 else -1
-		return -1
-	match str(_mission.id):
-		"c4m15": return 0 if _line < 3 else 1
-		"c5m15": return 2
-		"c6m15": return 3 if _line >= _lines.size() - 3 else -1
-		"c7m15": return 3 if _line >= _lines.size() - 2 else -1
-		"c8m15": return 5
-		"c9m15": return 6 if _line < _lines.size() - 1 else 7
-		"c10m15": return 8
-		"c11m15": return 9
-		"c12m15": return 11 if _lines == _mission.secret_after and _line < _lines.size() - 2 else 10
-	return -1
 
 
 func _speaker_id(speaker: String) -> String:
@@ -731,10 +679,14 @@ func _build_conversation() -> void:
 	_scene.add_child(caption)
 	_counter = _wrapped(&"small", T.PAPER_DIM)
 	caption.add_child(_counter)
+	_opening = _wrapped(&"h3", T.GOLD)
+	caption.add_child(_opening)
 	_speaker = _wrapped(&"h1")
 	caption.add_child(_speaker)
 	_speech = _wrapped(&"body")
 	_speech.add_theme_font_size_override(&"font_size", T.scaled(32))
+	_speech.accessibility_live = AccessibilityServer.LIVE_POLITE
+	_speaker.accessibility_live = AccessibilityServer.LIVE_POLITE
 	caption.add_child(_speech)
 	_choice_box = T.vbox(12)
 	_choice_box.hide()
@@ -830,11 +782,15 @@ func _show_line() -> void:
 	var last := _line == _lines.size() - 1
 	var asks := not _question().is_empty()
 	var chatting := not _return_lines.is_empty()
-	_show_plate(_panel_for_line())
+	_show_plate(Journey.plate(entry))
 	_aside.visible = not chatting and not _epilogue and not _mission.aside.is_empty() and not asks
 	_speaker.text = str(entry.speaker).to_upper()
 	_speech.text = str(entry.text)
-	_counter.text = "%s    /    %02d OF %02d" % [str(_mission.title).to_upper(), _line + 1, _lines.size()]
+	_counter.text = "%s    /    %s    /    %02d OF %02d" % [Journey.stage(_chapter + 1).to_upper(), str(_mission.title).to_upper(), _line + 1, _lines.size()]
+	# A new chapter opens with its own heading over the first line. It costs no extra button press.
+	_opening.visible = _selected == 0 and _line == 0 and not _epilogue and not _answered and not chatting
+	if _opening.visible:
+		_opening.text = "Chapter %d: %s\n%s" % [_chapter + 1, _books[_chapter].title, _books[_chapter].tagline]
 	_previous.disabled = _line == 0
 	_advance.show()
 	_advance.text = "Next"
@@ -860,6 +816,7 @@ func _ask(choice: Dictionary) -> void:
 	_aside.hide()
 	_speaker.text = str(choice.ask).to_upper()
 	_speech.hide()
+	_opening.hide()
 	_advance.hide()
 	_previous.disabled = true
 	for old in _choice_box.get_children():
@@ -924,7 +881,8 @@ func _leave_lines() -> void:
 	var done := _chapter
 	_close_conversation()
 	if _selected == _rows.size() - 1 and StoryProgress.chapter_cleared(done + 1):
-		App.toast("Chapter complete. Badge earned: %s" % _books[done].badge.name, &"reward")
+		var ahead := "Next: %s" % Journey.stage(done + 2) if done + 1 < _books.size() else "Class continues"
+		App.toast("Chapter %d complete. Badge earned: %s. %s." % [done + 1, _books[done].badge.name, ahead], &"reward")
 	if not _find_mission(StoryProgress.next_id()):
 		_select(_selected)
 	_play.grab_focus()
@@ -964,7 +922,7 @@ func _launch(secret_trial := false) -> void:
 	# The custom fighter is the protagonist, so offer the creator before the first match without one.
 	if not _offered and Custom.active().is_empty():
 		_offered = true
-		if await App.confirm("Create your student", "Your own fighter is the main character of this story. You can change their look and build at any time without losing progress.", "Create fighter", "Use a loaner uniform"):
+		if await App.confirm("Create your student", "Your own student is the main character of this story. You can change their look and build at any time without losing progress.", "Create fighter", "Use a loaner uniform"):
 			App.goto(&"creator")
 			return
 	App.goto(&"story_match", {"mission": _mission, "difficulty": _level, "hero": _speaker_id("You"), "secret_trial": secret_trial})

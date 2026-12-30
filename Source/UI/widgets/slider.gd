@@ -48,7 +48,7 @@ func _number_width() -> float:
 
 func _track() -> Rect2:
 	var r := value_rect()
-	return Rect2(r.position.x + 16, size.y * 0.5 - 3, r.size.x - 34 - _number_width(), 6)
+	return Rect2(r.position.x + 16, size.y * 0.5 - 4, maxf(1, r.size.x - 34 - _number_width()), 8)
 
 
 func _mouse(e: InputEventMouse) -> void:
@@ -64,9 +64,14 @@ func _mouse(e: InputEventMouse) -> void:
 func _draw_value(_r: Rect2, col: Color) -> void:
 	var t := _track()
 	var k := inverse_lerp(min_value, max_value, value)
-	draw_rect(t, T.LINE)
-	draw_rect(Rect2(t.position, Vector2(t.size.x * k, t.size.y)), T.RED)
+	draw_rect(t, Color("75676b"))
+	draw_rect(Rect2(t.position, Vector2(t.size.x * k, t.size.y)), T.RED_HOT)
 	var x := t.position.x + t.size.x * k
-	draw_rect(Rect2(x - 7, size.y * 0.5 - 16, 14, 32), T.PAPER if has_focus() else T.PAPER_DIM)
-	var shown := "%d%%" % roundi(value * 100.0) if unit == "%" else ("%s%s" % [String.num(value, 2), unit])
-	draw_text(shown, Vector2(size.x - 24 - _number_width(), 0), _number_width(), HORIZONTAL_ALIGNMENT_RIGHT, col)
+	var thumb := Rect2(x - 9, size.y * 0.5 - 18, 18, 36)
+	draw_rect(thumb.grow(3), T.INK)
+	draw_rect(thumb, T.PAPER if has_focus() else T.PAPER_DIM)
+	draw_text(_value_label(), Vector2(size.x - 24 - _number_width(), 0), _number_width(), HORIZONTAL_ALIGNMENT_RIGHT, col)
+
+
+func _value_label() -> String:
+	return "%d%%" % roundi(value * 100.0) if unit == "%" else ("%s%s" % [String.num(value, 2), unit])

@@ -43,7 +43,7 @@ func _ready() -> void:
 
 func setup(match_view: Node) -> void:
 	_view = match_view
-	if OS.has_feature("android"):
+	if T.mobile and get_node("/root/Controls").touch != null:
 		get_node("/root/Controls").touch.bind_match(match_view)
 	var s: Variant = match_view.get("sim")
 	var c: Variant = match_view.get("cfg")
@@ -88,7 +88,7 @@ func bind(new_sim: RefCounted, new_cfg: Dictionary, new_session: RefCounted = nu
 		# A match can replace a shop weapon with the fighter's signature kit.
 		var kit: Dictionary = loadouts[i] if loadouts is Array and i < loadouts.size() else {}
 		pl.setup(list[i], T.player_color(i), int(cfg.get("stocks", 3)), i, cfg, kit)
-		pl.set_compact(list.size() > (2 if OS.has_feature("android") else 4))
+		pl.set_compact(list.size() > (2 if T.mobile else 4))
 		# MatchView samples a device slot, which can differ from the fighter index online.
 		var human := str(list[i].get("kind", "human")) == "human"
 		if human and (mode != "online" or i == local_slot) and (mode != "training" or i == 0):
@@ -105,7 +105,7 @@ func _layout() -> void:
 	var n := _plates.size()
 	if n == 0:
 		return
-	if OS.has_feature("android"):
+	if T.mobile:
 		_mobile_layout(n)
 		return
 	# Five/six use purpose-sized plates so text stays readable at 720p.
@@ -127,7 +127,7 @@ func _layout() -> void:
 ## The creator's practice arena renders to a separate, differently sized viewport.
 func _mobile_layout(n: int) -> void:
 	var pad := get_node("/root/Controls").get("touch") as CanvasLayer
-	_safe = pad.safe_rect(get_viewport()) if get_viewport() == get_tree().root else Rect2(Vector2.ZERO, size)
+	_safe = pad.safe_rect(get_viewport()) if pad and get_viewport() == get_tree().root else Rect2(Vector2.ZERO, size)
 	var unit := minf(_safe.size.x / 1920.0, _safe.size.y / 1080.0)
 	var dimensions := Plate.COMPACT_SIZE if n > 2 else Plate.SIZE
 	var columns := n if n <= 3 else ceili(n * 0.5)
@@ -201,7 +201,7 @@ func _read_status() -> void:
 			if plate.input_slot >= 0:
 				plate.weapon_key = str(controls.call(&"glyph_for_slot", plate.input_slot, "weapon"))
 				plate.ability.button = str(controls.call(&"glyph_for_slot", plate.input_slot, "ultimate"))
-				if OS.has_feature("android") and plate.input_slot == 0 and not controls.touch.pad_active:
+				if T.mobile and plate.input_slot == 0 and controls.touch != null and not controls.touch.pad_active:
 					plate.weapon_key = "TAP"
 	if session == null or str(cfg.get("mode", "")) != "online" or not session.has_method("status"):
 		return
@@ -377,17 +377,18 @@ func _draw_timer() -> void:
 	var f := T.font(&"num")
 	var text := Kit.clock(sec)
 	var px := 50 if hot else 44
-	var w := f.get_string_size("0:00", HORIZONTAL_ALIGNMENT_LEFT, -1, px).x + 52.0
+	var w := f.get_string_size("00:00" if text.length() > 4 else "0:00", HORIZONTAL_ALIGNMENT_LEFT, -1, px).x + 52.0
 	var r := Rect2(size.x * 0.5 - w * 0.5, 0, w, 62)
 	r.position.y = _safe.position.y
-	draw_colored_polygon(PackedVector2Array([r.position, Vector2(r.end.x, r.position.y), Vector2(r.end.x - 14, r.end.y), Vector2(r.position.x + 14, r.end.y)]), Color(T.INK, 0.72))
+	draw_colored_polygon(PackedVector2Array([r.position, Vector2(r.end.x, r.position.y), Vector2(r.end.x - 14, r.end.y), Vector2(r.position.x + 14, r.end.y)]), Color(T.INK, 0.91))
 	T.draw_stitch(self, Vector2(r.position.x + 20, r.end.y - 6), Vector2(r.end.x - 18, r.end.y - 6), Color(T.PAPER, 0.35), 1.5)
-	Kit.text_c(self, f, r.get_center() - Vector2(0, 4), text, px, Color("ef5a4a") if hot and fmod(_clock, 1.0) < 0.5 else T.PAPER)
+	var urgent: bool = hot and (bool(T.setting("reduce_flashing", false)) or T.reduced_motion() or fmod(_clock, 1.0) < 0.5)
+	Kit.text_c(self, f, r.get_center() - Vector2(0, 4), text, px, Color("ff897a") if urgent else T.PAPER)
 
 
 func _draw_ping() -> void:
 	var x := size.x - 34.0
-	if OS.has_feature("android"):
+	if T.mobile:
 		x = _safe.end.x - 184.0
 		draw_set_transform(Vector2(0, _safe.position.y))
 	var col: Color = [T.RED_HOT, T.RED_HOT, Color("ef8f5a"), T.PAPER, T.PAPER][_quality]
@@ -400,5 +401,5 @@ func _draw_ping() -> void:
 		var w := f.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 26).x
 		draw_string_outline(f, Vector2(x - 52.0 - w, 45), text, HORIZONTAL_ALIGNMENT_LEFT, -1, 26, 6, T.INK)
 		draw_string(f, Vector2(x - 52.0 - w, 45), text, HORIZONTAL_ALIGNMENT_LEFT, -1, 26, T.PAPER)
-	if OS.has_feature("android"):
+	if T.mobile:
 		draw_set_transform(Vector2.ZERO)

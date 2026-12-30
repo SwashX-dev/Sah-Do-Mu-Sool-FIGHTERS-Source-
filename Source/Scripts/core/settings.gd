@@ -251,7 +251,7 @@ func _apply_quality() -> void:
 
 ## Fullscreen modes use the native resolution of the screen. "resolution" is the window size in windowed mode.
 func _apply_window() -> void:
-	if OS.has_feature("android") or not _display or _window_locked or not is_inside_tree():
+	if OS.has_feature("android") or OS.has_feature("web") or not _display or _window_locked or not is_inside_tree():
 		return
 	var window := get_tree().root
 	if window.is_embedded() or Engine.is_embedded_in_editor():
@@ -353,7 +353,7 @@ static func _defaults() -> Dictionary:
 	var out := {}
 	for key: String in SPEC:
 		out[key] = SPEC[key]["default"]
-	if OS.has_feature("android"):
+	if OS.has_feature("android") or OS.has_feature("web"):
 		out["fps_cap"] = 60
 		out["particle_quality"] = "medium"
 		out["graphics_quality"] = "medium"

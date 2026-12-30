@@ -9,6 +9,8 @@ signal relay_offered(turn: Array)
 const CONNECT_TIMEOUT_MS := 10000
 const MAX_PAYLOAD := 16384
 const PING_MS := 20000
+const ANSWER_MS := 4000
+const REDIAL_MS := 250
 
 var url := ""
 var ready := false
@@ -22,6 +24,7 @@ var _attempt_at := 0
 var _next_try := 0
 var _fails := 0
 var _last_tx := 0
+var _check_at := 0 ## a ping from recheck() that has no answer yet
 var _stopped := true
 
 
@@ -45,6 +48,19 @@ func close() -> void:
 		_ws = null
 
 
+## Something about the network changed. A closed route is dialed now instead of at the end of its pause. An open one
+## has to answer a ping: after a change of network a dead socket can look open for more than a minute.
+func recheck() -> void:
+	if _stopped:
+		return
+	var now := Time.get_ticks_msec()
+	if _ws == null:
+		_next_try = mini(_next_try, now + REDIAL_MS)
+	elif ready and _check_at == 0:
+		_check_at = now
+		_send({"op": "ping"})
+
+
 func publish(topic: String, payload: PackedByteArray) -> bool:
 	if not ready or payload.size() > MAX_PAYLOAD:
 		return false
@@ -64,14 +80,20 @@ func poll() -> void:
 	if st == WebSocketPeer.STATE_OPEN:
 		if not _joined and not _topics.is_empty():
 			_joined = true
-			_ws.set_no_delay(true)
+			if not OS.has_feature("web"):
+				_ws.set_no_delay(true)
 			_send({"op": "sub", "topics": Array(_topics)})
 		while _ws != null and _ws.get_available_packet_count() > 0:
 			var pkt := _ws.get_packet()
+			_check_at = 0
 			if pkt.size() <= MAX_PAYLOAD * 2:
 				_message(pkt.get_string_from_utf8())
 		if ready and now - _last_tx > PING_MS:
 			_send({"op": "ping"})
+		if _check_at > 0 and now - _check_at > ANSWER_MS:
+			_drop("silent")
+			_next_try = now
+			return
 	elif st == WebSocketPeer.STATE_CLOSED:
 		_drop("closed %d" % _ws.get_close_code())
 		return
@@ -83,6 +105,7 @@ func _dial() -> void:
 	_ws = WebSocketPeer.new()
 	_ws.inbound_buffer_size = 131072
 	_joined = false
+	_check_at = 0
 	_attempt_at = Time.get_ticks_msec()
 	if _ws.connect_to_url(url) != OK:
 		_drop("cannot connect")

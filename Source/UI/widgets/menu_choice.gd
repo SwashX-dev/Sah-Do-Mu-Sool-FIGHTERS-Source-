@@ -110,11 +110,12 @@ func _draw() -> void:
 	var mid := size.y * 0.5
 	var x := 18.0 + _shift
 	var right := size.x - (44 if primary else 20)
+	var baseline := mid
 	if active and not has_focus():
 		draw_rect(Rect2(0, 6, 6, size.y - 12), T.RED_HOT)
 		draw_rect(Rect2(6, 6, size.x - 6, size.y - 12), Color(T.RED_DEEP, 0.3))
 	if _icon:
-		var side := 42 if primary else 31
+		var side := 42 if primary else 36
 		draw_texture_rect(_icon, Rect2(x, mid - side * 0.5, side, side), false, ink)
 		x += side + (19 if primary else 13)
 	if primary and lit:
@@ -128,16 +129,20 @@ func _draw() -> void:
 		draw_line(Vector2(0, 15), Vector2(0, size.y - 15), Color(T.PAPER_MUTE, 0.4), 2)
 	if not note.is_empty():
 		var num := T.font(&"num")
-		var small := mini(28, T.scaled(24))
+		var small := clampi(T.scaled(24), 22, 28)
 		var w := num.get_string_size(note, HORIZONTAL_ALIGNMENT_LEFT, -1, small).x
-		right -= w
-		Kit.text_c(self, num, Vector2(right + w / 2, mid), note, small, T.PAPER if has_focus() else note_color)
-		right -= 12
+		if shortcut:
+			baseline -= 14
+			Kit.text_c(self, num, Vector2(x + w / 2, mid + 17), note, small, T.PAPER if has_focus() else note_color)
+		else:
+			right -= w
+			Kit.text_c(self, num, Vector2(right + w / 2, mid), note, small, T.PAPER if has_focus() else note_color)
+			right -= 12
 	var font := T.font(&"poster" if primary else &"display")
-	var px := T.scaled(47 if primary else (28 if shortcut else 36))
+	var px := T.scaled(47 if primary else (31 if shortcut else 36))
 	if T.mobile:
 		px = T.scaled(50 if primary else (31 if shortcut else 43))
-	px = mini(px, floori(size.y * (0.66 if primary else 0.72)))
+	px = mini(px, 34 if shortcut else floori(size.y * (0.66 if primary else 0.72)))
 	var title := caption.to_upper() if primary or shortcut else caption
 	px = Kit.fit_px(font, title, px, right - x)
-	draw_string(font, Vector2(x, mid + (font.get_ascent(px) - font.get_descent(px)) / 2), title, HORIZONTAL_ALIGNMENT_LEFT, -1, px, ink)
+	draw_string(font, Vector2(x, baseline + (font.get_ascent(px) - font.get_descent(px)) / 2), title, HORIZONTAL_ALIGNMENT_LEFT, -1, px, ink)

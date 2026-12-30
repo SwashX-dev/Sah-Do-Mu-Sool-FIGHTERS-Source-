@@ -1,9 +1,9 @@
 {
   "schema": 1,
   "id": "dojo",
-  "name": "Mountain Dojo",
+  "name": "Sah Do Mu Sul • O'Fallon",
   "order": 0,
-  "description": "Two side platforms and one high beam.",
+  "description": "Blue mats, mirrored walls and three raised training pads.",
   "solids": [[-640, 0, 1280, 150]],
   "platforms": [[-450, -170, 240], [210, -170, 240], [-130, -345, 260]],
   "ledges": [[-640, 0, -1], [640, 0, 1]],
@@ -13,25 +13,17 @@
   "respawn": [0, -480],
   "music": "dojo",
   "layers": [
-    {"file": "sky.webp", "parallax": 0.03, "z": -100, "sway": [16, 80]},
-    {"file": "far.webp", "parallax": 0.12, "z": -90},
-    {"file": "mid.webp", "parallax": 0.26, "z": -80},
-    {"file": "near.webp", "parallax": 0.45, "z": -60},
-    {"file": "foreground.webp", "parallax": 1.15, "z": 60, "optional": true}
+    {"file": "sky.webp", "parallax": 0.035, "offset": [0, -190], "z": -100},
+    {"file": "far.webp", "parallax": 0.035, "offset": [0, -190], "z": -90},
+    {"file": "mid.webp", "parallax": 0.08, "offset": [0, -322], "scale": 1.78, "z": -80},
+    {"file": "near.webp", "parallax": 0.13, "offset": [0, -190], "z": -60}
   ],
   "stage_art": [
     {"file": "stage.webp"},
     {"file": "platform.webp"}
   ],
-  "clouds": {"count": 5, "y": [-330, -60], "speed": 9, "color": "#fff3e070", "parallax": 0.14, "scale": [0.6, 1.1], "z": -85},
-  "shafts": [
-    {"pos": [-760, -820], "angle": -28, "size": [420, 1250], "color": "#ffdf9a3c", "parallax": 0.5, "speed": 0.3},
-    {"pos": [-330, -860], "angle": -26, "size": [260, 1150], "color": "#ffdf9a2e", "parallax": 0.5, "speed": 0.42}
-  ],
   "ambient": [
-    {"kind": "petals", "rate": 34, "color": "#ffc3cf", "parallax": 1.0},
-    {"kind": "petals", "rate": 22, "color": "#eeb0bed0", "parallax": 0.5, "z": -50},
-    {"kind": "mist", "rate": 5, "color": "#fff0dc38", "parallax": 0.3, "z": -70, "area": [-1300, 60, 2600, 240]}
+    {"kind": "fireflies", "rate": 16, "color": "#d8efff48", "parallax": 0.17, "z": -50, "area": [-1150, -580, 2300, 720]}
   ],
-  "light": {"tint": "#fff6ea", "rim": "#ffdb9d", "rim_strength": 0.16, "outline": 0.3, "key": [-0.72, -0.69], "shadow": 0.7, "dust": "#e6d6bd", "reflection": 0.0}
+  "light": {"tint": "#fafbff", "rim": "#d6edff", "rim_strength": 0.22, "outline": 0.46, "key": [-0.22, -0.98], "shadow": 0.74, "dust": "#b5d7f7", "reflection": 0.0}
 }

@@ -4,9 +4,13 @@ extends "res://UI/widgets/screen.gd"
 const Progress := preload("res://Scripts/story/story_progress.gd")
 const Custom := preload("res://Scripts/story/custom_fighter.gd")
 const Fighter := preload("res://Scripts/match/fighter_view.gd")
+const Journey := preload("res://Scripts/story/story_journey.gd")
+const Stars := preload("res://UI/widgets/stars.gd")
 const Kit := preload("res://UI/Screens/select_kit.gd")
 const STOPS := [245.0, 595.0, 960.0, 1325.0, 1675.0]
-const SIGNS := ["MY FIGHTER", "TRAINING", "MISSIONS", "CHALLENGE", "WEAPON RACK"]
+const SIGNS := ["MY FIGHTER", "TRAINING", "MISSIONS", "FOOTWORK", "STRIKES"]
+## A new student practices open-hand strikes. The rack opens with the color belt chapters.
+const RACK_FROM := 45
 const ROUTE := [1, 4, 2, 0]
 const HUB_DATA := "res://Data/Story/hub.json"
 ## Visitors stand between the stations. Their stop index follows the five stations.
@@ -36,7 +40,8 @@ var _reduced := false
 var _cleared := 0
 var _total := 0
 var _last := ""
-var _next_title := "All missions cleared"
+var _next_title := "Class continues"
+var _stage := Journey.AFTER
 var _student := ""
 var _student_bust: Texture2D
 var _board: PanelContainer
@@ -73,6 +78,7 @@ func enter(args: Dictionary = {}) -> void:
 		_total += 1
 		if mission.id == next:
 			_next_title = str(mission.title)
+			_stage = Journey.stage(int(mission.chapter))
 		if Progress.stars(mission.id) > 0:
 			_cleared += 1
 			_last = mission.id
@@ -143,8 +149,8 @@ func exit() -> void:
 
 func _controls() -> void:
 	if _board:
-		footer([[&"nav", "Move"], [&"ui_accept", "Challenge"], [&"ui_cancel", "Return to hall", App.back]])
-	elif _drill == "weapon":
+		footer([[&"nav", "Move"], [&"ui_accept", "Select"], [&"ui_cancel", "Return to hall", App.back]])
+	elif _drill == "strikes":
 		footer([[&"ui_accept", "Strike", _strike], [&"ui_cancel", "End practice", App.back]])
 	elif _drill == "shuttle":
 		footer([[&"nav", "Run to the marked station"], [&"ui_cancel", "Stop drill", App.back]])
@@ -162,11 +168,35 @@ func _controls() -> void:
 		if not _last.is_empty():
 			keys.append([&"menu_alt", "Review last mission", _review])
 		if _cleared >= 2:
-			keys.append([&"menu_tab_next", "All challenges", _show_board])
+			keys.append([&"menu_tab_next", "Practice board", _show_board])
 		keys.append([&"ui_cancel", "Back", App.back])
 		footer(keys)
 	prompts.z_index = 32
+	_describe()
 
+
+## The hall is painted, not built from labels. Repeat what is on screen in words for a screen reader.
+func _describe() -> void:
+	accessibility_live = AccessibilityServer.LIVE_POLITE
+	accessibility_name = "Dojo hall. %s, %s. Next mission: %s. %d of %d cleared" % [_student, _stage, _next_title, _cleared, _total]
+	if not _talk.is_empty():
+		var line: Array = _talk.lines[_talk_line]
+		accessibility_description = "%s: %s" % [_student if line[0] == "You" else line[0], line[1]]
+	elif _drill == "strikes":
+		accessibility_description = "%d of 5 strikes. %s" % [_step, _feedback]
+	elif _drill == "shuttle":
+		accessibility_description = "Run to " + str(SIGNS[ROUTE[_step]]).to_lower()
+	elif _near >= STOPS.size():
+		accessibility_description = "Near " + Kit.char_name(_visitors[_near - STOPS.size()].data.char)
+	else:
+		accessibility_description = "Near " + str(SIGNS[_near]).to_lower() if _near >= 0 else ""
+
+
+func _pose(id := "") -> void:
+	if _cleared >= RACK_FROM:
+		_player.preview_weapon(id) if not id.is_empty() else _player.preview_weapon()
+	else:
+		_player.play(id if not id.is_empty() else "idle", id.is_empty())
 
 func _nearest(x: float) -> int:
 	for i in _visitors.size():
@@ -202,15 +232,15 @@ func _process(delta: float) -> void:
 	if not _talk.is_empty():
 		queue_redraw()
 		return
-	if _drill == "weapon":
+	if _drill == "strikes":
 		if _swing > 0.0:
 			_swing -= delta
 			if _swing <= 0.0:
 				if _step == 5:
-					_end_drill("Five clean strikes in %.1f seconds!" % _practice_time)
+					_end_drill("Five clean strikes in %.1f seconds." % _practice_time)
 					queue_redraw()
 					return
-				_player.preview_weapon()
+				_pose()
 		else:
 			_timer += delta
 		queue_redraw()
@@ -238,12 +268,14 @@ func _process(delta: float) -> void:
 	if _drill == "shuttle":
 		_timer -= delta
 		if _timer <= 0.0:
-			_end_drill("Time! You reached %d of 4 stations." % _step)
+			_end_drill("Time. You reached %d of 4 stations." % _step)
 		elif _near == ROUTE[_step]:
 			_step += 1
 			AudioDirector.play_ui(&"confirm")
 			if _step == ROUTE.size():
-				_end_drill("Four stations in %.1f seconds!" % (14.0 - _timer))
+				_end_drill("Four stations in %.1f seconds." % (14.0 - _timer))
+			else:
+				_describe()
 	if _foot == _target:
 		_target = Vector2.ZERO
 		if _auto_use:
@@ -272,10 +304,10 @@ func _gui_input(event: InputEvent) -> void:
 	if App.is_blocked() or _player == null:
 		return
 	var point: Vector2 = (event.position - _room.position) / _room.scale
-	if point.y > 950 or (point.y < 125 and _drill != "weapon"):
+	if point.y > 950 or (point.y < 125 and _drill != "strikes"):
 		return
 	accept_event()
-	if _drill == "weapon":
+	if _drill == "strikes":
 		_strike()
 		return
 	if not _talk.is_empty():
@@ -318,7 +350,7 @@ func _review() -> void:
 func _use() -> void:
 	if App.is_blocked():
 		return
-	if _drill == "weapon":
+	if _drill == "strikes":
 		_strike()
 		return
 	if not _drill.is_empty():
@@ -341,21 +373,27 @@ func _use() -> void:
 		0:
 			App.goto(&"creator")
 		1:
-			var tip := "Start just outside reach. Step in for one clean hit, then step back out. Want me to set up the dummy?"
-			if _cleared >= 15:
+			var tip := "Hands up, knees soft. Step in, one clean strike, step back out. Want to try it on the practice dummy?"
+			if _cleared >= 150:
+				tip = "You know all of this. That is why we practice it again. Slow first, then as you would on test day."
+			elif _cleared >= 90:
+				tip = "Pick something you find easy and explain it to me while you do it. You learn a lot that way."
+			elif _cleared >= 45:
 				tip = "Everyone wants the first hit today. Try blocking it. Watch how long it takes your partner to get their guard back."
+			elif _cleared >= 15:
+				tip = "You will use these basics at every belt. Block, breathe, answer. Shall we set up the dummy?"
 			if await App.confirm(Kit.char_name(_coach.char_id), tip, "Start training", "Keep walking"):
 				App.goto(&"training")
 		2:
 			App.goto(&"story")
 		3:
-			if await App.confirm(Kit.char_name(_rival.char_id), "Master George caught me timing my laps again. Want a turn? Reach four marked stations in 14 seconds. Start at Training.", "Run drill", "Maybe later"):
+			if await App.confirm(Kit.char_name(_rival.char_id), "Quick feet make everything else easier. Reach four marked stations in 14 seconds, starting at Training. Want a turn?", "Run drill", "Maybe later"):
 				_drill = "shuttle"
 				_step = 0
 				_timer = 14.0
 				_controls()
 		4:
-			_drill = "weapon"
+			_drill = "strikes"
 			_face = -1
 			_place()
 			_step = 0
@@ -363,7 +401,7 @@ func _use() -> void:
 			_swing = 0.0
 			_practice_start = _elapsed
 			_feedback = "Strike when the marker enters the gold band"
-			_player.preview_weapon()
+			_pose()
 			_controls()
 		_:
 			App.toast("Walk closer to a station or click its sign.")
@@ -404,7 +442,7 @@ func _show_board() -> void:
 	_board.add_theme_stylebox_override(&"panel", T.panel_box())
 	var rows := T.vbox(12)
 	_board.add_child(rows)
-	rows.add_child(T.label("DOJO CHALLENGES", &"h2", T.GOLD))
+	rows.add_child(T.label("PRACTICE BOARD", &"h2", T.GOLD))
 	var list := T.vbox(7)
 	rows.add_child(T.scroll(list))
 	for challenge: Dictionary in Progress.extras():
@@ -430,7 +468,7 @@ func _offer_challenge(id: String, who: String) -> void:
 	var best := Progress.stars(id)
 	var reward := "Best: %d of 3 stars." % best if best > 0 else "First clear pays %d coins." % int(challenge.reward)
 	var resolved := Progress.resolved(challenge)
-	var source := "Challenge from %s." % who if not who.is_empty() else str(resolved.bonus) + "."
+	var source := "Practice with %s." % who if not who.is_empty() else str(resolved.bonus) + "."
 	if await App.confirm(str(challenge.title), "%s\n%s %s" % [resolved.objective, source, reward], "Accept", "Maybe later"):
 		App.goto(&"story_match", {"mission": challenge})
 
@@ -440,10 +478,10 @@ func _marker() -> float:
 
 
 func _strike() -> void:
-	if _swing > 0.0 or App.is_blocked() or _drill != "weapon":
+	if _swing > 0.0 or App.is_blocked() or _drill != "strikes":
 		return
 	_swing = 0.36
-	_player.preview_weapon("light_side" if _step % 2 == 1 else "light1")
+	_pose("light_side" if _step % 2 == 1 else "light1")
 	var offset := _marker() - 0.5
 	if absf(offset) <= 0.13:
 		_step += 1
@@ -452,9 +490,10 @@ func _strike() -> void:
 		if _step == 5:
 			_practice_time = _elapsed - _practice_start
 	else:
-		_feedback = "Too early" if offset < 0 else "Too late"
+		_feedback = "A little early" if offset < 0 else "A little late"
 		AudioDirector.play_ui(&"back")
 	_timer = 0.0
+	_describe()
 
 
 func _end_drill(message: String) -> void:
@@ -552,15 +591,16 @@ func _status() -> void:
 		_text("FOOTWORK     %d / 4" % _step, 705, 75, 390, 38, T.PAPER_DIM)
 		_text("Run to " + str(SIGNS[ROUTE[_step]]), 1185, 77, 480, 45, T.PAPER)
 		_text("%.1f s" % _timer, 1690, 82, 285, 62, T.GOLD, &"num")
-	elif _drill == "weapon":
+	elif _drill == "strikes":
 		_text("STRIKES    %d / 5" % _step, 650, 76, 310, 39, T.PAPER)
 		_text(_feedback, 1320, 47, 930, 28, T.PAPER, &"strong")
 		draw_rect(Rect2(870, 69, 900, 22), T.LINE)
 		draw_rect(Rect2(1203, 69, 234, 22), T.GOLD)
 		draw_rect(Rect2(864 + 900 * _marker(), 59, 12, 42), T.PAPER)
 	else:
-		_text(_student, 692, 74, 375, 34, T.PAPER_DIM, &"strong")
-		_text("MISSION BOARD", 1175, 44, 465, 23, T.PAPER_DIM, &"strong")
+		_text(_student, 692, 58, 375, 34, T.PAPER, &"strong")
+		_text(_stage.to_upper(), 692, 94, 375, 25, T.GOLD, &"strong")
+		_text("NEXT MISSION", 1175, 44, 465, 23, T.PAPER_DIM, &"strong")
 		_text(_next_title, 1175, 89, 515, 37, T.PAPER)
 		_text("%d / %d CLEARED" % [_cleared, _total], 1680, 62, 320, 32, T.PAPER)
 		draw_rect(Rect2(1530, 80, 300, 7), T.LINE)
@@ -618,16 +658,7 @@ func _notice_board() -> void:
 		draw_rect(Rect2(page.position.x + 11, 636, 47, 3), ink)
 		draw_rect(Rect2(page.position.x + 11, 644, 33, 3), ink)
 		if _cleared >= (first + i + 1) * 15:
-			_cup(page.get_center().x)
-
-
-func _cup(x: float) -> void:
-	draw_rect(Rect2(x - 18, 731, 36, 8), Color("381c18"))
-	draw_rect(Rect2(x - 4, 712, 8, 19), T.GOLD_DEEP)
-	for side: int in [-1, 1]:
-		draw_circle(Vector2(x + 13 * side, 705), 10, T.GOLD, false, 4.0, true)
-	draw_circle(Vector2(x, 704), 15, T.GOLD)
-	draw_rect(Rect2(x - 17, 693, 34, 7), Color("fff0a3"))
+			Stars.star(self, Vector2(page.get_center().x, 712), 17, T.GOLD)
 
 
 func _rack() -> void:

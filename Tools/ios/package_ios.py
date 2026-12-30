@@ -1,0 +1,103 @@
+#!/usr/bin/env python3
+"""Assemble a static Pages site from a Godot Web export and the project's art."""
+import argparse
+from hashlib import sha256
+from io import BytesIO
+import json
+from pathlib import Path
+import re
+from shutil import copyfile
+
+from PIL import Image
+
+HERE = Path(__file__).resolve().parent
+ASSETS = HERE.parents[1] / "Source" / "Assets"
+CHUNK = 8 * 1024 * 1024
+FILES = ("game.js", "game.audio.worklet.js", "game.audio.position.worklet.js",
+         "game.wasm", "game.pck")
+
+
+def compact(obj):
+    return json.dumps(obj, separators=(",", ":"))
+
+
+def split(src, parts):
+    chunks = []
+    if src.name == "game.js":
+        # Godot 4.7.2 release glue writes a second full copy into MEMFS. Our
+        # launcher hands over an exact, immutable ArrayBuffer for this file
+        # only. Let MEMFS own that buffer to limit peak RAM on mobile Safari.
+        js = src.read_bytes()
+        write = b"FS.writeFile(path,new Uint8Array(buffer))"
+        if js.count(write) == 1 and b"if(canOwn)" in js:
+            js = js.replace(write, b'FS.writeFile(path,new Uint8Array(buffer),{canOwn:path==="game.pck"})')
+        stream = BytesIO(js)
+    else:
+        stream = src.open("rb")
+    with stream:
+        while data := stream.read(CHUNK):
+            digest = sha256(data).hexdigest()
+            path = parts / f"{digest}.bin"
+            if not path.exists():
+                path.write_bytes(data)
+            chunks.append(dict(sha256=digest, bytes=len(data)))
+    return dict(name=src.name, bytes=sum(part["bytes"] for part in chunks), parts=chunks)
+
+
+def write_shell(site, version, size):
+    for name in ("app.js", "updates.js", "style.css", "manifest.webmanifest"):
+        copyfile(HERE / name, site / name)
+    for name in ("Anton-Regular.ttf", "OFL-Anton.txt", "Barlow-Medium.ttf", "OFL-Barlow.txt"):
+        copyfile(ASSETS / "Fonts" / name, site / name)
+    for name in ("title_bg.webp", "brush_line.webp"):
+        copyfile(ASSETS / "UI" / name, site / name)
+    logo = Image.open(ASSETS / "Branding" / "logo_official.png").convert("RGBA")
+    for width in (180, 192, 512):
+        icon = Image.new("RGB", (width, width), "#0b0809")
+        mark = logo.resize((width, width), Image.Resampling.LANCZOS)
+        icon.paste(mark, mask=mark)
+        icon.save(site / f"icon-{width}.png")
+    html = (HERE / "index.html").read_text("utf8")
+    html = html.replace("@VERSION@", version).replace("@SIZE@", str(max(1, round(size / 1e6))))
+    (site / "index.html").write_text(html, encoding="utf8", newline="\n")
+    # A browser installs a new worker only if the script changes. Hash the complete
+    # offline shell, independently of the downloadable content manifest.
+    shell = {p.name: sha256(p.read_bytes()).hexdigest() for p in sorted(site.iterdir()) if p.is_file()}
+    revision = sha256(compact(shell).encode()).hexdigest()
+    worker = (HERE / "sw.js").read_text("utf8")
+    worker = worker.replace("@REVISION@", revision).replace("/*@SHELL@*/null", compact(shell))
+    (site / "sw.js").write_text(worker, encoding="utf8", newline="\n")
+
+
+def package(raw, site, version):
+    if not re.fullmatch(r"(?:0|[1-9][0-9]{0,5})(?:\.(?:0|[1-9][0-9]{0,5})){2}", version):
+        raise ValueError("Expected a major.minor.patch version")
+    if site.exists() and any(site.iterdir()):
+        raise ValueError("Choose a new or empty output directory")
+    for name in FILES:
+        if not (raw / name).stat().st_size:
+            raise ValueError(f"Empty Web export file {name}")
+    if (raw / "game.worker.js").exists() or (raw / "game.service.worker.js").exists():
+        raise ValueError("Disable threads and Godot PWA support, then export to a clean directory")
+    site.mkdir(parents=True, exist_ok=True)
+    parts = site / "parts"
+    parts.mkdir()
+    files = [split(raw / name, parts) for name in FILES]
+    build = sha256(compact([version, files]).encode()).hexdigest()
+    total = sum(file["bytes"] for file in files)
+    manifest = dict(schema=1, version=version, build=build, bytes=total, files=files)
+    write_shell(site, version, total)
+    (site / "version.json").write_text(compact(manifest) + "\n", encoding="utf8", newline="\n")
+    (site / ".nojekyll").touch()
+    size = sum(p.stat().st_size for p in site.rglob("*") if p.is_file())
+    print(f"FIGHTERS {version}  {build}  {total:,} game bytes  {size:,} site bytes")
+    if size >= 1_000_000_000:
+        raise ValueError("Site exceeds the 1 GB Pages target")
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--export", dest="raw", required=True, type=Path)
+    parser.add_argument("--output", dest="site", required=True, type=Path)
+    parser.add_argument("--version", required=True)
+    package(**vars(parser.parse_args()))

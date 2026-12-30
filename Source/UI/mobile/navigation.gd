@@ -1,9 +1,11 @@
 extends Node
-## Android routes one finger to menu controls. Touch input for a fight is
+## Mobile routes one finger to menu controls. Touch input for a fight is
 ## owned by Controls, independently of UI focus and mouse emulation.
 
 const DESIGN := Vector2(1920, 1080)
 const DRAG := 20.0
+const Pad := preload("res://UI/mobile/touch_controls.gd")
+const SliderRow := preload("res://UI/widgets/slider.gd")
 var _finger := -1
 var _origin := Vector2.ZERO
 var _last := Vector2.ZERO
@@ -26,17 +28,12 @@ func _ready() -> void:
 ## Keep the full bleed background, but never put interactive content behind
 ## the camera or navigation bar. Safe area is reported in physical pixels.
 static func design_rect(canvas: Vector2, pixels: Vector2, safe: Rect2) -> Rect2:
-	if pixels.x <= 0 or pixels.y <= 0:
-		return Rect2(Vector2.ZERO, canvas)
-	safe = safe.intersection(Rect2(Vector2.ZERO, pixels))
-	if not safe.has_area():
-		return Rect2(Vector2.ZERO, canvas)
-	return Rect2(safe.position * canvas / pixels, safe.size * canvas / pixels)
+	return Pad.canvas_safe_rect(canvas, Rect2(Vector2.ZERO, pixels), safe)
 
 
 func _resize() -> void:
-	var canvas := get_viewport().get_visible_rect().size
-	_insets = design_rect(canvas, Vector2(get_window().size), Rect2(DisplayServer.get_display_safe_area()))
+	cancel_touch()
+	_insets = Pad.safe_rect(get_viewport())
 	_ime_lift = 0
 	for root: Control in [App.screen, App._pause] + App._modals:
 		if is_instance_valid(root):
@@ -88,6 +85,8 @@ func go_back() -> void:
 			App.open_pause()
 			return
 		if App.current == &"title":
+			if OS.has_feature("web"):
+				return
 			if await App.confirm("Exit game?", "Close FIGHTERS and return to Android?", "Exit", "Stay"):
 				App.quit_game()
 			return
@@ -95,11 +94,15 @@ func go_back() -> void:
 
 
 func _input(e: InputEvent) -> void:
+	if e is InputEventScreenTouch or e is InputEventScreenDrag:
+		get_viewport().set_input_as_handled()
+	elif e is InputEventJoypadButton and e.pressed:
+		cancel_touch()
 	if e is InputEventScreenTouch:
-		if e.pressed:
-			if _finger >= 0 or App._busy or _top() == null:
+		if e.pressed and not e.canceled:
+			if _finger >= 0 or App._busy or _top() == null or not _insets.has_point(e.position):
 				return
-			if _in_game() and (App.current != &"creator" or e.position.y > 160.0):
+			if _in_game() and (App.current != &"creator" or e.position.y > _insets.position.y + 160.0):
 				return
 			_surface = _top()
 			_finger = e.index
@@ -109,13 +112,13 @@ func _input(e: InputEvent) -> void:
 			_dragging = false
 			_speed = Vector2.ZERO
 			_stamp = Time.get_ticks_msec()
-			if _list == null:
-				_press(_origin)
 		elif e.index == _finger:
-			if e.canceled or not _valid():
+			if e.canceled or not _valid() or not _insets.has_point(e.position):
 				cancel_touch()
 				return
-			if not _dragging and not _mouse_down:
+			# Some custom rows act on mouse-down. Wait until a tap is
+			# confirmed, including when the OS coalesces all drag events.
+			if not _dragging and not _mouse_down and e.position.distance_to(_origin) < DRAG:
 				_press(_origin)
 			if _mouse_down:
 				_button(e.position, false)
@@ -163,10 +166,19 @@ func _drag(to: Vector2) -> void:
 	if not _dragging and not _mouse_down:
 		if travel.length() < DRAG:
 			return
-		if is_instance_valid(_list) and ((absf(travel.y) > absf(travel.x) and _list.get_v_scroll_bar().visible) or _list.get_h_scroll_bar().visible):
+		var vertical := absf(travel.y) > absf(travel.x)
+		if is_instance_valid(_list) and ((_list.get_v_scroll_bar().visible and vertical) or (_list.get_h_scroll_bar().visible and not vertical)):
 			_dragging = true
 		else:
-			_press(_origin)
+			# Preserve dragging sliders and selecting text. A sideways swipe
+			# on a button in a vertical list must never activate the button.
+			_motion(_origin, Vector2.ZERO)
+			var target := get_viewport().gui_get_hovered_control()
+			if target is LineEdit or target is Slider or target is SliderRow or target is ScrollBar:
+				_button(_origin, true)
+			else:
+				cancel_touch()
+				return
 	if _dragging and is_instance_valid(_list):
 		var now := Time.get_ticks_msec()
 		var diff := (_last - to) / _list.get_global_transform_with_canvas().get_scale()
@@ -190,7 +202,7 @@ func _press(p: Vector2) -> void:
 		_open_choices(over)
 		return
 	_button(p, true)
-	if OS.has_feature("android"):
+	if OS.has_feature("android") or OS.has_feature("ios") or (OS.has_feature("web") and not DisplayServer.has_feature(DisplayServer.FEATURE_VIRTUAL_KEYBOARD)):
 		var field := get_viewport().gui_get_focus_owner() as LineEdit
 		if field and field.editable and field.virtual_keyboard_enabled and field.get_global_rect().has_point(p):
 			_ensure_keyboard(field)
@@ -255,7 +267,7 @@ func _button(p: Vector2, down: bool) -> void:
 
 
 func _process(delta: float) -> void:
-	if _finger < 0 and _speed.length_squared() > 900 and is_instance_valid(_list) and _list.is_visible_in_tree():
+	if _finger < 0 and _speed.length_squared() > 900 and is_instance_valid(_list) and _list.is_visible_in_tree() and _top() != null and _top().is_ancestor_of(_list):
 		_scroll(_speed * delta)
 		_speed *= exp(-6.8 * delta)
 	_keyboard()
