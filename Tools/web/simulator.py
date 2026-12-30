@@ -43,6 +43,10 @@ def main():
     html = (args.site / "index.html").read_bytes()
     probe = b"""<script>
     let sent=false, last='';
+    // Cover the recovery resolution on iPad and the normal path on iPhone.
+    if (/iPad/.test(navigator.userAgent)) {
+      sessionStorage.setItem('fighters:'+new URL('./',location.href).href+'height:retry','low');
+    }
     const logs=[];
     // Check the simulator's own renderer separately from the game canvas.
     // A successful clear alone doesn't establish that it can compile shaders.
@@ -93,10 +97,10 @@ def main():
         if (key.startsWith('draw')) trace.draws++;
         const start=performance.now();
         const value=original.apply(this,args);
-        // Time the first few completed draws on the Intel software GPU.
+        // Time the first few completed draws on the simulator's software GPU.
         // A later getShaderParameter can otherwise be blamed for a backlog
         // of work that was actually submitted by the previous draw calls.
-        if (key.startsWith('draw') && trace.draws<=32 && /iPad/.test(navigator.userAgent)) {
+        if (key.startsWith('draw') && trace.draws<=32 && !this.isContextLost()) {
           this.finish();
           trace.firstDraws.push([trace.draws,trace.programs,args[4],Math.round(performance.now()-start)]);
         }

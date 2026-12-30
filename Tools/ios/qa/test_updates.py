@@ -108,7 +108,13 @@ def main():
             page.evaluate("document.querySelector('canvas').dispatchEvent(new Event('webglcontextlost'))")
             check(page, "stopped")
             assert "graphics session" in page.locator("#detail").inner_text()
+            page.set_viewport_size({"width": 1600, "height": 900})
+            with page.expect_navigation():
+                page.locator("#retry").click()
+            check(page)
+            assert page.locator("#canvas").evaluate("c => c.height") == 540
             assert not boot("2.2.1")
+            assert page.locator("#canvas").evaluate("c => c.height") > 540
 
             parts = publish("2.2.2")
             # Publishing cannot switch the game under an active match.

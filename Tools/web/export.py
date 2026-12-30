@@ -30,6 +30,13 @@ def prepare(work):
         if path.suffix == ".import":
             text = path.read_text(encoding="utf8")
             image = path.with_suffix("")
+            # These full-screen layers scale to the viewport. Cap them at
+            # the normal mobile render size before Safari uploads them.
+            # Keep atlas sizes and every character's pixel coordinates.
+            if rel.parent == Path("Assets/UI") and image.stem in {
+                "menu_bg", "menu_fg", "title_bg", "brush_wipe"
+            }:
+                text = text.replace("process/size_limit=0", "process/size_limit=1280")
             if 'importer="texture"' in text and image.stat().st_size > 32000:
                 # Keep source pixel coordinates for sprite atlases and hit alignment.
                 # A full lossless mip chain would exceed the Pages site size limit.

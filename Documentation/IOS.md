@@ -27,7 +27,8 @@ For multiplayer, one player chooses **Play → Create Room** and shares the six-
 The app checks for updates at launch. It verifies the new files before switching versions and keeps saved progress separate from the download. Leave it open until it reloads. If a download fails, try again on Wi-Fi. When a complete copy remains cached, you can play offline. Multiplayer requires a connection.
 
 - **Low storage** — Free space outside FIGHTERS. An update may need room for both versions at once.
-- **Blank screen or repeated reloads** — Close other tabs and apps, restart the device and try again. On devices with limited memory, use the lower graphics option.
+- **Graphics unavailable** — Close other apps and tap **Retry at lower resolution**. This uses a smaller drawing surface for one launch. To keep it, select **Low** in the video settings.
+- **Blank screen or repeated reloads** — Close other tabs and apps, restart the device and try again.
 - **No connection** — Reopen the app to check for updates, then try another network. Some school or guest networks restrict peer connections.
 - **Missing progress** — Check that you opened the same icon or Safari tab where you started. Avoid clearing Safari data or deleting the app.
 

@@ -34,6 +34,10 @@ function message(label, detail) {
     byId('detail').textContent = detail;
     byId('progress').hidden = true;
     byId('retry').hidden = false;
+    if (label === 'Graphics unavailable') {
+        byId('retry').textContent = 'Retry at lower resolution';
+        byId('retry').dataset.low = 'yes';
+    }
     document.body.dataset.phase = 'stopped';
 }
 
@@ -66,6 +70,12 @@ const fixedBuffer = iphone || ipad || (/AppleWebKit/.test(navigator.userAgent) &
     !/Chrome|Chromium|Edg\//.test(navigator.userAgent));
 let bufferReady = false;
 const qualityKey = 'fighters:' + base + 'height';
+const retryKey = qualityKey + ':retry';
+let reducedLaunch = false;
+try {
+    reducedLaunch = sessionStorage.getItem(retryKey) === 'low';
+    sessionStorage.removeItem(retryKey);
+} catch { /* Storage is optional for the one-launch recovery setting. */ }
 let maxLines = 720;
 if (fixedBuffer) {
     try {
@@ -89,7 +99,8 @@ function fitArena() {
     if (!bufferReady || (!fixedBuffer && width >= height)) {
         // A portrait cold launch needs a landscape buffer for the first turn.
         const w = Math.max(width, height), h = Math.min(width, height);
-        const ratio = Math.min(devicePixelRatio, maxLines * 16 / 9 / w, maxLines / h);
+        const lines = reducedLaunch ? 540 : maxLines;
+        const ratio = Math.min(devicePixelRatio, lines * 16 / 9 / w, lines / h);
         const x = Math.round(w * ratio), y = Math.round(h * ratio);
         if (canvas.width !== x) canvas.width = x;
         if (canvas.height !== y) canvas.height = y;
@@ -191,7 +202,10 @@ async function launch() {
                 }
                 // WebKit can fail createProgram before dispatching the loss event.
                 if (graphicsLost || (error instanceof TypeError &&
-                    byId('canvas').getContext('webgl2')?.isContextLost())) throw new Error(graphicsError);
+                    byId('canvas').getContext('webgl2')?.isContextLost())) {
+                    message('Graphics unavailable', graphicsError);
+                    return;
+                }
                 throw error;
             }
             await updates.confirm(release).catch(console.warn);
@@ -218,6 +232,9 @@ async function launch() {
 }
 
 byId('retry').onclick = () => {
+    if (byId('retry').dataset.low === 'yes') {
+        try { sessionStorage.setItem(retryKey, 'low'); } catch { /* Retry normally. */ }
+    }
     if (standalone) return location.reload();
     location.replace('./?play');
 };
