@@ -26,6 +26,18 @@ function half(n) {
     const e=(n>>10)&31;
     return (n&32768?-1:1)*(e?1+(n&1023)/1024:(n&1023)/2048)*2**(e-15);
 }
+// Canvas equivalents for the two animated UI materials. Use the same fill,
+// cover and reveal values as the engine so focus and transitions stay in sync.
+function stroke(c,x,y,width,height,ragged,seed) {
+    if (width<=0) return;
+    const rows=Math.min(62,Math.ceil(height/2)), dy=height/rows;
+    c.beginPath();
+    for(let i=0;i<rows;i++) {
+        const noise=Math.sin((i+seed)*91.217)*2371.57;
+        c.rect(x,y+i*dy,Math.max(0,width-ragged*(noise-Math.floor(noise))),dy+0.25);
+    }
+    c.fill();
+}
 function upload(t,w,h,format,bytes,offset) {
     if (!t || !bytes || !w || !h) return;
     const data = new Uint8Array(bytes.buffer, bytes.byteOffset + offset * bytes.BYTES_PER_ELEMENT);
@@ -64,7 +76,7 @@ function tinted(t, color) {
 }
 function makeRenderer(canvas,c) {
     const bindings={}, textures=[], base={attrs:[]};
-    let vao=base, unit=0, frame=null, clearColor='#000', scissor=false;
+    let vao=base, unit=0, frame=null, clearColor='#000', scissor=false, material;
     let clip=[0,0,0,0], view=[0,0,0,0], canvasData, program, solid=[1,1,1,1];
     const buffer = target=>target===gl.ELEMENT_ARRAY_BUFFER?vao.index:bindings[target];
     function storage(b, length) {
@@ -157,6 +169,20 @@ function makeRenderer(canvas,c) {
             }
             const x=f[i+16],y=f[i+17],w=Math.abs(f[i+18]),h=Math.abs(f[i+19]);
             if(!(w*h>0)) continue;
+            const params=material?.values;
+            if (program?.brush && params) {
+                c.fillStyle=color;
+                stroke(c,x,y,w*params[0],h,params[4],params[6]);
+                continue;
+            }
+            if (program?.wipe && params) {
+                const left=w*params[1], width=w*params[0]-left;
+                c.fillStyle='#b3121b';
+                stroke(c,x+left,y,width*1.12,h,w*0.08,0.39);
+                c.fillStyle='#090709';
+                stroke(c,x+left,y,width*1.08,h,w*0.08,0.51);
+                continue;
+            }
             // The engine's default white swatch has a 4x4 base level.
             if(!tex?.image || tex.image.width<=4 && tex.image.height<=4) {
                 c.fillStyle=color; c.fillRect(x,y,w,h);
@@ -187,13 +213,19 @@ function makeRenderer(canvas,c) {
         getUniformBlockIndex:()=>gl.INVALID_INDEX,getUniformLocation:()=>null,
         getShaderSource:s=>s.source, shaderSource(s,source){s.source=source},
         attachShader(p,s){
+            p.brush ||= s.source.includes('float m_ragged;');
+            p.wipe ||= s.source.includes('float m_reveal;') && s.source.includes('float m_cover;');
             p.mesh ||= s.source.includes('#define USE_ATTRIBUTES');
             p.primitive ||= s.source.includes('#define USE_PRIMITIVE');
         },
         useProgram(p){program=p},
         createVertexArray:()=>({attrs:[]}),bindVertexArray(v){vao=v||base},
         bindBuffer(k,b){if(k===gl.ELEMENT_ARRAY_BUFFER)vao.index=b;else bindings[k]=b},
-        bindBufferBase(k,i,b){bindings[k]=b;if(k===gl.UNIFORM_BUFFER&&i===0)canvasData=b},
+        bindBufferBase(k,i,b){
+            bindings[k]=b;
+            if(k===gl.UNIFORM_BUFFER&&i===0)canvasData=b;
+            if(k===gl.UNIFORM_BUFFER&&i===4)material=b;
+        },
         bindBufferRange(k,i,b){this.bindBufferBase(k,i,b)},
         bufferData(k,data,usage,off=0,size=0){
             const b=buffer(k);

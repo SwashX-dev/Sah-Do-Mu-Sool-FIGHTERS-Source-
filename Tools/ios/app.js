@@ -16,7 +16,10 @@ const standalone = navigator.standalone === true || matchMedia('(display-mode: s
 if (ipad || iphone) {
     byId('device').textContent = (ipad ? 'iPadOS' : 'iOS') + (standalone ? ' · Home Screen' : ' · Web');
     byId('platform').textContent = ipad ? 'iPad' : 'iPhone';
-    if (ipad) byId('more').textContent = 'Tap More if needed, then ';
+    if (ipad) {
+        byId('page-menu').hidden = true;
+        byId('more').textContent = 'Tap View More if needed, then ';
+    }
 }
 if (standalone) byId('install').hidden = true;
 
