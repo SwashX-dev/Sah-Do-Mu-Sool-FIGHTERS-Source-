@@ -33,13 +33,26 @@ def main():
     html = (args.site / "index.html").read_bytes()
     probe = b"""<script>
     let sent=false;
+    const logs=[];
+    function record(...args) {
+      logs.push(args.map(x=>String(x).slice(0,220)).join(' '));
+      if(logs.length>10) logs.shift();
+    }
+    window.addEventListener("error",e=>record(e.message,e.filename,e.lineno));
+    window.addEventListener("unhandledrejection",e=>record(e.reason));
+    for(const key of ["warn","error"]) {
+      const original=console[key];
+      console[key]=(...args)=>{record(...args); original.apply(console,args)};
+    }
+    new MutationObserver(()=>record(document.getElementById("status").textContent))
+      .observe(document.getElementById("status"),{childList:true});
     setInterval(() => {
       if (sent) return;
       const phase=document.body.dataset.phase;
       if (phase==='playing'||phase==='stopped'){
         sent=true;
         fetch('./__qa',{method:'POST',body:JSON.stringify({phase,version:window.sdmsVersion,
-          launch:document.getElementById('loader').innerText,ua:navigator.userAgent})});
+          logs,launch:document.getElementById('loader').innerText,ua:navigator.userAgent})});
       }
     },500);
     </script>"""

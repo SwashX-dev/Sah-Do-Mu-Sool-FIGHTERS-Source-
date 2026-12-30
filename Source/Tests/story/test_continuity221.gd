@@ -146,7 +146,7 @@ func _screens(scale: float) -> void:
 	for m: Dictionary in Progress.missions():
 		screen._find_mission(m.id)
 		await process_frame
-		if screen._play.get_global_rect().end.y > 990 or screen._title.get_global_rect().end.y > screen._art.get_global_rect().end.y + 1:
+		if screen._play.get_global_rect().end.y > 990 or (screen._title.get_parent() as Control).get_combined_minimum_size().y > screen._art.size.y - 8:
 			brief.append(m.id)
 		for after in [false, true]:
 			var lines: Array = screen._mission.after if after else screen._mission.dialogue

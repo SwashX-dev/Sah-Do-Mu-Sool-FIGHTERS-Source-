@@ -384,7 +384,8 @@ class PreviousClientTests(unittest.TestCase):
                     mock.patch.object(previous.zipfile, "ZipFile") as unzip, \
                     contextlib.redirect_stdout(io.StringIO()):
                 with self.assertRaisesRegex(SystemExit, "unexpected SHA-256"):
-                    previous.fetch_previous(Path(directory), "2.0.0")
+                    # 2.2.0 is the first release with hashes on all three desktops.
+                    previous.fetch_previous(Path(directory), "2.2.0")
                 unzip.assert_not_called()
                 launch.assert_not_called()
 

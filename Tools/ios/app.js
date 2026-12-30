@@ -76,7 +76,7 @@ function fitArena() {
     canvas.height = Math.round(height * ratio);
 }
 
-async function startGodot(release) {
+async function startGodot(release, updates) {
     const path = '_runtime/' + release.build + '/game';
     window.sdmsVersion = release.version;
     window.sdmsBuild = release.build;
@@ -101,9 +101,22 @@ async function startGodot(release) {
     // Use the engine's explicit startup steps so the pack is read into one
     // known-size buffer. Keep its virtual filename independent of the build.
     await engine.init(path);
-    const size = release.files.find(file => file.name === 'game.pck').bytes;
-    const pack = await Updates.read(path + '.pck', size, done => report('Loading game', done, size), 30000);
-    if (pack.byteLength !== size) throw new Error('The cached game is incomplete.');
+    // Fill the pack directly from Cache Storage. Streaming the entire file
+    // through WebKit's service worker can buffer a second copy of the pack.
+    const file = release.files.find(file => file.name === 'game.pck');
+    const pack = new Uint8Array(file.bytes);
+    let offset = 0;
+    for (const part of file.parts) {
+        const key = updates.partURL(part);
+        const bytes = await (await updates.cache.match(key))?.arrayBuffer();
+        if (!bytes || bytes.byteLength !== part.bytes || await Updates.hash(bytes) !== part.sha256) {
+            await updates.cache.delete(key);
+            throw new Error('A cached game file is damaged. Retry to download it again.');
+        }
+        pack.set(new Uint8Array(bytes), offset);
+        offset += bytes.byteLength;
+        report('Loading game', offset, file.bytes);
+    }
     await engine.preloadFile(pack.buffer, 'game.pck');
     report('Entering the dojo');
     await engine.start();
@@ -128,7 +141,7 @@ async function launch() {
                 await new Promise(resolve => setTimeout(resolve, 2000));
             }
             try {
-                await deadline(startGodot(release), 120000, 'The game took too long to start.');
+                await deadline(startGodot(release, updates), 120000, 'The game took too long to start.');
             } catch (error) {
                 if (updates.state.pending && await updates.rollback()) {
                     throw new Error('Update could not start. Try again to open the previous version.');

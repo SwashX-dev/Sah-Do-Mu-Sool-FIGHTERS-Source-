@@ -361,14 +361,14 @@ func _select(index: int) -> void:
 		kind = "Chapter milestone"
 	elif _mission.get("boss") == true:
 		kind = "Instructor round"
-	_kind.text = "%s    /    MISSION %02d    /    %s" % [Journey.stage(_chapter + 1).to_upper(), index + 1, kind.to_upper()]
+	_kind.text = "%s  /  MISSION %02d  /  %s" % [Journey.stage(_chapter + 1).to_upper(), index + 1, kind.to_upper()]
 	_venue.text = str(Content.arena(arena).get("name", arena.capitalize()))
 	if str(_mission.ally) != "" and Setup.ALLY_KINDS.has(_mission.kind):
-		_venue.text += "    /    with " + str(Content.character(_mission.ally).get("name", str(_mission.ally).capitalize()))
+		_venue.text += "  /  with " + str(Content.character(_mission.ally).get("name", str(_mission.ally).capitalize()))
 		if _mission.has("ally2"):
 			_venue.text += " & " + str(Content.character(_mission.ally2).get("name", str(_mission.ally2).capitalize()))
 	if not opponents.is_empty():
-		_venue.text += "    /    " + ("with " if _mission.get("passive") == true else "") + ", ".join(opponents)
+		_venue.text += "  /  " + ("with " if _mission.get("passive") == true else "") + ", ".join(opponents)
 	_objective.text = str(_mission.objective)
 	_bonus.text = str(_mission.get("bonus", ""))
 	var reward: Variant = _mission.get("reward", 0)
@@ -452,11 +452,13 @@ func _build_brief(columns: HBoxContainer) -> void:
 	caption.alignment = BoxContainer.ALIGNMENT_CENTER
 	_art.add_child(caption)
 	_kind = _wrapped(&"small", T.PAPER_DIM)
+	_kind.add_theme_font_size_override(&"font_size", mini(28, T.scaled(22)))
 	caption.add_child(_kind)
 	_title = _wrapped(&"h2")
 	_title.add_theme_font_size_override(&"font_size", mini(44, T.scaled(42)))
 	caption.add_child(_title)
 	_venue = _wrapped(&"small", T.PAPER_DIM)
+	_venue.add_theme_font_size_override(&"font_size", mini(28, T.scaled(22)))
 	caption.add_child(_venue)
 	var notes := T.vbox(8)
 	var panel := PanelContainer.new()
@@ -603,8 +605,11 @@ func _draw_series(canvas: Control) -> void:
 	for i in 3:
 		var round_data := StoryProgress.resolved(_chapters[_chapter][12 + i])
 		var names := PackedStringArray()
-		for id: Variant in round_data.opponents:
-			names.append(str(Content.character(str(id)).get("name", str(id).capitalize())))
+		for part: Dictionary in [round_data] + round_data.get("stages", []):
+			for id: Variant in part.opponents:
+				var who := str(Content.character(str(id)).get("name", str(id).capitalize()))
+				if who not in names:
+					names.append(who)
 		var done := StoryProgress.stars(round_data.id) > 0
 		var rect := Rect2(at + Vector2(0, 52 * i), Vector2(300, 42))
 		canvas.draw_rect(rect, Color(T.INK, 0.94))

@@ -151,7 +151,8 @@ func _build_hud() -> void:
 	_say_box.offset_top = 236
 	_say_box.visible = false
 	add_child(_say_box)
-	_say = T.paragraph("", 880, &"h3", T.PAPER)
+	# Narrow enough to stay clear of the objective panel, which grows with the text size.
+	_say = T.paragraph("", 760, &"h3", T.PAPER)
 	_say.add_theme_font_size_override(&"font_size", mini(34, T.scaled(30)))
 	_say.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	# Read out coaching and the current task without moving focus away from the match.

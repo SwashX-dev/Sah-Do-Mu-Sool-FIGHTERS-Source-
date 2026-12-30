@@ -22,6 +22,7 @@ const MIN_POS := Vector2(148, 770)
 const MAX_POS := Vector2(1772, 906)
 
 var _room := Node2D.new()
+var _names := Node2D.new() ## Above the fighters, so an aura never dims a name.
 var _layers: Array[Texture2D] = []
 var _player: Fighter
 var _coach: Fighter
@@ -58,6 +59,11 @@ func _ready() -> void:
 	bg = &"none"
 	focus_mode = Control.FOCUS_ALL
 	add_child(_room)
+	_names.z_index = 11
+	_names.draw.connect(func() -> void:
+		for i in _visitors.size():
+			_nameplate(i))
+	_room.add_child(_names)
 	for layer: String in ["sky", "far", "mid", "near", "stage"]:
 		_layers.append(T.art("res://Arenas/Dojo/%s.webp" % layer))
 	resized.connect(_layout)
@@ -524,8 +530,7 @@ func _draw() -> void:
 	_notice_board()
 	for i in STOPS.size():
 		_sign(i, STOPS[i], t)
-	for i in _visitors.size():
-		_nameplate(i)
+	_names.queue_redraw()
 	# This marker remains visible underneath the player even when passing another fighter.
 	var player_color := T.player_color(0)
 	draw_set_transform(_room.position + _foot * _room.scale, 0, _room.scale * Vector2(1, 0.23))
@@ -544,12 +549,12 @@ func _nameplate(i: int) -> void:
 	var id := str(_visitors[i].data.char)
 	var x: float = _visitors[i].x
 	var plate := Rect2(x - 68, 776, 136, 30)
-	draw_rect(plate, T.RED if near else Color(T.INK_3, 0.86))
-	_text(Kit.char_name(id), x, 799, 126, 21, T.PAPER if near else T.PAPER_DIM, &"strong")
+	_names.draw_rect(plate, T.RED if near else Color(T.INK_3, 0.86))
+	_text(Kit.char_name(id), x, 799, 126, 21, T.PAPER if near else T.PAPER_DIM, &"strong", _names)
 	var offer := str(_visitors[i].data.get("challenge", ""))
 	if offer != "" and Progress.stars(offer) == 0:
-		draw_circle(Vector2(x + 78, 791), 13, T.GOLD)
-		_text("!", x + 78, 799, 20, 24, T.INK)
+		_names.draw_circle(Vector2(x + 78, 791), 13, T.GOLD)
+		_text("!", x + 78, 799, 20, 24, T.INK, &"display", _names)
 
 
 func _bubble() -> void:
@@ -567,10 +572,10 @@ func _bubble() -> void:
 	draw_multiline_string(T.font(&"strong"), Vector2(556, 252), str(line[1]), HORIZONTAL_ALIGNMENT_LEFT, 1030, mini(T.scaled(29), 36), 3, T.PAPER)
 
 
-func _text(value: String, x: float, baseline: float, width: float, px: int, color: Color, font_id := &"display") -> void:
+func _text(value: String, x: float, baseline: float, width: float, px: int, color: Color, font_id := &"display", on: CanvasItem = self) -> void:
 	var font := T.font(font_id)
 	var fitted := Kit.fit_px(font, value, px, width)
-	draw_string(font, Vector2(x - width * 0.5, baseline), value, HORIZONTAL_ALIGNMENT_CENTER, width, fitted, color)
+	on.draw_string(font, Vector2(x - width * 0.5, baseline), value, HORIZONTAL_ALIGNMENT_CENTER, width, fitted, color)
 
 
 func _status() -> void:
