@@ -16,6 +16,16 @@ CHUNK = 8 * 1024 * 1024
 FILES = ("game.js", "game.audio.worklet.js", "game.audio.position.worklet.js",
          "game.wasm", "game.pck")
 
+# Godot's generic canvas shader includes LCD and distance-field font
+# sampling in every textured pixel, including the full-screen backgrounds.
+# All the fonts in this pack use grayscale coverage. Leave the flags intact
+# if a future font needs the other paths.
+def grayscale_fonts():
+    imports = list((ASSETS / "Fonts").glob("*.ttf.import"))
+    return bool(imports) and all(
+        "multichannel_signed_distance_field=false" in text and "antialiasing=1" in text
+        for text in (p.read_text("utf8") for p in imports))
+
 
 def compact(obj):
     return json.dumps(obj, separators=(",", ":"))
@@ -44,6 +54,12 @@ def split(src, parts):
         hook = b"GLctx.shaderSource(GL.shaders[shader],source)"
         if js.count(hook) == 1:
             js = js.replace(hook, br'if(source.includes("#define MAX_FORWARD_LIGHTS ")&&source.includes("#define USE_RADIANCE_MAP")&&source.includes("#define BASE_PASS"))source=source.replace("#define BASE_PASS","#define BASE_PASS\n#define MODE_UNSHADED");' + hook)
+        if js.count(hook) == 1 and grayscale_fonts():
+            js = js.replace(hook, (
+                b'if(source.includes("#define DISABLE_LIGHTING")&&source.includes("out vec4 frag_color;"))'
+                b'source=source.replace("#define INSTANCE_FLAGS_USE_MSDF uint(1 << 6)","#define INSTANCE_FLAGS_USE_MSDF 0u")'
+                b'.replace("#define INSTANCE_FLAGS_USE_LCD uint(1 << 7)","#define INSTANCE_FLAGS_USE_LCD 0u");'
+            ) + hook)
         stream = BytesIO(js)
     else:
         stream = src.open("rb")

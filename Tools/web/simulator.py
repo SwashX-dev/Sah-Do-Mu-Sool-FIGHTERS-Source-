@@ -80,7 +80,7 @@ def main():
     let contextLoss='';
     // Only this loopback test page gets the timing probe. Keep a compact
     // trace of the final GPU operations if the simulator drops the context.
-    const trace={shaders:0,programs:0,draws:0,slow:[],loss:null};
+    const trace={shaders:0,programs:0,draws:0,slow:[],loss:null,firstDraws:[]};
     const proto=WebGL2RenderingContext.prototype;
     for(const key of ['compileShader','linkProgram','getShaderParameter','getProgramParameter',
         'drawElementsInstanced','drawArrays','texImage2D','texStorage2D','bufferData',
@@ -93,6 +93,13 @@ def main():
         if (key.startsWith('draw')) trace.draws++;
         const start=performance.now();
         const value=original.apply(this,args);
+        // Time the first few completed draws on the Intel software GPU.
+        // A later getShaderParameter can otherwise be blamed for a backlog
+        // of work that was actually submitted by the previous draw calls.
+        if (key.startsWith('draw') && trace.draws<=32 && /iPad/.test(navigator.userAgent)) {
+          this.finish();
+          trace.firstDraws.push([trace.draws,trace.programs,args[4],Math.round(performance.now()-start)]);
+        }
         const elapsed=Math.round(performance.now()-start);
         if (elapsed>180) {
           trace.slow.push([key,trace.programs,trace.shaders,elapsed]);
