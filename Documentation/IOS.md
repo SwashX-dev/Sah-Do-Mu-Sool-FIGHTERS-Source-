@@ -1,12 +1,14 @@
-# Play FIGHTERS on iPhone or iPad
+# FIGHTERS on iPhone and iPad
 
-[Open the installation page in Safari](https://swashx-dev.github.io/Sah-Do-Mu-Sool-FIGHTERS-Source-/)
+**In testing.** The Safari edition is not available yet. We are investigating a graphics failure during startup. For now, use the [Windows, Mac, Linux or Android download](../README.md).
+
+The instructions below are for the upcoming release.
 
 FIGHTERS runs as a free Home Screen web app. Use a recent version of Safari with WebAssembly, WebGL 2 and website storage enabled. Allow about 450 MB for the first download and extra space for updates. Use Wi-Fi and keep the app open while it loads.
 
 ## Install once
 
-1. Open the link above in Safari. If you're reading this in Discord, use its menu to open the link in Safari.
+1. Open the iOS download link in the README in Safari. If you're reading this in Discord, use its menu to open the link in Safari.
 2. Tap **Share** (the square with an upward arrow). You may need to open the **More** menu first.
 3. Scroll to **Add to Home Screen**. If it's missing, look under **Edit Actions**.
 4. Turn on **Open as Web App** if offered. Tap **Add**.

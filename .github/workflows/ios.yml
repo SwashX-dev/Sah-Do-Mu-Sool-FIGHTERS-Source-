@@ -96,7 +96,7 @@ jobs:
 
   publish:
     needs: [build, safari]
-    if: (github.event_name == 'workflow_run' && github.event.workflow_run.head_branch == format('v{0}', needs.build.outputs.version)) || (github.event_name == 'workflow_dispatch' && inputs.publish && github.ref_type == 'tag' && github.ref_name == format('v{0}', needs.build.outputs.version))
+    if: (github.event_name == 'workflow_run' && vars.APPLE_WEB_RELEASES == 'enabled' && github.event.workflow_run.head_branch == format('v{0}', needs.build.outputs.version)) || (github.event_name == 'workflow_dispatch' && inputs.publish && github.ref_type == 'tag' && github.ref_name == format('v{0}', needs.build.outputs.version))
     runs-on: ubuntu-24.04
     permissions:
       contents: read

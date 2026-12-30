@@ -24,15 +24,14 @@
       Android 7.0+ · ARM64 or x86-64 · APK
     </td>
     <td align="center" width="20%">
-      <h3><a href="https://swashx-dev.github.io/Sah-Do-Mu-Sool-FIGHTERS-Source-/">↓ Download for iOS</a></h3>
-      iPhone and iPad · Safari web app
+      <h3><a href="Documentation/IOS.md">iOS and iPadOS</a></h3>
+      In testing
     </td>
   </tr>
 </table>
 
 <p align="center">
   <a href="Documentation/ANDROID.md">Android guide</a> ·
-  <a href="Documentation/IOS.md">iPhone and iPad guide</a> ·
   <a href="#installation">Installation</a> ·
   <a href="#your-first-match">Your first match</a> ·
   <a href="#controls">Controls</a> ·
@@ -193,8 +192,6 @@ The Crimson Courtyard, Bamboo Sanctuary, The Frozen Monastery, The Suspended Bri
 
 ## Installation
 
-**iPhone and iPad** — Open the [installation page](https://swashx-dev.github.io/Sah-Do-Mu-Sool-FIGHTERS-Source-/) in Safari. Choose **Share → Add to Home Screen → Add**. Open **FIGHTERS** from its icon and keep it open while the game downloads. [Read the full guide](Documentation/IOS.md) before starting a save.
-
 **Android** — Open the APK from **Downloads**, confirm **Install**, then tap **Open**. The [illustrated Android guide](Documentation/ANDROID.md) covers permissions, device compatibility, online play and updates.
 
 **Windows** — Open `SahDoMuSoolFighters-Setup.exe`, follow the installer and select **Play now**. You can launch the game again from the Start menu. For a portable copy, [download the Windows ZIP](https://github.com/SwashX-dev/Sah-Do-Mu-Sool-FIGHTERS-Source-/releases/latest/download/SahDoMuSoolFighters-Windows.zip), extract the entire folder and run `SahDoMuSoolFighters.exe` inside it.
@@ -215,7 +212,7 @@ The Windows installer is unsigned. The Mac app is signed locally and has not bee
 
 ### How updates work
 
-The Home Screen app checks for updates on launch and verifies its files before switching versions. Native apps check GitHub when they start. Choose **Update now**, then **Install and restart** on desktop. On Android, tap **Install** and confirm **Update** in the system installer. Keep your existing installation to preserve your progress.
+FIGHTERS checks GitHub for updates when you start the game. Choose **Update now**, then **Install and restart** on desktop. On Android, tap **Install** and confirm **Update** in the system installer. Keep your existing installation to preserve your progress.
 
 - Each download is checked against the release’s SHA-256 hash. If the connection drops, the download continues where it stopped.
 - The desktop updater restores the previous version if the new one fails to start. Android handles installation through its system installer.

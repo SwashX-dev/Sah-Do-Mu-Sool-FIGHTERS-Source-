@@ -6,7 +6,7 @@
       "display_version": "2.2.1",
       "name": "COMMUNITY POLISH (1/3)",
       "published": true,
-      "release_date": "2026-12-29",
+      "release_date": "2026-12-30",
       "artwork": "res://Assets/UI/title_bg.webp",
       "welcome": [
         "Read a dedication to the O’Fallon community when you start the game. Find it again in Credits.",
@@ -18,7 +18,7 @@
       ],
       "accessibility": [
         "Follow clearer focus highlights, controller prompts and touch feedback across the menus and during training.",
-        "On iPhone and iPad, install the web app from Safari’s Share menu. Updates run on launch."
+        "Practice movement, punches, kicks and defense in the Intro Class. Follow the on-screen hints for your controls."
       ]
     },
     {
