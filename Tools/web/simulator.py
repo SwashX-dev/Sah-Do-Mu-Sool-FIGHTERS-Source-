@@ -32,7 +32,7 @@ def main():
     # probe in the test response reports the game's startup handshake to CI.
     html = (args.site / "index.html").read_bytes()
     probe = b"""<script>
-    let sent=false;
+    let sent=false, last='';
     const logs=[];
     function record(...args) {
       logs.push(args.map(x=>String(x).slice(0,220)).join(' '));
@@ -49,8 +49,10 @@ def main():
     setInterval(() => {
       if (sent) return;
       const phase=document.body.dataset.phase;
-      if (phase==='playing'||phase==='stopped'){
-        sent=true;
+      const status=document.getElementById('status').textContent;
+      if (phase==='playing'||phase==='stopped'||status!==last){
+        sent=phase==='playing'||phase==='stopped';
+        last=status;
         fetch('./__qa',{method:'POST',body:JSON.stringify({phase,version:window.sdmsVersion,
           logs,launch:document.getElementById('loader').innerText,ua:navigator.userAgent})});
       }
@@ -69,7 +71,8 @@ def main():
             result.update(json.loads(self.rfile.read(min(8192, int(self.headers["Content-Length"])))))
             self.send_response(204)
             self.end_headers()
-            done.set()
+            if result.get("phase") in ("playing", "stopped"):
+                done.set()
 
         def do_GET(self):
             if not self.path.startswith(PREFIX):

@@ -222,7 +222,15 @@ func _secrets() -> void:
 	_check(row.kind == "evaluation" and row.passive and Setup.secret_trial(row).is_empty(), "unexpected trial at first promotion")
 	var replay: Dictionary = await _play(row, missions.find(row))
 	_check(replay.get("won") == true and replay.get("kos") == 0 and replay.get("secret") == false and not Story.beat_the_master(), "promotion awarded a knockout or secret")
+	# The timed round is unarmed. Switch from the aerial build to a legal
+	# knockout build in the creator, then restore the student for the full round.
+	var student := Custom.active()
+	var heavy := student.duplicate(true)
+	heavy.stats = Custom.preset("Heavy Hitter")
+	heavy.moveset = "mastergeorge"
+	_check(Custom.save_slot(2, heavy), "equip knockout build")
 	await _secret_trial()
+	_check(Custom.save_slot(2, student) and Custom.active() == student, "restore student after timed trial")
 	await _full_round()
 
 
@@ -371,7 +379,9 @@ func _full_round() -> void:
 ## Keep intentional losses out of the campaign timing above.
 func _retries() -> void:
 	var missions := Story.missions()
-	for id: String in ["c1m10", "c1m14", "c4m02", "c4m12", "c4m04", "c5m03", "c5m14"]:
+	# The 20-second survival round in c4m12 can end before four walk-offs.
+	# Use the following two-part lesson to exercise a real second-part loss.
+	for id: String in ["c1m10", "c1m14", "c4m02", "c4m13", "c4m04", "c5m03", "c5m14"]:
 		current = id
 		var row := Story.mission(id)
 		var retried := await _play(row, missions.find(row), true)

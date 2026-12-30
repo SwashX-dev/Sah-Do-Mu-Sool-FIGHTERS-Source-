@@ -18,7 +18,7 @@ Start your profile from the Home Screen and keep using that icon. **Play in brow
 
 Choose **Story → Continue Story**. Kyle walks you through movement and defense. Drag the left stick to move. Tap Jump twice to double jump. Hold a direction while tapping Light, Heavy or Special to vary your attack. Tap the pause icon for a break during solo play.
 
-For multiplayer, open **Social → Online**. One player creates a room and shares the code privately. The others choose **Join** and enter that code. Check that the versions match. Stay in the app during a match. Switching apps or locking your screen can suspend the connection.
+For multiplayer, one player chooses **Play → Create Room** and shares the six-character code privately. Everyone else chooses **Play → Join Room**, enters that code and taps **Join**. Check that the versions match. Stay in the app during a match. Switching apps or locking your screen can suspend the connection.
 
 ## Updates and troubleshooting
 
