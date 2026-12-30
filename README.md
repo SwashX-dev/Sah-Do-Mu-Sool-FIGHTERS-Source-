@@ -24,14 +24,15 @@
       Android 7.0+ · ARM64 or x86-64 · APK
     </td>
     <td align="center" width="20%">
-      <h3><a href="Documentation/IOS.md">iOS and iPadOS</a></h3>
-      In testing
+      <h3><a href="https://swashx-dev.github.io/Sah-Do-Mu-Sool-FIGHTERS-Source-/">↓ Download for iOS</a></h3>
+      iPhone &amp; iPad · Safari
     </td>
   </tr>
 </table>
 
 <p align="center">
   <a href="Documentation/ANDROID.md">Android guide</a> ·
+  <a href="Documentation/IOS.md">iPhone &amp; iPad guide</a> ·
   <a href="#installation">Installation</a> ·
   <a href="#your-first-match">Your first match</a> ·
   <a href="#controls">Controls</a> ·
@@ -192,6 +193,8 @@ The Crimson Courtyard, Bamboo Sanctuary, The Frozen Monastery, The Suspended Bri
 
 ## Installation
 
+**iPhone and iPad** — Open the [installation page](https://swashx-dev.github.io/Sah-Do-Mu-Sool-FIGHTERS-Source-/) in Safari. Tap **Share → Add to Home Screen**, enable **Open as Web App** if shown and tap **Add**. Open **FIGHTERS** from that icon for your first game. Use Wi-Fi for the initial download of about 450 MB. [Full iPhone and iPad guide](Documentation/IOS.md)
+
 **Android** — Open the APK from **Downloads**, confirm **Install**, then tap **Open**. The [illustrated Android guide](Documentation/ANDROID.md) covers permissions, device compatibility, online play and updates.
 
 **Windows** — Open `SahDoMuSoolFighters-Setup.exe`, follow the installer and select **Play now**. You can launch the game again from the Start menu. For a portable copy, [download the Windows ZIP](https://github.com/SwashX-dev/Sah-Do-Mu-Sool-FIGHTERS-Source-/releases/latest/download/SahDoMuSoolFighters-Windows.zip), extract the entire folder and run `SahDoMuSoolFighters.exe` inside it.
@@ -212,12 +215,14 @@ The Windows installer is unsigned. The Mac app is signed locally and has not bee
 
 ### How updates work
 
-FIGHTERS checks GitHub for updates when you start the game. Choose **Update now**, then **Install and restart** on desktop. On Android, tap **Install** and confirm **Update** in the system installer. Keep your existing installation to preserve your progress.
+FIGHTERS checks for updates at launch. On **iPhone and iPad**, open the same Home Screen icon and leave the game open. It downloads and verifies new files automatically. Progress lives in local website storage. Keep the app and its website data.
+
+On **desktop**, choose **Update now**, then **Install and restart**. On **Android**, tap **Install** and confirm **Update** in the system installer. Keep your existing installation to preserve your progress.
 
 - Each download is checked against the release’s SHA-256 hash. If the connection drops, the download continues where it stopped.
 - The desktop updater restores the previous version if the new one fails to start. Android handles installation through its system installer.
 - Your fighters, coins, settings and buttons are stored apart from the game, so they stay.
-- You can skip an update and play offline. Online, everyone in the room needs the same version.
+- Desktop and Android players can skip an update and play offline. The web app can start offline while a complete copy remains on the device. Online, everyone in the room needs the same version.
 
 ## Your first match
 

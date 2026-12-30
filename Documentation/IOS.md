@@ -1,37 +1,54 @@
 # FIGHTERS on iPhone and iPad
 
-**In testing.** The Safari edition is not available yet. We are investigating a graphics failure during startup. For now, use the [Windows, Mac, Linux or Android download](../README.md).
+## [↓ Download for iOS and iPadOS](https://swashx-dev.github.io/Sah-Do-Mu-Sool-FIGHTERS-Source-/)
 
-The instructions below are for the upcoming release.
-
-FIGHTERS runs as a free Home Screen web app. Use a recent version of Safari with WebAssembly, WebGL 2 and website storage enabled. Allow about 450 MB for the first download and extra space for updates. Use Wi-Fi and keep the app open while it loads.
+FIGHTERS runs as a free Home Screen web app. All you need is an iPhone or iPad with up-to-date Safari, website storage enabled and a connection for the first download. Use Wi-Fi for about **450 MB** and leave extra space for updates.
 
 ## Install once
 
-1. Open the iOS download link in the README in Safari. If you're reading this in Discord, use its menu to open the link in Safari.
-2. Tap **Share** (the square with an upward arrow). You may need to open the **More** menu first.
-3. Scroll to **Add to Home Screen**. If it's missing, look under **Edit Actions**.
+1. Open the [FIGHTERS installation page](https://swashx-dev.github.io/Sah-Do-Mu-Sool-FIGHTERS-Source-/) in **Safari**. If a chat app opened the link inside its own browser, use its menu to open the page in Safari.
+2. Tap **Share** (the square with an upward arrow). On iPhone, you may need to open the **Page Menu** to find it.
+3. On iPad, tap **View More** if it appears. Choose **Add to Home Screen**. On iPhone, scroll down or use **Edit Actions** if the option is missing.
 4. Turn on **Open as Web App** if offered. Tap **Add**.
-5. Open **FIGHTERS** from the new icon. Turn the device sideways and let the download and verification finish.
+5. Return to your Home Screen and tap **FIGHTERS**. Turn the device sideways and keep the app open while it downloads and verifies the game.
 
-Start your profile from the Home Screen and keep using that icon. **Play in browser** can use a separate save. Progress is local to this device. Clearing website data, removing the app or running out of storage can cause data loss.
+**Keep using the same icon for your progress.** The **Play in browser** button lets you try the game in Safari and may use a separate save. Progress is local to this device. Removing the app, clearing website data or running out of storage can cause data loss.
 
-## Your first class
+## Your first game
 
-Choose **Story → Continue Story**. Kyle walks you through movement and defense. Drag the left stick to move. Tap Jump twice to double jump. Hold a direction while tapping Light, Heavy or Special to vary your attack. Tap the pause icon for a break during solo play.
+Choose **Story → Continue Story** for Kyle’s Intro Class, or **Play → Quick Play** for a match against the computer.
 
-The default Medium graphics setting draws up to 720p. Try Low (up to 540p) if the device gets warm or the action slows down. High allows up to 1080p. On iPhone and iPad, close and reopen the game to apply a new resolution. The controls stay in the same places.
+![Safari on the iPhone simulator with the joystick pushed right and Jump pressed during Quick Play](screenshots/ios/iphone.png)
 
-For multiplayer, one player chooses **Play → Create Room** and shares the six-character code privately. Everyone else chooses **Play → Join Room**, enters that code and taps **Join**. Check that the versions match. Stay in the app during a match. Switching apps or locking your screen can suspend the connection.
+- Drag the left stick to move. Keep your thumb on it while attacking or jumping.
+- Tap **Jump** once to jump and again in the air to double jump.
+- Hold a direction and tap **Light**, **Heavy** or **Special** to change your attack. Use **Block** to guard or **Dodge** to slip past a hit.
+- Tap the pause icon at the top right for a break during solo play.
+
+## Play with friends
+
+<img src="screenshots/ios/ipad.png" width="600" alt="Safari on the iPad simulator with Create Room and Join Room in the Play menu">
+
+1. Check that everyone is online and using the same game version.
+2. One player chooses **Play → Create Room** and shares the six-character code privately.
+3. Everyone else chooses **Play → Join Room**, enters the code and taps **Join**.
+
+Stay in the app during the match. Switching apps or locking the screen can suspend the connection. Some school or guest networks restrict peer connections.
 
 ## Updates and troubleshooting
 
-The app checks for updates at launch. It verifies the new files before switching versions and keeps saved progress separate from the download. Leave it open until it reloads. If a download fails, try again on Wi-Fi. When a complete copy remains cached, you can play offline. Multiplayer requires a connection.
+Open the app from the same icon when you have a connection. It checks for updates at launch, downloads changed files and verifies them before switching versions. Save data stays separate. Updates wait until the next launch if you’re in a match. A complete cached copy lets you play solo offline.
 
 - **Low storage** — Free space outside FIGHTERS. An update may need room for both versions at once.
-- **Graphics unavailable** — Close other apps and tap **Retry at lower resolution**. This uses a smaller drawing surface for one launch. To keep it, select **Low** in the video settings.
+- **Interrupted download** — Reconnect to Wi-Fi and tap **Try again**. Verified parts can be reused. If the previous version opens, relaunch when your connection is stable.
+- **Slow gameplay or heat** — Choose **Settings → Graphics** and select **Low**. Close and reopen FIGHTERS to apply the change. Low caps the resolution at 540p, Medium at 720p and High at 1080p.
+- **Turn your device sideways** — If the message stays on screen, turn off Portrait Orientation Lock in Control Center and rotate again.
 - **Blank screen or repeated reloads** — Close other tabs and apps, restart the device and try again.
 - **No connection** — Reopen the app to check for updates, then try another network. Some school or guest networks restrict peer connections.
 - **Missing progress** — Check that you opened the same icon or Safari tab where you started. Avoid clearing Safari data or deleting the app.
+
+## Compatibility
+
+The screenshots above come from the game running in Mobile Safari on Apple’s iPhone and iPad simulators. The web edition uses simplified visual effects. Performance, memory limits and online play on physical devices still need testing.
 
 [Apple's iPhone instructions](https://support.apple.com/guide/iphone/iphea86e5236/ios) · [Apple's iPad instructions](https://support.apple.com/guide/ipad/ipad8f1f7a29/ipados) · [All downloads](../README.md)

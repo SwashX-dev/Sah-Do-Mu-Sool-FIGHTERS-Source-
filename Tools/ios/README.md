@@ -1,6 +1,13 @@
 # FIGHTERS on iPhone and iPad
 
-This folder builds a static Web app. Use the [Safari installation steps on iPhone](https://support.apple.com/guide/iphone/iphea86e5236/ios) or [iPad](https://support.apple.com/guide/ipad/ipad8f1f7a29/ipados). The Home Screen icon opens the game in standalone mode. For a browser session, choose **Play in browser**. Safari and Home Screen installs may have separate saves. Start from the icon before playing if you intend to keep playing there.
+**[↓ Download for iOS and iPadOS](https://swashx-dev.github.io/Sah-Do-Mu-Sool-FIGHTERS-Source-/)** · [Player guide and troubleshooting](../../Documentation/IOS.md)
+
+1. Open the download link in Safari. Tap **Share**. On iPhone, look in the **Page Menu** if needed.
+2. Choose **Add to Home Screen**. On iPad you may need to tap **View More** first.
+3. Turn on **Open as Web App** if shown and tap **Add**.
+4. Launch **FIGHTERS** from the icon, turn sideways and stay connected for the first download of about 450 MB.
+
+Keep using that icon for automatic updates and saved progress. **Play in browser** may use a separate save.
 
 ## Build
 
@@ -15,6 +22,8 @@ The output must be new or empty. Host the contents of `site` together over HTTPS
 
 The packager expects the release export named `game`, without threads, native extensions or Godot PWA support. It uses the project’s own art and fonts with their license files. For the 4.7.2 JavaScript loader, the packager enables Emscripten MEMFS buffer ownership for the immutable main pack to reduce peak memory. Files are hashed after this step. The game still needs enough device memory for the pack, WebAssembly heap, graphics and sound.
 
+On iPhone and iPad, `app.js` selects the Canvas 2D renderer before engine initialization. `canvas2d.js` draws Godot’s scene batches with simplified lighting, particles and mesh deformation to avoid Mobile Safari shader failures. Other browsers default to WebGL 2. Both use the same simulation and game data. Recheck the draw layout, brush uniforms, animated characters and touch targets on engine upgrades.
+
 ## Startup and recovery
 
 * Opening the icon or choosing browser play fetches a small `version.json`. Each entry describes one file and its ordered, content-addressed parts. A matching local release starts from storage. Each differing part is at most 8 MiB. The device checks its length and SHA-256 before storing it. HTTPS and control of the Pages origin establish trust in the manifest.
@@ -28,7 +37,10 @@ Use Python Playwright with its Chromium browser or supply `--browser` pointing t
 
 ```sh
 python3 Tools/ios/qa/test_updates.py
+python3 Tools/ios/qa/test_updates.py --webkit
 python3 Tools/ios/qa/smoke.py --site "$WORK/site" --screenshot "$WORK/smoke.png"
 ```
 
-The first test replaces only the engine payload with small fixtures for controlled failures. The second loads the real packaged game and waits for the scene handshake. Neither substitutes for a physical Safari test. On both an iPhone and an iPad, check first launch, rotation, keyboard, sound after a tap, simultaneous touch controls, an offline cold start and an upgrade with an existing disposable profile.
+The updater tests use small fixtures for controlled failures. Install Playwright WebKit for the second run. The smoke test loads the real game and taps through the welcome screen. The [publication workflow](../../Documentation/RELEASING.md#apple-mobile-web) also runs Quick Play on iPhone and iPad simulators and captures the game canvas before and after simultaneous touches.
+
+On physical hardware, check first launch, rotation, keyboard, sound after a tap, simultaneous touch controls, an offline cold start and an upgrade with an existing disposable profile.
