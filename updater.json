@@ -1,24 +1,24 @@
 {
   "schema": 1,
-  "version": "2.2.0",
-  "minimum_version": "2.2.0",
-  "title": "Sah Do Mu Sool: FIGHTERS \u2014 Beyond the Dojo",
-  "notes": "Sah Do Mu Sool: FIGHTERS \u2014 Beyond the Dojo\n\n- Join the team in The Invitation and follow the road to the regional tournament. Six chapters add 90 missions, bringing the campaign to 180. The final evaluation has a secret ending.\n- Play Story Mode and Grandmaster Trials with an online partner. Each player keeps their own save. Exchange friend codes and send invitations directly from the game.\n- Design an original fighter with Create Custom Base, or keep an existing fighter as your starting point. Try your student in practice before saving. The editor now offers Back and Return to Main Menu.\n- Survive Endless Dojo alone or with a partner. Choose an upgrade after each wave, fight bosses every five waves and earn permanent milestone cosmetics. Suspend solo runs between waves.\n- Visit 18 new arenas, including the Suspended Bridge, Midnight Subway and the Original Dojo. Vote for the next arena in multiplayer rooms.\n- Find modes, fighters, competition, shop, social features and settings in the redesigned main menu.\n- Linux x86-64 joins Windows and macOS. Online play requires 2.2.0. The first upgrade keeps a backup of your previous profile.",
+  "version": "2.2.1",
+  "minimum_version": "2.2.1",
+  "title": "Sah Do Mu Sool: FIGHTERS \u2014 Community Polish (1/3)",
+  "notes": "Sah Do Mu Sool: FIGHTERS \u2014 Community Polish (1/3)\n\nMade for the Sah Do Mu Sul community in O\u2019Fallon, Missouri. Read the dedication on first launch or revisit it in Credits.\n\n- Start with Kyle\u2019s Intro Class and follow your training partners through regular classes, Saturday testing, tournaments and black belt promotion. Your mission progress and earned rewards carry over.\n- Visit the O\u2019Fallon training floor in Quick Play or choose it first in the arena list.\n- Navigate with clearer focus, larger touch targets and updated controller prompts.\n- Stay connected through brief signaling interruptions and get clearer guidance when a room cannot be reached.\n\nEveryone in an online room should use version 2.2.1.",
   "files": {
     "windows": {
       "name": "SahDoMuSoolFighters-Windows.zip",
-      "size": 1224751563,
-      "sha256": "c0822b560632a6ae6c6e29f72ca72ee76ef93614cb9cf2db52a1ad8db844cbb5"
+      "size": 1216498809,
+      "sha256": "63ca38b9303c8e2269e2d24b9cc26986cb6428362060a81464534a84fff15829"
     },
     "macos": {
       "name": "SahDoMuSoolFighters-macOS.zip",
-      "size": 1246838865,
-      "sha256": "366d7479e0e161c68113ed18537f3a689bc51f53c6dc1480a1b083b78cc75009"
+      "size": 1238587662,
+      "sha256": "b28ba3777f85f8f5bb4a68b9da3859f3333eda56058dcef4a11523f883cdbe59"
     },
     "linux": {
       "name": "SahDoMuSoolFighters-Linux.zip",
-      "size": 1215160597,
-      "sha256": "7f5be726741860b7db481082e8a31eeabdb2f02b45ff2cd4be93d1dd73d59e31"
+      "size": 1206898793,
+      "sha256": "a0b12c9c3178131dff6a0b0d41e44baf1dfe6f405d75e5754a06ac252224c704"
     }
   }
 }
