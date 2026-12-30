@@ -51,7 +51,7 @@ const GEAR := {
 }
 const APPEARANCE := ["outfit", "skin", "hair", "accessory", "badge"]
 const HISTORY_LIMIT := 60
-const SCENES := [["Dojo", "Mountain dojo"], ["Blossoms", "Blossoms"], ["Aurora", "Aurora"], ["", "Studio"]]
+const SCENES := [["Dojo", "O'Fallon"], ["Blossoms", "Blossoms"], ["Aurora", "Aurora"], ["", "Studio"]]
 const MODES := [
 	["idle", "Stance"], ["detail", "Close-up"], ["run", "Run"], ["attack", "Attack"], ["weapon", "Weapon"],
 	["ultimate", "Ultimate"], ["victory", "Victory"], ["intro", "Intro"], ["defeat", "Defeat"],

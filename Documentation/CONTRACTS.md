@@ -116,7 +116,7 @@ Attack speed is already designed into each character's frames. The attack-speed 
 ## 4. Arena definition (`Arenas/<Name>/arena.json`)
 
 ```
-{ "schema":1, "id":"dojo", "name":"Mountain Dojo", "order":0, "description":"..",
+{ "schema":1, "id":"dojo", "name":"Sah Do Mu Sul • O'Fallon", "order":0, "description":"..",
   "solids": [[x,y,w,h]], "platforms": [[x,y,w]], "ledges": [[x,y,dir]],   # world px, stage centre at x=0, main floor top at y=0
   "blast": [left,top,right,bottom], "camera": [left,top,right,bottom], "spawns": [[x,y],..], "respawn": [x,y],
   "music": "dojo",
