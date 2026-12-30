@@ -70,9 +70,10 @@ function fitArena() {
     if (!width || !height) return;
     if (height > width) {
         // Keep the last landscape viewport during rotations and keyboard entry.
+        // At a portrait cold start only the rotate prompt is visible.
         if (!byId('canvas').hasAttribute('width')) {
-            byId('canvas').width = 1280;
-            byId('canvas').height = 720;
+            byId('canvas').width = 640;
+            byId('canvas').height = 360;
         }
         return;
     }
@@ -136,7 +137,7 @@ async function launch() {
     document.body.dataset.phase = 'loading';
     report('Preparing your game');
     try {
-        await deadline(connect(), 25000, 'Connect to the internet to finish the first installation.');
+        await deadline(connect(), 90000, 'Setup took too long. Check your connection and retry.');
         await navigator.locks.request('fighters:' + base, {ifAvailable: true}, async lock => {
             if (!lock) throw new Error('Close the other FIGHTERS window before launching here.');
             navigator.storage?.persist?.().catch(() => {});

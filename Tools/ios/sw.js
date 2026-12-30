@@ -15,13 +15,15 @@ async function hash(bytes) {
 // worker activation only after clients of the old worker have closed.
 self.addEventListener('install', event => event.waitUntil((async () => {
     const cache = await caches.open(offline);
-    for (const [name, sha] of Object.entries(shell)) {
+    // The complete shell is about 1 MB. Overlap these small independent
+    // requests instead of forcing a network round trip per font and icon.
+    await Promise.all(Object.entries(shell).map(async ([name, sha]) => {
         const response = await fetch(url(name), {cache: 'no-store', redirect: 'error'});
         if (!response.ok || await hash(await response.clone().arrayBuffer()) !== sha) {
             throw new Error('Incomplete launcher download');
         }
         await cache.put(url(name), response);
-    }
+    }));
 })()));
 
 self.addEventListener('activate', event => event.waitUntil((async () => {

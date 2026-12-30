@@ -31,7 +31,10 @@ def main():
     def version(row):
         return tuple(map(int, row[0].split(".iOS-")[1].split("-")))
 
-    runtime, device = max(available, key=version)
+    # Prefer a standard display over a Pro Max or a 13-inch Pro on a VM.
+    runtime, device = max(available, key=lambda row: (version(row),
+        row[1]["name"].startswith("iPhone 17") or "iPad mini" in row[1]["name"],
+        "Pro" not in row[1]["name"]))
     print(runtime, device["name"], flush=True)
     udid = device["udid"]
     # Run the production worker, scripts and data unchanged. A loopback-only
@@ -152,7 +155,7 @@ def main():
                     sim("io", udid, "screenshot", str(args.out / "before-launch.png"))
                     if not requested.is_set():
                         sim("openurl", udid, url)
-            for i in range(12):
+            for i in range(18):
                 done.wait(25)
                 print("Safari", i, result, flush=True)
                 if done.is_set():
