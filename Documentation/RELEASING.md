@@ -99,3 +99,9 @@ Keep certificates in GitHub Actions secrets, never in this repository.
 ## Internet multiplayer checks
 
 Run **Internet peer matrix** from Actions to exercise each pair of supported operating systems on separate hosted runners. A push to `peer-check` also runs it. Run all jobs together so the peers start with the same single-use test codes. Each pair plays a match and a rematch over the public brokers, then uses two disposable profiles to exchange a friend request and accept a new invitation to Grandmaster Trials. Compare both reported checksums at ticks 840 and 300 and the cooperative checksum at tick 600. An outage or blocked public route can cause this diagnostic to fail even when the private relay tests pass.
+
+## Apple mobile web
+
+Push the candidate to `ios-check` for a rehearsal. **Apple mobile web** exports the full game, tests the installation page and launch in Chromium, then boots the same site in Safari on iPhone and iPad simulators. Inspect the two Safari artifacts for rendering problems. Simulator results do not establish physical device performance.
+
+Enable GitHub Pages with GitHub Actions as the source. After **Release** succeeds for a tag, **Apple mobile web** checks that the latest public release, tag, commit and game version agree before deploying. For a deployment retry, use **Run workflow** on that release tag with publication selected. No branch run can publish. Verify the [installation page](https://swashx-dev.github.io/Sah-Do-Mu-Sool-FIGHTERS-Source-/) and its `version.json` before announcing the release. Keep the Pages origin and project path stable so players retain access to their browser storage.

@@ -177,6 +177,20 @@ White belt → yellow stripe → yellow belt → blue stripe → blue belt → r
 
 The game keeps the established **Sah Do Mu Sool: FIGHTERS** brand. The school name uses **Sah Do Mu Sul**. Logan is a black belt. Natalie’s SWAT role is separate from her fictional High Honor move. Master George’s Grandmaster rarity describes a game mechanic. Tournament divisions and game objectives are not promotion requirements.
 
+## O'Fallon training floor
+
+The school's public [teen class](https://sdmsofallon.net/teen-martial-arts-classes-o-fallon/), [adult class](https://sdmsofallon.net/adult-martial-arts-classes-o-fallon/), [kids class](https://sdmsofallon.net/kids-martial-arts-classes-o-fallon/) and [Platinum Dragons](https://sdmsofallon.net/platinum-dragons-classes-o-fallon/) pages showed the same blue-mat room from several angles. I excluded photographs of a different gym with hardwood and basketball court markings.
+
+| Public reference | Details carried into the game |
+| --- | --- |
+| [Front wall and training floor](https://sdmsofallon.net/wp-content/uploads/sites/612/2026/11/teen-martial-arts-classes-6.webp) | Blue wall above long mirror run, white baseboard, three framed flags in U.S. / purple-and-gold school / South Korea order, metal trusses, linear lights, hanging HVAC, padded post with twin fans. |
+| [Mats and side equipment](https://sdmsofallon.net/wp-content/uploads/sites/612/2026/11/martial-arts-for-teen.webp) | Blue interlocking tile seams, pine cabinet, folded blue crash mats, certificates, drum, upright staff rack. |
+| [Opposite wall](https://sdmsofallon.net/wp-content/uploads/sites/612/2026/11/adult-martial-arts-classes-5.webp) | Daylit windows, racks and stacked blue/yellow mats used as simplified painted mirror reflections. |
+| [Left wall](https://sdmsofallon.net/wp-content/uploads/sites/612/2026/11/adult-martial-arts-1536x832.webp) | Gold dragon motif, black kick shields and mirror placement. |
+| [Class view](https://sdmsofallon.net/wp-content/uploads/sites/612/2026/11/Kids-Martial-Arts-Classes-1.jpg) | Relative proportions of the tiled floor and wall, framed calligraphy and recognition plaques. |
+
+The painted arena compresses the room into a side view. The panels and calligraphy are interpretations. Dimensions, reflections and equipment spacing are approximate. The raised pads serve as platforms in the game. No photographs or bystanders are in the artwork.
+
 ## Source limits
 
 - **Official socials:** [school Facebook](https://www.facebook.com/sdmsofallon), [school Instagram](https://www.instagram.com/sdmsofallon/) and [booster Facebook](https://facebook.com/SDMSBooster) are linked from the official sites. Only the two school profile summaries were readable without signing in. No posts were reviewed, and the booster page was not opened.

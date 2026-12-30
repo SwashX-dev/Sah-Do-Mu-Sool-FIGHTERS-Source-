@@ -59,6 +59,12 @@ async function connect() {
     });
 }
 
+let maxLines = 720;
+window.sdmsResolution = lines => {
+    if (![540, 720, 1080].includes(lines) || lines === maxLines) return;
+    maxLines = lines;
+    requestAnimationFrame(fitArena);
+};
 function fitArena() {
     const {clientWidth: width, clientHeight: height} = byId('arena');
     if (!width || !height) return;
@@ -70,10 +76,11 @@ function fitArena() {
         }
         return;
     }
-    const ratio = Math.min(devicePixelRatio, 1920 / width, 1080 / height);
+    const ratio = Math.min(devicePixelRatio, maxLines * 16 / 9 / width, maxLines / height);
     const canvas = byId('canvas');
-    canvas.width = Math.round(width * ratio);
-    canvas.height = Math.round(height * ratio);
+    const w = Math.round(width * ratio), h = Math.round(height * ratio);
+    if (canvas.width !== w) canvas.width = w;
+    if (canvas.height !== h) canvas.height = h;
 }
 
 async function startGodot(release, updates) {
@@ -140,8 +147,23 @@ async function launch() {
                 byId('detail').textContent = warning;
                 await new Promise(resolve => setTimeout(resolve, 2000));
             }
+            // A lost context cannot draw another frame. Offer a player-controlled
+            // restart instead of leaving a blocking WebGL alert over the loader.
+            const lost = new Promise((_, reject) => {
+                byId('canvas').addEventListener('webglcontextlost', event => {
+                    event.preventDefault();
+                    event.stopImmediatePropagation();
+                    const detail = 'The graphics session stopped. Close other apps, then try again.';
+                    if (document.body.dataset.phase === 'playing') {
+                        message('Graphics unavailable', detail);
+                    } else {
+                        reject(new Error(detail));
+                    }
+                }, {capture: true, once: true});
+            });
             try {
-                await deadline(startGodot(release, updates), 120000, 'The game took too long to start.');
+                await deadline(Promise.race([startGodot(release, updates), lost]), 120000,
+                    'The game took too long to start.');
             } catch (error) {
                 if (updates.state.pending && await updates.rollback()) {
                     throw new Error('Update could not start. Try again to open the previous version.');

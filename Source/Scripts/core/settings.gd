@@ -245,6 +245,13 @@ func _apply_quality() -> void:
 		return
 	var root := get_tree().root
 	var quality: String = _values["graphics_quality"]
+	if OS.has_feature("web"):
+		# Keep the logical HUD size. Let the browser scale the actual canvas
+		# so Low never forces a small phone to render a 1080p viewport.
+		root.content_scale_mode = Window.CONTENT_SCALE_MODE_CANVAS_ITEMS
+		var lines: int = {"low": 540, "medium": 720, "high": 1080}[quality]
+		JavaScriptBridge.eval("window.sdmsResolution?.(%d)" % lines, true)
+		return
 	# Low draws at 1080p and scales up. That is a large saving on Retina and 4K screens.
 	root.content_scale_mode = Window.CONTENT_SCALE_MODE_VIEWPORT if quality == "low" else Window.CONTENT_SCALE_MODE_CANVAS_ITEMS
 
