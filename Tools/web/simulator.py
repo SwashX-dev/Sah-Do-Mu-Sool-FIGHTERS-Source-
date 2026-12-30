@@ -77,6 +77,29 @@ def main():
     }
     const graphics=graphicsProbe();
     let contextLoss='';
+    // Only this loopback test page gets the timing probe. Keep a compact
+    // trace of the final GPU operations if the simulator drops the context.
+    const trace={shaders:0,programs:0,draws:0,slow:[],loss:null};
+    const proto=WebGL2RenderingContext.prototype;
+    for(const key of ['compileShader','linkProgram','getShaderParameter','getProgramParameter',
+        'drawElementsInstanced','drawArrays','texImage2D','texStorage2D','bufferData',
+        'blitFramebuffer','getUniformBlockIndex','getUniformLocation','getShaderInfoLog']) {
+      const original=proto[key];
+      proto[key]=function(...args) {
+        if (key==='compileShader') trace.shaders++;
+        if (key==='linkProgram') trace.programs++;
+        if (key.startsWith('draw')) trace.draws++;
+        const start=performance.now();
+        const value=original.apply(this,args);
+        const elapsed=Math.round(performance.now()-start);
+        if (elapsed>180) {
+          trace.slow.push([key,trace.programs,trace.shaders,elapsed]);
+          if(trace.slow.length>10) trace.slow.shift();
+        }
+        if (!trace.loss && this.isContextLost()) trace.loss=[key,trace.programs,trace.shaders,elapsed];
+        return value;
+      };
+    }
     document.getElementById('canvas').addEventListener('webglcontextlost',e=>{
         contextLoss=e.statusMessage||'lost';
     },true);
@@ -100,7 +123,7 @@ def main():
         sent=phase==='playing'||phase==='stopped';
         last=status;
         fetch('./__qa',{method:'POST',body:JSON.stringify({phase,version:window.sdmsVersion,
-          graphics,contextLoss,logs,launch:document.getElementById('loader').innerText,ua:navigator.userAgent})});
+          graphics,contextLoss,trace,logs,launch:document.getElementById('loader').innerText,ua:navigator.userAgent})});
       }
     },500);
     </script>"""
@@ -173,9 +196,9 @@ def main():
             if result.get("phase") != "playing" or result.get("version") != version:
                 try:
                     print(sim("spawn", udid, "log", "show", "--last", "6m", "--style", "compact",
-                              "--predicate", 'process CONTAINS "WebKit" AND (eventMessage CONTAINS[c] "WebGL" '
-                              'OR eventMessage CONTAINS[c] "context lost" OR eventMessage CONTAINS[c] "Metal" '
-                              'OR eventMessage CONTAINS[c] "GPU process")')[-5000:])
+                              "--predicate", 'eventMessage CONTAINS[c] "WebGL" OR eventMessage CONTAINS[c] "GPU process" '
+                              'OR eventMessage CONTAINS[c] "GPUProcess" OR eventMessage CONTAINS[c] "jetsam" '
+                              'OR eventMessage CONTAINS[c] "context lost" OR eventMessage CONTAINS[c] "GPU timeout"')[-8000:])
                 except subprocess.SubprocessError:
                     print("No simulator graphics diagnostics available")
                 raise SystemExit("Safari did not confirm the packaged game launch")
