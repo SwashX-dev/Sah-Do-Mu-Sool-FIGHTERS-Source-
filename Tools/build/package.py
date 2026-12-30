@@ -318,13 +318,15 @@ def cmd_smoke(args) -> None:
             # The hosted Intel Mac renders entirely on its CPU. Exercise all
             # screens at a small window size with a deterministic frame clock.
             # This verifies packaged rendering, not real-time performance.
-            display = ["--windowed", "--resolution", "480x270", "--fixed-fps", "60"]
+            # Draw once per three physics ticks. The simulation and countdown
+            # still advance at 60 Hz, and each screen gets its full frame checks.
+            display = ["--windowed", "--resolution", "480x270", "--fixed-fps", "20"]
         command = [exe, *display, "--log-file", str(log), "--", "--smoke-test"]
         env = dict(os.environ, HOME=folder, USERPROFILE=folder, APPDATA=folder, LOCALAPPDATA=folder,
                    XDG_DATA_HOME=folder, XDG_CONFIG_HOME=folder, XDG_CACHE_HOME=folder)
         try:
             # Intel hosted Macs use Apple's software renderer for windowed checks.
-            limit = 1500 if args.window and sys.platform == "darwin" else 480
+            limit = 1800 if args.window and sys.platform == "darwin" else 480
             code = subprocess.run(command, env=env, timeout=limit, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode
         except subprocess.TimeoutExpired:
             code = "time limit"
