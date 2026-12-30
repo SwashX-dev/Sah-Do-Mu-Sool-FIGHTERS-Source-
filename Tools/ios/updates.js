@@ -149,7 +149,9 @@ class Updates {
         const fallback = complete(current) ? current : complete(previous) ? previous : null;
         try {
             this.report('Checking for updates');
-            const bytes = await Updates.read(this.base + 'version.json', 128 * 1024, () => {}, 5500);
+            // A fresh install cannot fall back to a saved game on a slow
+            // connection. Give it the same timeout as the other downloads.
+            const bytes = await Updates.read(this.base + 'version.json', 128 * 1024, () => {}, fallback ? 5500 : 30000);
             const release = await Updates.validate(JSON.parse(new TextDecoder().decode(bytes)));
             if (release.build === failed && fallback) {
                 throw new Error('The last update could not start.');

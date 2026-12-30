@@ -160,6 +160,7 @@ def main():
     },500);
     </script>"""
     result = {}
+    lock = threading.Lock()
     done = threading.Event()
     requested = threading.Event()
 
@@ -178,12 +179,16 @@ def main():
                 return
             if self.path != PREFIX + "__qa":
                 return self.send_error(404)
-            result.update(json.loads(self.rfile.read(min(8192, int(self.headers["Content-Length"])))))
-            (args.out / "status.json").write_text(json.dumps(result))
+            report = json.loads(self.rfile.read(min(8192, int(self.headers["Content-Length"]))))
+            # A delayed progress post must never overwrite terminal evidence.
+            with lock:
+                if not done.is_set():
+                    result.update(report)
+                    (args.out / "status.json").write_text(json.dumps(result))
+                    if result.get("phase") in ("playing", "stopped"):
+                        done.set()
             self.send_response(204)
             self.end_headers()
-            if result.get("phase") in ("playing", "stopped"):
-                done.set()
 
         def do_GET(self):
             if not self.path.startswith(PREFIX):
