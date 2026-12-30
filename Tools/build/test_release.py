@@ -7,6 +7,7 @@ import json
 import os
 from pathlib import Path
 import plistlib
+import re
 import tempfile
 import types
 import unittest
@@ -28,7 +29,7 @@ def module(name, path):
 package = module("release_package", HERE / "package.py")
 previous = module("previous_client", HERE / "previous_client/run.py")
 textures = module("textures", HERE / "textures.py")
-TITLE = "Sah Do Mu Sool: FIGHTERS — Beyond the Dojo"
+TITLE = "Sah Do Mu Sool: FIGHTERS — Community Polish (1/3)"
 
 
 class ManifestTests(unittest.TestCase):
@@ -38,8 +39,8 @@ class ManifestTests(unittest.TestCase):
         self.root = Path(self.temporary.name)
         self.source = self.root / "Source"
         self.source.mkdir()
-        (self.source / "project.godot").write_text('config/version="2.2.0"\n', encoding="utf-8")
-        (self.root / "CHANGELOG.md").write_text("## 2.2.0\n\nBeyond the Dojo release notes.\n\n## 2.1.0\nOld notes.\n", encoding="utf-8")
+        (self.source / "project.godot").write_text('config/version="2.2.1"\n', encoding="utf-8")
+        (self.root / "CHANGELOG.md").write_text("## 2.2.1\n\nCommunity Polish release notes.\n\n## 2.2.0\nOld notes.\n", encoding="utf-8")
         self.dist = self.root / "dist"
         self.dist.mkdir()
         for name in package.PUBLISHED:
@@ -62,15 +63,15 @@ class ManifestTests(unittest.TestCase):
         feed = json.loads((self.dist / "android.json").read_text())
         self.assertEqual(set(feed["files"]), {"android"})
         item = feed["files"]["android"]
-        self.assertEqual(item["version_code"], 2020001)
+        self.assertEqual(item["version_code"], 2020101)
         self.assertEqual(item["sha256"], package.sha256(apk))
         self.assertIn(package.sha256(apk), (self.dist / "SHA256SUMS.txt").read_text())
 
     def test_title_minimum_and_independent_package_digests(self):
         data = self.manifest()
-        self.assertEqual((data["schema"], data["version"], data["minimum_version"]), (1, "2.2.0", "2.2.0"))
+        self.assertEqual((data["schema"], data["version"], data["minimum_version"]), (1, "2.2.1", "2.2.1"))
         self.assertEqual(data["title"], TITLE)
-        self.assertEqual(data["notes"], TITLE + "\n\nBeyond the Dojo release notes.")
+        self.assertEqual(data["notes"], TITLE + "\n\nCommunity Polish release notes.")
         self.assertLessEqual(len(data["notes"].splitlines()[0]), 64)
         self.assertEqual(set(data["files"]), {"windows", "macos", "linux"})
         for platform, suffix in (("windows", "Windows"), ("macos", "macOS"), ("linux", "Linux")):
@@ -86,14 +87,14 @@ class ManifestTests(unittest.TestCase):
             self.assertEqual(digest, hashlib.sha256((self.dist / name).read_bytes()).hexdigest())
 
     def test_existing_notes_title_is_not_duplicated(self):
-        (self.root / "CHANGELOG.md").write_text(f"## 2.2.0\n\n{TITLE}\n\nDetails.\n", encoding="utf-8")
+        (self.root / "CHANGELOG.md").write_text(f"## 2.2.1\n\n{TITLE}\n\nDetails.\n", encoding="utf-8")
         self.assertEqual(self.manifest()["notes"].count(TITLE), 1)
 
     def test_previous_prompt_limits_include_the_auto_added_heading(self):
         with mock.patch.object(package, "release_title", return_value="X" * 65):
             with self.assertRaisesRegex(SystemExit, "64 characters"):
                 self.manifest()
-        (self.root / "CHANGELOG.md").write_text("## 2.2.0\n\n" + "X" * 4000, encoding="utf-8")
+        (self.root / "CHANGELOG.md").write_text("## 2.2.1\n\n" + "X" * 4000, encoding="utf-8")
         with self.assertRaisesRegex(SystemExit, "4000-character"):
             self.manifest()
         self.assertFalse((self.dist / "update.json").exists())
@@ -191,11 +192,11 @@ class ManifestTests(unittest.TestCase):
     def test_tag_needs_finished_patch_notes(self):
         data = self.source / "Data"
         data.mkdir()
-        entry = {"version": "2.2.0", "published": True, "release_date": "2026-12-28"}
+        entry = {"version": "2.2.1", "published": True, "release_date": "2026-12-30"}
         def tagged(releases):
             (data / "patch_notes.json").write_text(json.dumps({"releases": releases}), encoding="utf-8")
             with contextlib.redirect_stdout(io.StringIO()):
-                package.cmd_version(types.SimpleNamespace(tag="v2.2.0"))
+                package.cmd_version(types.SimpleNamespace(tag="v2.2.1"))
         tagged([entry])
         for broken in ([], [{**entry, "published": False}], [{**entry, "release_date": None}]):
             with self.assertRaisesRegex(SystemExit, "patch_notes.json"):
@@ -279,6 +280,7 @@ class ImportTests(unittest.TestCase):
 
 class PreviousClientTests(unittest.TestCase):
     def test_only_supported_forward_upgrade_paths(self):
+        self.assertEqual(previous.UPGRADES["2.2.1"], ("2.2.0", "2.1.0", "2.0.0", "1.1.2", "1.1.1", "1.1.0", "1.0.0"))
         self.assertEqual(previous.UPGRADES["2.2.0"], ("2.1.0", "2.0.0", "1.1.2", "1.1.1", "1.1.0", "1.0.0"))
         self.assertEqual(previous.UPGRADES["2.1.0"], ("2.0.0", "1.1.2", "1.1.1", "1.1.0", "1.0.0"))
         self.assertEqual(previous.UPGRADES["2.0.0"], ("1.1.2", "1.1.1", "1.1.0", "1.0.0"))
@@ -288,7 +290,8 @@ class PreviousClientTests(unittest.TestCase):
         for target, versions in previous.UPGRADES.items():
             for version in versions:
                 self.assertLess(tuple(map(int, version.split("."))), tuple(map(int, target.split("."))))
-                self.assertEqual(set(previous.PREVIOUS[version]), {"Windows", "macOS"})
+                systems = {"Windows", "macOS", "Linux"} if version == "2.2.0" else {"Windows", "macOS"}
+                self.assertEqual(set(previous.PREVIOUS[version]), systems)
                 for digest in previous.PREVIOUS[version].values():
                     self.assertRegex(digest, r"^[a-f0-9]{64}$")
 
@@ -297,10 +300,15 @@ class PreviousClientTests(unittest.TestCase):
         self.assertEqual(set(previous.UPGRADES[version]), set(previous.PREVIOUS))
         plan = previous.plan(version)
         self.assertEqual(plan["previous"], list(previous.UPGRADES[version]))
-        self.assertEqual({r["os"] for r in plan["rehearsal"] if r["previous"] == plan["previous"][0]}, {"windows-2025", "macos-26-intel"})
+        self.assertEqual({r["os"] for r in plan["rehearsal"] if r["previous"] == plan["previous"][0]},
+                         {"windows-2025", "macos-26-intel", "ubuntu-24.04"})
         self.assertEqual({r["previous"] for r in plan["rehearsal"]}, set(previous.PREVIOUS))
         self.assertEqual({r["previous"] for r in plan["rehearsal"] if r["os"] == "windows-2025"}, set(previous.PREVIOUS))
-        self.assertEqual([r["previous"] for r in plan["rehearsal"] if r["os"] == "macos-26-intel"], ["2.1.0", "1.1.2"])
+        self.assertEqual([r["previous"] for r in plan["rehearsal"] if r["os"] == "macos-26-intel"], ["2.2.0", "1.1.2"])
+        self.assertEqual([r["previous"] for r in plan["rehearsal"] if r["os"] == "ubuntu-24.04"], ["2.2.0"])
+        for system, runner in previous.RUNNERS.items():
+            self.assertEqual([r["previous"] for r in plan["live"] if r["os"] == runner],
+                             [v for v in previous.UPGRADES[version] if system in previous.PREVIOUS[v]], system)
         with self.assertRaisesRegex(SystemExit, "UPGRADES"):
             previous.plan("9.9.9")
 
@@ -310,7 +318,7 @@ class PreviousClientTests(unittest.TestCase):
             blob = bytes(range(256)) * 20
             (folder / previous.ARCHIVE).write_bytes(blob)
             entry = {"name": previous.ARCHIVE, "size": len(blob), "sha256": hashlib.sha256(blob).hexdigest()}
-            files = {"macos" if previous.MAC else "windows": entry}
+            files = {previous.SYSTEM.lower(): entry}
             (folder / "update.json").write_text(json.dumps({"version": "2.1.0", "files": files}), encoding="utf-8")
             server = previous.Candidate(folder, "2.1.0")
             try:
@@ -335,6 +343,33 @@ class PreviousClientTests(unittest.TestCase):
             self.assertIn(f'"{target}": "{package.release_title(target)}"', observer)
         smoke = (package.SOURCE / "Scripts/update/smoke_test.gd").read_text(encoding="utf-8")
         self.assertIn(f'const RELEASE_VERSION := "{package.project_version()}"', smoke)
+
+    def test_observer_knows_every_version_schema_and_backup(self):
+        observer = (HERE / "previous_client/driver.gd").read_text(encoding="utf-8")
+        schemas = dict(re.findall(r'"([\d.]+)": (\d+)', re.search(r"^const SAVE_SCHEMAS := (\{.*?\})", observer, re.M | re.S)[1]))
+        self.assertEqual(list(schemas), [*previous.PREVIOUS, package.project_version()], "oldest first, _since() needs the order")
+        backups = dict(re.findall(r'"([\d.]+)": "([^"]+)"', re.search(r"^const MIGRATION_BACKUPS := (\{.*?\})", observer, re.M | re.S)[1]))
+        save = (package.SOURCE / "Scripts/meta/save.gd").read_text(encoding="utf-8")
+        self.assertIn(f"const SCHEMA := {schemas[package.project_version()]}\n", save)
+        self.assertIn(f'const MIGRATION_BACKUP := "{backups[package.project_version()].removeprefix("profile.sav")}"\n', save)
+
+    def test_linux_client_gets_only_the_mode_its_archive_declares(self):
+        with tempfile.TemporaryDirectory(prefix="sdms-release-unit-") as directory:
+            blob = io.BytesIO()
+            with zipfile.ZipFile(blob, "w") as archive:
+                info = zipfile.ZipInfo("SahDoMuSoolFighters/SahDoMuSoolFighters.x86_64")
+                info.create_system, info.external_attr = 3, 0o100755 << 16
+                archive.writestr(info, b"game")
+            pin = {"2.2.0": {"Linux": hashlib.sha256(blob.getvalue()).hexdigest()}}
+            blob.seek(0)
+            with mock.patch.multiple(previous, MAC=False, LINUX=True, SYSTEM="Linux", PREVIOUS=pin,
+                                     ARCHIVE="SahDoMuSoolFighters-Linux.zip"), \
+                    mock.patch.object(previous.urllib.request, "urlopen", return_value=blob) as fetch, \
+                    mock.patch.object(previous.Path, "chmod") as chmod, contextlib.redirect_stdout(io.StringIO()):
+                exe = previous.fetch_previous(Path(directory), "2.2.0")
+                self.assertTrue(fetch.call_args[0][0].endswith("/v2.2.0/SahDoMuSoolFighters-Linux.zip"))
+            self.assertEqual(exe.read_bytes(), b"game")
+            chmod.assert_called_once_with(0o755)
 
     def test_local_execution_is_refused_before_any_launch(self):
         with mock.patch.dict(os.environ, {}, clear=True), mock.patch.object(previous.subprocess, "run") as launch:

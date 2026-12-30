@@ -79,6 +79,7 @@ const PING_EVERY_MS := 400
 const STALL_MS := 2000
 const RECHECK_MS := 3000
 const OFFLINE_AFTER_MS := 2500
+const PAGE_GOODBYE_MS := 250
 const MAX_CTL_PER_SECOND := 120
 const MAX_BAD_MESSAGES := 20
 ## [per second, at once]. Senders keep to the first of each pair of limits, receivers allow for bunched arrivals.
@@ -114,6 +115,7 @@ const TEXT := {
 	"offline": "This device is offline. Check your internet connection.",
 	"insecure": "The matchmaking server has an unencrypted ws:// address, which browsers block on secure pages. It needs wss://.",
 	"closed": "The host closed the room.",
+	"left_page": "You left the room when this page was closed.",
 }
 const REJECTED := {
 	"no_george": ["", "Master George is not allowed in this room.", "Master George and Young George are not allowed in this room."],
@@ -1037,8 +1039,14 @@ func _poll_hidden() -> void:
 		_poll()
 
 
+## The page is gone as soon as this returns, and what is still in the browser's send queue with it.
 func _page_closing() -> void:
-	leave_room()
+	if state == S.OFFLINE:
+		return
+	_send({"t": "bye", "why": "forfeit" if state == S.IN_MATCH else "left"})
+	OS.delay_msec(PAGE_GOODBYE_MS)
+	# The browser may bring the page back later. Then the screens must know that the room is gone.
+	_fail("closed", "", "left_page")
 
 
 func _back_online() -> void:

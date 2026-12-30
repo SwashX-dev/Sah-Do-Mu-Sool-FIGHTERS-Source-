@@ -3,7 +3,8 @@ extends RefCounted
 ## the reason why a connection is impossible, and a sign of life while the tab is hidden.
 ## Safe to call in every build. Outside a browser nothing here does anything.
 
-## A hidden tab gets no frames. Browsers still run its timers about once a second.
+## A hidden tab gets no frames, and its timers run once a second at best. The clock of a worker keeps its pace.
+## Where a page may not start one, the slow timer has to do.
 const HIDDEN_TICK_MS := 500
 
 ## Sentences that differ in a browser, see Net.TEXT.
@@ -33,8 +34,15 @@ const SCRIPT := """(function () {
 				.then((der) => done("-----BEGIN PRIVATE KEY-----\\n" + text(der).match(/.{1,64}/g).join("\\n") + "\\n-----END PRIVATE KEY-----\\n"), () => done(""));
 		},
 		watch(every, hidden, leaving, online) {
-			setInterval(() => { if (document.hidden) hidden(); }, every);
-			addEventListener("pagehide", (event) => { if (!event.persisted) leaving(); });
+			const tick = () => { if (document.hidden) hidden(); };
+			const plain = () => setInterval(tick, every);
+			try {
+				const code = new Blob(["setInterval(() => postMessage(0), " + every + ")"], { type: "text/javascript" });
+				const clock = new Worker(URL.createObjectURL(code));
+				clock.onmessage = tick;
+				clock.onerror = plain;
+			} catch (error) { plain(); }
+			addEventListener("pagehide", () => leaving());
 			addEventListener("online", () => online());
 		},
 	};
@@ -84,7 +92,8 @@ static func can_dial(url: String, from_secure_page: bool = secure_page()) -> boo
 	return not from_secure_page or url.begins_with("wss://")
 
 
-## hidden: about once a second while the tab is not shown. leaving: the page is closing, last chance to say goodbye.
+## leaving also fires when the browser keeps the page to bring it back later. Its connections are gone either way.
+## hidden: every HIDDEN_TICK_MS while the tab is not shown. leaving: the page is closing, last chance to say goodbye.
 ## online: the device has a network again.
 static func watch(hidden: Callable, leaving: Callable, online: Callable) -> void:
 	var p := page()

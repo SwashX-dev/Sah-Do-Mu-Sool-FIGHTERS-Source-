@@ -102,7 +102,7 @@
       "reward": 575,
       "music": "evening_practice",
       "dialogue": [
-        {"speaker": "You", "text": "The person ahead of me just did the part that always gives me trouble."},
+        {"speaker": "You", "text": "The person ahead of me just did the turn that always gives me trouble."},
         {"speaker": "$travel", "text": "You've been practicing it for weeks. Want to walk through the start with me one more time?"},
         {"speaker": "You", "text": "Just the start. I don't want to miss them calling my name."}
       ],
@@ -276,7 +276,7 @@
       "reward": 600,
       "music": "evening_practice",
       "dialogue": [
-        {"speaker": "$travel", "text": "How was forms?"},
+        {"speaker": "$travel", "text": "How did your form go?"},
         {"speaker": "You", "text": "I got through it. Are you still good to help with techniques?"},
         {"speaker": "$travel", "text": "Yes. They checked our pairing. We have enough time to try the first one before we're up."}
       ],
@@ -294,10 +294,10 @@
       "title": "Techniques Together",
       "arena": "gym",
       "kind": "evaluation",
-      "goal": 5,
+      "goal": 3,
       "opponents": ["$travel"],
-      "objective": "Demonstrate with {travel}. Block, throw, reset on the mark, dodge and throw again.",
-      "seconds": 180,
+      "objective": "Demonstrate with {travel}. Block, complete a throw and return to the mark.",
+      "seconds": 120,
       "stocks": 4,
       "weapons": false,
       "ultimates": false,
@@ -307,9 +307,7 @@
       "steps": [
         {"do": "block", "count": 1, "text": "Block once"},
         {"do": "throw", "count": 1, "text": "Complete the first throw"},
-        {"do": "marker", "count": 1, "text": "Return to the mark"},
-        {"do": "dodge", "count": 1, "text": "Dodge one attack"},
-        {"do": "throw", "count": 1, "text": "Complete the second throw"}
+        {"do": "marker", "count": 1, "text": "Return to the mark"}
       ],
       "bonus": "Finish both exchanges in 100 seconds",
       "bonus_rule": "time",
@@ -326,6 +324,25 @@
         {"speaker": "You", "text": "That second one felt different. Are you okay?"},
         {"speaker": "$travel", "text": "Yes. We were a little closer together. You gave me time to adjust."},
         {"speaker": "You", "text": "Thanks for being out there with me."}
+      ],
+      "stages": [
+        {
+          "kind": "evaluation",
+          "goal": 2,
+          "opponents": ["$travel"],
+          "objective": "For the second technique, dodge once and complete a throw with {travel}.",
+          "say": ["$travel", "Back in position. Ready."],
+          "seconds": 120,
+          "stocks": 4,
+          "weapons": false,
+          "ultimates": false,
+          "restriction": "control",
+          "passive": true,
+          "steps": [
+            {"do": "dodge", "count": 1, "text": "Dodge one attack"},
+            {"do": "throw", "count": 1, "text": "Complete the second throw"}
+          ]
+        }
       ]
     },
     {
@@ -333,10 +350,10 @@
       "title": "Returning the Favor",
       "arena": "gym",
       "kind": "evaluation",
-      "goal": 5,
+      "goal": 3,
       "opponents": ["isaiah"],
-      "objective": "Play as {travel} for techniques with Isaiah. Dodge, throw, reset, block and throw.",
-      "seconds": 185,
+      "objective": "Take {travel}'s turn with Isaiah. Dodge, throw and return to the mark.",
+      "seconds": 120,
       "stocks": 4,
       "weapons": false,
       "ultimates": false,
@@ -346,9 +363,7 @@
       "steps": [
         {"do": "dodge", "count": 1, "text": "Dodge once"},
         {"do": "throw", "count": 1, "text": "Complete a practice throw"},
-        {"do": "marker", "count": 1, "text": "Reset on the mark"},
-        {"do": "block", "count": 1, "text": "Block once"},
-        {"do": "throw", "count": 1, "text": "Complete the last throw"}
+        {"do": "marker", "count": 1, "text": "Reset on the mark"}
       ],
       "bonus": "Finish the two exchanges in 105 seconds",
       "bonus_rule": "time",
@@ -366,6 +381,25 @@
         {"speaker": "You", "text": "You looked like you and Isaiah knew exactly what the other one needed."},
         {"speaker": "Isaiah", "text": "We had a lot of help getting ready."},
         {"speaker": "$travel", "text": "Thanks for staying."}
+      ],
+      "stages": [
+        {
+          "kind": "evaluation",
+          "goal": 2,
+          "opponents": ["isaiah"],
+          "objective": "Block once and complete a second throw with Isaiah.",
+          "say": ["Isaiah", "We have room on this side. Go ahead."],
+          "seconds": 120,
+          "stocks": 4,
+          "weapons": false,
+          "ultimates": false,
+          "restriction": "control",
+          "passive": true,
+          "steps": [
+            {"do": "block", "count": 1, "text": "Block once"},
+            {"do": "throw", "count": 1, "text": "Complete the last throw"}
+          ]
+        }
       ]
     },
     {
@@ -545,7 +579,7 @@
       "kind": "counter",
       "goal": 3,
       "opponents": ["jovanni"],
-      "objective": "Play as Jonathan in the next bout. Find 3 chances to counter after a block or dodge.",
+      "objective": "Take Jonathan's side in the next bout. Find 3 chances to counter after a block or dodge.",
       "seconds": 120,
       "stocks": 4,
       "weapons": false,
@@ -580,7 +614,7 @@
       "kind": "technique",
       "goal": 4,
       "opponents": ["kaden"],
-      "objective": "Play as {travel}. Block twice, land 2 light attacks, reset on the mark and counter.",
+      "objective": "Take {travel}'s side. Block twice, land 2 light attacks, reset on the mark and counter.",
       "seconds": 140,
       "stocks": 4,
       "weapons": false,
@@ -610,7 +644,7 @@
         {"speaker": "You", "text": "Yes. I had both bags, too."},
         {"speaker": "Master George", "text": "You told me last night you wanted to finish your form without looking for help. How did it go?"},
         {"speaker": "You", "text": "I did it. Can we get everyone together for a picture before anybody leaves?"},
-        {"speaker": "Natalie", "text": "Everybody in. Save a spot for our families and volunteers."},
+        {"speaker": "Natalie", "text": "Everybody in. Mira, bring Tae and Sol over too. Leave room for our families and volunteers."},
         {"speaker": "$travel", "text": "See you back in advanced class on Monday?"},
         {"speaker": "You", "text": "Save me a spot."}
       ],
@@ -624,7 +658,7 @@
           "kind": "riposte",
           "goal": 2,
           "opponents": ["kaden"],
-          "objective": "Finish the bout as {travel} with 2 counters. Defend first, then land a quick reply.",
+          "objective": "Finish the bout with 2 counters. Defend first, then land a quick reply.",
           "say": ["You", "Come on, {travel}! Come on, Kaden!"],
           "seconds": 120,
           "stocks": 4,

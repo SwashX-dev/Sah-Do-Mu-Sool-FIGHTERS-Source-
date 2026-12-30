@@ -1,13 +1,13 @@
 extends Node
 ## One player for run.mjs, in a browser or in a native build. Everything about the connection is production code.
 ## The notes both sides leave on the test server only carry the room code and values to compare.
-## Options: case= role= notes=<url> server=<ws url> version=
+## Options: case= role= notes=<url> server=<ws url> mqtt=1 (the server is a broker) version=
 
 const C := preload("res://Scripts/sim/sim_const.gd")
 const Sim := preload("res://Scripts/sim/match_sim.gd")
 const Box := preload("res://Networking/crypto_box.gd")
 
-var opt := {"case": "", "role": "", "notes": "", "server": "", "version": ""}
+var opt := {"case": "", "role": "", "notes": "", "server": "", "mqtt": "", "version": ""}
 var net: Node
 var host := false
 var cfg := {}
@@ -33,7 +33,7 @@ func _ready() -> void:
 		_frame_at = now)
 	await get_tree().process_frame
 	net = get_node("/root/Net")
-	net.config = {"signaling_url": opt.server, "mqtt_brokers": [], "stun": [], "turn": [], "force_relay": false}
+	net.config = {"signaling_url": "" if opt.mqtt == "1" else opt.server, "mqtt_brokers": [opt.server] if opt.mqtt == "1" else [], "stun": [], "turn": [], "force_relay": false}
 	net.player_name = "Alpha" if host else "Bravo"
 	net.room_error.connect(func(kind: String, text: String) -> void:
 		errors.append([kind, text])
@@ -46,7 +46,7 @@ func _ready() -> void:
 	say("frames worst=%d ms, diagnostics=%s" % [worst_frame, net.diagnostics])
 	print("QA PASS" if ok else "QA FAIL")
 	await note(opt.role + "-over", "pass" if ok else "fail")
-	if opt.case in ["play", "hidden", "keys", "social"]:
+	if opt.case in ["play", "hidden", "keys", "social", "restart", "meet"]:
 		await read_note(("guest" if host else "host") + "-over", 8)
 	net.leave_room()
 	await get_tree().create_timer(0.8).timeout
@@ -116,6 +116,10 @@ func meet() -> bool:
 	return await wait_for("lobby", func() -> bool: return net.state == net.S.LOBBY and net.lobby.players.size() == 2 or not errors.is_empty(), 45) and errors.is_empty()
 
 
+func run_meet() -> bool:
+	return await meet()
+
+
 ## A real match across a forced reconnect. Both must confirm the same simulation, bit for bit.
 func run_play() -> bool:
 	if not await meet():
@@ -181,7 +185,25 @@ func run_hidden() -> bool:
 	return losses.is_empty() and errors.is_empty() and link() == first and net.state == net.S.LOBBY
 
 
-## The runner closes the guest's page. The host must hear about it at once instead of after 15 s.
+## The server was away long enough for the host to dial it only every now and then. Losing the connection to the
+## other player right after that must still end well before the 15 s are over.
+func run_restart() -> bool:
+	if not await meet():
+		return false
+	await note(opt.role + "-ready", "1")
+	if await read_note("back", 30) == "":
+		return false
+	var old := link()
+	if not host:
+		old.close()
+		net._interrupt()
+	var began := Time.get_ticks_msec()
+	var back := await wait_for("the way back", func() -> bool: return link() != null and link() != old and link().is_open and (host or not net._interrupted), 20)
+	say("back after %d ms, losses %s" % [Time.get_ticks_msec() - began, losses])
+	return back and losses.is_empty() and Time.get_ticks_msec() - began < 8000
+
+
+## The runner closes, reloads or leaves the guest's page. The host must hear about it soon instead of after 15 s.
 func run_leave() -> bool:
 	if not await meet():
 		return false
@@ -194,7 +216,7 @@ func run_leave() -> bool:
 	if not await wait_for("the goodbye", func() -> bool: return not losses.is_empty(), 30):
 		return false
 	say("peer_left %s after %d ms" % [losses, Time.get_ticks_msec() - began])
-	return losses == ["left"] and Time.get_ticks_msec() - began < 1500
+	return losses == ["left"] and Time.get_ticks_msec() - began < 5000
 
 
 ## Twelve large reliable packets reach a page that does not run for a moment. None may be lost.

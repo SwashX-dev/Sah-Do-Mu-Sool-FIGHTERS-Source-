@@ -86,7 +86,7 @@ func _saved_keys() -> void:
 
 func _language() -> void:
 	t.check(Journey.STAGES.size() == Progress.chapters().size() and Journey.stage(1) == "Intro Class" and Journey.stage(3) == "First Test"
-		and Journey.stage(10) == "Black Belt Candidate" and Journey.stage(13) == "Black Belt", "every chapter has its place in training")
+		and Journey.stage(10) == "Dahn Bo Nim" and Journey.stage(13) == "Black Belt", "every chapter has its place in training")
 	for path: String in ["hub.json", "boss.json"] + range(1, 13).map(func(i: int) -> String: return "chapter%d.json" % i):
 		var hits: Array[String] = []
 		_scan(Files.parse(Files.read_text("res://Data/Story/" + path)), hits)
@@ -102,7 +102,7 @@ func _scan(value: Variant, hits: Array[String]) -> void:
 			_scan(item, hits)
 	elif value is String and value.contains(" "):
 		for word: String in RETIRED:
-			if value.to_lower().contains(word):
+			if value.replace("Dahn Bo Nim", "").to_lower().contains(word):
 				hits.append(value.left(70))
 
 

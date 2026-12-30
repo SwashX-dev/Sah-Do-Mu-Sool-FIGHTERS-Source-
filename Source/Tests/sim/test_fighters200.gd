@@ -11,10 +11,10 @@ const CONTACT_SPECIAL := {
 	"younggeorge": {"special_n": [1, 3], "special_s": [3]}, "mastergeorge": {"special_n": [2]}}
 const PROFILE := {
 	"jovanni": ["Jovanni", "SWAT Instructor", "Flashstep", [5, 4, 5, 6, 3, 4, 4, 5, 4, 4, 5]],
-	"natalie": ["Natalie", "High Honor SWAT Instructor", "High Honor", [5, 5, 4, 5, 3, 5, 5, 5, 4, 5, 5]],
+	"natalie": ["Natalie", "SWAT Instructor", "High Honor", [5, 5, 4, 5, 3, 5, 5, 5, 4, 5, 5]],
 	"annemarie": ["Anne Marie", "SWAT Instructor", "Twin Tempest", [4, 4, 4, 5, 3, 5, 5, 5, 4, 5, 5]],
 	"younggeorge": ["Young George", "SWAT Instructor", "Rising Master", [4, 6, 4, 4, 4, 4, 3, 4, 4, 5, 4]],
-	"mastergeorge": ["Master George", "Grandmaster", "Absolute Authority", [6, 7, 6, 6, 6, 6, 6, 6, 6, 6, 6]]}
+	"mastergeorge": ["Master George", "Master", "Absolute Authority", [6, 7, 6, 6, 6, 6, 6, 6, 6, 6, 6]]}
 
 
 ## Pass sections to run only those: identity data frames chains mixed specials counters steps limits

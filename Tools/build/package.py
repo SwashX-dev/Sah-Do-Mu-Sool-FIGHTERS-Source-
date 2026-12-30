@@ -43,6 +43,8 @@ ASSETS = {key: f"{NAME}-{platform}.zip" for key, platform in PRESETS.items()}
 PUBLISHED = [f"{NAME}-Setup.exe", ASSETS["windows"], f"{NAME}-macOS.dmg", ASSETS["macos"], ASSETS["linux"]]
 ANDROID_APK = NAME + "-Android.apk"
 ANDROID_FEED = "android.json"
+# Build numbers already on players' phones. Android refuses to install a lower one, and the game ignores an equal one.
+ANDROID_PUBLISHED = {"2.2.0": 2020001}
 LINUX_EXE = f"{NAME}.x86_64"
 LINUX_RTC = "libwebrtc_native.linux.template_release.x86_64.so"
 README = """Sah Do Mu Sool: FIGHTERS
@@ -339,6 +341,19 @@ def cmd_smoke(args) -> None:
             fail(f"the game did not report {expected}", text)
 
 
+def android_version_code(version: str) -> int:
+    """2.2.1 is 2020101. A pre-release ends in 00, so the finished version always installs over it."""
+    numbers, _, suffix = version.partition("-")
+    major, minor, patch = map(int, numbers.split("."))
+    if minor > 99 or patch > 99:
+        sys.exit(f"{version} does not fit the Android build number")
+    code = (major * 10000 + minor * 100 + patch) * 100 + (0 if suffix else 1)
+    newest = max(ANDROID_PUBLISHED.values())
+    if code <= newest:
+        sys.exit(f"Android build {code} would not update the published build {newest}")
+    return code
+
+
 def sha256(path: Path) -> str:
     digest = hashlib.sha256()
     with open(path, "rb") as f:
@@ -388,11 +403,10 @@ def cmd_manifest(args) -> None:
     manifest = {"schema": 1, "version": version, "minimum_version": minimum, "title": title, "notes": notes, "files": files}
     (folder / "update.json").write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8", newline="\n")
     if not args.only and (folder / ANDROID_APK).is_file():
-        major, minor, patch = map(int, version.split("."))
         apk = folder / ANDROID_APK
         digests[apk.name] = sha256(apk)
         entry = {"name": apk.name, "size": apk.stat().st_size, "sha256": digests[apk.name],
-                 "version_code": (major * 10000 + minor * 100 + patch) * 100 + 1}
+                 "version_code": android_version_code(version)}
         android = {**manifest, "files": {"android": entry}}
         (folder / ANDROID_FEED).write_text(json.dumps(android, indent=2) + "\n", encoding="utf-8", newline="\n")
         digests[ANDROID_FEED] = sha256(folder / ANDROID_FEED)

@@ -368,7 +368,7 @@ func _select(index: int) -> void:
 		if _mission.has("ally2"):
 			_venue.text += " & " + str(Content.character(_mission.ally2).get("name", str(_mission.ally2).capitalize()))
 	if not opponents.is_empty():
-		_venue.text += "    /    " + ", ".join(opponents)
+		_venue.text += "    /    " + ("with " if _mission.get("passive") == true else "") + ", ".join(opponents)
 	_objective.text = str(_mission.objective)
 	_bonus.text = str(_mission.get("bonus", ""))
 	var reward: Variant = _mission.get("reward", 0)

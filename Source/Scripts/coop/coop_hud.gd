@@ -117,6 +117,11 @@ func _process(delta: float) -> void:
 			line.text = "Watch your instructor"
 		elif Setup.DRILL_ACTIONS.has(action):
 			line.text += "    " + Setup.drill_hint(action, Controls, ref, session.local_slot)
+	var bonus := str(session.mission.get("bonus_rule", ""))
+	if bonus in ["duck", "punch", "kick"]:
+		var carried: Dictionary = get_parent().cfg.coop_state.get("totals", {})
+		var total := int(carried.get(bonus, 0)) + int(ref.counts[bonus])
+		line.text += "\nBonus: %s  (%d / %d)" % [session.mission.bonus, total, session.mission.get("bonus_goal", 1)]
 	if ref.jump_limit >= 0:
 		line.text += "    Jumps %d / %d" % [ref.jumps, ref.jump_limit]
 	if until_tick > session.tick and not cue.is_empty():

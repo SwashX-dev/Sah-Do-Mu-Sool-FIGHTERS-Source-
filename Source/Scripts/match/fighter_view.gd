@@ -275,7 +275,7 @@ func setup(p_char: String, p_rarity: String = "standard") -> void:
 	# Tail colours follow the painted belts: near-black with a slate edge, white for Noel.
 	bd["color"] = bd.get("tail", "#dcdce2" if _smoke else "#141418")
 	bd["edge"] = bd.get("tail_edge", "#ffffff" if _smoke else "#3a3c46")
-	bd["donbow_nim"] = char_id in ["gavin", "isaiah"]
+	bd["dahn_bo_nim"] = char_id in ["gavin", "isaiah"]
 	belt.configure(bd, float(hash(p_char) % 100) * 0.07 + slot)
 	_rar_a = Color(str(rar.get("color", "#f2f2f2")))
 	_rar_b = Color(str(rar.get("color2", "#b9bcc2"))).lightened(0.25)

@@ -650,6 +650,8 @@ func _refresh_hud() -> void:
 	if not _bonus_label.visible:
 		return
 	var extra := "  (%d%%)" % roundi(totals["taken"] / 10.0) if mission.get("bonus_rule") == "taken" else ""
+	if mission.get("bonus_rule") in ["duck", "punch", "kick"]:
+		extra = "  (%d / %d)" % [totals[mission.bonus_rule], mission.get("bonus_goal", 1)]
 	_bonus_label.text = "Bonus: %s%s" % [mission["bonus"], extra]
 	_bonus_label.add_theme_color_override(&"font_color", T.GOLD if Setup.bonus_met(mission, totals) else T.PAPER_MUTE)
 

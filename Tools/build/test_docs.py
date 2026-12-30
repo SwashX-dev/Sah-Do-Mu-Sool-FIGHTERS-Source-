@@ -75,12 +75,14 @@ class Project(unittest.TestCase):
 
     def test_export_settings(self):
         text = (SOURCE / "export_presets.cfg").read_text(encoding="utf-8")
-        self.assertEqual(re.findall(r'^platform="(.+)"', text, re.M), ["Windows Desktop", "macOS", "Linux", "Android"])
-        android = text.split("[preset.3]")[1]
+        self.assertEqual(re.findall(r'^platform="(.+)"', text, re.M), ["Windows Desktop", "macOS", "Linux", "Android", "Web"])
+        android = text.split("[preset.3]")[1].split("[preset.4]")[0]
         for option in ["architectures/arm64-v8a=true", "architectures/x86_64=true", "permissions/internet=true",
                        "permissions/record_audio=true", "android.permission.REQUEST_INSTALL_PACKAGES",
                        'package/unique_name="com.swashx.sahdomusoolfighters"']:
             self.assertIn(option, android)
+        version = package.project_version()
+        self.assertIn(f'version/code={package.android_version_code(version)}\nversion/name="{version}"\n', android)
         linux = text.split("[preset.2]")[1].split("[preset.3]")[0]
         self.assertIn('name="Linux"', linux)
         self.assertIn('binary_format/architecture="x86_64"', linux)
@@ -140,6 +142,26 @@ class Project(unittest.TestCase):
         self.assertEqual(listed("RARITIES"), [r["id"] for r in sorted(make_cosmetics.load("rarities.json")["rarities"], key=lambda r: r["order"])])
         arenas = len(list((SOURCE / "Arenas").glob("*/arena.json")))
         self.assertIn(f"const ARENA_COUNT := {arenas}\n", smoke)
+
+    def test_release_contents_are_complete(self):
+        """The smoke test compares a build with these files. This keeps both from shrinking together by mistake."""
+        chapters = sorted((SOURCE / "Data/Story").glob("chapter*.json"))
+        missions = [m["id"] for c in chapters for m in json.loads(c.read_text(encoding="utf-8"))["missions"]]
+        self.assertEqual((len(make_cosmetics.fighters()), len(list((SOURCE / "Arenas").glob("*/arena.json"))), len(chapters)), (15, 40, 12))
+        self.assertEqual((len(missions), len(set(missions))), (180, 180))
+
+    def test_android_key_is_only_available_to_a_tag(self):
+        workflow = (REPO / ".github/workflows/release.yml").read_text(encoding="utf-8")
+        self.assertEqual(len(re.findall(r"secrets\.", workflow)), 2)
+        android = workflow.split("\n  android:\n")[1].split("\n  packages:\n")[0]
+        self.assertIn("environment: ${{ github.ref_type == 'tag' && 'android-release' || 'android-preview' }}", android)
+        steps = {s.split("\n")[0]: s for s in android.split("      - name: ")[1:]}
+        signing = [s for s in steps.values() if "secrets." in s]
+        self.assertEqual(len(signing), 1)
+        self.assertIn("        if: github.ref_type == 'tag'\n", signing[0])
+        rehearsal, = [s for s in steps.values() if "--rehearse" in s]
+        self.assertIn("        if: github.ref_type != 'tag'\n", rehearsal)
+        self.assertIn("inputs.publish && github.ref_type != 'tag'", workflow.split("\n  test:\n")[0])
 
     def test_crates_know_every_fighter_and_token(self):
         crates = json.loads((SOURCE / "Data/crates.json").read_text(encoding="utf-8"))

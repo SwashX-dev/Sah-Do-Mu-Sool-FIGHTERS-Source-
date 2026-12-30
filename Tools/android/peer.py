@@ -58,7 +58,7 @@ textures/vram_compression/import_etc2_astc=true
 \tprint("REPORTDONE")''')
     (WORK / "mobile.gd").write_text(peer)
     (WORK / "test.tscn").write_text('[gd_scene format=3]\n[ext_resource type="Script" path="res://mobile.gd" id="1"]\n[node name="QA" type="Node"]\nscript = ExtResource("1")\n')
-    preset = (SRC / "export_presets.cfg").read_text().split("[preset.3]")[1]
+    preset = (SRC / "export_presets.cfg").read_text().split("[preset.3]")[1].split("[preset.4]")[0]
     preset = ("[preset.0]" + preset.replace("preset.3.", "preset.0.")).replace("Tests/*,", "")
     preset = preset.replace("com.swashx.sahdomusoolfighters", "com.swashx.networkqa")
     preset = preset.replace('launcher_icons/main_192x192="res://Assets/Branding/logo_official.png"', "")

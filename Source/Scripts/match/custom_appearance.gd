@@ -49,13 +49,13 @@ func apply(view: Node2D, data: Dictionary) -> void:
 		_tail = view.def.get("belt", {}).duplicate()
 		_tail.color = _tail.get("tail", "#dcdce2" if view.char_id == "noel" else "#141418")
 		_tail.edge = _tail.get("tail_edge", "#ffffff" if view.char_id == "noel" else "#3a3c46")
-		_tail.donbow_nim = view.char_id in ["gavin", "isaiah"]
+		_tail.dahn_bo_nim = view.char_id in ["gavin", "isaiah"]
 	var belt := _tail.duplicate()
 	var dye := Look.color(_look,"belt")
 	if dye.a > 0.0:
 		belt.color = dye.to_html(false)
 		belt.edge = dye.lightened(0.22).to_html(false)
-		belt.donbow_nim = false
+		belt.dahn_bo_nim = false
 	view.belt.configure(belt, float(hash(view.char_id) % 100) * 0.07 + view.slot)
 	equip(view, view.gear if studio != null and not view.gear.is_empty() else data.get("gear", view.gear))
 

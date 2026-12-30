@@ -2,7 +2,7 @@
 
 [**Download the Android APK from GitHub**](https://github.com/SwashX-dev/Sah-Do-Mu-Sool-FIGHTERS-Source-/releases/latest/download/SahDoMuSoolFighters-Android.apk) · [Official releases](https://github.com/SwashX-dev/Sah-Do-Mu-Sool-FIGHTERS-Source-/releases/latest)
 
-The 2.2.0 download is about **1.25 GB**. One file contains the game, all 40 arenas and all 180 campaign missions. You can play offline after installation. Multiplayer and update checks use the internet.
+The 2.2.1 download is about **1.25 GB**. One file contains the game, all 40 arenas and all 180 campaign missions. You can play offline after installation. Multiplayer and update checks use the internet.
 
 ## Before you download
 
@@ -42,7 +42,7 @@ The touch controls hide when you use a supported gamepad. Touch the screen to re
 
 ## Play with friends on Android, Windows, Mac or Linux
 
-1. Check the game version on each title screen. Android 2.2.0 plays with desktop 2.2.0.
+1. Check the game version on each title screen. Everyone in the room needs the same version, including players on other platforms.
 2. One player opens **Play → Create Room**, chooses the rules and creates the room. Tap **Copy** next to the six-character room code and share it privately.
 3. Everyone else opens **Play → Join Room**, types or pastes the code and taps **Join**.
 4. Choose fighters and mark yourselves ready. If the room uses voting, choose an arena and confirm your vote.

@@ -10,11 +10,15 @@ const TITLES := {
 	"2.0.0": "Sah Do Mu Sool: FIGHTERS — The Legacy Update",
 	"2.1.0": "Sah Do Mu Sool: FIGHTERS — Rivals & Legacy",
 	"2.2.0": "Sah Do Mu Sool: FIGHTERS — Beyond the Dojo",
+	"2.2.1": "Sah Do Mu Sool: FIGHTERS — Community Polish (1/3)",
 }
-const SAVE_SCHEMAS := {"1.0.0": 2, "1.1.0": 2, "1.1.1": 3, "1.1.2": 3, "2.0.0": 4, "2.1.0": 5, "2.2.0": 6}
+## Every published version, oldest first. _since() reads the order from here.
+const SAVE_SCHEMAS := {"1.0.0": 2, "1.1.0": 2, "1.1.1": 3, "1.1.2": 3, "2.0.0": 4, "2.1.0": 5, "2.2.0": 6, "2.2.1": 6}
 ## The copy of the old profile that the first save of each version keeps.
 const MIGRATION_BACKUPS := {"1.1.1": "profile.sav.pre-1.1.1", "1.1.2": "profile.sav.pre-1.1.1",
-	"2.0.0": "profile.sav.pre-2.0.0", "2.1.0": "profile.sav.pre-2.1.0", "2.2.0": "profile.sav.pre-2.2.0"}
+	"2.0.0": "profile.sav.pre-2.0.0", "2.1.0": "profile.sav.pre-2.1.0", "2.2.0": "profile.sav.pre-2.2.0",
+	"2.2.1": "profile.sav.pre-2.2.0"}
+const BEYOND_MISSION := "c7m01"
 const FIRST_FIGHTERS: Array[String] = ["noel", "kyle", "kaden", "gavin", "isaiah", "logan"]
 const EXPANSION_FIGHTERS: Array[String] = ["nolan", "mason", "owen", "jonathan"]
 const LEGACY_FIGHTERS: Array[String] = ["jovanni", "natalie", "annemarie", "younggeorge", "mastergeorge"]
@@ -83,11 +87,14 @@ func _ready() -> void:
 	if _has_shop(_previous) and not _seed_expansion(save, controls):
 		_fail("Could not seed the shipped shop, collection and controller profile")
 		return
-	if _previous in ["2.0.0", "2.1.0"] and not _seed_legacy(save):
+	if _since(_previous, "2.0.0") and not _seed_legacy(save):
 		_fail("Could not save a 2.0 fighter and story victory")
 		return
-	if _previous == "2.1.0" and not _seed_rivals(save):
+	if _since(_previous, "2.1.0") and not _seed_rivals(save):
 		_fail("Could not seed the 2.1 collection, custom slots, achievement and exclusive outfit")
+		return
+	if _since(_previous, "2.2.0") and not _seed_beyond(save):
+		_fail("Could not seed the 2.2 original fighter, favorite arena, Invitation victory and Endless run")
 		return
 	save.record_match({"mode": "solo", "winner": 0, "players": [{"char": "kaden", "kos": 3}]})
 	save.equip("kaden", "legendary")
@@ -127,8 +134,13 @@ func _ready() -> void:
 	_follow_prompt.call_deferred(updater)
 
 
+## True when `version` is `first` or a later release.
+func _since(version: String, first: String) -> bool:
+	return SAVE_SCHEMAS.keys().find(version) >= SAVE_SCHEMAS.keys().find(first)
+
+
 func _has_shop(version: String) -> bool:
-	return version in ["1.1.1", "1.1.2", "2.0.0", "2.1.0"]
+	return _since(version, "1.1.1")
 
 
 ## These scripts first shipped in 2.0. Loading them only on that path keeps the observer usable by 1.x.
@@ -186,6 +198,48 @@ func _verify_rivals(save: Node) -> bool:
 	var shop: RefCounted = (load("res://Scripts/meta/shop_service.gd") as GDScript).new()
 	return achievements.is_unlocked("perfect_discipline") and exclusive.owns("outfit:perfect_discipline") \
 			and shop.gear_for("noel").get("outfit") == "perfect_discipline"
+
+
+## 2.2 content through its own services: an original body in slot 4, a favorite arena, a mission of The Invitation and
+## a suspended Endless run with one paid wave. The active slot stays on the 2.0 fighter.
+func _seed_beyond(save: Node) -> bool:
+	var custom: GDScript = load("res://Scripts/story/custom_fighter.gd")
+	var look: GDScript = load("res://Scripts/story/custom_look.gd")
+	var story: GDScript = load("res://Scripts/story/story_progress.gd")
+	var arenas: GDScript = load("res://Scripts/meta/arena_book.gd")
+	var run: GDScript = load("res://Scripts/endless/endless_run.gd")
+	var records: GDScript = load("res://Scripts/endless/endless_records.gd")
+	var draft := {"name": "Student 4", "base": "noel", "moveset": "kaden", "ultimate": "owen", "look": look.original("Ember"),
+		"stats": custom.preset("Balanced Fighter"), "gear": {}}
+	if not custom.save_slots({4: draft}, 2) or not arenas.toggle_favorite(save, "suspended"):
+		return false
+	# A mission opens after the one before it. Add the first six chapters at once, _seed_legacy has saved c1m01.
+	var stars: Dictionary = save.profile.story.stars
+	for chapter in range(1, 7):
+		for number in range(1, 16):
+			var id := "c%dm%02d" % [chapter, number]
+			stars[id] = stars.get(id, 1)
+	if not story.complete(story.mission(BEYOND_MISSION), 2):
+		return false
+	var endless: Dictionary = run.create("solo", [{"char": "kaden", "rarity": "legendary", "gear": {}, "name": "Upgrade Test", "kind": "human"}],
+		221, "upgrade-test")
+	if endless.is_empty():
+		return false
+	var wave := {"v": 1, "run": endless.id, "wave": endless.wave, "attempt": endless.attempt, "stalled": false, "cleared": true,
+		"ticks": 1200, "foes": 2, "bosses": 0, "heroes": [{"stocks": endless.heroes[0].stocks, "damage": 100, "meter": 0,
+		"weapon": [], "falls": 0, "kos": 1, "dealt": 900, "taken": 200, "combo": 4}]}
+	return run.advance(endless, wave) and records.commit(endless, 0, wave).saved and _verify_beyond(save)
+
+
+func _verify_beyond(save: Node) -> bool:
+	var custom: GDScript = load("res://Scripts/story/custom_fighter.gd")
+	var look: GDScript = load("res://Scripts/story/custom_look.gd")
+	var story: GDScript = load("res://Scripts/story/story_progress.gd")
+	var arenas: GDScript = load("res://Scripts/meta/arena_book.gd")
+	var records: GDScript = load("res://Scripts/endless/endless_records.gd")
+	return look.is_original(custom.slot(4).get("look")) and arenas.favorites(save) == ["suspended"] \
+			and story.stars(BEYOND_MISSION) == 2 and records.best("solo").get("wave") == 1 \
+			and records.suspended().get("id") == "upgrade-test"
 
 
 ## Use the shipped shop service, including its real purchase receipts. Older PCKs
@@ -285,13 +339,26 @@ func _relaunched(token: String, version: String, save: Node, settings: Node, con
 		return
 	_write("Relaunch handshake confirmed, profile and expansion content verified")
 	var deadline := Time.get_ticks_msec() + 65000
-	while DirAccess.dir_exists_absolute(work) or get_node("/root/App").current != &"title":
+	var app := get_node("/root/App")
+	while DirAccess.dir_exists_absolute(work) or app.current != &"title":
+		_read_welcome(app)
 		if Time.get_ticks_msec() > deadline:
 			_fail("Waiting for title screen and installer cleanup timed out")
 			return
 		await tree.process_frame
 	_write("RELAUNCH PASS")
 	tree.quit(0)
+
+
+## 2.2.1 opens a community welcome once, before the title. Read both pages with its own button, as a player does.
+func _read_welcome(app: Node) -> void:
+	if app.current != &"dedication" or app.is_blocked():
+		return
+	for button: Button in app.get_tree().root.find_children("*", "Button", true, false):
+		if button.is_visible_in_tree() and button.text in ["Continue", "To title screen"]:
+			_write("Welcome: " + button.text)
+			button.pressed.emit()
+			return
 
 
 func _seed_snapshot(save: Node, settings: Node, controls: Node) -> bool:
@@ -380,16 +447,21 @@ func _verify_profile(save: Node, settings: Node, controls: Node) -> bool:
 			return false
 		_write("Schema %d to %d, purchases, preset, token, favorite and controller profile verified" % [
 			SAVE_SCHEMAS[_previous], SAVE_SCHEMAS[_expected]])
-	if _previous in ["2.0.0", "2.1.0"]:
+	if _since(_previous, "2.0.0"):
 		if not _verify_legacy():
 			_fail("Custom fighter, mission rating or unlocked next mission lost")
 			return false
 		_write("Active custom fighter, gear, story stars and next mission verified")
-	if _previous == "2.1.0":
+	if _since(_previous, "2.1.0"):
 		if not _verify_rivals(save):
 			_fail("Lost a 2.1 character, rarity, custom slot, achievement or equipped reward")
 			return false
 		_write("All 267 inventory pairs, five custom fighters, achievement and equipped reward verified")
+	if _since(_previous, "2.2.0"):
+		if not _verify_beyond(save):
+			_fail("Lost a 2.2 original fighter, favorite arena, mission or suspended Endless run")
+			return false
+		_write("Original fighter, favorite arena, Invitation mission and suspended Endless run verified")
 	return true
 
 
@@ -400,18 +472,18 @@ func _verify_content(content: Node = null) -> bool:
 	var arenas := 0
 	var rarities := 0
 	var screens: Array[String] = []
-	if _expected != "1.1.0":
+	if _since(_expected, "1.1.1"):
 		fighters += EXPANSION_FIGHTERS
 		arenas = 19 if _expected == "1.1.1" else 22
 		rarities = 12
 		screens = ["shop", "battle", "lounge", "tutorial"]
-	if _expected in ["2.0.0", "2.1.0", "2.2.0"]:
+	if _since(_expected, "2.0.0"):
 		fighters += LEGACY_FIGHTERS
 		rarities = 19
 		screens += ["story", "dojo_hub", "creator", "mastery", "social", "voice", "daily", "patch_notes"] as Array[String]
-	if _expected in ["2.1.0", "2.2.0"]:
+	if _since(_expected, "2.1.0"):
 		screens += ["events", "achievements", "redeem", "minigames", "profile", "gifts"] as Array[String]
-	if _expected == "2.2.0":
+	if _since(_expected, "2.2.0"):
 		arenas = 40
 		screens += ["friends", "coop", "endless"] as Array[String]
 	if arenas > 0 and (content.character_ids().size() != fighters.size() or content.arena_ids().size() != arenas
@@ -427,7 +499,7 @@ func _verify_content(content: Node = null) -> bool:
 		if content.character(id).is_empty():
 			_fail("Missing fighter " + id)
 			return false
-	if _expected in ["2.0.0", "2.1.0", "2.2.0"] and (content.rarity_ids().has("grandmaster") or content.rarity("grandmaster").is_empty()):
+	if _since(_expected, "2.0.0") and (content.rarity_ids().has("grandmaster") or content.rarity("grandmaster").is_empty()):
 		_fail("Grandmaster must exist outside the ordinary rarities")
 		return false
 	return true

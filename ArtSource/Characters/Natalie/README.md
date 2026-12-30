@@ -1,6 +1,6 @@
 # Natalie
 
-Natalie is a 186 cm High Honor SWAT Instructor. Her black uniform has purple trim, a circular chest badge and a red shin patch. Her signature spear measures 214 cm from cap to tip.
+Natalie is a 186 cm SWAT Instructor. Her black uniform has purple trim, a circular chest badge and a red shin patch. Her signature spear measures 214 cm from cap to tip.
 
 ## Rebuilding
 

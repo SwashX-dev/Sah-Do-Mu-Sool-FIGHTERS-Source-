@@ -114,6 +114,6 @@ func _online() -> void:
 	for i in 14:
 		step()
 	check(_same_drill() and peers.all(func(s: Session) -> bool:
-		return s.stats.rollbacks > 0 and not s.failed and s.story.outcome == 1 and s.story.counts.punch == 2
-			and s.story.counts.kick == 1 and s.story.counts.block == 1 and s.story._swings[2] == 1),
+		return (s.stats.rollbacks > 0 and not s.failed and s.story.outcome == 1 and s.story.counts.punch == 2
+			and s.story.counts.kick == 1 and s.story.counts.block == 1 and s.story._swings[2] == 1)),
 		"the co-op instructor descends, feeds one block and both peers finish with identical practice counts")

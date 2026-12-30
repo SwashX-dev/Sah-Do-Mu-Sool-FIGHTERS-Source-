@@ -559,9 +559,14 @@ func _note_strike(move: Dictionary) -> void:
 	var id := str(move.id)
 	if not (id.begins_with("light") or id.begins_with("heavy")):
 		return
-	match str(move.get("trail", "")):
-		"hand": counts["punch"] += 1
-		"foot": counts["kick"] += 1
+	var limb := str(move.get("trail", ""))
+	if limb not in ["hand", "foot"]:
+		return
+	var practice := "punch" if limb == "hand" else "kick"
+	counts[practice] += 1
+	if showing:
+		# Early practice can earn the bonus, but the student must still copy the demonstration.
+		_base[practice] = counts[practice]
 
 
 ## One duck is one trip down. Kicking from a crouch does not count as a second one.

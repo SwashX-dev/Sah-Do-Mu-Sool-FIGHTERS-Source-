@@ -65,8 +65,6 @@ var _focus_memory: Dictionary = {}
 var _args: Dictionary = {}
 var _busy := false
 var _queued: Array = []
-var _gamepad := false
-var _pad_ps := false
 var _match_online := false
 var _match_over := false
 var _nav_sound_at := 0
@@ -81,6 +79,7 @@ func _exit_tree() -> void:
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
+	Controls.input_kind_changed.connect(device_kind_changed.emit)
 	if T.mobile:
 		get_tree().quit_on_go_back = false
 		_mobile = load("res://UI/mobile/navigation.gd").new()
@@ -139,24 +138,14 @@ func _bind(action: StringName, keys: Array, buttons: Array) -> void:
 
 
 func using_gamepad() -> bool:
-	return _gamepad
+	return Controls.last_input_is_gamepad()
 
 
 func gamepad_is_playstation() -> bool:
-	return _pad_ps
+	return Controls.prompt_device().get("family", "") in ["ps4", "ps5"]
 
 
 func _input(e: InputEvent) -> void:
-	var pad := _gamepad
-	if e is InputEventJoypadButton or (e is InputEventJoypadMotion and absf((e as InputEventJoypadMotion).axis_value) > 0.5):
-		pad = true
-		var n := Input.get_joy_name(e.device).to_lower()
-		_pad_ps = n.contains("ps4") or n.contains("ps5") or n.contains("dualsense") or n.contains("dualshock") or n.contains("playstation") or n.contains("sony")
-	elif e is InputEventKey or e is InputEventMouseButton or (e is InputEventMouseMotion and (e as InputEventMouseMotion).relative.length_squared() > 9.0):
-		pad = false
-	if pad != _gamepad:
-		_gamepad = pad
-		device_kind_changed.emit(pad)
 	if _busy and (e is InputEventKey or e is InputEventJoypadButton or e is InputEventMouseButton):
 		get_viewport().set_input_as_handled()
 		return

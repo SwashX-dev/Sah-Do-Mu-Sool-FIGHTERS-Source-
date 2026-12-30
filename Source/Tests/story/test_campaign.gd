@@ -237,19 +237,26 @@ func check_variety(_content: Node) -> void:
 func check_choices() -> void:
 	fresh()
 	var team := Story.mission("c2m03")
-	t.check(Story.flag("partner") == "kyle" and not Story.answered("partner") and Story.resolved(team)["ally"] == "kyle", "an unanswered choice uses its first option")
+	t.check(Story.flag("partner") == "kyle" and not Story.answered("partner") and Story.resolved(team)["opponents"] == ["kyle"], "an unanswered choice uses its first option")
 	t.check(Story.set_flag("partner", "jonathan") and Story.answered("partner"), "a choice is saved")
 	save.load_profile()
-	t.check(Story.flag("partner") == "jonathan" and Story.resolved(team)["ally"] == "jonathan", "the chosen partner fights beside you after a reload")
+	t.check(Story.flag("partner") == "jonathan" and Story.resolved(team)["opponents"] == ["jonathan"], "the chosen partner practices with you after a reload")
 	var spoken := str(Story.resolved(team)["dialogue"])
 	t.check(spoken.contains("Jonathan") and not spoken.contains("$partner"), "the chosen partner speaks")
 	t.check(str(Story.resolved(Story.mission("c2m07"))["objective"]).contains("Jonathan"), "objectives name the chosen partner")
-	t.check(Story.resolved(Story.mission("c2m10"))["opponents"] == ["annemarie"], "backing Jonathan means facing Anne Marie")
-	t.check(Story.set_flag("side", "fans") and Story.resolved(Story.mission("c2m10"))["opponents"] == ["jonathan"], "backing Anne Marie means facing Jonathan")
-	t.check(Story.resolved(team)["stages"][0]["ally"] == "jonathan" and Story.resolved(team)["stages"][0]["opponents"] == ["kyle", "noel"], "the partners you did not pick become opponents")
-	t.check(Story.set_flag("style", "gavin") and Story.resolved(Story.mission("c1m08"))["stages"][0]["steps"][0]["do"] == "block", "Nolan copies the lessons you practiced")
-	t.check(Story.set_flag("coach", "logan") and Story.resolved(Story.mission("c3m12"))["stages"][0]["opponents"] == ["logan"], "the coach asks for the last round")
-	t.check(Story.set_flag("coach", "logan") and Story.resolved(Story.mission("c3m12"))["bonus_rule"] == "air", "the coach sets the championship bonus")
+	var reach := Story.mission("c2m10")
+	t.check(Story.set_flag("side", "reach") and Story.resolved(reach)["opponents"] == ["jonathan"], "asking about reach means practicing with Jonathan")
+	t.check(Story.set_flag("side", "fans") and Story.resolved(reach)["opponents"] == ["annemarie"], "asking about balance means practicing with Anne Marie")
+	var lessons := {"noel": ["punch", "kick"], "kyle": ["punch", "duck", "punch"], "gavin": ["duck", "kick"]}
+	for style: String in lessons:
+		var lesson := Story.resolved(Story.mission("c1m08")) if Story.set_flag("style", style) else {}
+		t.check(lesson.get("steps", []).map(func(s: Dictionary) -> String: return s["do"]) == lessons[style] and lesson.get("opponents") == ["kyle"], "Kyle teaches the lesson you asked for (%s)" % style)
+	var reviews := {}
+	for coach: String in ["mason", "owen", "logan"]:
+		var review: Dictionary = Story.resolved(Story.mission("c3m12"))["stages"][0] if Story.set_flag("coach", coach) else {}
+		t.check(review.get("opponents") == [coach] and str(review.get("objective")).contains(coach.capitalize()), "%s gives the last review before the test" % coach.capitalize())
+		reviews[str(review.get("steps"))] = true
+	t.check(reviews.size() == 3, "each coach reviews something different")
 	t.check(not Story.set_flag("partner", "mastergeorge") and not Story.set_flag("unknown", "kyle") and Story.flag("partner") == "jonathan", "an impossible answer is refused")
 
 

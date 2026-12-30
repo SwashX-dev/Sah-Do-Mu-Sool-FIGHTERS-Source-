@@ -19,6 +19,7 @@ const work = path.resolve(option("work"));
 const chrome = option("chrome", "C:/Program Files/Google/Chrome/Application/chrome.exe");
 const require = createRequire(path.resolve(here, "../../../../Multiplayer Server/server.js"));
 const { createServer } = require("./server.js");
+const { WebSocketServer } = require("ws");
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 // [host, guest] and what the runner does meanwhile
@@ -28,15 +29,51 @@ const CASES = {
 	"play-web-web": { run: "play", on: ["web", "web"] },
 	"hidden-guest": { run: "hidden", limit: 60, on: ["native", "web"], during: hide("guest") },
 	"hidden-host": { run: "hidden", limit: 60, on: ["web", "native"], during: hide("host") },
-	"leave": { run: "leave", on: ["native", "web"], only: "host", during: async (t) => { await t.note("guest-ready"); await t.pages.guest.send("Page.navigate", { url: "about:blank" }); t.notes.set("gone", "1"); } },
+	"close-tab": { run: "leave", on: ["native", "web"], only: "host", during: leave((t) => t.browser.send("Target.closeTarget", { targetId: t.pages.guest.id })) },
+	"reload": { run: "leave", on: ["native", "web"], only: "host", during: leave((t) => t.pages.guest.send("Page.reload")) },
+	"follow-link": { run: "leave", on: ["native", "web"], only: "host", during: leave((t) => t.pages.guest.send("Runtime.evaluate", { expression: "location.href = '/godot.offline.html'" })) },
 	"burst": { run: "burst", on: ["native", "web"] },
 	"keys": { run: "keys", on: ["web", "web"] },
-	"server-restart": { run: "hidden", on: ["web", "native"], during: async (t) => { await t.note("guest-ready"); await t.restart(); t.notes.set("shown", "1"); } },
+	"server-restart": { run: "restart", limit: 60, on: ["web", "native"], during: async (t) => { await t.note("guest-ready"); await t.note("host-ready"); await t.restart(); t.notes.set("back", "1"); } },
 	"version": { run: "error", on: ["native", "web"], only: "guest", version: ["2.2.9", "2.2.1"], expect: /Yours is 2\.2\.1, the host has 2\.2\.9\..*[Rr]eload/ },
 	"social": { run: "social", on: ["web", "native"] },
+	"mqtt": { run: "meet", mqtt: true, on: ["web", "native"] },
+	// As on a page that is neither https nor localhost: the engine makes the keys on the page's only thread.
+	"no-webcrypto": { run: "meet", on: ["web", "web"], before: "Object.defineProperty(Crypto.prototype, 'subtle', { value: undefined });" },
 	"no-webrtc": { run: "error", on: ["web"], only: "host", before: "delete window.RTCPeerConnection; delete window.webkitRTCPeerConnection;", expect: /browser.*WebRTC/ },
 	"mixed-content": { run: "error", on: ["web"], only: "host", secure: true, server: "ws://signal.invalid/", expect: /wss:/ },
 };
+
+// The part of a public MQTT broker that the game uses.
+function createBroker() {
+	const server = http.createServer();
+	const wss = new WebSocketServer({ server });
+	wss.on("connection", (ws) => {
+		ws.topics = new Set();
+		ws.on("message", (b) => {
+			let i = 1, size = 0, shift = 0;
+			do { size |= (b[i] & 127) << shift; shift += 7; } while (b[i++] & 128);
+			const body = b.subarray(i, i + size);
+			switch (b[0] >> 4) {
+				case 1: return ws.send(Buffer.from([0x20, 2, 0, 0]));
+				case 8: {
+					let at = 2; const granted = [];
+					while (at < body.length) { const n = body.readUInt16BE(at); ws.topics.add(body.toString("utf8", at + 2, at + 2 + n)); at += n + 3; granted.push(0); }
+					return ws.send(Buffer.from([0x90, 2 + granted.length, body[0], body[1], ...granted]));
+				}
+				case 12: return ws.send(Buffer.from([0xd0, 0]));
+				case 3: { const topic = body.toString("utf8", 2, 2 + body.readUInt16BE(0)); for (const other of wss.clients) if (other.topics.has(topic)) other.send(b); }
+			}
+		});
+	});
+	server.stop = () => { for (const ws of wss.clients) ws.terminate(); server.close(); };
+	return server;
+}
+
+function leave(how) {
+	return async (t) => { await t.note("guest-ready"); await how(t); t.notes.set("gone", "1"); };
+}
+
 function hide(who) {
 	return async (t) => {
 		await t.note("guest-ready"); await t.note("host-ready");
@@ -72,6 +109,7 @@ function build() {
 	fs.mkdirSync(path.join(project, ".godot"));
 	fs.writeFileSync(path.join(project, ".godot/extension_list.cfg"), "res://addons/webrtc_native/webrtc_native.gdextension\n");
 	fs.writeFileSync(path.join(project, ".godot/global_script_class_cache.cfg"), "list=[]\n");
+	fs.writeFileSync(path.join(project, "app.gd"), "extends Node\nvar current := &\"menu\"\nvar match_view: Node\nvar match_cfg := {}\nvar screen: Node\nvar _args := {}\n");
 	fs.writeFileSync(path.join(project, "main.tscn"), '[gd_scene format=3]\n[ext_resource type="Script" path="res://Tests/net/browser221/peer.gd" id="1"]\n[node name="Main" type="Node"]\nscript = ExtResource("1")\n');
 	fs.writeFileSync(path.join(project, "project.godot"), `config_version=5
 [application]
@@ -85,6 +123,7 @@ config/features=PackedStringArray("4.7", "GL Compatibility")
 Content="*res://Scripts/core/content.gd"
 Save="*res://Scripts/meta/save.gd"
 Net="*res://Networking/net.gd"
+App="*res://app.gd"
 [rendering]
 renderer/rendering_method="gl_compatibility"
 `);
@@ -105,6 +144,8 @@ func _init() -> void:
 	while not folders.is_empty():
 		var folder: String = folders.pop_back()
 		for file in DirAccess.get_files_at(from.path_join(folder)):
+			if file == "extension_list.cfg":
+				continue
 			ok = pack.add_file("res://" + folder.path_join(file), from.path_join(folder).path_join(file)) == OK and ok
 		for sub in DirAccess.get_directories_at(from.path_join(folder)) + (PackedStringArray([".godot"]) if folder == "" else PackedStringArray()):
 			if sub != "addons":
@@ -158,7 +199,7 @@ async function runCase(name, project, base, browser, port, all) {
 	const c = CASES[name];
 	const notes = new Map();
 	all.set(name, notes);
-	let signaling = createServer();
+	let signaling = c.mqtt ? createBroker() : createServer();
 	await new Promise((r) => signaling.listen(0, "127.0.0.1", r));
 	const signalPort = signaling.address().port;
 	const logs = { host: [], guest: [] };
@@ -166,12 +207,12 @@ async function runCase(name, project, base, browser, port, all) {
 	const t = {
 		notes, pages, browser,
 		note: async (k) => { while (!notes.has(k)) await sleep(50); return notes.get(k); },
-		restart: async () => { signaling.stop(); await sleep(3000); signaling = createServer(); await new Promise((r) => signaling.listen(signalPort, "127.0.0.1", r)); await sleep(3000); },
+		restart: async () => { signaling.stop(); await sleep(14000); signaling = createServer(); await new Promise((r) => signaling.listen(signalPort, "127.0.0.1", r)); },
 	};
 	const began = Date.now();
 	for (const [i, platform] of c.on.entries()) {
 		const role = ["host", "guest"][i];
-		const o = { case: c.run, role, notes: `${c.secure ? secureBase : base}/notes/${name}/`.replace("127.0.0.1", platform === "web" && role === "guest" ? "localhost" : "127.0.0.1"), server: c.server ?? `ws://127.0.0.1:${signalPort}`, version: c.version?.[i] ?? "" };
+		const o = { case: c.run, role, notes: `${c.secure ? secureBase : base}/notes/${name}/`.replace("127.0.0.1", platform === "web" && role === "guest" ? "localhost" : "127.0.0.1"), server: c.server ?? `ws://127.0.0.1:${signalPort}`, mqtt: c.mqtt ? "1" : "", version: c.version?.[i] ?? "" };
 		const log = (line) => { for (const l of String(line).split("\n")) { logs[role].push(l); if (/^QA (PASS|FAIL)/.test(l)) over[role] = l; } };
 		if (platform === "web") pages[role] = await openPage(browser, port, `${(c.secure ? secureBase : base).replace("127.0.0.1", role === "host" ? "127.0.0.1" : "localhost")}/qa.html?${new URLSearchParams(o)}`, log, c.before);
 		else {
@@ -228,8 +269,7 @@ const secureSite = https.createServer({ key: fs.readFileSync(path.join(work, "ke
 await new Promise((r) => secureSite.listen(0, "127.0.0.1", r));
 const secureBase = `https://127.0.0.1:${secureSite.address().port}`;
 await new Promise((r) => site.listen(0, "127.0.0.1", r));
-const profile = path.join(work, "chrome");
-fs.rmSync(profile, { recursive: true, force: true });
+const profile = fs.mkdtempSync(path.join(work, "chrome-"));
 const chromium = spawn(chrome, ["--headless=new", "--remote-debugging-port=0", "--user-data-dir=" + profile, "--no-first-run", "--no-default-browser-check", "--disable-background-networking", "--disable-sync", "--disable-component-update", "--mute-audio", "--ignore-certificate-errors", "--disable-features=CalculateNativeWinOcclusion", "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "about:blank"], { windowsHide: true, stdio: "ignore" });
 let port = 0, socketPath = "";
 for (let i = 0; i < 100 && !port; i++) { await sleep(200); try { [port, socketPath] = fs.readFileSync(path.join(profile, "DevToolsActivePort"), "utf8").trim().split("\n"); } catch {} }
@@ -244,8 +284,10 @@ try {
 	await Promise.all([1, 2].map(async () => { while (queue.length) if (!(await runCase(queue.shift(), project, base, browser, port, all))) failed++; }));
 } finally {
 	await browser.send("Browser.close").catch(() => {});
-	await sleep(500);
+	// The profile can only go once Chrome is really gone.
+	await Promise.race([new Promise((r) => (chromium.exitCode === null ? chromium.once("exit", r) : r())), sleep(5000)]);
 	chromium.kill();
+	try { fs.rmSync(profile, { recursive: true, force: true, maxRetries: 20, retryDelay: 250 }); } catch (e) { console.log("left behind: " + profile); }
 	for (const s of [site, secureSite]) { s.close(); s.closeAllConnections(); }
 }
 console.log(failed ? `${failed} FAILED` : "ALL PASSED");

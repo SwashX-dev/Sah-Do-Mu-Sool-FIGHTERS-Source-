@@ -8,16 +8,15 @@ var _clock := 0.0
 
 
 ## Decorate the match instance, never the global arena used by other modes.
-## Ordinary classes look like the training floor. Only the two tournament chapters hang event colors.
+## Ordinary classes look like the training floor. Only the tournament day in chapter 8 hangs event colors.
 static func dress_arena(view: Node2D, chapter: int, part: int) -> void:
-	if chapter < 7 or chapter > 8:
+	if chapter != 8:
 		return
 	var stage: Node2D = view.get("arena_view")
-	var tint: Color = [Color("ffead6"), Color("f8f1ff")][chapter - 7]
-	stage.modulate = tint.lerp(Color.WHITE, 0.4 if part % 2 == 0 else 0.12)
+	stage.modulate = Color("f8f1ff").lerp(Color.WHITE, 0.4 if part % 2 == 0 else 0.12)
 	if T.reduced_motion():
 		return
-	var colors: Array = [["#932723", "#264463"], ["#553187", "#264590"]][chapter - 7]
+	var colors := ["#553187", "#264590"]
 	for i in 2:
 		var x := -560 if i == 0 else 560
 		var flag := {"kind": "banner", "pos": [x, -780], "len": 392, "width": 76, "color": colors[i]}

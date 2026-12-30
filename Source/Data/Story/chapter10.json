@@ -7,7 +7,7 @@
   "arena": "dojo",
   "badge": {
     "name": "Ready to Learn",
-    "text": "Began training as a black belt candidate"
+    "text": "Began training as a Dahn Bo Nim"
   },
   "missions": [
     {
@@ -24,19 +24,19 @@
       "reward": 600,
       "dialogue": [
         {"speaker": "Master George", "text": "Before we go, how long have you been coming to Sah Do Mu Sul now?"},
-        {"speaker": "You", "text": "Years. My first uniform doesn't even fit anymore. Why?"},
-        {"speaker": "Master George", "text": "I've seen you stick with a single turn all winter. I'd like you to become a black belt candidate."},
+        {"speaker": "You", "text": "Years. I've worn my brown belt all winter. Why?"},
+        {"speaker": "Master George", "text": "I've watched you work on that turn all winter. You're ready for Dahn Bo Nim. That means black belt candidate."},
         {"speaker": "You", "text": "Me? I still need help with some of my forms."},
         {"speaker": "Master George", "text": "Good. You know where to start. Do you want to do this?"},
         {"speaker": "You", "text": "Yes, sir. I do."},
         {"speaker": "$travel", "text": "Well? What did he say?"},
-        {"speaker": "You", "text": "Come and practice with me next class. I'll tell you then."}
+        {"speaker": "You", "text": "Come practice with me next class. I want you to be the first to know."}
       ],
       "after": [
         {"speaker": "$travel", "text": "You invited me to practice and forgot to mention you're a black belt candidate?"},
         {"speaker": "You", "text": "I was trying to get used to saying it out loud."},
         {"speaker": "$travel", "text": "Try it again. I'll be surprised this time."},
-        {"speaker": "You", "text": "I'm a black belt candidate!"},
+        {"speaker": "You", "text": "I'm a Dahn Bo Nim!"},
         {"speaker": "$travel", "text": "Congratulations! Now who else do you want in on our practice plan?"}
       ],
       "ally": "$travel",

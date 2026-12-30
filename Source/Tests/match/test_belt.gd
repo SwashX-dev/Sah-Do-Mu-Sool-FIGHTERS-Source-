@@ -30,7 +30,7 @@ func run(b: Belt, seconds: float, fps: float, path: Callable) -> void:
 func _initialize() -> void:
 	var ribbon := make()
 	check(ribbon.width + 2 * ribbon.outline <= 4.5, "solid tails stay within the painted belt width")
-	ribbon.configure({"donbow_nim": true})
+	ribbon.configure({"dahn_bo_nim": true})
 	check(ribbon.width + 2 * ribbon.outline <= 5.5 and ribbon.BAND_EDGES.size() == 10, "narrow striped tails retain five bands")
 	ribbon.free()
 	for dir: float in [1.0, -1.0]:

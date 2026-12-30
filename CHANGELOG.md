@@ -2,6 +2,19 @@
 
 The newest version is at the top. The section of a version is also shown as its release notes.
 
+## 2.2.1
+
+Sah Do Mu Sool: FIGHTERS — Community Polish (1/3)
+
+Made for the Sah Do Mu Sul community in O’Fallon, Missouri. Read the dedication on first launch or revisit it in Credits.
+
+- Start with Kyle’s Intro Class and follow your training partners through regular classes, Saturday testing, tournaments and black belt promotion. Your mission progress and earned rewards carry over.
+- Visit the O’Fallon training floor in Quick Play or choose it first in the arena list.
+- Navigate with clearer focus, larger touch targets and updated controller prompts.
+- On iPhone and iPad, add FIGHTERS to your Home Screen from Safari. The web app checks and verifies updates when you launch it.
+
+Everyone in an online room should use version 2.2.1.
+
 ## 2.2.0
 
 Sah Do Mu Sool: FIGHTERS — Beyond the Dojo

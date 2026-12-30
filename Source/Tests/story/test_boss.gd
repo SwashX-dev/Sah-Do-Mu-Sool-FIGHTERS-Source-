@@ -143,6 +143,8 @@ func check_losses() -> void:
 	var base: Dictionary = Story.mission("c1m04").duplicate(true)
 	# Isolate the clock from the second combat drill in this mission.
 	base.erase("stages")
+	# The class itself is a cooperative drill. These cases need a partner who spars.
+	base.erase("passive")
 	var cases := {
 		"time": {"kind": "hits", "goal": 90, "seconds": 5},
 		"limit": {"kind": "damage", "goal": 900, "limit": 10},

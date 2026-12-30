@@ -55,7 +55,7 @@ func configure(def: Dictionary, seed_value: float = 0.0) -> void:
 	# At the fighter's world scale, the entire ribbon including its contour
 	# should match the width of the painted wrap, even when the tails overlap.
 	width = clampf(float(def.get("width_px", 6)) * 0.56, 3.0, 3.5)
-	striped = bool(def.get("donbow_nim", false))
+	striped = bool(def.get("dahn_bo_nim", false))
 	if striped:
 		base = Color("#a15b31")
 		edge = Color("#cb8248")

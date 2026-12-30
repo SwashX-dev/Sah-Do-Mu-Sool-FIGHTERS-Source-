@@ -530,6 +530,13 @@ func _migration() -> void:
 	var settled: Dictionary = save.profile.duplicate(true)
 	save.load_profile()
 	t.check(save.profile == settled and Achievements.sync().coins == 0 and save.profile == settled, "the next start imports and pays nothing")
+	# The 2.0 fixture also beat Master George in chapter 3. That receipt is
+	# independent of the duel top-up and the two current optional rounds.
+	t.check(Story.beat_the_master("c3m15") and not Story.beat_the_master("c6m15") and not Story.beat_the_master("c12m15"),
+		"only the original story victory survived the import")
+	paid.clear()
+	t.check(Story.complete(Story.mission("c3m15"), 1) and paid.is_empty() and save.profile == settled,
+		"replaying the first promotion after import pays neither a mission reward nor a second duel top-up")
 	# The last backup is still the 2.0 file or the migrated one without the import.
 	Files.write_checked(_path(), "{torn")
 	save.load_profile()

@@ -3,10 +3,10 @@ extends SceneTree
 
 const RANKS := {
 	"noel": "Default", "kyle": "SWAT INSTRUCTOR", "kaden": "SWAT INSTRUCTOR",
-	"gavin": "Donbow Nim", "isaiah": "Donbow Nim", "logan": "Black Belt",
+	"gavin": "Dahn Bo Nim", "isaiah": "Dahn Bo Nim", "logan": "Black Belt",
 	"nolan": "Black Belt", "mason": "SWAT INSTRUCTOR", "owen": "SWAT INSTRUCTOR", "jonathan": "SWAT INSTRUCTOR",
-	"jovanni": "SWAT INSTRUCTOR", "natalie": "HIGH HONOR SWAT INSTRUCTOR", "annemarie": "SWAT INSTRUCTOR",
-	"younggeorge": "SWAT INSTRUCTOR", "mastergeorge": "Grandmaster",
+	"jovanni": "SWAT INSTRUCTOR", "natalie": "SWAT INSTRUCTOR", "annemarie": "SWAT INSTRUCTOR",
+	"younggeorge": "SWAT INSTRUCTOR", "mastergeorge": "Master",
 }
 const NAMES := {"annemarie": "Anne Marie", "younggeorge": "Young George", "mastergeorge": "Master George"}
 const RATINGS := {

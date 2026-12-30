@@ -5,30 +5,34 @@
   Take on the computer, share a keyboard, or invite friends online.
 </p>
 
-<h3 align="center"><a href="https://github.com/SwashX-dev/Sah-Do-Mu-Sool-FIGHTERS-Source-/releases/latest/download/SahDoMuSoolFighters-Android.apk">↓ Download for Android</a></h3>
-<p align="center">
-  Android 7.0+ · ARM64 or x86-64 · 1.25 GB APK<br>
-  <a href="Documentation/ANDROID.md">Install on your phone, learn the touch controls and join a desktop room</a>
-</p>
-
 <table align="center">
   <tr>
-    <td align="center" width="300">
+    <td align="center" width="20%">
       <h3><a href="https://github.com/SwashX-dev/Sah-Do-Mu-Sool-FIGHTERS-Source-/releases/latest/download/SahDoMuSoolFighters-Setup.exe">↓ Download for Windows</a></h3>
       Windows 10 or 11 · 64-bit · EXE
     </td>
-    <td align="center" width="300">
+    <td align="center" width="20%">
       <h3><a href="https://github.com/SwashX-dev/Sah-Do-Mu-Sool-FIGHTERS-Source-/releases/latest/download/SahDoMuSoolFighters-macOS.dmg">↓ Download for Mac</a></h3>
       macOS 11+ · Apple silicon and Intel · DMG
     </td>
-    <td align="center" width="300">
+    <td align="center" width="20%">
       <h3><a href="https://github.com/SwashX-dev/Sah-Do-Mu-Sool-FIGHTERS-Source-/releases/latest/download/SahDoMuSoolFighters-Linux.zip">↓ Download for Linux</a></h3>
       Linux · x86-64 · ZIP
+    </td>
+    <td align="center" width="20%">
+      <h3><a href="https://github.com/SwashX-dev/Sah-Do-Mu-Sool-FIGHTERS-Source-/releases/latest/download/SahDoMuSoolFighters-Android.apk">↓ Download for Android</a></h3>
+      Android 7.0+ · ARM64 or x86-64 · APK
+    </td>
+    <td align="center" width="20%">
+      <h3><a href="https://swashx-dev.github.io/Sah-Do-Mu-Sool-FIGHTERS-Source-/">↓ Download for iOS</a></h3>
+      iPhone and iPad · Safari web app
     </td>
   </tr>
 </table>
 
 <p align="center">
+  <a href="Documentation/ANDROID.md">Android guide</a> ·
+  <a href="Documentation/IOS.md">iPhone and iPad guide</a> ·
   <a href="#installation">Installation</a> ·
   <a href="#your-first-match">Your first match</a> ·
   <a href="#controls">Controls</a> ·
@@ -49,11 +53,13 @@
   <a href="Documentation/screenshots/summit.png"><img src="Documentation/screenshots/summit.png" width="32%" alt="Golden Summit arena"></a>
 </p>
 
-## Beyond the Dojo · 2.2
+## Community Polish · 2.2.1
 
-![Two students leave the mountain dojo for the regional tournament](Source/Assets/UI/beyond_dojo.png)
+![Two fighters on the O’Fallon training floor](Documentation/screenshots/ofallon.jpg)
 
-**Story → Continue Story** takes you to your next mission. Chapters 7–12 add 90 missions, bringing the campaign to 180. Travel to a mountain retreat, meet a rival school and compete in the regionals. Replay missions for three stars and try for the secret ending in the last evaluation.
+**Story → Continue Story** begins with Kyle’s Intro Class. Learn to move and defend, collect your white belt and join the class for Saturday testing. The 180 missions follow your training partners through tournament day, Dahn Bo Nim and black belt promotion. Returning players keep their stars, choices and rewards. Replay the first chapter to try the new drills.
+
+[Read the community dedication](Documentation/screenshots/welcome.png) or revisit it in Credits. This independent fan project celebrates Sah Do Mu Sul in O’Fallon, Missouri. Its dialogue, abilities, stats and interactions are fictional. The [school research notes](Documentation/COMMUNITY_RESEARCH.md) explain which details come from the school and its students.
 
 **Fighters → Create Character** lets you choose a fighter you already own or design a Custom Base. Choose a look independently of your moveset, ultimate and 44-star build. Try it against the training dummy before saving. Use Back to return to the screen you came from, or Return to Main Menu to leave the editor.
 
@@ -81,9 +87,7 @@ Use the arrows or D-pad to move, Enter or the bottom face button to choose, and 
 | Social | Manage friends, invitations, voice and text chat, gifts and your profile. |
 | Settings | Change controls, audio, graphics and privacy or read the patch notes. |
 
-## Rivals & Legacy · 2.1
-
-**Story Mode** continues after the championship. Choose a training partner in *Friendly Competition*, capture the bell and exchange weapons in *The Instructor Games*, then take a team through *The Master’s Standard*. Earlier choices change who fights alongside you. The three new chapters add 45 missions.
+## Playing together
 
 **Play → Minigames** opens King of the Dojo, Dodgeball, The Floor Is Lava and Staff Frenzy. Play locally with CPUs or share a private room code.
 
@@ -120,7 +124,7 @@ The update preserves earlier progress and archives the previous save as `profile
   <a href="Documentation/screenshots/grandmaster.jpg"><img src="Documentation/screenshots/grandmaster.jpg" width="48%" alt="Master George's Grandmaster reveal staged in a test profile"></a>
 </p>
 
-Open **Story → Continue Story** to begin your first day at the dojo. Pick a sparring partner, learn the ropes and fight for a place in the championship. The first six chapters include **90 missions**, from team defenses and recovery drills to an instructor gauntlet. Replay missions to improve your stars.
+Replay any cleared mission to improve your stars or try a different training partner.
 
 - **Story → Dojo Hub** opens the walkable hall.
 - **Fighters → Create Character** lets you save five builds. Distribute 44 stars, then choose your appearance, moveset and ultimate independently.
@@ -159,15 +163,15 @@ The [changelog](CHANGELOG.md) has the full list.
 | **Noel** · Starter | Plain punches and kicks, training staff | **Charged Punch** sends a short shockwave straight ahead. |
 | **Kyle** · SWAT Instructor | The fastest hands, extended bamboo staff | **Holy Spin Kick** marks opponents. Kyle’s next hit on each mark deals 50% more damage. |
 | **Kaden** · SWAT Instructor | Long kicks and high jumps, two short swords | **Heavenfall** sends out a shockwave that hits hardest at the center. |
-| **Gavin** · Donbow Nim | Elbows and knees, bamboo staff | **Reality Manipulation** makes Gavin faster and stronger for 20 seconds and slows his opponents. |
-| **Isaiah** · Donbow Nim | Heavy kicks, bamboo staff | **Absolute Impact** knocks one opponent out of the arena on a direct hit. |
+| **Gavin** · Dahn Bo Nim | Elbows and knees, bamboo staff | **Reality Manipulation** makes Gavin faster and stronger for 20 seconds and slows his opponents. |
+| **Isaiah** · Dahn Bo Nim | Heavy kicks, bamboo staff | **Absolute Impact** knocks one opponent out of the arena on a direct hit. |
 | **Logan** · Black Belt | Cartwheels and dive kicks, bamboo staff | **Procrastinate** slows opponents by 85% for 30 seconds. |
 | **Nolan** · Black Belt | Quick hands and a sidestep, bamboo staff | **Slur** staggers nearby opponents and slows their attacks for 8 seconds. |
 | **Mason** · SWAT Instructor | Stop kicks and counters, bamboo staff | **The Holy Rosary** removes up to 25 damage points and protects Mason for 15 seconds. |
 | **Owen** · SWAT Instructor | Shoulder checks and power, bamboo staff | **Touchdown** tackles one opponent out of the arena. A football follows, even after a miss. |
 | **Jonathan** · SWAT Instructor | Long reach, paired short staffs | **Judgment Axe** leaps, follows an opponent and comes down with an axe kick. |
 | **Jovanni** · SWAT Instructor | Six-star agility, steel sword | **Flashstep** strings together five dashes and a spinning finish. |
-| **Natalie** · High Honor SWAT Instructor | Balanced defense, spear | **High Honor** opens with a guard and sweeps opponents away. |
+| **Natalie** · SWAT Instructor | Balanced defense, spear | **High Honor** opens with a guard and sweeps opponents away. |
 | **Anne Marie** · SWAT Instructor | Quick attacks, twin fans | **Twin Tempest** disrupts opponents' air control. |
 | **Young George** · SWAT Instructor | Six-star power, training cane | **Rising Master** finishes with a cane strike. |
 | **Master George** · Grandmaster | Seven-star power, curved cane | **Absolute Authority** plants the cane before a decisive palm strike. |
@@ -189,6 +193,8 @@ The Crimson Courtyard, Bamboo Sanctuary, The Frozen Monastery, The Suspended Bri
 
 ## Installation
 
+**iPhone and iPad** — Open the [installation page](https://swashx-dev.github.io/Sah-Do-Mu-Sool-FIGHTERS-Source-/) in Safari. Choose **Share → Add to Home Screen → Add**. Open **FIGHTERS** from its icon and keep it open while the game downloads. [Read the full guide](Documentation/IOS.md) before starting a save.
+
 **Android** — Open the APK from **Downloads**, confirm **Install**, then tap **Open**. The [illustrated Android guide](Documentation/ANDROID.md) covers permissions, device compatibility, online play and updates.
 
 **Windows** — Open `SahDoMuSoolFighters-Setup.exe`, follow the installer and select **Play now**. You can launch the game again from the Start menu. For a portable copy, [download the Windows ZIP](https://github.com/SwashX-dev/Sah-Do-Mu-Sool-FIGHTERS-Source-/releases/latest/download/SahDoMuSoolFighters-Windows.zip), extract the entire folder and run `SahDoMuSoolFighters.exe` inside it.
@@ -209,7 +215,7 @@ The Windows installer is unsigned. The Mac app is signed locally and has not bee
 
 ### How updates work
 
-The game looks for a new release on GitHub each time it starts. Choose **Update now**, then **Install and restart** on desktop. On Android, tap **Install** and confirm **Update** in the system installer. Keep your existing installation to preserve your progress.
+The Home Screen app checks for updates on launch and verifies its files before switching versions. Native apps check GitHub when they start. Choose **Update now**, then **Install and restart** on desktop. On Android, tap **Install** and confirm **Update** in the system installer. Keep your existing installation to preserve your progress.
 
 - Each download is checked against the release’s SHA-256 hash. If the connection drops, the download continues where it stopped.
 - The desktop updater restores the previous version if the new one fails to start. Android handles installation through its system installer.

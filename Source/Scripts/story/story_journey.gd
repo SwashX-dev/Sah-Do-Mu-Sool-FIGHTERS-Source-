@@ -3,7 +3,7 @@ extends RefCounted
 ## Chapters keep their own titles. This is the longer road that the story, the hall and the results share.
 
 const STAGES: Array[String] = ["Intro Class", "White Belt", "First Test", "Color Belts", "Color Belts", "Color Belts",
-	"Tournament", "Tournament", "Optional Leadership", "Black Belt Candidate", "Black Belt Candidate", "Final Testing"]
+	"Tournament", "Tournament", "Optional Leadership", "Dahn Bo Nim", "Dahn Bo Nim", "Final Testing"]
 ## Reaching black belt is not the end of training.
 const AFTER := "Black Belt"
 const SHEETS: Array[String] = ["res://Assets/Story/rivals.png", "res://Assets/Story/road.png", "res://Assets/Story/legacy.png"]

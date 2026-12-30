@@ -1,8 +1,8 @@
 extends SceneTree
 ## Independent campaign playthrough. Only the temporary headless QA profile is allowed.
 ## Drive a real human seat with button masks. All other seats, phase transitions,
-## round carry, awards and results belong to StoryMatch. Never write sim state,
-## call an objective setter or manufacture a completion.
+## round carry, awards and results belong to StoryMatch. Only the separate
+## clock boundary probes inject knockout counts.
 ##
 ##   python qa111.py KEY res://Tests/audit200/test_journey.gd [part]
 ## Several parts may follow each other in one run. No part plays one new student through all 180 missions, the secrets, retries and the dojo.
@@ -129,7 +129,7 @@ func _part(part: String, missions: Array) -> void:
 			_finished(6)
 			await _retries()
 		"secret":
-			_finished(6)
+			_finished(12)
 			await _secrets()
 		"dojo":
 			_finished(Story.chapters().size())
@@ -160,16 +160,14 @@ func _campaign(missions: Array, first: int, last: int) -> bool:
 	for index in range(first, last):
 		var row: Dictionary = missions[index]
 		current = row.id
-		# Chapter seven revisits these two bouts by their original titles.
-		var reprises := {"c7m06": "c6m03", "c7m12": "c2m07"}
-		_check(not titles.has(row.title) or titles[row.title] == reprises.get(current, ""), "repeated mission title")
+		_check(not titles.has(row.title), "repeated mission title")
 		titles[row.title] = current
 		_check(Story.next_id() == current and Story.unlocked(current), "continue/unlock")
 		if index + 1 < missions.size():
 			_check(not Story.unlocked(missions[index + 1].id), "next mission open too early")
 		for extra: Dictionary in extras:
 			_check(Story.unlocked(extra.id) == (index >= extra.from), "wrong dojo gate " + extra.id)
-		if _falls_needed(row) > 0 and row.chapter == 6:
+		if current in ["c6m15", "c12m15"]:
 			await _no_early_trial(row)
 		_conversation(row, false)
 		parts += Story.resolved(row).get("stages", []).size()
@@ -213,19 +211,19 @@ static func _falls_needed(row: Dictionary) -> int:
 	return out
 
 
-## Both real victories over Master George. They have separate flags, and neither pays coins again.
-## Chapter 3 decides it inside the mission. Chapter 6 can too, but only within its 75 second bell, which this
-## pilot has not managed. Its cleared mission offers the last round with a longer clock, and that is fought here.
+## The first promotion is a lesson now. The two optional rounds are independent
+## of its old receipt and each other, and neither pays coins again.
 func _secrets() -> void:
 	var missions := Story.missions()
-	_check(missions.filter(func(m: Dictionary) -> bool: return _falls_needed(m) > 0).map(func(m: Dictionary) -> String: return m.id) == ["c3m15", "c6m15"], "expected two secret victories")
+	_check(missions.filter(func(m: Dictionary) -> bool: return _falls_needed(m) > 0).map(func(m: Dictionary) -> String: return m.id) == ["c6m15"], "unexpected in-mission knockout target")
+	_check(missions.filter(func(m: Dictionary) -> bool: return Story.has_extra_round(m.id)).map(func(m: Dictionary) -> String: return m.id) == ["c6m15", "c12m15"], "wrong extra rounds")
 	current = "c3m15"
 	var row := Story.mission(current)
-	var other := Story.beat_the_master("c6m15")
-	var replay: Dictionary = await _play(row, missions.find(row), true)
-	_check(replay.get("secret") == true and Story.beat_the_master() and replay.get("kos", 0) >= int(row.secret_falls), "secret not earned")
-	_check(Story.beat_the_master("c6m15") == other, "one secret changed the other")
+	_check(row.kind == "evaluation" and row.passive and Setup.secret_trial(row).is_empty(), "unexpected trial at first promotion")
+	var replay: Dictionary = await _play(row, missions.find(row))
+	_check(replay.get("won") == true and replay.get("kos") == 0 and replay.get("secret") == false and not Story.beat_the_master(), "promotion awarded a knockout or secret")
 	await _secret_trial()
+	await _full_round()
 
 
 ## Nobody moves. The student is credited two knockouts at the start and a third on the given fight tick, if any.
@@ -331,6 +329,44 @@ func _secret_trial() -> void:
 		_conversation(row, true, true)
 
 
+func _full_round() -> void:
+	current = "c12m15"
+	var row := Story.mission(current)
+	var story: Dictionary = save.profile.story.duplicate(true)
+	var paid := [int(save.profile.coins), save.profile.mastery.duplicate(true)]
+	var game = load(MATCH).instantiate()
+	root.add_child(game)
+	game.set_process(false)
+	for attempt in 8:
+		seed(SEED + 18000 + attempt)
+		game.enter({"mission": row, "difficulty": "easy", "secret_trial": true})
+		_check(game._rounds == 1 and game.session.kind == "legacy_duel" and game.session.steps.is_empty()
+			and game.view.cfg.stocks == 3 and game.view.cfg.time == 0 and game.view.cfg.weapons and game.view.cfg.ultimates
+			and game.view.cfg.players.map(func(pl: Dictionary) -> String: return pl.char) == ["natalie", "mastergeorge"], "wrong full round")
+		attempted += 1
+		if not _drive_round(game, false):
+			break
+		await process_frame
+		if game._outcome.is_empty():
+			await process_frame
+		var won: bool = game._outcome.get("won") == true
+		failures += int(not won)
+		_check(game._secret == won and won == (game.session.value(1, C.F.STOCKS) == 0), "wrong full round outcome")
+		if won:
+			story["legacy_secret"] = true
+		save.load_profile()
+		_check(save.profile.story == story and [int(save.profile.coins), save.profile.mastery] == paid, "full round changed another receipt or paid rewards")
+		print("FULL ROUND ", attempt + 1, " won=", won, " ticks=", game.session.fight_ticks)
+		if won:
+			break
+	_check(game._secret and Story.beat_the_master(current), "full round not won")
+	game.leave()
+	game.queue_free()
+	await process_frame
+	if Story.beat_the_master(current):
+		_conversation(row, true, true)
+
+
 ## Exercise every retry button even on a perfect first run.
 ## Keep intentional losses out of the campaign timing above.
 func _retries() -> void:
@@ -338,7 +374,7 @@ func _retries() -> void:
 	for id: String in ["c1m10", "c1m14", "c4m02", "c4m12", "c4m04", "c5m03", "c5m14"]:
 		current = id
 		var row := Story.mission(id)
-		var retried := await _play(row, missions.find(row), false, true)
+		var retried := await _play(row, missions.find(row), true)
 		_check(retried.get("won") == true, "retry probe did not finish")
 	await _jump_loss()
 
@@ -487,11 +523,17 @@ func _old_saves() -> void:
 	_check(Story.complete(finale, 1) and Story.stars(current) == 3 and int(save.profile.coins) == held, "replay after the upgrade changed stars or coins")
 	_check(Story.complete(finale, 1, false, "hard") and Story.advanced(current) and Story.stars(current) == 3 and int(save.profile.coins) == held, "Advanced replay")
 	save.load_profile()
-	_check(Story.advanced(current) and Story.beat_the_master(), "Advanced or the old secret was lost on reload")
+	_check(Story.advanced(current) and Story.beat_the_master() and not Story.has_extra_round(current), "old victory receipt or new promotion rules lost on reload")
+	_check(not Story.finish_secret_trial(true, current), "old receipt opened a retired trial")
 	# Answers given in 2.0 decide the new cast without asking again.
+	var lesson := Story.resolved(Story.mission("c1m08"))
+	_check(lesson.opponents == ["kyle"] and lesson.steps.map(func(s: Dictionary) -> String: return s["do"]) == ["duck", "kick"], "2.0 style ignored in the intro lesson")
+	_check(Story.resolved(Story.mission("c2m03")).opponents == ["jonathan"] and Story.resolved(Story.mission("c2m10")).opponents == ["annemarie"], "2.0 practice partners changed")
+	_check(Story.resolved(Story.mission("c3m12")).stages[0].opponents == ["logan"], "2.0 coach ignored at practice")
 	var exhibition := Story.resolved(Story.mission("c4m10"))
 	_check(exhibition.ally == "logan" and exhibition.opponents == ["jonathan", "isaiah"] and "Jonathan" in exhibition.objective, "2.0 choices ignored in chapter 4")
-	_check(Story.resolved(Story.mission("c4m13")).opponents == ["jonathan"], "2.0 weapons choice ignored in chapter 4")
+	var partners := Story.resolved(Story.mission("c4m13"))
+	_check(partners.opponents == ["jonathan"] and partners.stages[0].opponents == ["annemarie"], "2.0 side choice ignored in chapter 4")
 	var first := missions[45] as Dictionary
 	current = first.id
 	_conversation(first, false)
@@ -717,7 +759,7 @@ func _keyboard(rows: Array) -> void:
 func _trial_with_keys() -> void:
 	current = "c6m15 trial"
 	var screen = app.screen
-	# The epilogue now opens chapter seven. Return to the instructor exam by keyboard.
+	# The epilogue opens chapter seven. Return to the last class challenge by keyboard.
 	if screen._mission.id == "c7m01":
 		for event in InputMap.action_get_events(&"menu_tab_prev"):
 			if event is InputEventKey:
@@ -865,7 +907,7 @@ func _train_for(mission: Dictionary) -> void:
 		_check(Custom.active().moveset == style, "style did not persist")
 
 
-func _play(row: Dictionary, index: int, secret := false, retry_probe := false) -> Dictionary:
+func _play(row: Dictionary, index: int, retry_probe := false) -> Dictionary:
 	var mission := Story.resolved(row)
 	_train_for(mission)
 	var game = load(MATCH).instantiate()
@@ -878,8 +920,8 @@ func _play(row: Dictionary, index: int, secret := false, retry_probe := false) -
 	var saved_falls := 0
 	# Rounds of one series start over together. A later part can be tried again on its own.
 	var intentional := (1 if Setup.opening_rounds(mission) > 1 else 2) if retry_probe else 0
-	for attempt in (8 if secret else 3 + intentional):
-		seed(SEED + index * 100 + attempt + (50 if secret else 0))
+	for attempt in (3 + intentional):
+		seed(SEED + index * 100 + attempt)
 		var coins := int(save.profile.coins)
 		var best := Story.stars(current)
 		if attempt == 0:
@@ -906,7 +948,7 @@ func _play(row: Dictionary, index: int, secret := false, retry_probe := false) -
 			saved_ticks = expected_ticks
 			saved_falls = expected_falls
 			rounds += 1
-			if not _drive_round(game, secret, attempt < intentional and rounds == 2):
+			if not _drive_round(game, false, attempt < intentional and rounds == 2):
 				break
 			expected_ticks += game.session.fight_ticks
 			expected_falls += game.session.value(0, C.F.FALLS)
@@ -957,8 +999,7 @@ func _play(row: Dictionary, index: int, secret := false, retry_probe := false) -
 			if mission.bonus_rule == "time":
 				var bonus := expected_ticks <= int(mission.bonus_goal) * C.TICK_RATE
 				_check(rating == 1 + int(expected_falls == 0) + int(bonus), "wrong clean or time star")
-			if not secret or game._secret:
-				break
+			break
 		else:
 			failures += 1
 			_check(rating == 0, "stars on loss")
@@ -990,7 +1031,8 @@ func _drive_round(game: Node, secret: bool, walk_off := false) -> bool:
 	var inputs := PackedInt32Array()
 	inputs.resize(view.cfg.players.size())
 	var falls_at_decision := -1
-	while session.sim.S[C.H.PHASE] != C.Ph.DONE and session.sim.S[C.H.TICK] < (view.cfg.time + 60) * C.TICK_RATE:
+	var timeout := 360 if session.kind == "legacy_duel" else int(view.cfg.time) + 60
+	while session.sim.S[C.H.PHASE] != C.Ph.DONE and session.sim.S[C.H.TICK] < timeout * C.TICK_RATE:
 		var buttons := C.IN_LEFT if walk_off and session.sim.S[C.H.PHASE] == C.Ph.FIGHT else pilot.buttons()
 		inputs[0] = controls._shape(0, buttons)
 		for i: int in view._brains:

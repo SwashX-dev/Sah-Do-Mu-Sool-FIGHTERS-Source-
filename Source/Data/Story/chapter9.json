@@ -3,7 +3,7 @@
   "order": 9,
   "title": "Back in Class",
   "tagline": "Save me a spot on Monday.",
-  "summary": "Back at Sah Do Mu Sul in O'Fallon, return to advanced class after the tournament, try a different partner and meet the students who help out.",
+  "summary": "Return from the tournament and spend another year in advanced class. Work from brown stripe to brown belt and meet the students who help out.",
   "arena": "dojo",
   "badge": {
     "name": "Mutual Respect",
@@ -25,7 +25,7 @@
       "music": "ember_court",
       "dialogue": [
         {"speaker": "You", "text": "Back on Main Street. I can still hear them calling our names at the tournament."},
-        {"speaker": "$travel", "text": "Good. Tell me if you hear mine. I'm going through every pocket in this bag."},
+        {"speaker": "$travel", "text": "I'd settle for a lost and found announcement. I've checked every pocket in this bag."},
         {"speaker": "Mira", "text": "Looking for a water bottle with a crooked sticker?"},
         {"speaker": "$travel", "text": "Mira! I've been looking for it since the tournament."},
         {"speaker": "Mira", "text": "You left it at the gym. Remember us from the tournament? That's Tae, and there's Sol.", "plate": 6},
@@ -783,7 +783,7 @@
       "reward": 1250,
       "music": "legacy",
       "dialogue": [
-        {"speaker": "You", "text": "A month ago I could only do this new form facing one direction, next to the same person."},
+        {"speaker": "You", "text": "I needed you beside me at brown stripe. Now I can do the whole form facing any wall."},
         {"speaker": "$travel", "text": "And it was a very good direction."},
         {"speaker": "$exchange_pair", "text": "Want to start with the turn you used to skip?"},
         {"speaker": "You", "text": "From the other end of the room, please. Then I have a practice date with {lesson}."}

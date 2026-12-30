@@ -153,7 +153,7 @@
       "reward": 795,
       "dialogue": [
         {"speaker": "Logan", "text": "You keep staring at that spot on the floor."},
-        {"speaker": "You", "text": "That's where I stood for my first belt test. I spent the first few minutes wondering how to get through the whole day."},
+        {"speaker": "You", "text": "That's where I stood at my first test, wondering how I'd make it through the whole day."},
         {"speaker": "Logan", "text": "What's on your mind this time?"},
         {"speaker": "You", "text": "Mostly where I put my water."}
       ],
@@ -990,7 +990,7 @@
         {"speaker": "You", "text": "A little stiff. And I'm so proud I could burst."},
         {"speaker": "Master George", "text": "What would you like to learn next?"},
         {"speaker": "You", "text": "I'd like to go over my first form with you. I think I'll see something new."},
-        {"speaker": "Master George", "text": "Then Monday we'll start over together. Your first class as a black belt."},
+        {"speaker": "Master George", "text": "Let's do that on Monday. It'll be your first lesson as a black belt."},
         {"speaker": "$travel", "text": "Same spot?"},
         {"speaker": "You", "text": "Save me one. I'll be here five minutes early."}
       ],
@@ -1053,7 +1053,7 @@
           "kind": "survive",
           "goal": 90,
           "opponents": ["mastergeorge"],
-          "objective": "Last 90 seconds against Master George. Finishing unlocks the optional Full Duel.",
+          "objective": "Stay in play for 90 seconds against Master George to unlock the optional Full Round.",
           "arena": "dojo",
           "stocks": 5,
           "weapons": false,
@@ -1067,7 +1067,7 @@
         }
       ],
       "secret_after": [
-        {"speaker": "Master George", "text": "You won our extra match. Would you like to keep score for the next pair?", "plate": 11},
+        {"speaker": "Master George", "text": "You won our extra round. Would you like to keep score for the next pair?", "plate": 11},
         {"speaker": "You", "text": "Is that your whistle?", "plate": 11},
         {"speaker": "Master George", "text": "Just for this game. Unless you'd like another round first.", "plate": 11},
         {"speaker": "You", "text": "In a minute. I want to write something down while I remember it."},

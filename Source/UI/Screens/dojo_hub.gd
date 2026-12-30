@@ -9,8 +9,8 @@ const Stars := preload("res://UI/widgets/stars.gd")
 const Kit := preload("res://UI/Screens/select_kit.gd")
 const STOPS := [245.0, 595.0, 960.0, 1325.0, 1675.0]
 const SIGNS := ["MY FIGHTER", "TRAINING", "MISSIONS", "FOOTWORK", "STRIKES"]
-## A new student practices open-hand strikes. The rack opens with the color belt chapters.
-const RACK_FROM := 45
+## A new student practices open-hand strikes on the padded post. Weapon forms join in with the color belt chapters.
+const WEAPONS_FROM := 45
 const ROUTE := [1, 4, 2, 0]
 const HUB_DATA := "res://Data/Story/hub.json"
 ## Visitors stand between the stations. Their stop index follows the five stations.
@@ -116,8 +116,7 @@ func _invite(present: Array) -> void:
 		taken[spot] = true
 		present.append(data.char)
 		var x: float = SPOTS[spot]
-		var tier := "grandmaster" if data.char == "mastergeorge" else "standard"
-		var view := _fighter(data.char, Vector2(x, 770), 1.08 if x < 960.0 else -1.08, tier)
+		var view := _fighter(data.char, Vector2(x, 770), 1.08 if x < 960.0 else -1.08)
 		view.play("idle")
 		_visitors.append({"data": data, "view": view, "x": x})
 
@@ -193,7 +192,7 @@ func _describe() -> void:
 
 
 func _pose(id := "") -> void:
-	if _cleared >= RACK_FROM:
+	if _cleared >= WEAPONS_FROM:
 		_player.preview_weapon(id) if not id.is_empty() else _player.preview_weapon()
 	else:
 		_player.play(id if not id.is_empty() else "idle", id.is_empty())
@@ -512,7 +511,7 @@ func _draw() -> void:
 	if _player == null:
 		return
 	draw_set_transform(_room.position, 0, _room.scale)
-	# Stretch only the paving, keeping the banners, roof and skyline in proportion.
+	# Stretch only the mats, keeping the flags, mirrors and ceiling in proportion.
 	var scene := Rect2(0, -80, 1920, 1080)
 	for i in 3:
 		draw_texture_rect(_layers[i], scene, false)
@@ -520,17 +519,9 @@ func _draw() -> void:
 	draw_texture_rect(_layers[3], scene, false)
 	draw_rect(Rect2(0, 950, 1920, 130), T.INK)
 	draw_texture_rect_region(_layers[4], Rect2(0, 944, 1920, 27), Rect2(8, 10, 2400, 86))
-	# Sunlight and petals drifting in from the courtyard.
-	draw_colored_polygon(PackedVector2Array([Vector2(240, 124), Vector2(470, 124),
-		Vector2(980, 939), Vector2(598, 939)]), Color("fff4b818"))
 	var t := 0.0 if _reduced else _elapsed
-	for i in 24:
-		var x := fposmod(137.0 * i + t * 23.0 + 20 * sin(i + t), 1910.0)
-		var y := fposmod(213.0 * i + t * (28 + i % 11), 750.0) + 160.0
-		draw_line(Vector2(x, y), Vector2(x + cos(t + i) * 7, y + 4), Color("ffd5e4bc"), 4, true)
 	_bench()
 	_notice_board()
-	_rack()
 	for i in STOPS.size():
 		_sign(i, STOPS[i], t)
 	for i in _visitors.size():
@@ -626,11 +617,12 @@ func _sign(index: int, x: float, t: float) -> void:
 
 
 func _bench() -> void:
-	# A low wooden bench with a stack of focus pads.
+	# A low pine bench with a stack of focus pads.
 	for x: float in [165.0, 299.0]:
-		draw_rect(Rect2(x, 697, 23, 64), Color("482426"))
-		draw_rect(Rect2(x + 3, 697, 7, 62), Color("955033"))
-	draw_texture_rect_region(_layers[4], Rect2(118, 667, 250, 44), Rect2(9, 9, 2398, 208))
+		draw_rect(Rect2(x, 687, 23, 74), Color("7a4a26"))
+		draw_rect(Rect2(x + 3, 687, 7, 72), Color("b87a42"))
+	draw_rect(Rect2(118, 669, 250, 22), Color("7a4a26"))
+	draw_rect(Rect2(121, 671, 244, 9), Color("dda768"))
 	for i in 3:
 		var pad := Rect2(179 + (i % 2) * 13, 640 - i * 28, 123, 24)
 		draw_rect(pad.grow(3), T.INK_4)
@@ -641,12 +633,11 @@ func _bench() -> void:
 
 func _notice_board() -> void:
 	for x: float in [839.0, 1057.0]:
-		draw_rect(Rect2(x, 568, 24, 195), Color("442024"))
-		draw_rect(Rect2(x + 4, 564, 7, 197), Color("9c5836"))
-	draw_rect(Rect2(813, 538, 294, 163), Color("421e20"))
-	draw_rect(Rect2(820, 545, 280, 149), Color("a35b34"))
-	draw_rect(Rect2(829, 554, 262, 130), Color("382128"))
-	draw_texture_rect_region(_layers[4], Rect2(799, 522, 322, 36), Rect2(8, 8, 2400, 202))
+		draw_rect(Rect2(x, 568, 24, 195), Color("7a4a26"))
+		draw_rect(Rect2(x + 4, 564, 7, 197), Color("b87a42"))
+	draw_rect(Rect2(813, 538, 294, 163), Color("7a4a26"))
+	draw_rect(Rect2(820, 545, 280, 149), Color("dda768"))
+	draw_rect(Rect2(829, 554, 262, 130), Color("1a2c5c"))
 	var papers := T.ui_art("panel_paper.webp")
 	var first := mini(9, int(_cleared / 45.0) * 3)
 	for i in 3:
@@ -659,18 +650,3 @@ func _notice_board() -> void:
 		draw_rect(Rect2(page.position.x + 11, 644, 33, 3), ink)
 		if _cleared >= (first + i + 1) * 15:
 			Stars.star(self, Vector2(page.get_center().x, 712), 17, T.GOLD)
-
-
-func _rack() -> void:
-	for x: float in [1596.0, 1726.0]:
-		draw_rect(Rect2(x, 547, 22, 212), Color("341c22"))
-		draw_rect(Rect2(x + 3, 547, 6, 208), Color("834130"))
-		draw_rect(Rect2(x - 17, 742, 56, 19), Color("381c1a"))
-	for i in 3:
-		var y := 576.0 + i * 55.0
-		draw_rect(Rect2(1545, y, 251, 14), Color("3b1e22"))
-		draw_rect(Rect2(1548, y + 2, 245, 5), Color("dda768"))
-		draw_rect(Rect2(1560, y - 1, 58, 16), T.INK_4)
-		for j in 6:
-			draw_line(Vector2(1561 + j * 9, y), Vector2(1567 + j * 9, y + 13), T.RED, 3.0, true)
-		draw_rect(Rect2(1618, y - 6, 7, 26), T.GOLD)

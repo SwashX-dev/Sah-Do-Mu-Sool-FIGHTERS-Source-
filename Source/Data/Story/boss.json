@@ -30,7 +30,7 @@
     {"id": "held_ground", "mode": "survival", "needs": "win", "name": "Immovable", "text": "Complete the 3-minute survival challenge", "reward": 2000},
     {"id": "left_a_mark", "mode": "damage", "needs": "win", "name": "Found the Opening", "text": "Deal 150% in 90 seconds", "reward": 1500},
     {"id": "heavy_mark", "mode": "damage", "needs": "damage", "count": 300, "name": "Wide Open", "text": "Deal 300% in 90 seconds", "reward": 2500},
-    {"id": "grandmaster_defeated", "mode": "duel", "needs": "win", "name": "Grandmaster's Equal", "text": "Defeat Master George in a full match", "reward": 10000},
-    {"id": "strength_in_numbers", "mode": "coop", "needs": "win", "name": "Strength in Numbers", "text": "Defeat Master George with a partner", "reward": 4000}
+    {"id": "grandmaster_defeated", "mode": "duel", "needs": "win", "name": "Grandmaster's Equal", "text": "Win a full round with Master George", "reward": 10000},
+    {"id": "strength_in_numbers", "mode": "coop", "needs": "win", "name": "Strength in Numbers", "text": "Win a full round with Master George and a partner", "reward": 4000}
   ]
 }

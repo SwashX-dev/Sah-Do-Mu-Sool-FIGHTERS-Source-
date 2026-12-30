@@ -1,6 +1,6 @@
 name: Release
 
-# Push a tag such as v2.2.0 to build, test and publish. A manual run builds and tests everything
+# Push a tag such as v2.2.1 to build, test and publish. A manual run builds and tests everything
 # and publishes only when "publish" is ticked. Pushing the branch "release-check" builds and tests without publishing.
 on:
   push:
@@ -9,7 +9,7 @@ on:
   workflow_dispatch:
     inputs:
       publish:
-        description: Publish a release for the version in project.godot
+        description: Publish the version in project.godot. Start the run on its tag, a branch cannot sign the Android game
         type: boolean
         default: false
       mac_runner:
@@ -38,12 +38,17 @@ jobs:
     timeout-minutes: 5
     outputs:
       version: ${{ steps.version.outputs.version }}
-      previous: ${{ steps.version.outputs.previous }}
+      live: ${{ steps.version.outputs.live }}
       rehearsal: ${{ steps.version.outputs.rehearsal }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - name: Refuse to publish from a branch, before hours of building
+        if: inputs.publish && github.ref_type != 'tag'
+        run: |
+          echo "::error::Only a run on a v* tag can publish, because only a tag may use the Android release key"
+          exit 1
       - name: Compare the tag with the project version
         id: version
         env:
@@ -369,7 +374,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 55
     # Only v* tags are eligible for the signing environment. A branch rehearsal
-    # still exports the whole project without access to any signing material.
+    # still exports the whole project and finishes it with a throwaway key.
     environment: ${{ github.ref_type == 'tag' && 'android-release' || 'android-preview' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -390,6 +395,9 @@ jobs:
       - uses: ./.github/actions/import-assets
       - name: Export all Android content
         run: python3 Tools/android/package_android.py --godot "$GODOT" --out dist --export-only
+      - name: Rehearse alignment, signing and content checks without the release key
+        if: github.ref_type != 'tag'
+        run: python3 Tools/android/package_android.py --out dist --rehearse
       - name: Sign, align and verify release identity
         if: github.ref_type == 'tag'
         env:
@@ -468,7 +476,7 @@ jobs:
             /Tools/build/
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: ${{ runner.os == 'macOS' && 'dist-macos-zip' || 'dist-windows-zip' }}
+          name: ${{ runner.os == 'macOS' && 'dist-macos-zip' || runner.os == 'Linux' && 'dist-linux-zip' || 'dist-windows-zip' }}
           path: dist
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
@@ -588,6 +596,7 @@ jobs:
             echo "$digest  downloaded/$file" | sha256sum --check
           done < tested/SHA256SUMS.txt
           cmp tested/update.json downloaded/update.json
+          cmp tested/android.json downloaded/android.json
       - name: Start the public Linux download
         run: |
           unzip -q "downloaded/$NAME-Linux.zip" -d unpacked
@@ -600,8 +609,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-2025, macos-26-intel]
-        previous: ${{ fromJSON(needs.version.outputs.previous) }}
+        # Every client that was published for each system, see plan() in previous_client/run.py.
+        include: ${{ fromJSON(needs.version.outputs.live) }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     env:

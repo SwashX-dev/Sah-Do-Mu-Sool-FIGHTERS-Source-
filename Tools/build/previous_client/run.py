@@ -3,13 +3,13 @@
 
 After publication, against the real release feed:
 
-    python3 Tools/build/previous_client/run.py --previous 2.1.0 --expected 2.2.0
+    python3 Tools/build/previous_client/run.py --previous 2.2.0 --expected 2.2.1
 
 Before publication, against finished but unpublished files. The folder holds the new zip and its update.json:
 
-    python3 Tools/build/previous_client/run.py --previous 2.1.0 --expected 2.2.0 --candidate dist
+    python3 Tools/build/previous_client/run.py --previous 2.2.0 --expected 2.2.1 --candidate dist
 
-Use windows-2025 or macos-26-intel. No editor, token or local install path is needed. Only the OLD zip is fetched
+Use windows-2025, macos-26-intel or ubuntu-24.04 (2.2.0 is the first Linux client). No editor, token or local install path is needed. Only the OLD zip is fetched
 here. The old client's boot screen, updater and installer do the rest. With --candidate the probe points the old
 client's own updater at a web server on this machine. Everything after that address is the shipped code.
 """
@@ -33,9 +33,11 @@ import zipfile
 REPO = "SwashX-dev/Sah-Do-Mu-Sool-FIGHTERS-Source-"
 GAME = "SahDoMuSoolFighters"
 MAC = sys.platform == "darwin"
-SYSTEM = "macOS" if MAC else "Windows"
+LINUX = sys.platform == "linux"
+SYSTEM = "macOS" if MAC else "Linux" if LINUX else "Windows"
+RUNNERS = {"Windows": "windows-2025", "macOS": "macos-26-intel", "Linux": "ubuntu-24.04"}
 ARCHIVE = f"{GAME}-{SYSTEM}.zip"
-# Pin the original binaries independently of the new release and its manifest.
+# Pin the original binaries independently of the new release and its manifest. A system is listed from its first release on.
 PREVIOUS = {
     "1.0.0": {
         "Windows": "5ae9b569259f749a933df89b1ef05028fd1d2b3278c4c40ffa130163eca5fe6a",
@@ -61,6 +63,11 @@ PREVIOUS = {
         "Windows": "cc483ea312d744577073672b7603a12a78de247f68cb475344553def537565cd",
         "macOS": "c603588a9788eeb6092cbe61e73b8773c4a790cb98f18b05abb265b09eacafd6",
     },
+    "2.2.0": {
+        "Windows": "c0822b560632a6ae6c6e29f72ca72ee76ef93614cb9cf2db52a1ad8db844cbb5",
+        "macOS": "366d7479e0e161c68113ed18537f3a689bc51f53c6dc1480a1b083b78cc75009",
+        "Linux": "7f5be726741860b7db481082e8a31eeabdb2f02b45ff2cd4be93d1dd73d59e31",
+    },
 }
 UPGRADES = {
     "1.1.0": ("1.0.0",),
@@ -69,20 +76,27 @@ UPGRADES = {
     "2.0.0": ("1.1.2", "1.1.1", "1.1.0", "1.0.0"),
     "2.1.0": ("2.0.0", "1.1.2", "1.1.1", "1.1.0", "1.0.0"),
     "2.2.0": ("2.1.0", "2.0.0", "1.1.2", "1.1.1", "1.1.0", "1.0.0"),
+    "2.2.1": ("2.2.0", "2.1.0", "2.0.0", "1.1.2", "1.1.1", "1.1.0", "1.0.0"),
 }
 
 
 def plan(version: str) -> dict:
     """The upgrades CI tries for a release, newest previous version first. "rehearsal" runs before anything is published:
-    every upgrade on Windows and the latest client of each major version on macOS. "previous" runs afterwards."""
+    every upgrade on Windows and Linux, and the latest client of each major version on macOS. "live" runs afterwards and
+    covers every client published for each system."""
     if not UPGRADES.get(version):
         sys.exit(f"Add {version} and the versions it replaces to UPGRADES in Tools/build/previous_client/run.py")
     older = list(UPGRADES[version])
     mac = {}
     for v in older:
         mac.setdefault(v.split(".")[0], v)
-    return {"previous": older, "rehearsal": [{"os": "windows-2025", "previous": v} for v in older]
-            + [{"os": "macos-26-intel", "previous": v} for v in mac.values()]}
+
+    def jobs(system: str, versions) -> list:
+        return [{"os": RUNNERS[system], "previous": v} for v in versions if system in PREVIOUS[v]]
+
+    windows, linux = jobs("Windows", older), jobs("Linux", older)
+    return {"previous": older, "rehearsal": windows + jobs("macOS", mac.values()) + linux,
+            "live": windows + jobs("macOS", older) + linux}
 
 
 class Candidate:
@@ -91,7 +105,7 @@ class Candidate:
     def __init__(self, folder: Path, expected: str):
         self.manifest = (folder / "update.json").read_bytes()
         self.package = folder / ARCHIVE
-        entry = json.loads(self.manifest)["files"]["macos" if MAC else "windows"]
+        entry = json.loads(self.manifest)["files"][SYSTEM.lower()]
         if json.loads(self.manifest)["version"] != expected or entry["name"] != ARCHIVE or entry["size"] != self.package.stat().st_size:
             sys.exit(f"{folder} does not hold the v{expected} package that its update.json describes")
         self.downloads = 0
@@ -145,16 +159,23 @@ class Candidate:
         self.http.server_close()
 
 
+def ubuntu_2404() -> bool:
+    if not LINUX:
+        return False
+    release = platform.freedesktop_os_release()
+    return (release.get("ID"), release.get("VERSION_ID")) == ("ubuntu", "24.04")
+
+
 def runner_temp() -> Path:
     env = os.environ
-    supported = ((MAC and platform.mac_ver()[0].startswith("26.")) or
+    supported = ((MAC and platform.mac_ver()[0].startswith("26.")) or ubuntu_2404() or
                  (sys.platform == "win32" and sys.getwindowsversion().build == 26100))
     if not (supported and env.get("GITHUB_ACTIONS") == "true"
             and env.get("RUNNER_ENVIRONMENT") == "github-hosted"
             and env.get("RUNNER_ARCH") == "X64" and env.get("RUNNER_OS") == SYSTEM
             and env.get("GITHUB_REPOSITORY", "").lower() == REPO.lower()
             and env.get("RUNNER_TEMP") and Path(env["RUNNER_TEMP"]).is_absolute()):
-        sys.exit("Only available in this repository's GitHub-hosted windows-2025 or macos-26-intel jobs.")
+        sys.exit("Only available in this repository's GitHub-hosted windows-2025, macos-26-intel or ubuntu-24.04 jobs.")
     return Path(env["RUNNER_TEMP"]).resolve(strict=True)
 
 
@@ -182,9 +203,12 @@ def fetch_previous(work: Path, version: str) -> Path:
         verify_mac(install)
         exe, = (install / f"{GAME}.app/Contents/MacOS").iterdir()
         return exe
+    exe = work / GAME / f"{GAME}{'.x86_64' if LINUX else '.exe'}"
     with zipfile.ZipFile(archive) as package:
         package.extractall(work)
-    return work / GAME / f"{GAME}.exe"
+        if LINUX:  # Python drops Unix modes. Give the game exactly what an unzip tool would, not more.
+            exe.chmod(package.getinfo(exe.relative_to(work).as_posix()).external_attr >> 16 & 0o777)
+    return exe
 
 
 def read(path: Path) -> str:
@@ -212,6 +236,7 @@ def exercise(exe: Path, install: Path, work: Path, previous: str, expected: str,
     events = work / "events.txt"
     env = dict(os.environ, HOME=str(home), USERPROFILE=str(home), APPDATA=str(home),
                LOCALAPPDATA=str(home), TEMP=str(home), TMP=str(home), TMPDIR=str(home),
+               XDG_DATA_HOME=str(home), XDG_CONFIG_HOME=str(home), XDG_CACHE_HOME=str(home),
                SDMS_PROFILE=profile, SDMS_EVENTS=events.as_posix(),
                SDMS_INSTALL=install.as_posix(), SDMS_PREVIOUS=previous, SDMS_EXPECTED=expected,
                SDMS_SNAPSHOT=(work / "seed.json").as_posix())
@@ -311,6 +336,8 @@ def main() -> None:
     args = parser.parse_args()
     if args.previous not in UPGRADES[args.expected]:
         parser.error("the previous version must be older than the expected release")
+    if SYSTEM not in PREVIOUS[args.previous]:
+        parser.error(f"v{args.previous} was not published for {SYSTEM}")
     with tempfile.TemporaryDirectory(dir=runner_temp(), prefix="sdms-previous-") as folder:
         work = Path(folder)
         try:
