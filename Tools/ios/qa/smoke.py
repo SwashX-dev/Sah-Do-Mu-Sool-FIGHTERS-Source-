@@ -3,11 +3,13 @@ import argparse
 from contextlib import contextmanager
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+from io import BytesIO
 from pathlib import Path
 import threading
 from urllib.parse import urlsplit
 
 from playwright.sync_api import sync_playwright
+from PIL import Image, ImageChops
 
 SCOPE = "/Sah-Do-Mu-Sool-FIGHTERS-Source-/"
 
@@ -63,9 +65,23 @@ def main():
         page.goto(url)
         page.locator("#play").click()
         check(page)
-        page.wait_for_timeout(1000)
+        # The engine can signal readiness while the display is frozen.
+        # Read both dedication pages and check the text area, excluding
+        # the moving background and the focus ring around the button.
+        page.wait_for_timeout(2000)
+        def capture():
+            shot = Image.open(BytesIO(page.screenshot())).convert("RGB")
+            return shot.resize((844, 390))
+        first = capture()
         if args.screenshot:
-            page.screenshot(path=args.screenshot)
+            first.save(args.screenshot)
+        page.touchscreen.tap(716, 329)
+        page.wait_for_timeout(2000)
+        second = capture()
+        delta = ImageChops.difference(first, second).crop((265, 50, 770, 230))
+        changed = sum(delta.convert("L").histogram()[40:])
+        assert changed > 1000, f"Welcome text did not change after tapping Continue ({changed} pixels)"
+        assert page.get_attribute("body", "data-phase") == "playing"
         print("Reached main scene", page.evaluate("sdmsVersion"), page.evaluate("sdmsBuild"))
         assert server.requests.count("/version.json") == 1
         browser.close()

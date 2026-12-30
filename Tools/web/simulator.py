@@ -15,7 +15,7 @@ def sim(*args):
     # Preserve the failure evidence even if a hosted simulator stops responding.
     print("simctl", args[0], flush=True)
     # CoreSimulator may be initializing its device registry on a cold host.
-    timeout = {"list": 240, "bootstatus": 360, "io": 40, "shutdown": 45}.get(args[0], 90)
+    timeout = {"list": 240, "bootstatus": 360, "openurl": 180, "io": 60, "shutdown": 90}.get(args[0], 90)
     return subprocess.check_output(["xcrun", "simctl", *args], text=True, timeout=timeout).strip()
 
 
@@ -194,8 +194,11 @@ def main():
             except (subprocess.CalledProcessError, subprocess.TimeoutExpired) as error:
                 if getattr(error, "returncode", 60) != 60:
                     raise
-                if not requested.wait(30):
-                    sim("io", udid, "screenshot", str(args.out / "before-launch.png"))
+                if not requested.wait(45):
+                    try:
+                        sim("io", udid, "screenshot", str(args.out / "before-launch.png"))
+                    except (subprocess.TimeoutExpired, subprocess.CalledProcessError):
+                        print("SpringBoard is still starting up", flush=True)
                     if not requested.is_set():
                         sim("openurl", udid, url)
             for i in range(18):
@@ -203,6 +206,10 @@ def main():
                 print("Safari", i, result, flush=True)
                 if done.is_set():
                     time.sleep(2)
+                # Avoid asking a busy simulator to composite a screen capture
+                # during shader compilation. Keep the final screen either way.
+                if not done.is_set() and i < 17:
+                    continue
                 try:
                     sim("io", udid, "screenshot", str(args.out / f"{args.device}-{i}.png"))
                 except (subprocess.TimeoutExpired, subprocess.CalledProcessError):
@@ -225,7 +232,10 @@ def main():
         finally:
             server.shutdown()
             if device["state"] != "Booted":
-                sim("shutdown", udid)
+                try:
+                    sim("shutdown", udid)
+                except (subprocess.TimeoutExpired, subprocess.CalledProcessError) as error:
+                    print("CoreSimulator cleanup failed", error, flush=True)
 
 
 if __name__ == "__main__":
