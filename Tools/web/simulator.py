@@ -28,7 +28,10 @@ def main():
     devices = json.loads(sim("list", "devices", "available", "--json"))["devices"]
     available = [(k, d) for k, rows in devices.items() if ".iOS-" in k
                  for d in rows if d["name"].startswith(args.device)]
-    runtime, device = max(available, key=lambda row: row[0])
+    def version(row):
+        return tuple(map(int, row[0].split(".iOS-")[1].split("-")))
+
+    runtime, device = max(available, key=version)
     print(runtime, device["name"], flush=True)
     udid = device["udid"]
     # Run the production worker, scripts and data unchanged. A loopback-only
@@ -37,6 +40,43 @@ def main():
     probe = b"""<script>
     let sent=false, last='';
     const logs=[];
+    // Check the simulator's own renderer separately from the game canvas.
+    // A successful clear alone doesn't establish that it can compile shaders.
+    function graphicsProbe() {
+      const c=document.createElement('canvas');
+      c.width=c.height=4;
+      const gl=c.getContext('webgl2',{antialias:false});
+      if (!gl) return 'No WebGL 2';
+      try {
+        const p=gl.createProgram();
+        for (const [type,body] of [
+          [gl.VERTEX_SHADER,'void main(){gl_Position=vec4(0,0,0,1);gl_PointSize=4.;}'],
+          [gl.FRAGMENT_SHADER,'precision mediump float;out vec4 color;void main(){color=vec4(0,1,0,1);}']
+        ]) {
+          const s=gl.createShader(type);
+          gl.shaderSource(s,'#version 300 es\\n'+body);
+          gl.compileShader(s);
+          if (!gl.getShaderParameter(s,gl.COMPILE_STATUS)) return 'Shader failed '+gl.getShaderInfoLog(s);
+          gl.attachShader(p,s);
+        }
+        gl.linkProgram(p);
+        if (!gl.getProgramParameter(p,gl.LINK_STATUS)) return 'Link failed '+gl.getProgramInfoLog(p);
+        gl.useProgram(p);
+        gl.drawArrays(gl.POINTS,0,1);
+        const rgba=new Uint8Array(4);
+        gl.readPixels(2,2,1,1,gl.RGBA,gl.UNSIGNED_BYTE,rgba);
+        return 'RGBA '+rgba.join(',')+' GL error '+gl.getError()+' lost '+gl.isContextLost();
+      } catch(e) {
+        return String(e)+' lost '+gl.isContextLost();
+      } finally {
+        gl.getExtension('WEBGL_lose_context')?.loseContext();
+      }
+    }
+    const graphics=graphicsProbe();
+    let contextLoss='';
+    document.getElementById('canvas').addEventListener('webglcontextlost',e=>{
+        contextLoss=e.statusMessage||'lost';
+    },true);
     function record(...args) {
       logs.push(args.map(x=>String(x).slice(0,220)).join(' '));
       if(logs.length>10) logs.shift();
@@ -57,7 +97,7 @@ def main():
         sent=phase==='playing'||phase==='stopped';
         last=status;
         fetch('./__qa',{method:'POST',body:JSON.stringify({phase,version:window.sdmsVersion,
-          logs,launch:document.getElementById('loader').innerText,ua:navigator.userAgent})});
+          graphics,contextLoss,logs,launch:document.getElementById('loader').innerText,ua:navigator.userAgent})});
       }
     },500);
     </script>"""
@@ -115,6 +155,13 @@ def main():
             (args.out / "status.json").write_text(json.dumps(result))
             version = json.loads((args.site / "version.json").read_text())["version"]
             if result.get("phase") != "playing" or result.get("version") != version:
+                try:
+                    print(sim("spawn", udid, "log", "show", "--last", "6m", "--style", "compact",
+                              "--predicate", 'process CONTAINS "WebKit" AND (eventMessage CONTAINS[c] "WebGL" '
+                              'OR eventMessage CONTAINS[c] "context lost" OR eventMessage CONTAINS[c] "Metal" '
+                              'OR eventMessage CONTAINS[c] "GPU process")')[-5000:])
+                except subprocess.SubprocessError:
+                    print("No simulator graphics diagnostics available")
                 raise SystemExit("Safari did not confirm the packaged game launch")
         finally:
             server.shutdown()
