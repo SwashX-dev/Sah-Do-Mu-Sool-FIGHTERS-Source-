@@ -582,7 +582,9 @@ func _ensure_buses() -> void:
 				var panner := AudioEffectPanner.new()
 				panner.pan = PAN_WIDTH * side * i / PAN_STEPS
 				AudioServer.add_bus_effect(index, panner)
-	if AudioServer.get_bus_effect_count(0) == 0:
+	# A suspended or unavailable WebKit audio device can report 0 Hz.
+	# The limiter needs a valid sample rate to size its lookahead buffer.
+	if AudioServer.get_bus_effect_count(0) == 0 and AudioServer.get_mix_rate() > 0:
 		var limiter := AudioEffectHardLimiter.new()
 		limiter.ceiling_db = -0.5
 		AudioServer.add_bus_effect(0, limiter)

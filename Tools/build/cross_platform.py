@@ -43,6 +43,12 @@ def rendezvous(pair):
 
 
 def check(data):
+    # Limit the CI log to handshake timings and ICE announcement counts.
+    # Raw diagnostic routes, addresses and identifiers remain on the test runner.
+    fields = ("keys_ms", "first_route_ms", "room_ms", "offer_ms", "link_ms", "connected_ms", "lobby_ms",
+              "local_host", "local_srflx", "local_relay", "remote_host", "remote_srflx", "remote_relay")
+    print("Connection", {k: v for k, v in data.get("diagnostics", {}).items()
+                         if k in fields and type(v) in (int, float)}, flush=True)
     print("Peer errors", data.get("errors"), "states", data.get("states"))
     rounds = data["rounds"]
     for row in rounds:

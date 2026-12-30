@@ -684,6 +684,8 @@ func _make_link(as_host: bool, attempt: Dictionary = {}) -> bool:
 				_send_answer())
 	link.local_candidates.connect(func(list: Array) -> void:
 		if _attempt_live(a, as_host):
+			for c: Array in list:
+				_count_ice("local", c[2])
 			a.cands.append_array(list)
 			if _sig != null:
 				var to := "j" if as_host else "h"
@@ -727,7 +729,17 @@ func _add_candidates(d: Dictionary, attempt: Dictionary = {}) -> void:
 	var a: Dictionary = _attempt if attempt.is_empty() else attempt
 	if a.has("link"):
 		for c: Array in PeerLink.clean_candidates(d.get("c")):
+			_count_ice("remote", c[2])
 			a.link.add_remote_candidate(c[0], c[1], c[2])
+
+
+## Count ICE announcements, including retransmissions. Never log addresses or candidate lines.
+func _count_ice(side: String, line: String) -> void:
+	for kind: String in ["host", "srflx", "relay"]:
+		if line.contains(" typ " + kind):
+			var key := side + "_" + kind
+			diagnostics[key] = int(diagnostics.get(key, 0)) + 1
+			return
 
 
 func _drop_attempt() -> void:

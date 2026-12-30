@@ -12,7 +12,10 @@ PREFIX = "/Sah-Do-Mu-Sool-FIGHTERS-Source-/"
 
 
 def sim(*args):
-    return subprocess.check_output(["xcrun", "simctl", *args], text=True).strip()
+    # Preserve the failure evidence even if a hosted simulator stops responding.
+    print("simctl", args[0], flush=True)
+    timeout = {"bootstatus": 360, "io": 40, "shutdown": 45}.get(args[0], 90)
+    return subprocess.check_output(["xcrun", "simctl", *args], text=True, timeout=timeout).strip()
 
 
 def main():
@@ -69,6 +72,7 @@ def main():
             if self.path != PREFIX + "__qa":
                 return self.send_error(404)
             result.update(json.loads(self.rfile.read(min(8192, int(self.headers["Content-Length"])))))
+            (args.out / "status.json").write_text(json.dumps(result))
             self.send_response(204)
             self.end_headers()
             if result.get("phase") in ("playing", "stopped"):
@@ -100,7 +104,12 @@ def main():
                 print("Safari", i, result, flush=True)
                 if done.is_set():
                     time.sleep(2)
-                sim("io", udid, "screenshot", str(args.out / f"{args.device}-{i}.png"))
+                try:
+                    sim("io", udid, "screenshot", str(args.out / f"{args.device}-{i}.png"))
+                except (subprocess.TimeoutExpired, subprocess.CalledProcessError):
+                    if done.is_set():
+                        raise
+                    continue
                 if done.is_set():
                     break
             (args.out / "status.json").write_text(json.dumps(result))
