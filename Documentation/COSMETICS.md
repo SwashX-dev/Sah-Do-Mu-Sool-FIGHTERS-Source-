@@ -286,11 +286,11 @@ These items have no stat bonuses and cannot be bought with coins.
 
 | Item | Category | How to unlock |
 | :--- | :--- | :--- |
-| George Slayer | Player Title | Win the solo Grandmaster Trial. |
-| Grandmaster Slayer | Outfit | Win the solo Grandmaster Trial. |
+| Solo Champion | Player Title | Win the solo Grandmaster Trial. |
+| Trial Champion | Outfit | Win the solo Grandmaster Trial. |
 | Crimson Trial | Profile Frame | Win the solo Grandmaster Trial. |
 | Broken Cane | Profile Icon | Win the solo Grandmaster Trial. |
-| Slayer’s Salute | Victory Pose | Win the solo Grandmaster Trial. |
+| Champion’s Salute | Victory Pose | Win the solo Grandmaster Trial. |
 | Grandmaster Trial | Uniform Badge | Win the solo Grandmaster Trial. |
 | Brothers in Arms | Player Title | Win Two Against the Master in the Grandmaster Trial. |
 | Twin Crimson | Outfit | Win Two Against the Master in the Grandmaster Trial. |
@@ -334,16 +334,16 @@ These items have no stat bonuses and cannot be bought with coins.
 | Developer’s Choice | Profile Frame | Redeem a developer code. |
 | Founder-Approved | Uniform Badge | Redeem a developer code. |
 | Obsidian | Victory Pose | Redeem a developer code. |
-| Selection Team | Outfit | Clear Chapter 7. |
+| Tournament Team | Outfit | Clear Chapter 7. |
 | Representing the Dojo | Player Title | Clear Chapter 7. |
-| Mountain Retreat | Outfit | Clear Chapter 8. |
+| Mountain Pine | Outfit | Clear Chapter 8. |
 | Bamboo Forest | Weapon Skin | Clear Chapter 8. |
-| Rival School Exhibition | Outfit | Clear Chapter 9. |
+| Partner Practice | Outfit | Clear Chapter 9. |
 | Mutual Respect | Player Title | Clear Chapter 9. |
-| Regional Champion | Outfit | Clear Chapter 10. |
+| Candidate Crimson | Outfit | Clear Chapter 10. |
 | Championship | Player Banner | Clear Chapter 10. |
-| Three Rivals | Outfit | Clear Chapter 11. |
-| Rivalry Resolved | Victory Pose | Clear Chapter 11. |
+| Three Partners | Outfit | Clear Chapter 11. |
+| Together Again | Victory Pose | Clear Chapter 11. |
 | Legacy Ceremonial | Outfit | Clear Chapter 12. |
 | Beyond the Dojo | Player Title | Clear Chapter 12. |
 | Golden Legacy | Profile Frame | Clear Chapter 12. |

@@ -58,7 +58,11 @@ func _ready() -> void:
 	err_bar.add_theme_constant_override(&"margin_top", 24)
 	err_bar.add_child(_error)
 	stack.add_child(err_bar)
-	_update_btn = Btn.make("Check for updates", &"secondary", func() -> void: App.goto(&"settings", {"tab": "game"}))
+	if OS.has_feature("web"):
+		_update_btn = Btn.make("Reload and check for updates", &"secondary", func() -> void:
+			JavaScriptBridge.eval("location.reload()", true))
+	else:
+		_update_btn = Btn.make("Check for updates", &"secondary", func() -> void: App.goto(&"settings", {"tab": "game"}))
 	_update_btn.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	_update_btn.visible = false
 	stack.add_child(_update_btn)

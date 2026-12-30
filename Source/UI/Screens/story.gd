@@ -445,9 +445,9 @@ func _build_brief(columns: HBoxContainer) -> void:
 	columns.add_child(detail)
 	_art = _illustration(false)
 	detail.add_child(_art)
-	var caption := T.vbox(8)
+	var caption := T.vbox(3)
 	caption.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	caption.anchor_right = 0.64
+	caption.anchor_right = 0.68
 	caption.offset_left = 32
 	caption.alignment = BoxContainer.ALIGNMENT_CENTER
 	_art.add_child(caption)

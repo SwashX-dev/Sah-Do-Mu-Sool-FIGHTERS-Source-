@@ -13,8 +13,11 @@ var host := false
 var cfg := {}
 var errors: Array = []
 var losses: Array = []
-var states: Array = []
+var interrupted_ms := 0
+var interruptions := 0
+var _was_interrupted := false
 var worst_frame := 0
+var worst_at := ""
 var _frame_at := 0
 
 
@@ -29,7 +32,14 @@ func _ready() -> void:
 	get_tree().process_frame.connect(func() -> void:
 		var now := Time.get_ticks_msec()
 		if _frame_at > 0:
-			worst_frame = maxi(worst_frame, now - _frame_at)
+			if now - _frame_at > worst_frame:
+				worst_frame = now - _frame_at
+				worst_at = "state %d, %d ms after the start" % [net.state, now - int(net.diagnostics.get("began", now))] if net != null else ""
+		if net != null:
+			var cut: bool = net._any_interrupted()
+			interrupted_ms += now - _frame_at if cut and _was_interrupted else 0
+			interruptions += 1 if cut and not _was_interrupted else 0
+			_was_interrupted = cut
 		_frame_at = now)
 	await get_tree().process_frame
 	net = get_node("/root/Net")
@@ -39,7 +49,6 @@ func _ready() -> void:
 		errors.append([kind, text])
 		say("room_error %s: %s" % [kind, text]))
 	net.peer_left.connect(func(why: String) -> void: losses.append(why))
-	net.ping_changed.connect(func(_ms: int, quality: int) -> void: if quality == 0: states.append("interrupted"))
 	net.match_starting.connect(func(c: Dictionary, _slot: int) -> void: cfg = c)
 	say("platform=%s threads=%s" % [OS.get_name(), OS.has_feature("threads")])
 	var ok: bool = await call("run_" + opt.case)
@@ -181,7 +190,7 @@ func run_hidden() -> bool:
 	if await read_note("shown", 60) == "":
 		return false
 	await get_tree().create_timer(2.0).timeout
-	say("losses %s, interrupted %d times, same link %s, connected %s" % [losses, states.size(), link() == first, net.has_peer()])
+	say("losses %s, interrupted %d times for %d ms in all, same link %s, connected %s" % [losses, interruptions, interrupted_ms, link() == first, net.has_peer()])
 	return losses.is_empty() and errors.is_empty() and link() == first and net.state == net.S.LOBBY
 
 
@@ -248,10 +257,16 @@ func run_burst() -> bool:
 func run_keys() -> bool:
 	await same("booted", "1")
 	await get_tree().create_timer(1.0).timeout
+	# Net does this first thing. It blocks and cannot be moved elsewhere, so it is measured on its own.
+	var began := Time.get_ticks_msec()
+	load("res://Networking/browser.gd").has_webrtc()
+	say("first WebRTC connection of this browser took %d ms" % (Time.get_ticks_msec() - began))
+	await get_tree().process_frame
+	await get_tree().process_frame
 	worst_frame = 0
 	if not await meet():
 		return false
-	say("worst frame while connecting %d ms, keys after %s ms" % [worst_frame, net.diagnostics.get("keys_ms")])
+	say("worst frame while connecting %d ms (%s), keys after %s ms" % [worst_frame, worst_at, net.diagnostics.get("keys_ms")])
 	return worst_frame < 400
 
 

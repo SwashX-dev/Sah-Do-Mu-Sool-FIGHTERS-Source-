@@ -3,7 +3,7 @@ extends RefCounted
 const FRAMES := {"crimson":"df3545", "heartbeat":"ff5261", "legend":"ffcf61", "og":"e5ab49", "developers_choice":"ac94ff",
 	"golden_legacy":"ffd87b", "infinite_dojo":"60efdf"}
 const BANNERS := {"original_player":"dba345", "rivalry":"db394a", "championship":"ffc459"}
-const TITLES := {"george_slayer":"George Slayer", "brothers_in_arms":"Brothers in Arms", "legend":"Legend of the Dojo", "og":"OG",
+const TITLES := {"george_slayer":"Solo Champion", "brothers_in_arms":"Brothers in Arms", "legend":"Legend of the Dojo", "og":"OG",
 	"representing_dojo":"Representing the Dojo", "mutual_respect":"Mutual Respect", "beyond_dojo":"Beyond the Dojo",
 	"endurance":"Endurance", "unbroken":"Unbroken"}
 

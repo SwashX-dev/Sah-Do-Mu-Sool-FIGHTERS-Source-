@@ -74,8 +74,10 @@ static func has_crypto() -> bool:
 	return p != null and p.crypto
 
 
+## Makes a connection and throws it away. The first one of a browser session can block the page for seconds. Asked when a
+## player opens or joins a room, that happens before anybody is connected, not in the middle of somebody else joining.
 static func has_webrtc() -> bool:
-	return not active() or _ask("typeof RTCPeerConnection === 'function'")
+	return not active() or _ask("(() => { try { new RTCPeerConnection().close(); return true; } catch (error) { return false; } })()")
 
 
 ## True only when the browser is sure. False says nothing.

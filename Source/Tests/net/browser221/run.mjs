@@ -24,9 +24,9 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 // [host, guest] and what the runner does meanwhile
 const CASES = {
-	"play-web-native": { run: "play", on: ["web", "native"] },
-	"play-native-web": { run: "play", on: ["native", "web"] },
-	"play-web-web": { run: "play", on: ["web", "web"] },
+	"play-web-native": { run: "play", limit: 75, on: ["web", "native"] },
+	"play-native-web": { run: "play", limit: 75, on: ["native", "web"] },
+	"play-web-web": { run: "play", limit: 75, on: ["web", "web"] },
 	"hidden-guest": { run: "hidden", limit: 60, on: ["native", "web"], during: hide("guest") },
 	"hidden-host": { run: "hidden", limit: 60, on: ["web", "native"], during: hide("host") },
 	"close-tab": { run: "leave", on: ["native", "web"], only: "host", during: leave((t) => t.browser.send("Target.closeTarget", { targetId: t.pages.guest.id })) },

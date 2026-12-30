@@ -15,8 +15,8 @@ const MISSIONS_PER_CHAPTER := 15
 const ORIGINAL_CHAPTERS := 6
 const CHAPTERS := 12
 static var _catalog := {
-	"solo": ["Grandmaster Slayer", "Defeat Master George alone in the Grandmaster Trial. Take all three stocks.", 1, "Grandmaster"],
-	"coop": ["Brothers in Arms", "Defeat Master George with a friend or a dojo partner in the Grandmaster Trial, Two Against the Master.", 1, "Legendary"],
+	"solo": ["Trial Champion", "Win the solo Grandmaster Trial against Master George. Take all three stocks.", 1, "Grandmaster"],
+	"coop": ["Brothers in Arms", "Win Two Against the Master with a friend or a training partner.", 1, "Legendary"],
 	"skybreaker": ["Skybreaker", "Score 100 knockouts with aerial attacks.", 100, "Epic"],
 	"holy_vanguard": ["Holy Vanguard", "Win 50 matches as Kyle.", 50, "Epic"],
 	"rosary_guardian": ["Rosary Guardian", "Win 50 matches as Mason.", 50, "Epic"],

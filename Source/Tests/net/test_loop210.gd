@@ -45,6 +45,9 @@ class LocalRoute extends RefCounted:
 	func set_topics(p_topics: PackedStringArray) -> void:
 		topics = p_topics
 
+	func recheck() -> void:
+		pass
+
 	func close() -> void:
 		ready = false
 		queue.clear()

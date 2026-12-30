@@ -147,7 +147,7 @@ func _screens(scale: float) -> void:
 		screen._find_mission(m.id)
 		await process_frame
 		if screen._play.get_global_rect().end.y > 990 or (screen._title.get_parent() as Control).get_combined_minimum_size().y > screen._art.size.y - 8:
-			brief.append(m.id)
+			brief.append("%s %d/%d" % [m.id, (screen._title.get_parent() as Control).get_combined_minimum_size().y, screen._art.size.y])
 		for after in [false, true]:
 			var lines: Array = screen._mission.after if after else screen._mission.dialogue
 			if after:

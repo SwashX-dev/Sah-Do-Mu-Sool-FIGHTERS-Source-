@@ -205,7 +205,7 @@ func _select(index: int) -> void:
 		_about.text = "Three stocks. Full strength. Eight minutes." if solo else "Bring a local friend or a dojo partner. Take all three stocks."
 		if not solo:
 			_objective.text = "One reward per profile, shared on this device."
-		var uniform := "Grandmaster Slayer" if solo else "Twin Crimson"
+		var uniform := "Trial Champion" if solo else "Twin Crimson"
 		var amount := "50,000" if solo else "25,000"
 		var reward := "%s set earned" % uniform if earned else "First win   +%s coins and the %s set" % [amount, uniform]
 		_record.text = reward + "\n" + _record.text

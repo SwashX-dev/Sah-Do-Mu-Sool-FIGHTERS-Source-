@@ -12,7 +12,7 @@ const Kit := preload("res://UI/Screens/select_kit.gd")
 const TITLES := {"story": "Cooperative Campaign", "trials": "Grandmaster Trials", "endless": "Endless Dojo"}
 const CREATE := {"story": "Create Cooperative Campaign", "trials": "Create Private Trial", "endless": "Create Private Run"}
 const SUMMARY := {
-	"trials": "Two students. Three stocks each. Defeat Master George before the eight-minute bell. Your first win unlocks Twin Crimson.",
+	"trials": "Team up for a round with Master George. You each have three stocks and eight minutes to win. Your first win unlocks Twin Crimson.",
 	"story": "Play through the host’s campaign. You each keep your own fighters, choices and inventory. Clear missions unlocked on your profile to earn stars and coins.",
 	"endless": "Survive wave after wave together. Choose your own upgrades between fights and build toward a new cooperative best."
 }
