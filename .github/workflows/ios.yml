@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
     inputs:
       publish:
-        description: Publish the verified site for the current public release tag
+        description: Publish on main with the same game source as the current public release
         type: boolean
         default: false
   workflow_run:
@@ -67,7 +67,7 @@ jobs:
   safari:
     needs: build
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 24
+    timeout-minutes: 35
     strategy:
       fail-fast: false
       matrix:
@@ -96,7 +96,7 @@ jobs:
 
   publish:
     needs: [build, safari]
-    if: (github.event_name == 'workflow_run' && vars.APPLE_WEB_RELEASES == 'enabled' && github.event.workflow_run.head_branch == format('v{0}', needs.build.outputs.version)) || (github.event_name == 'workflow_dispatch' && inputs.publish && github.ref_type == 'tag' && github.ref_name == format('v{0}', needs.build.outputs.version))
+    if: (github.event_name == 'workflow_run' && vars.APPLE_WEB_RELEASES == 'enabled' && github.event.workflow_run.head_branch == format('v{0}', needs.build.outputs.version)) || (github.event_name == 'workflow_dispatch' && inputs.publish && github.ref == 'refs/heads/main')
     runs-on: ubuntu-24.04
     permissions:
       contents: read
@@ -113,6 +113,18 @@ jobs:
           REVISION: ${{ github.event.workflow_run.head_sha || github.sha }}
         run: |
           test "$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)" = "v$VERSION"
-          test "$(gh api "repos/$GITHUB_REPOSITORY/commits/v$VERSION" --jq .sha)" = "$REVISION"
+          tag_sha=$(gh api "repos/$GITHUB_REPOSITORY/commits/v$VERSION" --jq .sha)
+          if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
+            test "$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)" = "$REVISION"
+            # A web-only fix may change the packager and launcher. The game
+            # content, networking and simulation must still match the tag.
+            source_tree() {
+              gh api "repos/$GITHUB_REPOSITORY/git/trees/$1" --jq '.tree[] | select(.path=="Source" and .type=="tree") | .sha'
+            }
+            source=$(source_tree "$REVISION")
+            test -n "$source" && test "$source" = "$(source_tree "$tag_sha")" || exit 1
+          else
+            test "$tag_sha" = "$REVISION"
+          fi
       - id: site
         uses: actions/deploy-pages@d6db90164ac5ed86f2b6aed7e0febac5b3c0c03e

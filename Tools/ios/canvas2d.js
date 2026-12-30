@@ -65,7 +65,7 @@ function tinted(t, color) {
 function makeRenderer(canvas,c) {
     const bindings={}, textures=[], base={attrs:[]};
     let vao=base, unit=0, frame=null, clearColor='#000', scissor=false;
-    let clip=[0,0,0,0], view=[0,0,0,0], canvasData, program;
+    let clip=[0,0,0,0], view=[0,0,0,0], canvasData, program, solid=[1,1,1,1];
     const buffer = target=>target===gl.ELEMENT_ARRAY_BUFFER?vao.index:bindings[target];
     function storage(b, length) {
         b.bytes=new Uint8Array(length);
@@ -87,7 +87,9 @@ function makeRenderer(canvas,c) {
         c.save();
         if (scissor) {
             c.beginPath();
-            c.rect(clip[0],canvas.height-clip[1]-clip[3],clip[2],clip[3]);
+            // The offscreen target is Y-flipped at presentation by Godot.
+            // Canvas uses the same top-left origin as the scene's scissor.
+            c.rect(...clip);
             c.clip();
         }
         const mesh=vao.attrs[0], primitive=program?.primitive;
@@ -110,8 +112,30 @@ function makeRenderer(canvas,c) {
             const color=colors(f[i+8]*u[48],f[i+9]*u[49],f[i+10]*u[50]);
             c.globalAlpha=alpha;
             if (mesh?.buf?.values && program?.mesh) {
-                const v=mesh.buf.values, col=vao.attrs[3];
-                c.fillStyle=color;
+                const v=mesh.buf.values, col=vao.attrs[3], uv=vao.attrs[4];
+                if (uv?.buf?.values && tex?.image?.width>4) {
+                    const img=tex.image, coords=uv.buf.values;
+                    // Dense running poses use a deformed rectangular atlas
+                    // grid. Keep the painted pose and animated frame without
+                    // hundreds of subpixel seams between clipped triangles.
+                    let x=Infinity,y=Infinity,r=-Infinity,b=-Infinity;
+                    let s=Infinity,t=Infinity,s1=-Infinity,t1=-Infinity;
+                    for(let j=0;j<count;j++) {
+                        const k=idx?idx[j]:offset+j;
+                        const pos=mesh.offset+k*mesh.stride, q=uv.offset+k*uv.stride;
+                        x=Math.min(x,v[pos]); r=Math.max(r,v[pos]);
+                        y=Math.min(y,v[pos+1]); b=Math.max(b,v[pos+1]);
+                        s=Math.min(s,coords[q]); s1=Math.max(s1,coords[q]);
+                        t=Math.min(t,coords[q+1]); t1=Math.max(t1,coords[q+1]);
+                    }
+                    if(s1>s && t1>t) c.drawImage(img,s*img.width,t*img.height,(s1-s)*img.width,(t1-t)*img.height,x,y,r-x,b-y);
+                    continue;
+                }
+                c.fillStyle=colors(solid[0]*f[i+8],solid[1]*f[i+9],solid[2]*f[i+10]);
+                c.globalAlpha=Math.min(1,alpha*solid[3]);
+                // Fill one path for solid-color polygons, so shared edges
+                // don't show through semi-transparent controls.
+                if (!col) c.beginPath();
                 for(let j=0;j+2<count;j+=mode===gl.TRIANGLES?3:1) {
                     const k=idx?idx[j]:offset+j;
                     if (col?.buf?.values) {
@@ -119,18 +143,22 @@ function makeRenderer(canvas,c) {
                         c.fillStyle=colors(cv[l]*f[i+8],cv[l+1]*f[i+9],cv[l+2]*f[i+10]);
                         c.globalAlpha=Math.min(1,alpha*cv[l+3]);
                     }
-                    c.beginPath();
+                    if(col)c.beginPath();
                     for(let p=0;p<3;p++) {
                         const b=mesh.offset+(idx?idx[j+p]:offset+j+p)*mesh.stride;
-                        c.lineTo(v[b],v[b+1]);
+                        if(p===0)c.moveTo(v[b],v[b+1]);
+                        else c.lineTo(v[b],v[b+1]);
                     }
-                    c.fill();
+                    c.closePath();
+                    if(col)c.fill();
                 }
+                if(!col)c.fill();
                 continue;
             }
             const x=f[i+16],y=f[i+17],w=Math.abs(f[i+18]),h=Math.abs(f[i+19]);
             if(!(w*h>0)) continue;
-            if(!tex?.image || tex.image.width===1 && tex.image.height===1) {
+            // The engine's default white swatch has a 4x4 base level.
+            if(!tex?.image || tex.image.width<=4 && tex.image.height<=4) {
                 c.fillStyle=color; c.fillRect(x,y,w,h);
                 continue;
             }
@@ -146,7 +174,8 @@ function makeRenderer(canvas,c) {
         [gl.MAX_TEXTURE_SIZE]:8192,[gl.VENDOR]:'Canvas 2D',[gl.RENDERER]:'FIGHTERS Canvas 2D',
         [gl.VERSION]:'WebGL 2.0',[gl.MAX_VERTEX_ATTRIBS]:16,[gl.MAX_TEXTURE_IMAGE_UNITS]:16,
         [gl.MAX_UNIFORM_BLOCK_SIZE]:65536,[gl.MAX_VERTEX_TEXTURE_IMAGE_UNITS]:16,
-        [gl.MAX_SAMPLES]:1,[gl.MAX_VERTEX_UNIFORM_COMPONENTS]:4096,[gl.MAX_FRAGMENT_UNIFORM_COMPONENTS]:4096
+        [gl.MAX_SAMPLES]:1,[gl.MAX_VERTEX_UNIFORM_COMPONENTS]:4096,[gl.MAX_FRAGMENT_UNIFORM_COMPONENTS]:4096,
+        [0x9122]:120,[0x9125]:120
     };
     const backend={
         canvas, get drawingBufferWidth(){return canvas.width},get drawingBufferHeight(){return canvas.height},
@@ -174,6 +203,7 @@ function makeRenderer(canvas,c) {
         },
         bufferSubData(k,start,data,off,size){copy(buffer(k),start,data,off,size)},
         vertexAttribPointer:attrib,vertexAttribIPointer:(i,n,t,s,o)=>attrib(i,n,t,false,s,o),
+        vertexAttrib4f(i,...rgba){if(i===3)solid=rgba},
         disableVertexAttribArray(i){delete vao.attrs[i]},
         activeTexture(k){unit=k-gl.TEXTURE0},bindTexture(k,t){if(k===gl.TEXTURE_2D)textures[unit]=t},
         texImage2D(k,l,fmt,w,h,b,format,type,data,offset=0){

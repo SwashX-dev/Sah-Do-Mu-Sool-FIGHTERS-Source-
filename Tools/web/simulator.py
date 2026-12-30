@@ -47,7 +47,6 @@ def main():
     html = (args.site / "index.html").read_bytes()
     probe = b"""<script>
     let sent=false, last='';
-    sessionStorage.setItem('fighters:compatibility','no');
     const logs=[];
     let contextLoss='';
     document.getElementById('canvas').addEventListener('webglcontextlost',e=>{

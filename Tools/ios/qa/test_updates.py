@@ -1,10 +1,12 @@
 """Exercise real browser storage, fetch, update code and worker with a tiny fake engine."""
 import argparse
+from contextlib import contextmanager
 import json
 from pathlib import Path
 import shutil
 import sys
 from tempfile import TemporaryDirectory
+from unittest.mock import patch
 
 from smoke import check, launch, serve, sync_playwright
 
@@ -51,23 +53,41 @@ def fixture(base, version):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--browser")
+    engines = parser.add_mutually_exclusive_group()
+    engines.add_argument("--browser")
+    engines.add_argument("--webkit", action="store_true", help="Run Playwright WebKit instead of Chromium")
     parser.add_argument("--screenshots", type=Path)
     args = parser.parse_args()
     with TemporaryDirectory() as tmp, sync_playwright() as p:
         root = Path(tmp)
         site = fixture(root, "2.2.1")
-        browser = launch(p, args.browser)
+        browser = p.webkit.launch(headless=True) if args.webkit else launch(p, args.browser)
         context = browser.new_context(viewport={"width": 390, "height": 844}, has_touch=True, is_mobile=True)
         context.add_init_script("""
             Object.defineProperty(navigator, 'platform', {value:'MacIntel'});
             Object.defineProperty(navigator, 'maxTouchPoints', {value:5});
             Object.defineProperty(navigator, 'standalone', {get: () => location.search.includes('installed')});
-            if (location.search.includes('full')) navigator.storage.estimate = async () => ({usage: 10, quota: 10});
+            if (location.search.includes('full')) Object.defineProperty(navigator, 'storage', {
+                value: {estimate: async () => ({usage: 10, quota: 10})}
+            });
         """)
         page = context.new_page()
         page.on("pageerror", lambda error: print("Page error", error))
         with serve(site) as (url, server):
+            @contextmanager
+            def offline():
+                # WebKit's offline emulation blocks a navigation before the
+                # worker receives it. Refuse all connections on the server.
+                if args.webkit:
+                    with patch.object(server, "verify_request", return_value=False):
+                        yield
+                else:
+                    context.set_offline(True)
+                    try:
+                        yield
+                    finally:
+                        context.set_offline(False)
+
             def publish(version):
                 source = fixture(root, version)
                 shutil.copytree(source / "parts", site / "parts", dirs_exist_ok=True)
@@ -166,9 +186,8 @@ def main():
             # Only the current PCK is corrupt. The previous PCK is usable
             # offline and the damaged chunk alone is replaced on reconnect.
             page.evaluate(await_damage.replace("files[1]", "files.at(-1)"))
-            context.set_offline(True)
-            assert not boot("2.2.2")
-            context.set_offline(False)
+            with offline():
+                assert not boot("2.2.2")
             assert len(boot("2.2.4")) == 1
             # Malformed cache metadata can be reconstructed on the next
             # online boot. The cached game data and user saves stay intact.
@@ -179,9 +198,8 @@ def main():
             assert not boot("2.2.4")
             (site / "version.json").write_text("{}")
             assert not boot("2.2.4")
-            context.set_offline(True)
-            assert not boot("2.2.4")
-            context.set_offline(False)
+            with offline():
+                assert not boot("2.2.4")
             # A WebGL failure before a new scene appears must allow the
             # already verified update to launch through Canvas 2D on retry.
             publish("2.2.5")
