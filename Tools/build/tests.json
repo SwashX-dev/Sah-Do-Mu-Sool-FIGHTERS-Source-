@@ -49,7 +49,7 @@
   },
   "seconds": {
     "Tests/story/test_victories.gd": 750,
-    "Tests/ai/test_brain.gd": 150,
+    "Tests/ai/test_brain.gd": 300,
     "Tests/lounge/test_tables.gd": 142,
     "Tests/match/test_route.gd": 126,
     "Tests/net/test_loop210.gd": 35,

@@ -114,6 +114,14 @@ def main() -> None:
 
 
 def run_all(args, tests: list) -> int:
+    # The collection test measures individual frames and streams six fighter
+    # banks. Do not run another Godot process on this runner during that test.
+    timing = [t for t in tests if t.relative_to(SOURCE).as_posix() == "Tests/perf/test_load210.gd"]
+    regular = [t for t in tests if t not in timing]
+    return sum(run_batch(args, batch) for batch in (timing, regular) if batch)
+
+
+def run_batch(args, tests: list) -> int:
     failed = 0
     with futures.ThreadPoolExecutor(args.jobs) as pool:
         for job in futures.as_completed([pool.submit(run, args.godot, t, time_limit(t, args.timeout)) for t in tests]):
