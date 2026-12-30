@@ -318,10 +318,12 @@ def cmd_smoke(args) -> None:
             # The hosted Intel Mac renders entirely on its CPU. Exercise all
             # screens at a small window size with a deterministic frame clock.
             # This verifies packaged rendering, not real-time performance.
-            # Draw once per three physics ticks. The simulation and countdown
-            # still advance at 60 Hz, and each screen gets its full frame checks.
-            display = ["--windowed", "--resolution", "480x270", "--fixed-fps", "20"]
+            # Draw once per six physics ticks on the software renderer.
+            # Keep all screens, transitions and 200 ticks in each match.
+            display = ["--windowed", "--resolution", "384x216", "--fixed-fps", "10"]
         command = [exe, *display, "--log-file", str(log), "--", "--smoke-test"]
+        if "--fixed-fps" in display:
+            command.append("--software-window")
         env = dict(os.environ, HOME=folder, USERPROFILE=folder, APPDATA=folder, LOCALAPPDATA=folder,
                    XDG_DATA_HOME=folder, XDG_CONFIG_HOME=folder, XDG_CACHE_HOME=folder)
         try:

@@ -119,12 +119,19 @@ func set_kind(k: StringName) -> void:
 	m.set_shader_parameter(&"strength", 1.0)
 	_shade.color.a = 0.72 if k == &"dim" else 0.0
 	_embers.modulate.a = 0.35 if k == &"dim" else 1.0
+	if OS.has_feature("web"):
+		_fit()
 	_roof.queue_redraw()
 
 
 func _fit() -> void:
 	(_scene.material as ShaderMaterial).set_shader_parameter(&"size_px", size)
-	_embers.fit(size)
+	if OS.has_feature("web") and kind == &"dim":
+		# Skip the instanced particle pass behind text-heavy mobile panels.
+		_embers.emitting = false
+		_embers.visible = false
+	else:
+		_embers.fit(size)
 	_roof.queue_redraw()
 
 

@@ -191,7 +191,10 @@ func _show(i: int) -> void:
 				if T.mobile and key in ["window_mode", "resolution", "vsync"]:
 					continue
 				if Settings.SPEC[key]["section"] == id:
-					_add(_row_for(key), TEXT.get(key, [key.capitalize(), ""])[0], TEXT.get(key, ["", ""])[1])
+					var hint := str(TEXT.get(key, ["", ""])[1])
+					if key == "graphics_quality" and OS.has_feature("web"):
+						hint = "On iPhone and iPad, reopen the game to apply a new resolution."
+					_add(_row_for(key), TEXT.get(key, [key.capitalize(), ""])[0], hint)
 	if id == "audio":
 		load("res://Audio/music_controls.gd").populate(_box)
 	if id == "online":

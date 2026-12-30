@@ -12,7 +12,14 @@ func _ready() -> void:
 		var synced := preload("res://Scripts/meta/achievements.gd").sync()
 		if not synced.saved:
 			App.toast.call_deferred("Achievement rewards could not be saved. Open Achievements to retry.", &"error")
-	App.goto(&"boot")
+	# The Web launcher already downloaded, verified and loaded the pack.
+	# Opening a second loading screen would render a hidden transition and
+	# upload menu textures before the first visible frame on Safari.
+	if OS.has_feature("web"):
+		var welcome := preload("res://UI/Screens/dedication.gd")
+		App.goto(&"dedication" if welcome.first_visit() else &"title")
+	else:
+		App.goto(&"boot")
 
 
 func _web_started(id: StringName) -> void:

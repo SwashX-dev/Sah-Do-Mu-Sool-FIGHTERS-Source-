@@ -50,7 +50,12 @@ func _ready() -> void:
 
 
 func _watchdog() -> void:
-	await get_tree().create_timer(TIME_LIMIT_MS / 1000.0, true, false, true).timeout
+	# --fixed-fps advances the engine clock while the resource loader is
+	# waiting on real disk I/O. Apply the timeout in elapsed wall time.
+	var budget := 1750000 if OS.get_cmdline_user_args().has("--software-window") else TIME_LIMIT_MS
+	var deadline := Time.get_ticks_msec() + budget
+	while Time.get_ticks_msec() < deadline:
+		await get_tree().create_timer(1.0, true, false, true).timeout
 	print("SMOKE FAIL: time limit reached")
 	get_tree().quit(1)
 
@@ -98,6 +103,7 @@ func _check(ok: bool, what: String) -> bool:
 
 
 func _check_content(content: Node) -> void:
+	var software_window := OS.get_cmdline_user_args().has("--software-window")
 	var characters: PackedStringArray = content.call("character_ids")
 	var arenas: PackedStringArray = content.call("arena_ids")
 	var rarities: PackedStringArray = content.call("rarity_ids")
@@ -134,12 +140,14 @@ func _check_content(content: Node) -> void:
 		# Packed files are case-sensitive, project files on Windows and macOS are not.
 		for kind: String in ["select", "bust", "icon"]:
 			_check(Theme2D.portrait(id, kind) != null, "%s portrait of %s loads" % [kind, id])
-		await get_tree().process_frame
+		if not software_window:
+			await get_tree().process_frame
 	for id in arenas:
 		var data: Dictionary = content.call("arena", id)
 		_check(not data.is_empty() and data.has("solids"), "arena %s loads" % id)
 		_check_arena_art(content.call("arena_dir", id), data)
-		await get_tree().process_frame
+		if not software_window:
+			await get_tree().process_frame
 	if characters.is_empty() or arenas.is_empty() or rarities.is_empty():
 		return
 	if not ResourceLoader.exists(MATCH_SIM):
@@ -148,7 +156,8 @@ func _check_content(content: Node) -> void:
 	for i in maxi(characters.size(), arenas.size()):
 		var pair := [characters[i % characters.size()], characters[(i + 1) % characters.size()]]
 		_check_match(content, pair, arenas[i % arenas.size()], rarities[0])
-		await get_tree().process_frame
+		if not software_window or i % 10 == 9:
+			await get_tree().process_frame
 	if characters.size() >= 6:
 		var six := Array(characters.slice(characters.size() - 6))
 		_check_match(content, six, arenas[0], "standard")
@@ -172,7 +181,9 @@ func _check_scene(characters: PackedStringArray, arena_id: String) -> void:
 		if not ResourceLoader.exists("res://UI/Screens/%s.tscn" % id):
 			continue # reported above
 		await app.goto(id)
-		for _i in 20:
+		# Hosted software rendering requires fewer idle frames between routes.
+		var dwell := 3 if OS.get_cmdline_user_args().has("--software-window") else 20
+		for _i in dwell:
 			await get_tree().process_frame
 		_check(app.current == id, "%s opens from the menu" % id)
 		await app.goto(&"menu")

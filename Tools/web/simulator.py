@@ -14,7 +14,8 @@ PREFIX = "/Sah-Do-Mu-Sool-FIGHTERS-Source-/"
 def sim(*args):
     # Preserve the failure evidence even if a hosted simulator stops responding.
     print("simctl", args[0], flush=True)
-    timeout = {"bootstatus": 360, "io": 40, "shutdown": 45}.get(args[0], 90)
+    # CoreSimulator may be initializing its device registry on a cold host.
+    timeout = {"list": 240, "bootstatus": 360, "io": 40, "shutdown": 45}.get(args[0], 90)
     return subprocess.check_output(["xcrun", "simctl", *args], text=True, timeout=timeout).strip()
 
 
