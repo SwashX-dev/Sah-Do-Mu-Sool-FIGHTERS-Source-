@@ -1,40 +1,138 @@
-name: WebKit mixer verification
+name: Apple mobile web
+
 on:
   push:
     branches: [ios-check]
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: Publish on main with the same game source as the current public release
+        type: boolean
+        default: false
+  workflow_run:
+    workflows: [Release]
+    types: [completed]
+
 permissions:
   contents: read
-  actions: read
+
+concurrency:
+  group: apple-web-${{ github.event_name == 'push' && github.sha || 'publication' }}
+  cancel-in-progress: false
+
 jobs:
-  audio:
-    strategy:
-      fail-fast: false
-      matrix:
-        runner: [ubuntu-24.04, macos-15]
-    runs-on: ${{ matrix.runner }}
-    timeout-minutes: 15
+  build:
+    if: github.event_name != 'workflow_run' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_repository.full_name == github.repository && startsWith(github.event.workflow_run.head_branch, 'v'))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    outputs:
+      version: ${{ steps.build.outputs.version }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          sparse-checkout: Tools
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
           persist-credentials: false
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+      - name: Install verified editor and single-threaded web template
+        run: |
+          python3 -m pip install pillow playwright
+          python3 -m playwright install chromium
+          python3 - <<'PY'
+          import sys, os
+          sys.path.insert(0, "Tools/build")
+          import setup_godot as setup
+          setup.TEMPLATES += ["web_nothreads_release.zip", "web_release.zip"]
+          sys.argv = ["setup_godot.py", "--dir", os.environ["RUNNER_TEMP"] + "/engine", "--templates"]
+          setup.main()
+          PY
+      - id: build
+        name: Export and verify the complete game
+        run: |
+          version=$(sed -n 's/^config\/version="\([0-9.]*\)"$/\1/p' Source/project.godot)
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          python3 Tools/ios/qa/test_updates.py
+          python3 Tools/web/export.py --godot "$RUNNER_TEMP"/engine/Godot*_linux.x86_64 --work "$RUNNER_TEMP/web"
+          python3 Tools/ios/package_ios.py --export "$RUNNER_TEMP/web/raw" --output site --version "$version"
+          python3 Tools/ios/qa/smoke.py --site site --screenshot web.png
+      - name: Mirror the public Founders timestamp outside the offline cache
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/releases/tags/v2.1.0" |
+            jq -e 'select(.tag_name == "v2.1.0" and .draft == false and .prerelease == false and
+                          .published_at == "2026-12-28T22:24:56Z") |
+                   {tag_name, draft, prerelease, published_at}' > site/founders.json
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
-          github-token: ${{ github.token }}
-          run-id: 52811635073
           name: safari-input
           path: site
-      - run: |
-          python3 -m venv "$RUNNER_TEMP/audio"
-          source "$RUNNER_TEMP/audio/bin/activate"
-          python3 -m pip install pillow playwright
-          if [[ "$RUNNER_OS" == Linux ]]; then
-            python3 -m playwright install --with-deps webkit
-            sudo apt-get install -y pulseaudio
-            pulseaudio --start --exit-idle-time=-1
-            pactl list short sinks
+          retention-days: 2
+          compression-level: 0
+      - uses: actions/upload-pages-artifact@56afc609e74202658d3ffba0e8f6dda462b719fa
+        with:
+          path: site
+          retention-days: 2
+
+  safari:
+    needs: build
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - device: iPhone
+            runner: macos-26
+          - device: iPad
+            runner: macos-15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+          persist-credentials: false
+          sparse-checkout: Tools/web
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: safari-input
+          path: site
+      - run: python3 Tools/web/simulator.py --site site --device ${{ matrix.device }} --out captures
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: Safari-${{ matrix.device }}
+          path: captures
+          retention-days: 5
+
+  publish:
+    needs: [build, safari]
+    if: (github.event_name == 'workflow_run' && vars.APPLE_WEB_RELEASES == 'enabled' && github.event.workflow_run.head_branch == format('v{0}', needs.build.outputs.version)) || (github.event_name == 'workflow_dispatch' && inputs.publish && github.ref == 'refs/heads/main')
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.site.outputs.page_url }}
+    steps:
+      - name: Require the matching public release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.build.outputs.version }}
+          REVISION: ${{ github.event.workflow_run.head_sha || github.sha }}
+        run: |
+          test "$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)" = "v$VERSION"
+          tag_sha=$(gh api "repos/$GITHUB_REPOSITORY/commits/v$VERSION" --jq .sha)
+          if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
+            test "$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)" = "$REVISION"
+            # A web-only fix may change the packager and launcher. The game
+            # content, networking and simulation must still match the tag.
+            source_tree() {
+              gh api "repos/$GITHUB_REPOSITORY/git/trees/$1" --jq '.tree[] | select(.path=="Source" and .type=="tree") | .sha'
+            }
+            source=$(source_tree "$REVISION")
+            test -n "$source" && test "$source" = "$(source_tree "$tag_sha")" || exit 1
           else
-            python3 -m playwright install webkit
-            system_profiler SPAudioDataType
+            test "$tag_sha" = "$REVISION"
           fi
-          python3 -u Tools/ios/qa/smoke.py --site site --webkit
+      - id: site
+        uses: actions/deploy-pages@d6db90164ac5ed86f2b6aed7e0febac5b3c0c03e
