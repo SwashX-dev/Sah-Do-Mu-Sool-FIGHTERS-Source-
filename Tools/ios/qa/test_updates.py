@@ -86,11 +86,17 @@ def main():
             page.locator("#play").click()
             check(page)
             assert page.evaluate("sdmsVersion") == "2.2.1"
+            buffer = page.locator("#canvas").evaluate("c => [c.width,c.height]")
             page.add_style_tag(content=":root {--left: 44px; --right: 44px; --bottom: 20px}")
-            assert page.locator("#canvas").bounding_box() == {"x":44, "y":0, "width":756, "height":370}
+            page.wait_for_function("document.querySelector('canvas').clientWidth===756")
+            rect = page.locator("#canvas").bounding_box()
+            assert rect["x"] == 44 and rect["width"] == 756
+            assert 0 <= rect["y"] and rect["y"] + rect["height"] <= 370
+            assert abs(rect["height"] - 756 * buffer[1] / buffer[0]) <= 1
             page.set_viewport_size({"width": 390, "height": 844})
             assert page.locator("#rotate").is_visible() and not page.locator("#canvas").is_visible()
             page.set_viewport_size({"width": 844, "height": 390})
+            assert page.locator("#canvas").evaluate("c => [c.width,c.height]") == buffer
             assert not boot("2.2.1")
             assert server.requests == ["/version.json"], server.requests
             second = context.new_page()

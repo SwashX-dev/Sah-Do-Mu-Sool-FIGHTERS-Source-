@@ -31,6 +31,13 @@ def split(src, parts):
         write = b"FS.writeFile(path,new Uint8Array(buffer))"
         if js.count(write) == 1 and b"if(canOwn)" in js:
             js = js.replace(write, b'FS.writeFile(path,new Uint8Array(buffer),{canOwn:path==="game.pck"})')
+        # This game is entirely 2D. Godot 4.7.2 still synchronously compiles
+        # two expensive default spatial lighting programs during startup.
+        # Use Godot's unshaded variant for those passes only, keeping canvas
+        # shaders intact and avoiding a long GPU stall on mobile WebKit.
+        hook = b"GLctx.shaderSource(GL.shaders[shader],source)"
+        if js.count(hook) == 1:
+            js = js.replace(hook, br'if(source.includes("#define MAX_FORWARD_LIGHTS ")&&source.includes("#define USE_RADIANCE_MAP")&&source.includes("#define BASE_PASS"))source=source.replace("#define BASE_PASS","#define BASE_PASS\n#define MODE_UNSHADED");' + hook)
         stream = BytesIO(js)
     else:
         stream = src.open("rb")

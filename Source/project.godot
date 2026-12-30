@@ -59,6 +59,10 @@ common/max_physics_steps_per_frame=6
 
 renderer/rendering_method="gl_compatibility"
 renderer/rendering_method.mobile="gl_compatibility"
+; This is a 2D game. Keep the unused spatial lighting shaders small on WebKit.
+limits/opengl/max_lights_per_object.web=1
+limits/opengl/max_renderable_lights.web=4
+shading/overrides/force_lambert_over_burley.web=true
 textures/vram_compression/import_etc2_astc=true
 textures/canvas_textures/default_texture_filter=2
 environment/defaults/default_clear_color=Color(0.027, 0.024, 0.031, 1)

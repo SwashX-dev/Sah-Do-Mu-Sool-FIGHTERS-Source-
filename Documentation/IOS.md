@@ -18,7 +18,7 @@ Start your profile from the Home Screen and keep using that icon. **Play in brow
 
 Choose **Story → Continue Story**. Kyle walks you through movement and defense. Drag the left stick to move. Tap Jump twice to double jump. Hold a direction while tapping Light, Heavy or Special to vary your attack. Tap the pause icon for a break during solo play.
 
-The default Medium graphics setting draws up to 720p. Try Low (up to 540p) if the device gets warm or the action slows down. High allows up to 1080p. The controls stay in the same places.
+The default Medium graphics setting draws up to 720p. Try Low (up to 540p) if the device gets warm or the action slows down. High allows up to 1080p. On iPhone and iPad, close and reopen the game to apply a new resolution. The controls stay in the same places.
 
 For multiplayer, one player chooses **Play → Create Room** and shares the six-character code privately. Everyone else chooses **Play → Join Room**, enters that code and taps **Join**. Check that the versions match. Stay in the app during a match. Switching apps or locking your screen can suspend the connection.
 

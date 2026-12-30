@@ -59,29 +59,47 @@ async function connect() {
     });
 }
 
+// Resizing an active WebKit drawing buffer can leave Godot drawing into a
+// black surface without a context-loss event. Keep that buffer for one
+// session. Resize the canvas's CSS box instead, including its touch bounds.
+const fixedBuffer = iphone || ipad || (/AppleWebKit/.test(navigator.userAgent) &&
+    !/Chrome|Chromium|Edg\//.test(navigator.userAgent));
+let bufferReady = false;
+const qualityKey = 'fighters:' + base + 'height';
 let maxLines = 720;
+if (fixedBuffer) {
+    try {
+        const saved = Number(localStorage.getItem(qualityKey));
+        if ([540, 720, 1080].includes(saved)) maxLines = saved;
+    } catch { /* Optional preference. Game data lives in /userfs. */ }
+}
 window.sdmsResolution = lines => {
     if (![540, 720, 1080].includes(lines) || lines === maxLines) return;
     maxLines = lines;
+    if (fixedBuffer) {
+        try { localStorage.setItem(qualityKey, String(lines)); } catch { /* Storage unavailable. */ }
+        return;
+    }
     requestAnimationFrame(fitArena);
 };
 function fitArena() {
     const {clientWidth: width, clientHeight: height} = byId('arena');
     if (!width || !height) return;
-    if (height > width) {
-        // Keep the last landscape viewport during rotations and keyboard entry.
-        // At a portrait cold start only the rotate prompt is visible.
-        if (!byId('canvas').hasAttribute('width')) {
-            byId('canvas').width = 640;
-            byId('canvas').height = 360;
-        }
-        return;
-    }
-    const ratio = Math.min(devicePixelRatio, maxLines * 16 / 9 / width, maxLines / height);
     const canvas = byId('canvas');
-    const w = Math.round(width * ratio), h = Math.round(height * ratio);
-    if (canvas.width !== w) canvas.width = w;
-    if (canvas.height !== h) canvas.height = h;
+    if (!bufferReady || (!fixedBuffer && width >= height)) {
+        // A portrait cold launch needs a landscape buffer for the first turn.
+        const w = Math.max(width, height), h = Math.min(width, height);
+        const ratio = Math.min(devicePixelRatio, maxLines * 16 / 9 / w, maxLines / h);
+        const x = Math.round(w * ratio), y = Math.round(h * ratio);
+        if (canvas.width !== x) canvas.width = x;
+        if (canvas.height !== y) canvas.height = y;
+        bufferReady = true;
+    }
+    if (fixedBuffer && width >= height) {
+        const scale = Math.min(width / canvas.width, height / canvas.height);
+        canvas.style.width = Math.round(canvas.width * scale) + 'px';
+        canvas.style.height = Math.round(canvas.height * scale) + 'px';
+    }
 }
 
 async function startGodot(release, updates) {

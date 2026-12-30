@@ -105,7 +105,7 @@ button span {font: 1.3em/1 system-ui}
 progress {width: 100%; height: .75em; margin-top: 1.1em; accent-color: #f5372d}
 #detail {font-variant-numeric: tabular-nums}
 #arena, #rotate {position: fixed; top: var(--top); right: var(--right); bottom: var(--bottom); left: var(--left)}
-#arena {visibility: hidden; overflow: hidden; touch-action: none}
+#arena {visibility: hidden; overflow: hidden; touch-action: none; display: grid; place-items: center; grid-template: 100% / 100%}
 #canvas {width: 100%; height: 100%; display: block; outline: none; -webkit-touch-callout: none; -webkit-user-select: none; user-select: none}
 #rotate {display: none; background: var(--ground); text-align: center; place-content: center; padding: 1em}
 #rotate svg {width: 3em; height: 3em; margin: 0 auto 1em; stroke: var(--gold)}
