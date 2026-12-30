@@ -49,6 +49,7 @@ jobs:
         run: |
           version=$(sed -n 's/^config\/version="\([0-9.]*\)"$/\1/p' Source/project.godot)
           echo "version=$version" >> "$GITHUB_OUTPUT"
+          python3 Tools/ios/qa/test_updates.py
           python3 Tools/web/export.py --godot "$RUNNER_TEMP"/engine/Godot*_linux.x86_64 --work "$RUNNER_TEMP/web"
           python3 Tools/ios/package_ios.py --export "$RUNNER_TEMP/web/raw" --output site --version "$version"
           python3 Tools/ios/qa/smoke.py --site site --screenshot web.png

@@ -103,6 +103,7 @@ def main():
     </script>"""
     result = {}
     done = threading.Event()
+    requested = threading.Event()
 
     class Handler(SimpleHTTPRequestHandler):
         def __init__(self, *pos, **kw):
@@ -122,6 +123,7 @@ def main():
             if not self.path.startswith(PREFIX):
                 return self.send_error(404)
             if self.path == PREFIX + "?play":
+                requested.set()
                 data = html.replace(b"</body>", probe + b"</body>")
                 self.send_response(200)
                 self.send_header("Content-Type", "text/html; charset=utf-8")
@@ -138,7 +140,18 @@ def main():
             sim("boot", udid)
         try:
             sim("bootstatus", udid, "-b")
-            sim("openurl", udid, f"http://127.0.0.1:{server.server_port}{PREFIX}?play")
+            url = f"http://127.0.0.1:{server.server_port}{PREFIX}?play"
+            # SpringBoard can time out while launching Safari on a cold VM.
+            # Observe the HTTP request before attempting a second launch.
+            try:
+                sim("openurl", udid, url)
+            except (subprocess.CalledProcessError, subprocess.TimeoutExpired) as error:
+                if getattr(error, "returncode", 60) != 60:
+                    raise
+                if not requested.wait(30):
+                    sim("io", udid, "screenshot", str(args.out / "before-launch.png"))
+                    if not requested.is_set():
+                        sim("openurl", udid, url)
             for i in range(12):
                 done.wait(25)
                 print("Safari", i, result, flush=True)

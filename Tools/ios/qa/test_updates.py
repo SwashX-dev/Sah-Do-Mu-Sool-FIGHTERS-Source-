@@ -93,6 +93,16 @@ def main():
             page.set_viewport_size({"width": 844, "height": 390})
             assert not boot("2.2.1")
             assert server.requests == ["/version.json"], server.requests
+            second = context.new_page()
+            second.goto(url + "?installed")
+            check(second, "stopped")
+            assert "Close the other" in second.locator("#detail").inner_text()
+            assert server.requests.count("/version.json") == 1
+            second.close()
+            page.evaluate("document.querySelector('canvas').dispatchEvent(new Event('webglcontextlost'))")
+            check(page, "stopped")
+            assert "graphics session" in page.locator("#detail").inner_text()
+            assert not boot("2.2.1")
 
             parts = publish("2.2.2")
             # Publishing cannot switch the game under an active match.
@@ -126,7 +136,7 @@ def main():
             boot(None)
             assert "previous" in page.locator("#detail").inner_text()
             assert not boot("2.2.4")
-            print("PASS: tab, standalone, hash rejection, resume, truncation, quota, offline, manifest, failed boot rollback")
+            print("PASS: tab, standalone, active game lock, graphics failure, hash rejection, resume, truncation, quota, offline, manifest, failed boot rollback")
         browser.close()
 
 

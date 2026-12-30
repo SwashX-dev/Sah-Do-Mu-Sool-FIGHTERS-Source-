@@ -149,15 +149,17 @@ async function launch() {
             }
             // A lost context cannot draw another frame. Offer a player-controlled
             // restart instead of leaving a blocking WebGL alert over the loader.
+            const graphicsError = 'The graphics session stopped. Close other apps, then try again.';
+            let graphicsLost = false;
             const lost = new Promise((_, reject) => {
                 byId('canvas').addEventListener('webglcontextlost', event => {
                     event.preventDefault();
                     event.stopImmediatePropagation();
-                    const detail = 'The graphics session stopped. Close other apps, then try again.';
+                    graphicsLost = true;
                     if (document.body.dataset.phase === 'playing') {
-                        message('Graphics unavailable', detail);
+                        message('Graphics unavailable', graphicsError);
                     } else {
-                        reject(new Error(detail));
+                        reject(new Error(graphicsError));
                     }
                 }, {capture: true, once: true});
             });
@@ -168,12 +170,27 @@ async function launch() {
                 if (updates.state.pending && await updates.rollback()) {
                     throw new Error('Update could not start. Try again to open the previous version.');
                 }
+                // WebKit can fail createProgram before dispatching the loss event.
+                if (graphicsLost || (error instanceof TypeError &&
+                    byId('canvas').getContext('webgl2')?.isContextLost())) throw new Error(graphicsError);
                 throw error;
             }
             await updates.confirm(release).catch(console.warn);
+            if (graphicsLost) throw new Error(graphicsError);
             document.body.dataset.phase = 'playing';
             byId('canvas').focus({preventScroll: true});
-            // The updater has finished. There are no match-time polls or reload handlers.
+            // Keep the lock while playing. A second tab must not install a new
+            // pack or write the same profile during a match. Navigation and
+            // closing the document automatically release its Web Locks.
+            await new Promise(resolve => {
+                const observer = new MutationObserver(() => {
+                    if (document.body.dataset.phase !== 'playing') {
+                        observer.disconnect();
+                        resolve();
+                    }
+                });
+                observer.observe(document.body, {attributes: true, attributeFilter: ['data-phase']});
+            });
         });
     } catch (error) {
         console.error(error);
