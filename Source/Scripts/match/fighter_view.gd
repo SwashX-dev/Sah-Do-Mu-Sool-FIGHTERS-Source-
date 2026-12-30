@@ -24,6 +24,7 @@ const Expansion = preload("res://Scripts/match/ultimate_expansion.gd")
 const Legacy = preload("res://Scripts/match/ultimate_legacy.gd")
 const Fx = preload("res://Scripts/match/fx.gd")
 const BODY_SHADER = preload("res://Scripts/match/fighter.gdshader")
+const PAINTED_SHADER = preload("res://Scripts/match/painted_fighter.gdshader")
 const BELT_SHADER = preload("res://Scripts/match/belt.gdshader")
 const GHOST_SHADER = preload("res://Scripts/match/ghost.gdshader")
 const PAD := 8.0
@@ -209,7 +210,7 @@ func _init() -> void:
 	_ghost_node.material = gm
 	_body = _canvas(&"_draw_body", 3)
 	_mat = ShaderMaterial.new()
-	_mat.shader = BODY_SHADER
+	_mat.shader = PAINTED_SHADER
 	_studio_mat.shader = preload("res://Scripts/match/custom_studio.gdshader")
 	_body.material = _mat
 	belt = Belt.new()
@@ -1090,6 +1091,12 @@ func _present(delta: float, pos: Vector2, jitter: Vector2) -> void:
 	_shadow.visible = show_shadow and not hidden_body
 	var r: Rect2 = _cur["rect"]
 	var ts := (_cur["tex"] as Texture2D).get_size()
+	# Ordinary painted outfits do not need the procedural cloth or portrait
+	# branches. Keep the same uniforms, badge, rim and animated outline.
+	var styled: bool = _mat.get_shader_parameter(&"custom_enabled") == true or not _cur.get("fabric", []).is_empty()
+	var shader: Shader = BODY_SHADER if styled else PAINTED_SHADER
+	if _mat.shader != shader:
+		_mat.shader = shader
 	_mat.set_shader_parameter(&"region", Vector4(r.position.x / ts.x, r.position.y / ts.y, r.end.x / ts.x, r.end.y / ts.y))
 	Outfit.bind(_mat, _cur)
 	_custom_look.frame(_mat, _cur)

@@ -332,7 +332,7 @@ def cmd_smoke(args) -> None:
             if "--software-window" in command:
                 # Hosted Macs sometimes remain in the software GL driver for
                 # minutes. Record the app's main stack before the runner kills it.
-                with subprocess.Popen(command, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL) as app:
+                with subprocess.Popen(command, env=env, stdout=subprocess.DEVNULL) as app:
                     try:
                         for interval in (300, 600):
                             try:

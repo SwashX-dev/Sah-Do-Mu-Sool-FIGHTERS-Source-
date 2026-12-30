@@ -167,19 +167,27 @@ func _check_content(content: Node) -> void:
 	await _check_scene(characters, "courtyard" if arenas.has("courtyard") else arenas[0])
 
 
+func _stage(text: String) -> void:
+	if OS.get_cmdline_user_args().has("--software-window"):
+		printerr("Window test at %d ms — %s" % [Time.get_ticks_msec(), text])
+
+
 ## Exercise the same resource paths and scene transitions the player uses in the exported PCK.
 func _check_scene(characters: PackedStringArray, arena_id: String) -> void:
+	_stage("waiting for title")
 	var app := get_node("/root/App")
 	var until := Time.get_ticks_msec() + 15000
 	while (app.current != &"title" or app.is_blocked()) and Time.get_ticks_msec() < until:
 		await get_tree().process_frame
 	if not _check(app.current == &"title", "boot reaches the title screen"):
 		return
+	_stage("opening main menu")
 	await app.goto(&"menu")
 	_check(app.current == &"menu", "main menu opens")
 	for id in VISITED:
 		if not ResourceLoader.exists("res://UI/Screens/%s.tscn" % id):
 			continue # reported above
+		_stage("opening " + str(id))
 		await app.goto(id)
 		# Hosted software rendering requires fewer idle frames between routes.
 		var dwell := 3 if OS.get_cmdline_user_args().has("--software-window") else 20
@@ -189,6 +197,7 @@ func _check_scene(characters: PackedStringArray, arena_id: String) -> void:
 		await app.goto(&"menu")
 	_check_microphone_stays_off()
 	for count in [2, 6]:
+		_stage("opening %d-fighter match" % count)
 		var players: Array[Dictionary] = []
 		for i in count:
 			var fighter: String = ["kyle", "kaden"][i] if count == 2 else characters[(i + characters.size() - count) % characters.size()]
