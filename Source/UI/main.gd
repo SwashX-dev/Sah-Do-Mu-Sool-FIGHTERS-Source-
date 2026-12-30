@@ -17,6 +17,16 @@ func _ready() -> void:
 	# upload menu textures before the first visible frame on Safari.
 	if OS.has_feature("web"):
 		var welcome := preload("res://UI/Screens/dedication.gd")
+		# Give WebKit a separate frame to create the canvas pipeline. If
+		# shader linking and all the welcome screen draws land together,
+		# slow GPUs can lose their context during the next shader query.
+		var surface := ColorRect.new()
+		surface.color = Color("0b0809")
+		surface.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		add_child(surface)
+		await RenderingServer.frame_post_draw
+		await get_tree().process_frame
+		surface.queue_free()
 		App.goto(&"dedication" if welcome.first_visit() else &"title")
 	else:
 		App.goto(&"boot")

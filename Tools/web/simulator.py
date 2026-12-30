@@ -101,7 +101,9 @@ def main():
         // A later getShaderParameter can otherwise be blamed for a backlog
         // of work that was actually submitted by the previous draw calls.
         if (key.startsWith('draw') && trace.draws<=32 && !this.isContextLost()) {
-          this.finish();
+          if (/iPad/.test(navigator.userAgent) && trace.draws<=12) {
+            this.readPixels(0,0,1,1,this.RGBA,this.UNSIGNED_BYTE,new Uint8Array(4));
+          }
           trace.firstDraws.push([trace.draws,trace.programs,args[4],Math.round(performance.now()-start)]);
         }
         const elapsed=Math.round(performance.now()-start);
