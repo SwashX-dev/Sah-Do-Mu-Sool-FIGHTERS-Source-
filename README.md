@@ -182,7 +182,7 @@ Deal or take damage to fill your meter. When it’s full, press **U** while grou
 <details>
 <summary><strong>All 40 maps</strong></summary>
 
-Mountain Dojo · City Rooftop · Temple Courtyard · Forest Clearing · Moonlit Courtyard · Temple of the Falls · Golden Summit · Glacier Crown · Amber Reedwater · Moonpool Coast · Petalwind Grove · Emberlake Caldera · Cloudveil Karst · Aurora Wilds · Saffron Gorge · Jade Tide Harbor · Blossom Moon Palace · Winter Citadel · Cloud River Crossing · Lantern Rain Market · Starlit Observatory · Han River Daybreak
+Sah Do Mu Sul • O'Fallon · City Rooftop · Temple Courtyard · Forest Clearing · Moonlit Courtyard · Temple of the Falls · Golden Summit · Glacier Crown · Amber Reedwater · Moonpool Coast · Petalwind Grove · Emberlake Caldera · Cloudveil Karst · Aurora Wilds · Saffron Gorge · Jade Tide Harbor · Blossom Moon Palace · Winter Citadel · Cloud River Crossing · Lantern Rain Market · Starlit Observatory · Han River Daybreak
 
 **[View all 18 new arenas in gameplay](Documentation/ARENAS.md)**
 
