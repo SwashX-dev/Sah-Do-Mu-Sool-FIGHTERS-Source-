@@ -158,7 +158,7 @@ func _build_busy() -> Control:
 	var bar := Bar.new()
 	bar.value = -1.0
 	v.add_child(bar)
-	v.add_child(T.paragraph("This can take up to 20 seconds.", 640, &"small", T.PAPER_MUTE))
+	v.add_child(T.paragraph("Keep the game open while it connects. You can cancel at any time.", 640, &"small", T.PAPER_MUTE))
 	var b := Btn.make("Cancel", &"secondary", _cancel)
 	b.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	v.add_child(b)
