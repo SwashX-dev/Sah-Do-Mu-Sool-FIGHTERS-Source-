@@ -320,7 +320,7 @@ def cmd_smoke(args) -> None:
             # This verifies packaged rendering, not real-time performance.
             # Draw once per six physics ticks on the software renderer.
             # Keep all screens, transitions and 200 ticks in each match.
-            display = ["--windowed", "--resolution", "384x216", "--fixed-fps", "10"]
+            display = ["--windowed", "--resolution", "384x216", "--fixed-fps", "10", "--disable-vsync"]
         command = [exe, *display, "--log-file", str(log), "--", "--smoke-test"]
         if "--fixed-fps" in display:
             command.append("--software-window")
@@ -329,7 +329,31 @@ def cmd_smoke(args) -> None:
         try:
             # Intel hosted Macs use Apple's software renderer for windowed checks.
             limit = 1800 if args.window and sys.platform == "darwin" else 480
-            code = subprocess.run(command, env=env, timeout=limit, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode
+            if "--software-window" in command:
+                # Hosted Macs sometimes remain in the software GL driver for
+                # minutes. Record the app's main stack before the runner kills it.
+                with subprocess.Popen(command, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL) as app:
+                    try:
+                        for interval in (300, 600):
+                            try:
+                                app.wait(timeout=interval)
+                                break
+                            except subprocess.TimeoutExpired:
+                                trace = Path(folder) / "stack.txt"
+                                try:
+                                    subprocess.run(["sample", str(app.pid), "2", "-file", str(trace)],
+                                                   timeout=35, check=False)
+                                except (OSError, subprocess.TimeoutExpired):
+                                    print("No stack sample available", flush=True)
+                                    continue
+                                if trace.exists():
+                                    print(trace.read_text(errors="replace").partition("Call graph:")[2][:4500], flush=True)
+                        code = app.wait(timeout=limit - 900)
+                    finally:
+                        if app.poll() is None:
+                            app.kill()
+            else:
+                code = subprocess.run(command, env=env, timeout=limit, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode
         except subprocess.TimeoutExpired:
             code = "time limit"
         text = log.read_text(encoding="utf-8", errors="replace") if log.exists() else "(no log)"
