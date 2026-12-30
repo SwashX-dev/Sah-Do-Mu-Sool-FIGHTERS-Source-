@@ -274,12 +274,15 @@ def exercise(exe: Path, install: Path, work: Path, previous: str, expected: str,
     # after the handshake process exits. The observer removes itself again.
     observer(exe, profile, child_log)
     restart = work / "restart.log"
-    result = subprocess.run([exe, "--headless", "--audio-driver", "Dummy", "--log-file", restart],
-                            env=dict(env, SDMS_RECHECK="1"), cwd=work, timeout=120,
-                            stdout=subprocess.DEVNULL, stderr=subprocess.STDOUT)
-    print(read(events), read(restart), flush=True)
+    console = work / "restart-console.log"
+    with console.open("wb") as output:
+        result = subprocess.run([exe, "--headless", "--audio-driver", "Dummy", "--log-file", restart],
+                                env=dict(env, SDMS_RECHECK="1"), cwd=work, timeout=120,
+                                stdout=output, stderr=subprocess.STDOUT)
+    print("Second launch exit code", result.returncode, "observer left", exe.with_name("override.cfg").exists())
+    print(read(events), read(restart), read(console)[-2500:], flush=True)
     if (result.returncode or "RESTART PASS" not in read(events) or "FAIL " in read(events)
-            or "SCRIPT ERROR" in read(restart) or exe.with_name("override.cfg").exists()):
+            or "SCRIPT ERROR" in read(restart) + read(console) or exe.with_name("override.cfg").exists()):
         sys.exit("The upgraded profile failed the second launch and repeated-load check")
     verify_mac(install)
     smoke = work / "smoke.log"

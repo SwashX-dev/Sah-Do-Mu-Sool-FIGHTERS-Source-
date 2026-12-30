@@ -125,6 +125,9 @@ func _unpack_mac(package: String, target: String) -> String:
 
 
 func _find_app(folder: String) -> String:
+	# The installer moves the bundle out of new/ during a successful swap.
+	if not DirAccess.dir_exists_absolute(folder):
+		return ""
 	for name in DirAccess.get_directories_at(folder):
 		if name.ends_with(".app") and DirAccess.dir_exists_absolute(folder.path_join(name).path_join("Contents/MacOS")):
 			return name

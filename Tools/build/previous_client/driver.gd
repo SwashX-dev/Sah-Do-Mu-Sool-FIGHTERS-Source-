@@ -518,5 +518,20 @@ func _restart(version: String, save: Node, settings: Node, controls: Node) -> vo
 		controls.load_bindings()
 	if not _verify_profile(save, settings, controls) or not _verify_content():
 		return
+	# This probe starts as an autoload. Quitting here used to tear down
+	# the macOS process while the boot scene was still loading resources.
+	# Require the second launch to finish, including the saved welcome flag.
+	var app := get_node("/root/App")
+	var deadline := Time.get_ticks_msec() + 65000
+	while app.current != &"title" or app.is_blocked():
+		if app.current == &"dedication":
+			_fail("Community welcome was not remembered after restart")
+			return
+		if Time.get_ticks_msec() > deadline:
+			_fail("Waiting for the title after restart timed out")
+			return
+		await get_tree().process_frame
+	get_node("/root/AudioDirector").stop_music(0.0)
+	await get_tree().create_timer(0.6).timeout
 	_write("RESTART PASS: original values and inventory preserved across repeated loads")
 	get_tree().quit(0)
