@@ -97,6 +97,51 @@ class Updates {
         }
     }
 
+    async readPart(part, online, progress) {
+        const key = this.partURL(part);
+        const stored = await this.cache.match(key);
+        if (stored) {
+            const bytes = await stored.arrayBuffer();
+            if (bytes.byteLength === part.bytes && await Updates.hash(bytes) === part.sha256) {
+                return new Uint8Array(bytes);
+            }
+            await this.cache.delete(key);
+        }
+        if (!online) throw new Error('A saved file is missing or damaged. Connect to the internet to repair it.');
+        progress('Downloading');
+        const bytes = await Updates.read(key, part.bytes, n => progress('Downloading', n), 30000);
+        progress('Verifying', bytes.length);
+        if (bytes.length !== part.bytes || await Updates.hash(bytes) !== part.sha256) {
+            throw new Error('A game file failed verification. Retry to download it again.');
+        }
+        progress('Installing', bytes.length);
+        await this.cache.put(key, new Response(bytes));
+        return bytes;
+    }
+
+    async assemble(release, online) {
+        // Assemble the PCK during verification. Keep just one pack plus one
+        // chunk live, and finish all hashing before starting WebAssembly.
+        let done = 0;
+        let pack;
+        const progress = (action, delta = 0) =>
+            this.report(action + ' ' + release.version, done + delta, release.bytes);
+        for (const file of release.files) {
+            const main = file.name === 'game.pck';
+            if (main) pack = new Uint8Array(file.bytes);
+            let offset = 0;
+            for (const part of file.parts) {
+                progress('Checking files');
+                const bytes = await this.readPart(part, online, progress);
+                if (main) pack.set(bytes, offset);
+                offset += part.bytes;
+                done += part.bytes;
+            }
+        }
+        progress('Loading game');
+        return pack.buffer;
+    }
+
     async stage(release, fallback) {
         await this.prune([release, fallback].filter(Boolean));
         const cached = new Set((await this.cache.keys()).map(req => req.url));
@@ -107,69 +152,70 @@ class Updates {
         if (estimate && estimate.quota - estimate.usage < needed) {
             throw new DOMException('Storage full', 'QuotaExceededError');
         }
-        let done = 0;
-        const progress = (action, delta = 0) =>
-            this.report(action + ' ' + release.version, done + delta, release.bytes);
-        for (const part of parts) {
-            const key = this.partURL(part);
-            if (cached.has(key)) {
-                progress('Checking files');
-                const bytes = await (await this.cache.match(key))?.arrayBuffer();
-                if (!bytes || bytes.byteLength !== part.bytes || await Updates.hash(bytes) !== part.sha256) {
-                    cached.delete(key);
-                }
-            }
-            if (!cached.has(key)) {
-                progress('Downloading');
-                const bytes = await Updates.read(key, part.bytes, n => progress('Downloading', n), 30000);
-                progress('Verifying', bytes.length);
-                if (bytes.length !== part.bytes || await Updates.hash(bytes) !== part.sha256) {
-                    throw new Error('A game file failed verification. Retry to download it again.');
-                }
-                progress('Installing', bytes.length);
-                await this.cache.put(key, new Response(bytes));
-                cached.add(key);
-            }
-            done += part.bytes;
-            progress('Installing');
-        }
-        // All parts are verified. Only now may the worker see this release.
+        const pack = await this.assemble(release, true);
+        // Only a complete, verified build may replace the current pointer.
         await this.commit({current: release, previous: fallback, pending: true});
+        return pack;
     }
 
-    async prepare() {
+    async prepare(retryBuild = null) {
         this.cache = await caches.open(this.cacheName);
-        this.state = await (await this.cache.match(this.key))?.json() || {};
-        // A tab kill, memory pressure or failed scene can leave a pending stamp.
-        if (this.state.pending && this.state.previous) await this.rollback();
+        const stamp = await this.cache.match(this.key);
+        this.state = stamp ? await stamp.json().catch(() => null) || {} : {};
         const keys = new Set((await this.cache.keys()).map(req => req.url));
-        const complete = release => release?.files.every(file =>
-            file.parts.every(part => keys.has(this.partURL(part))));
-        const {current, previous, failed} = this.state;
-        const fallback = complete(current) ? current : complete(previous) ? previous : null;
+        const complete = async candidate => {
+            if (!candidate) return null;
+            const valid = await Updates.validate(candidate).catch(() => null);
+            return valid && valid.files.every(file =>
+                file.parts.every(part => keys.has(this.partURL(part)))) ? valid : null;
+        };
+        const current = await complete(this.state.current);
+        const previous = await complete(this.state.previous);
+        // Keep a complete current build if storage evicted the rollback copy.
+        // An interrupted launch gets one safe boot before retrying the update.
+        const interrupted = this.state.pending && previous && retryBuild !== current?.build;
+        const fallback = interrupted ? previous : current || previous;
+        let release;
         try {
             this.report('Checking for updates');
-            // A fresh install cannot fall back to a saved game on a slow
-            // connection. Give it the same timeout as the other downloads.
             const bytes = await Updates.read(this.base + 'version.json', 128 * 1024, () => {}, fallback ? 5500 : 30000);
-            const release = await Updates.validate(JSON.parse(new TextDecoder().decode(bytes)));
-            if (release.build === failed && fallback) {
+            release = await Updates.validate(JSON.parse(new TextDecoder().decode(bytes)));
+            if (interrupted && release.build === current?.build) {
+                throw new Error('The update was interrupted. It will retry on your next launch.');
+            }
+            if (release.build === this.state.failed && fallback) {
                 throw new Error('The last update could not start.');
             }
             if (fallback && Updates.versionNumber(release.version) < Updates.versionNumber(fallback.version)) {
                 throw new Error('The server has an older release.');
             }
-            if (release.build !== fallback?.build) await this.stage(release, fallback);
-            return {release};
+            const pack = release.build === fallback?.build
+                ? await this.assemble(release, true)
+                : await this.stage(release, fallback);
+            return {release, pack};
         } catch (error) {
-            if (!fallback) throw error;
-            return {release: fallback, warning: Updates.describe(error)};
+            // Never mix a new runtime with an old pack. If current data was
+            // damaged while offline, the previous cache can still be intact.
+            for (const saved of new Set([fallback, previous])) {
+                if (!saved || saved.build === release?.build) continue;
+                try {
+                    const pack = await this.assemble(saved, false);
+                    return {release: saved, pack, warning: Updates.describe(error)};
+                } catch (cacheError) {
+                    if (saved === previous || !previous) throw cacheError;
+                }
+            }
+            throw error;
         }
     }
 
     async confirm(release) {
-        if (this.state.pending && this.state.current.build === release.build) {
-            await this.commit({...this.state, pending: false});
+        if (this.state.pending) {
+            if (this.state.current?.build === release.build) {
+                await this.commit({...this.state, pending: false});
+            } else if (this.state.previous?.build === release.build) {
+                await this.commit({current: release});
+            }
         }
     }
 

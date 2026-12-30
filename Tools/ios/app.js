@@ -5,6 +5,13 @@ const base = new URL('./', location.href).href;
 const ipad = /iPad/.test(navigator.userAgent) ||
     (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 const iphone = /iPhone|iPod/.test(navigator.userAgent);
+// Decide before engine injection or the first context request. The renderer
+// cannot be changed on a canvas that already owns a WebGL context.
+globalThis.fightersCanvas2D = ipad || iphone;
+try {
+    const choice = sessionStorage.getItem('fighters:compatibility');
+    if (choice === 'yes' || choice === 'no') globalThis.fightersCanvas2D = choice === 'yes';
+} catch { /* Retain the platform default. */ }
 const standalone = navigator.standalone === true || matchMedia('(display-mode: standalone)').matches;
 if (ipad || iphone) {
     byId('device').textContent = (ipad ? 'iPadOS' : 'iOS') + (standalone ? ' · Home Screen' : ' · Web');
@@ -72,9 +79,12 @@ let bufferReady = false;
 const qualityKey = 'fighters:' + base + 'height';
 const retryKey = qualityKey + ':retry';
 let reducedLaunch = false;
+let retryBuild = null;
 try {
     reducedLaunch = sessionStorage.getItem(retryKey) === 'low';
+    if (reducedLaunch) retryBuild = sessionStorage.getItem(retryKey + ':build');
     sessionStorage.removeItem(retryKey);
+    sessionStorage.removeItem(retryKey + ':build');
 } catch { /* Storage is optional for the one-launch recovery setting. */ }
 let maxLines = 720;
 if (fixedBuffer) {
@@ -113,7 +123,7 @@ function fitArena() {
     }
 }
 
-async function startGodot(release, updates) {
+async function startGodot(release, pack) {
     const path = '_runtime/' + release.build + '/game';
     window.sdmsVersion = release.version;
     window.sdmsBuild = release.build;
@@ -135,26 +145,10 @@ async function startGodot(release, updates) {
         args: ['--main-pack', 'game.pck'],
         onExit: () => message('Game closed', 'Tap below to relaunch FIGHTERS.')
     });
-    // Use the engine's explicit startup steps so the pack is read into one
-    // known-size buffer. Keep its virtual filename independent of the build.
+    // Pass the verified ArrayBuffer directly to Godot's immutable pack
+    // mount. Passing a typed array instead makes a full copy in the engine.
     await engine.init(path);
-    // Fill the pack directly from Cache Storage. Streaming the entire file
-    // through WebKit's service worker can buffer a second copy of the pack.
-    const file = release.files.find(file => file.name === 'game.pck');
-    const pack = new Uint8Array(file.bytes);
-    let offset = 0;
-    for (const part of file.parts) {
-        const key = updates.partURL(part);
-        const bytes = await (await updates.cache.match(key))?.arrayBuffer();
-        if (!bytes || bytes.byteLength !== part.bytes || await Updates.hash(bytes) !== part.sha256) {
-            await updates.cache.delete(key);
-            throw new Error('A cached game file is damaged. Retry to download it again.');
-        }
-        pack.set(new Uint8Array(bytes), offset);
-        offset += bytes.byteLength;
-        report('Loading game', offset, file.bytes);
-    }
-    await engine.preloadFile(pack.buffer, 'game.pck');
+    await engine.preloadFile(pack, 'game.pck');
     report('Entering the dojo');
     await engine.start();
     await ready;
@@ -171,7 +165,7 @@ async function launch() {
             if (!lock) throw new Error('Close the other FIGHTERS window before launching here.');
             navigator.storage?.persist?.().catch(() => {});
             const updates = new Updates(base, report);
-            const {release, warning} = await updates.prepare();
+            const {release, pack, warning} = await updates.prepare(retryBuild);
             if (warning) {
                 report('Using saved version ' + release.version);
                 byId('detail').textContent = warning;
@@ -194,18 +188,22 @@ async function launch() {
                 }, {capture: true, once: true});
             });
             try {
-                await deadline(Promise.race([startGodot(release, updates), lost]), 120000,
+                await deadline(Promise.race([startGodot(release, pack), lost]), 120000,
                     'The game took too long to start.');
             } catch (error) {
-                if (updates.state.pending && await updates.rollback()) {
-                    throw new Error('Update could not start. Try again to open the previous version.');
-                }
                 // WebKit can fail createProgram before dispatching the loss event.
-                if (graphicsLost || (error instanceof TypeError &&
-                    byId('canvas').getContext('webgl2')?.isContextLost())) {
+                const graphicsFailure = graphicsLost || (!globalThis.fightersCanvas2D &&
+                    error instanceof TypeError && byId('canvas').getContext('webgl2')?.isContextLost());
+                // Let a GL failure retry this exact verified build once with
+                // Canvas 2D before falling back to the previous version.
+                if (graphicsFailure && !globalThis.fightersCanvas2D) {
                     message('Graphics unavailable', graphicsError);
                     return;
                 }
+                if (updates.state.pending && await updates.rollback()) {
+                    throw new Error('Update could not start. Try again to open the previous version.');
+                }
+                if (graphicsFailure) return message('Graphics unavailable', graphicsError);
                 throw error;
             }
             await updates.confirm(release).catch(console.warn);
@@ -233,7 +231,11 @@ async function launch() {
 
 byId('retry').onclick = () => {
     if (byId('retry').dataset.low === 'yes') {
-        try { sessionStorage.setItem(retryKey, 'low'); } catch { /* Retry normally. */ }
+        try {
+            sessionStorage.setItem(retryKey, 'low');
+            sessionStorage.setItem('fighters:compatibility', 'yes');
+            if (!globalThis.fightersCanvas2D) sessionStorage.setItem(retryKey + ':build', window.sdmsBuild);
+        } catch { /* Retry normally. */ }
     }
     if (standalone) return location.reload();
     location.replace('./?play');

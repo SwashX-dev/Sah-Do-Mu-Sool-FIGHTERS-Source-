@@ -31,6 +31,38 @@ def compact(obj):
     return json.dumps(obj, separators=(",", ":"))
 
 
+def canvas_stream(js):
+    # Keep this adapter atomic and specific to the 4.7.2 Web template. A
+    # template change must never pair a replacement draw with an old shader.
+    hooks = {
+        b"GLctx.attachShader(GL.programs[program],GL.shaders[shader])":
+            b"if(GL.shaders[shader].sdmsStream)GL.programs[program].sdmsStream=true;",
+        b"GLctx.bindVertexArray(GL.vaos[vao])":
+            b"GLctx.sdmsVao=GL.vaos[vao]||GLctx;",
+        b"GLctx.bindBuffer(target,GL.buffers[buffer])":
+            b"if(target===34962)GLctx.sdmsArray=GL.buffers[buffer];"
+            b"if(target===35345)GLctx.sdmsUniform=GL.buffers[buffer];",
+        b"GLctx.bindBufferBase(target,index,GL.buffers[buffer])":
+            b"if(target===35345)GLctx.sdmsUniform=GL.buffers[buffer];",
+        b"GLctx.bindBufferRange(target,index,GL.buffers[buffer],offset,ptrsize)":
+            b"if(target===35345)GLctx.sdmsUniform=GL.buffers[buffer];",
+        b"GLctx.vertexAttribPointer(index,size,type,!!normalized,stride,ptr)":
+            b"if(index===8&&stride===128){const v=GLctx.sdmsVao||GLctx;"
+            b"v.sdmsBuffer=GLctx.sdmsArray;v.sdmsOffset=ptr;}",
+        b"GLctx.drawElementsInstanced(mode,count,type,indices,primcount)":
+            (HERE / "sprite_stream.js").read_bytes(),
+    }
+    marker = b"GLctx.shaderSource(GL.shaders[shader],source)"
+    if any(js.count(k) != 1 for k in [marker, *hooks]):
+        return js
+    for call, before in hooks.items():
+        js = js.replace(call, before + call)
+    return js.replace(marker, (
+        br'if(!globalThis.fightersCanvas2D&&source.includes("uniform CanvasStream {")){'
+        br'GL.shaders[shader].sdmsStream=true;source=source.replace("#version 300 es","#version 300 es\n#define CANVAS_STREAM");}'
+    ) + marker)
+
+
 def split(src, parts):
     chunks = []
     if src.name == "game.js":
@@ -65,6 +97,7 @@ def split(src, parts):
                 b'if(source.includes("in highp vec4 attrib_A;"))source=' + vert +
                 b';else if(source.includes("out vec4 frag_color;"))source=' + frag + b';}'
             ) + hook)
+            js = canvas_stream(js)
         stream = BytesIO(js)
     else:
         stream = src.open("rb")
@@ -79,7 +112,7 @@ def split(src, parts):
 
 
 def write_shell(site, version, size):
-    for name in ("app.js", "updates.js", "style.css", "manifest.webmanifest"):
+    for name in ("app.js", "updates.js", "canvas2d.js", "style.css", "manifest.webmanifest"):
         copyfile(HERE / name, site / name)
     for name in ("Anton-Regular.ttf", "OFL-Anton.txt", "Barlow-Medium.ttf", "OFL-Barlow.txt"):
         copyfile(ASSETS / "Fonts" / name, site / name)
