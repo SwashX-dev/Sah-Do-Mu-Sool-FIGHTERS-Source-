@@ -19,6 +19,23 @@ def sim(*args):
     return subprocess.check_output(["xcrun", "simctl", *args], text=True, timeout=timeout).strip()
 
 
+def graphics_failure():
+    # Only inspect the isolated runner's simulator GPU report. Keep fault
+    # symbols and library names, never full process dumps or local paths.
+    root = Path.home() / "Library/Logs/DiagnosticReports"
+    for file in sorted(root.glob("*WebKit*GPU*.ips"), key=lambda f: f.stat().st_mtime, reverse=True)[:2]:
+        try:
+            data = json.loads(file.read_text().split("\n", 1)[1])
+            print("Simulator GPU exception", data.get("exception"), data.get("termination"))
+            images = data["usedImages"]
+            for thread in data["threads"]:
+                if thread.get("triggered"):
+                    for frame in thread["frames"][:25]:
+                        print(images[frame["imageIndex"]].get("name"), frame.get("symbol"), frame.get("imageOffset"))
+        except (OSError, ValueError, KeyError, IndexError):
+            print("No usable GPU fault symbols")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--site", type=Path, required=True)
@@ -246,6 +263,7 @@ def main():
             (args.out / "status.json").write_text(json.dumps(result))
             version = json.loads((args.site / "version.json").read_text())["version"]
             if result.get("phase") != "playing" or result.get("version") != version:
+                graphics_failure()
                 try:
                     print(sim("spawn", udid, "log", "show", "--last", "6m", "--style", "compact",
                               "--predicate", 'eventMessage CONTAINS[c] "WebGL" OR eventMessage CONTAINS[c] "GPU process" '
