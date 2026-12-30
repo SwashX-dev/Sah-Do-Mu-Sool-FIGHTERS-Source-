@@ -110,7 +110,7 @@ const TEXT := {
 	"version": "Different game versions. Yours is %s, the host has %s.",
 	"protocol": "Different network versions. Both players need the latest update.",
 	"content": "Game files do not match the host's. Both players need the same, unmodified version.",
-	"connect_failed": "Found the room but could not connect directly. One of the networks blocks peer-to-peer traffic.",
+	"connect_failed": "Room found, but the direct connection failed. Try joining again or switch to another trusted network.",
 	"unsupported": "Online play needs WebRTC, which is not available on this system.",
 	"offline": "This device is offline. Check your internet connection.",
 	"insecure": "The matchmaking server has an unencrypted ws:// address, which browsers block on secure pages. It needs wss://.",

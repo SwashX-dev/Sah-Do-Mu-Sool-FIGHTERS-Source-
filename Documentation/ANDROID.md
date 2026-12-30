@@ -40,7 +40,7 @@ The 2.2.1 download is about **1.25 GB**. One file contains the game, all 40 aren
 
 The touch controls hide when you use a supported gamepad. Touch the screen to return to touch input. Swipe to scroll long lists. If your phone's keyboard stays closed, an in-game keyboard appears. **Done** fills the field. Tap **Join**, **Save** or **Send** separately to confirm. **Cancel** or Android Back discards the draft.
 
-## Play with friends on Android, Windows, Mac or Linux
+## Play with friends across platforms
 
 1. Check the game version on each title screen. Everyone in the room needs the same version, including players on other platforms.
 2. One player opens **Play → Create Room**, chooses the rules and creates the room. Tap **Copy** next to the six-character room code and share it privately.

@@ -10,7 +10,7 @@ const HIDDEN_TICK_MS := 500
 ## Sentences that differ in a browser, see Net.TEXT.
 const TEXT := {
 	"network": "Could not reach the matchmaking network. Check your connection, and whether an ad blocker or firewall stops it.",
-	"connect_failed": "Found the room but could not connect directly. A VPN, a browser extension or one of the networks blocks peer-to-peer traffic.",
+	"connect_failed": "Room found, but the direct connection failed. Keep the game open and try again. Some networks block peer connections.",
 	"unsupported": "This browser has WebRTC turned off, and online play needs it. Turn it on or try another browser.",
 	"protocol": "Different network versions. Reload this page to get the latest version. The host needs it too.",
 	"content": "Game files do not match the host's. Reload this page to get the latest version.",
