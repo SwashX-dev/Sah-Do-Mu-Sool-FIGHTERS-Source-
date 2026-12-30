@@ -55,10 +55,15 @@ def split(src, parts):
         if js.count(hook) == 1:
             js = js.replace(hook, br'if(source.includes("#define MAX_FORWARD_LIGHTS ")&&source.includes("#define USE_RADIANCE_MAP")&&source.includes("#define BASE_PASS"))source=source.replace("#define BASE_PASS","#define BASE_PASS\n#define MODE_UNSHADED");' + hook)
         if js.count(hook) == 1 and grayscale_fonts():
+            # Only the stock rectangle variant. Leave custom materials,
+            # particles, meshes, primitives and lit passes to the engine.
+            vert, frag = [compact((HERE / name).read_text("utf8")).encode()
+                          for name in ("sprite.vert", "sprite.frag")]
             js = js.replace(hook, (
-                b'if(source.includes("#define DISABLE_LIGHTING")&&source.includes("out vec4 frag_color;"))'
-                b'source=source.replace("#define INSTANCE_FLAGS_USE_MSDF uint(1 << 6)","#define INSTANCE_FLAGS_USE_MSDF 0u")'
-                b'.replace("#define INSTANCE_FLAGS_USE_LCD uint(1 << 7)","#define INSTANCE_FLAGS_USE_LCD 0u");'
+                br'if(source.startsWith("#version 300 es\n#define DISABLE_LIGHTING\n\n#define MAX_GLOBAL_SHADER_UNIFORMS ")'
+                b'&&source.includes("INSTANCE_FLAGS_TRANSPOSE_RECT")){'
+                b'if(source.includes("in highp vec4 attrib_A;"))source=' + vert +
+                b';else if(source.includes("out vec4 frag_color;"))source=' + frag + b';}'
             ) + hook)
         stream = BytesIO(js)
     else:
