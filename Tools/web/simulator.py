@@ -20,6 +20,26 @@ def sim(*args):
     return subprocess.check_output(["xcrun", "simctl", *args], text=True, timeout=timeout).strip()
 
 
+def screenshot(udid, path):
+    previous = path.stat().st_mtime_ns if path.exists() else None
+    try:
+        sim("io", udid, "screenshot", str(path))
+    except subprocess.TimeoutExpired:
+        # Some hosted simulators finish the PNG but hang closing the command.
+        # Check the file from this invocation with Apple's image decoder.
+        if not path.is_file() or path.stat().st_mtime_ns == previous:
+            raise
+        if not path.read_bytes().endswith(b"\x00\x00\x00\x00IEND\xaeB\x60\x82"):
+            raise
+        info = subprocess.check_output(["sips", "-g", "pixelWidth", "-g", "pixelHeight", str(path)],
+                                       timeout=15, text=True)
+        if not all(any(line.strip().startswith(key) and line.split()[-1].isdecimal()
+                       and int(line.split()[-1]) > 0 for line in info.splitlines())
+                   for key in ("pixelWidth:", "pixelHeight:")):
+            raise
+        print("simctl timed out after writing the device screenshot", flush=True)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--site", type=Path, required=True)
@@ -174,7 +194,7 @@ def main():
                 if not done.is_set() and i < 27:
                     continue
                 try:
-                    sim("io", udid, "screenshot", str(args.out / f"{args.device}-{i}.png"))
+                    screenshot(udid, args.out / f"{args.device}-{i}.png")
                 except (subprocess.TimeoutExpired, subprocess.CalledProcessError):
                     if done.is_set():
                         raise
