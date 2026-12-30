@@ -17,8 +17,8 @@ permissions:
   contents: read
 
 concurrency:
-  group: apple-web-${{ github.event_name }}
-  cancel-in-progress: true
+  group: apple-web-${{ github.event_name == 'push' && github.sha || 'publication' }}
+  cancel-in-progress: false
 
 jobs:
   build:
