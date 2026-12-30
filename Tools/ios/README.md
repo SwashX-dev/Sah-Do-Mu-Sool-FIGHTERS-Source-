@@ -39,8 +39,13 @@ Use Python Playwright with its Chromium browser or supply `--browser` pointing t
 python3 Tools/ios/qa/test_updates.py
 python3 Tools/ios/qa/test_updates.py --webkit
 python3 Tools/ios/qa/smoke.py --site "$WORK/site" --screenshot "$WORK/smoke.png"
+python3 Tools/ios/qa/smoke.py --site "$WORK/site" --webkit
 ```
 
-The updater tests use small fixtures for controlled failures. Install Playwright WebKit for the second run. The smoke test loads the real game and taps through the welcome screen. The [publication workflow](../../Documentation/RELEASING.md#apple-mobile-web) also runs Quick Play on iPhone and iPad simulators and captures the game canvas before and after simultaneous touches.
+The updater tests use small fixtures for controlled failures. Install Playwright WebKit for the `--webkit` runs. The smoke tests suspend the game mixer, tap Continue and check for nonzero output samples. WebKit needs a working Web Audio output. On a headless Linux runner, start PulseAudio with `pulseaudio --start --exit-idle-time=-1` to use a virtual output.
+
+The [publication workflow](../../Documentation/RELEASING.md#apple-mobile-web) also checks the Intro Class arena, pause menu and Quick Play on iPhone and iPad simulators. Synthetic touches can exercise controls without granting Safari permission to start audio.
+
+Keep the renderer and gesture handler in the hashed runtime so cached launchers get fixes on their next update. The export stages web-specific audio and menu settings in a separate project. The workflow writes the original Founders release metadata to `founders.json` after packaging, outside the service worker cache. This lets the live site read the fresh HTTP date on its own origin.
 
 On physical hardware, check first launch, rotation, keyboard, sound after a tap, simultaneous touch controls, an offline cold start and an upgrade with an existing disposable profile.

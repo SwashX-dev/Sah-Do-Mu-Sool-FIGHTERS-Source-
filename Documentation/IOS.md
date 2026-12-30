@@ -39,6 +39,8 @@ Stay in the app during the match. Switching apps or locking the screen can suspe
 
 Open the app from the same icon when you have a connection. It checks for updates at launch, downloads changed files and verifies them before switching versions. Save data stays separate. Updates wait until the next launch if you’re in a match. A complete cached copy lets you play solo offline.
 
+- **White screen behind the Story controls** — Finish or leave the mission, close all FIGHTERS windows, then reopen the same icon on Wi-Fi. The rendering and audio fixes are part of the iOS edition of 2.2.1. The version number stays the same.
+- **No sound** — Tap the game after it opens or after returning from another app. Check the device’s media volume and audio output, then check **Settings → Audio → Overall volume**, **Music** and **Sound effects** in the game.
 - **Low storage** — Free space outside FIGHTERS. An update may need room for both versions at once.
 - **Interrupted download** — Reconnect to Wi-Fi and tap **Try again**. Verified parts can be reused. If the previous version opens, relaunch when your connection is stable.
 - **Slow gameplay or heat** — Choose **Settings → Graphics** and select **Low**. Close and reopen FIGHTERS to apply the change. Low caps the resolution at 540p, Medium at 720p and High at 1080p.

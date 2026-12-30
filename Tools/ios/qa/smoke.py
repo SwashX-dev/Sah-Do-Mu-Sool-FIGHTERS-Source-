@@ -55,18 +55,26 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--site", type=Path, required=True)
     parser.add_argument("--browser", help="Optional path to a Chromium executable")
+    parser.add_argument("--webkit", action="store_true", help="Exercise standalone touch and audio with WebKit")
     parser.add_argument("--screenshot")
     args = parser.parse_args()
     with serve(args.site.resolve()) as (url, server), sync_playwright() as p:
-        browser = launch(p, args.browser)
-        page = browser.new_page(viewport={"width": 844, "height": 390}, has_touch=True, is_mobile=True)
+        browser = p.webkit.launch(headless=True) if args.webkit else launch(p, args.browser)
+        ua = p.devices["iPhone 13"]["user_agent"] if args.webkit else None
+        page = browser.new_page(viewport={"width": 844, "height": 390}, has_touch=True, is_mobile=True,
+                                user_agent=ua)
+        if args.webkit:
+            page.add_init_script("Object.defineProperty(navigator,'standalone',{get:()=>true})")
         # A running AudioContext may still be completely silent. Observe
         # samples sent to the speakers without modifying the output chain.
         page.add_init_script(path=Path(__file__).resolve().parents[2] / "web/audio_probe.js")
         page.on("console", lambda msg: print(msg.text[:400], flush=True) if msg.type in ("error", "warning") else None)
         page.on("pageerror", lambda exc: print("Page error", exc, flush=True))
         page.goto(url)
-        page.locator("#play").click()
+        if args.webkit:
+            assert page.evaluate("fightersCanvas2D") and page.locator("#install").is_hidden()
+        else:
+            page.locator("#play").click()
         check(page)
         # The engine can signal readiness while the display is frozen.
         # Read both dedication pages and check the text area, excluding
@@ -78,9 +86,17 @@ def main():
         first = capture()
         if args.screenshot:
             first.save(args.screenshot)
-        page.evaluate("async () => {await mix.outputs[0].context.suspend(); mix.peak=0}")
+        print("Audio before touch", page.evaluate("mix.outputs.map(m => m.context.state)"))
+        page.evaluate("""async () => {
+            const ctx = mix.outputs[0].context;
+            if (ctx.state === 'running') await ctx.suspend();
+            mix.peak=0;
+        }""")
         page.touchscreen.tap(716, 329)
-        page.wait_for_function("mix.outputs[0].context.state==='running' && mix.peak>0.001", timeout=15000)
+        try:
+            page.wait_for_function("mix.outputs[0].context.state==='running' && mix.peak>0.001", timeout=15000)
+        finally:
+            print("Audio after touch", page.evaluate("[mix.outputs[0].context.state, mix.peak]"))
         print("Mixer resumed with peak", page.evaluate("mix.peak"))
         page.wait_for_timeout(2000)
         second = capture()
