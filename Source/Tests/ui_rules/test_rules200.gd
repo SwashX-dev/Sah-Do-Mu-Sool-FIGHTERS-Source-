@@ -81,6 +81,9 @@ func _run() -> void:
 	await _room()
 	var sections := PackedStringArray(["rules", "fighters", "offline", "editor", "create", "room"])
 	check(finished == sections, "every section ran to its end (%s)" % ", ".join(finished))
+	# Let the mixer retire the menu stream before SceneTree tears down.
+	root.get_node("AudioDirector").stop_music(0.0)
+	await create_timer(0.6).timeout
 	print("RULES200: %d passed, %d failed" % [passed, failed])
 	quit(1 if failed else 0)
 
