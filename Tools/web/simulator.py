@@ -201,10 +201,15 @@ def main():
             if result.get("phase") != "playing" or result.get("version") != version:
                 graphics_failure()
                 try:
-                    print(sim("spawn", udid, "log", "show", "--last", "6m", "--style", "compact",
-                              "--predicate", 'eventMessage CONTAINS[c] "WebGL" OR eventMessage CONTAINS[c] "GPU process" '
-                              'OR eventMessage CONTAINS[c] "GPUProcess" OR process == "com.apple.WebKit.GPU" '
-                              'OR eventMessage CONTAINS[c] "context lost" OR eventMessage CONTAINS[c] "GPU timeout"')[-8000:])
+                    diagnostic = sim("spawn", udid, "log", "show", "--last", "8m", "--style", "compact",
+                        "--predicate", 'eventMessage CONTAINS[c] "GPUProcessProxy::gpuProcessExited" OR '
+                        'eventMessage CONTAINS[c] "com.apple.WebKit.GPU" OR eventMessage CONTAINS[c] "WebGL" OR '
+                        '(process == "com.apple.WebKit.GPU" AND (messageType == error OR messageType == fault))')
+                    keywords = ("crash", "killed", "webgl", "terminat", "exited", "exc_", "reason:", "memory pressure",
+                                "failure", "failed", "invalid", "abort", "violation", "gpu timeout")
+                    for line in diagnostic.splitlines():
+                        if any(key in line.lower() for key in keywords):
+                            print(line[:400])
                 except subprocess.SubprocessError:
                     print("No simulator graphics diagnostics available")
                 raise SystemExit("Safari did not confirm the packaged game launch")

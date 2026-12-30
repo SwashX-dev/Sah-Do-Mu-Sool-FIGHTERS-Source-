@@ -47,13 +47,19 @@ def split(src, parts):
         offscreen = b"contextAttributes.renderViaOffscreenBackBuffer=true"
         if js.count(offscreen) == 1 and b"contextAttributes.explicitSwapControl&&!" in js:
             js = js.replace(offscreen, b"contextAttributes.preserveDrawingBuffer=true")
-        # Use standard 8-bit color for the 2D scene's empty render target.
-        # Leave image uploads and pixel-buffer transfers in their own format.
-        allocate = b"var _emscripten_glTexImage2D=(target,level,internalFormat,width,height,border,format,type,pixels)=>{"
-        if js.count(allocate) == 1:
-            js = js.replace(allocate, allocate +
-                b"if(!pixels&&!GLctx.currentPixelUnpackBufferBinding&&internalFormat===GLctx.RGB10_A2"
-                b"&&format===GLctx.RGBA){internalFormat=GLctx.RGBA8;type=GLctx.UNSIGNED_BYTE;}")
+        # Give WebKit views bounded to the upload instead of a view spanning
+        # the full WebAssembly heap. Keep pixel buffers and packed formats
+        # on the original transfer path.
+        js = js.replace(b"GLctx.bufferData(target,HEAPU8,usage,data,size)",
+                        b"GLctx.bufferData(target,HEAPU8.subarray(data,data+size),usage)")
+        js = js.replace(b"GLctx.bufferSubData(target,offset,HEAPU8,data,size)",
+                        b"GLctx.bufferSubData(target,offset,HEAPU8.subarray(data,data+size))")
+        upload = b"GLctx.texImage2D(target,level,internalFormat,width,height,border,format,type,heap,index)"
+        if b"var emscriptenWebGLGetTexPixelData=" in js:
+            js = js.replace(upload,
+                b"if(type===GLctx.UNSIGNED_BYTE&&(format===GLctx.RGB||format===GLctx.RGBA||format===GLctx.LUMINANCE_ALPHA))"
+                b"GLctx.texImage2D(target,level,internalFormat,width,height,border,format,type,"
+                b"emscriptenWebGLGetTexPixelData(type,format,width,height,pixels,internalFormat));else " + upload)
         # This game is entirely 2D. Godot 4.7.2 still synchronously compiles
         # two expensive default spatial lighting programs during startup.
         # Use Godot's unshaded variant for those passes only, keeping canvas
