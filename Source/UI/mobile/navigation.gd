@@ -71,7 +71,7 @@ func _in_game() -> bool:
 
 func go_back() -> void:
 	cancel_touch()
-	if DisplayServer.has_feature(DisplayServer.FEATURE_VIRTUAL_KEYBOARD) and DisplayServer.virtual_keyboard_get_height() > 0:
+	if not OS.has_feature("web") and DisplayServer.has_feature(DisplayServer.FEATURE_VIRTUAL_KEYBOARD) and DisplayServer.virtual_keyboard_get_height() > 0:
 		DisplayServer.virtual_keyboard_hide()
 		var f := get_viewport().gui_get_focus_owner()
 		if f is LineEdit:
@@ -276,6 +276,10 @@ func _process(delta: float) -> void:
 ## Keep the entire focused field above the IME. Use the actual keyboard height
 ## so floating and hardware keyboards do not displace the page.
 func _keyboard() -> void:
+	# Safari resizes its visual viewport. Godot Web supports keyboard input
+	# but doesn't implement virtual_keyboard_get_height().
+	if OS.has_feature("web"):
+		return
 	var top := _top()
 	var field := get_viewport().gui_get_focus_owner() as LineEdit
 	if top != _ime_root or field == null:

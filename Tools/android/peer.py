@@ -52,7 +52,12 @@ textures/vram_compression/import_etc2_astc=true
         peer = peer.replace(token, "get_tree()." + token)
     # Android truncates individual Godot log lines. Only emit the fields the
     # verifier consumes, split well below the limit, with an explicit end.
-    peer = peer.replace('out["diagnostics"] = net.diagnostics', '''var report := JSON.stringify({"errors":out.errors, "states":out.states, "sim":out.get("sim"), "rounds":out.rounds, "result_agreed":out.get("result_agreed"), "back_in_lobby":out.get("back_in_lobby")})
+    peer = peer.replace('out["diagnostics"] = net.diagnostics', '''var timings := {}
+\tfor key in net.diagnostics:
+\t\tif key.ends_with("_ms") or key.begins_with("local_") or key.begins_with("remote_"):
+\t\t\tif typeof(net.diagnostics[key]) == TYPE_INT:
+\t\t\t\ttimings[key] = net.diagnostics[key]
+\tvar report := JSON.stringify({"diagnostics":timings, "errors":out.errors, "states":out.states, "sim":out.get("sim"), "rounds":out.rounds, "result_agreed":out.get("result_agreed"), "back_in_lobby":out.get("back_in_lobby")})
 \tfor pos in range(0, report.length(), 640):
 \t\tprint("REPORTPART ", report.substr(pos, 640))
 \tprint("REPORTDONE")''')
