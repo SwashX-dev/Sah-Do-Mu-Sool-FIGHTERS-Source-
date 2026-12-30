@@ -32,8 +32,11 @@ def main():
     def version(row):
         return tuple(map(int, row[0].split(".iOS-")[1].split("-")))
 
-    # Prefer a standard display over a Pro Max or a 13-inch Pro on a VM.
-    runtime, device = max(available, key=lambda row: (version(row),
+    # Cover two generations where hosted images provide an older runtime.
+    print("Available runtimes", sorted({row[0] for row in available}), flush=True)
+    older = [row for row in available if version(row)[0] == 18]
+    choices = older if args.device == "iPad" and older else available
+    runtime, device = max(choices, key=lambda row: (version(row),
         row[1]["name"].startswith("iPhone 17") or "iPad mini" in row[1]["name"],
         "Pro" not in row[1]["name"]))
     print(runtime, device["name"], flush=True)
@@ -70,10 +73,14 @@ def main():
         gl.linkProgram(p);
         if (!gl.getProgramParameter(p,gl.LINK_STATUS)) return 'Link failed '+gl.getProgramInfoLog(p);
         gl.useProgram(p);
-        gl.drawArrays(gl.POINTS,0,1);
+        // Use the same indexed, instanced draw entry point as the game.
+        gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,gl.createBuffer());
+        gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,new Uint32Array([0]),gl.STATIC_DRAW);
+        gl.drawElementsInstanced(gl.POINTS,1,gl.UNSIGNED_INT,0,1);
         const rgba=new Uint8Array(4);
         gl.readPixels(2,2,1,1,gl.RGBA,gl.UNSIGNED_BYTE,rgba);
-        return 'RGBA '+rgba.join(',')+' GL error '+gl.getError()+' lost '+gl.isContextLost();
+        return 'RGBA '+rgba.join(',')+' GL error '+gl.getError()+' lost '+gl.isContextLost()+
+          ' renderer '+gl.getParameter(gl.RENDERER);
       } catch(e) {
         return String(e)+' lost '+gl.isContextLost();
       } finally {
