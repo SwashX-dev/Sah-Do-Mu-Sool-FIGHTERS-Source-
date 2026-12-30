@@ -68,77 +68,7 @@ def main():
       sessionStorage.setItem('fighters:'+new URL('./',location.href).href+'height:retry','low');
     }
     const logs=[];
-    // Check the simulator's own renderer separately from the game canvas.
-    // A successful clear alone doesn't establish that it can compile shaders.
-    function graphicsProbe() {
-      const c=document.createElement('canvas');
-      c.width=c.height=4;
-      const gl=c.getContext('webgl2',{antialias:false});
-      if (!gl) return 'No WebGL 2';
-      try {
-        const p=gl.createProgram();
-        for (const [type,body] of [
-          [gl.VERTEX_SHADER,'void main(){gl_Position=vec4(0,0,0,1);gl_PointSize=4.;}'],
-          [gl.FRAGMENT_SHADER,'precision mediump float;out vec4 color;void main(){color=vec4(0,1,0,1);}']
-        ]) {
-          const s=gl.createShader(type);
-          gl.shaderSource(s,'#version 300 es\\n'+body);
-          gl.compileShader(s);
-          if (!gl.getShaderParameter(s,gl.COMPILE_STATUS)) return 'Shader failed '+gl.getShaderInfoLog(s);
-          gl.attachShader(p,s);
-        }
-        gl.linkProgram(p);
-        if (!gl.getProgramParameter(p,gl.LINK_STATUS)) return 'Link failed '+gl.getProgramInfoLog(p);
-        gl.useProgram(p);
-        // Use the same indexed, instanced draw entry point as the game.
-        gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,gl.createBuffer());
-        gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,new Uint32Array([0]),gl.STATIC_DRAW);
-        gl.drawElementsInstanced(gl.POINTS,1,gl.UNSIGNED_INT,0,1);
-        const rgba=new Uint8Array(4);
-        gl.readPixels(2,2,1,1,gl.RGBA,gl.UNSIGNED_BYTE,rgba);
-        return 'RGBA '+rgba.join(',')+' GL error '+gl.getError()+' lost '+gl.isContextLost()+
-          ' renderer '+gl.getParameter(gl.RENDERER);
-      } catch(e) {
-        return String(e)+' lost '+gl.isContextLost();
-      } finally {
-        gl.getExtension('WEBGL_lose_context')?.loseContext();
-      }
-    }
-    const graphics=graphicsProbe();
     let contextLoss='';
-    // Only this loopback test page gets the timing probe. Keep a compact
-    // trace of the final GPU operations if the simulator drops the context.
-    const trace={shaders:0,programs:0,draws:0,slow:[],loss:null,firstDraws:[]};
-    const proto=WebGL2RenderingContext.prototype;
-    for(const key of ['compileShader','linkProgram','getShaderParameter','getProgramParameter',
-        'drawElementsInstanced','drawArrays','texImage2D','texStorage2D','bufferData',
-        'blitFramebuffer','getUniformBlockIndex','getUniformLocation','getShaderInfoLog',
-        'getAttribLocation','getParameter','getBufferSubData','checkFramebufferStatus']) {
-      const original=proto[key];
-      proto[key]=function(...args) {
-        if (key==='compileShader') trace.shaders++;
-        if (key==='linkProgram') trace.programs++;
-        if (key.startsWith('draw')) trace.draws++;
-        const start=performance.now();
-        const value=original.apply(this,args);
-        // Time the first few completed draws on the simulator's software GPU.
-        // A later getShaderParameter can otherwise be blamed for a backlog
-        // of work that was actually submitted by the previous draw calls.
-        if (key.startsWith('draw') && trace.draws<=32 && !this.isContextLost()) {
-          if (/iPad/.test(navigator.userAgent) && trace.draws<=12) {
-            this.readPixels(0,0,1,1,this.RGBA,this.UNSIGNED_BYTE,new Uint8Array(4));
-          }
-          trace.firstDraws.push([trace.draws,trace.programs,args[4],Math.round(performance.now()-start)]);
-        }
-        const elapsed=Math.round(performance.now()-start);
-        if (elapsed>180) {
-          trace.slow.push([key,trace.programs,trace.shaders,elapsed]);
-          if(trace.slow.length>10) trace.slow.shift();
-        }
-        if (!trace.loss && this.isContextLost()) trace.loss=[key,trace.programs,trace.shaders,elapsed];
-        return value;
-      };
-    }
     document.getElementById('canvas').addEventListener('webglcontextlost',e=>{
         contextLoss=e.statusMessage||'lost';
     },true);
@@ -172,7 +102,7 @@ def main():
           }catch(e){record('Canvas capture failed', e)}
         }
         fetch('./__qa',{method:'POST',body:JSON.stringify({phase:document.body.dataset.phase,version:window.sdmsVersion,
-          graphics,contextLoss,trace,logs,launch:document.getElementById('loader').innerText,ua:navigator.userAgent})});
+          contextLoss,logs,launch:document.getElementById('loader').innerText,ua:navigator.userAgent})});
       }
     },500);
     </script>"""
@@ -228,6 +158,12 @@ def main():
             sim("boot", udid)
         try:
             sim("bootstatus", udid, "-b")
+            # Bring Safari to the foreground before asking it to handle a deep link.
+            # A cold boot can otherwise spend the whole openurl timeout loading SpringBoard.
+            try:
+                sim("launch", udid, "com.apple.mobilesafari")
+            except subprocess.SubprocessError:
+                print("Safari is still starting up")
             url = f"http://127.0.0.1:{server.server_port}{PREFIX}?play"
             # SpringBoard can time out while launching Safari on a cold VM.
             # Observe the HTTP request before attempting a second launch.
@@ -267,7 +203,7 @@ def main():
                 try:
                     print(sim("spawn", udid, "log", "show", "--last", "6m", "--style", "compact",
                               "--predicate", 'eventMessage CONTAINS[c] "WebGL" OR eventMessage CONTAINS[c] "GPU process" '
-                              'OR eventMessage CONTAINS[c] "GPUProcess" OR eventMessage CONTAINS[c] "jetsam" '
+                              'OR eventMessage CONTAINS[c] "GPUProcess" OR process == "com.apple.WebKit.GPU" '
                               'OR eventMessage CONTAINS[c] "context lost" OR eventMessage CONTAINS[c] "GPU timeout"')[-8000:])
                 except subprocess.SubprocessError:
                     print("No simulator graphics diagnostics available")
