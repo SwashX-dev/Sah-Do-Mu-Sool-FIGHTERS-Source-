@@ -7,6 +7,7 @@ Prints the path of the editor binary on the last line. Works on Windows, macOS a
 """
 import argparse
 import hashlib
+from http.client import IncompleteRead
 import os
 import stat
 import subprocess
@@ -37,10 +38,20 @@ def fetch(name: str, folder: Path) -> Path:
         partial = target.with_suffix(target.suffix + ".part")
         for attempt in range(4):
             try:
-                urllib.request.urlretrieve(BASE + name, partial)
+                # A stalled release-asset socket used to tie up a hosted Mac
+                # for its entire job. Bound idle time and retry from byte zero.
+                with urllib.request.urlopen(BASE + name, timeout=90) as response, partial.open("wb") as output:
+                    expected = response.headers.get("Content-Length")
+                    started = time.monotonic()
+                    while block := response.read(1024 * 1024):
+                        output.write(block)
+                        if os.environ.get("GITHUB_ACTIONS") == "true" and time.monotonic() - started > 420:
+                            raise TimeoutError("Hosted Godot download exceeded seven minutes")
+                    if expected is not None and output.tell() != int(expected):
+                        raise ConnectionError("Incomplete Godot download")
                 partial.replace(target)
                 break
-            except (urllib.error.URLError, TimeoutError, ConnectionError) as exc:
+            except (urllib.error.URLError, TimeoutError, ConnectionError, IncompleteRead) as exc:
                 partial.unlink(missing_ok=True)
                 if attempt == 3 or (isinstance(exc, urllib.error.HTTPError)
                                     and exc.code < 500 and exc.code not in (408, 429)):
