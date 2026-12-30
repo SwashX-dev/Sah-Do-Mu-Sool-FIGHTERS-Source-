@@ -83,7 +83,8 @@ def main():
     const proto=WebGL2RenderingContext.prototype;
     for(const key of ['compileShader','linkProgram','getShaderParameter','getProgramParameter',
         'drawElementsInstanced','drawArrays','texImage2D','texStorage2D','bufferData',
-        'blitFramebuffer','getUniformBlockIndex','getUniformLocation','getShaderInfoLog']) {
+        'blitFramebuffer','getUniformBlockIndex','getUniformLocation','getShaderInfoLog',
+        'getAttribLocation','getParameter','getBufferSubData','checkFramebufferStatus']) {
       const original=proto[key];
       proto[key]=function(...args) {
         if (key==='compileShader') trace.shaders++;
@@ -115,14 +116,24 @@ def main():
     }
     new MutationObserver(()=>record(document.getElementById("status").textContent))
       .observe(document.getElementById("status"),{childList:true});
-    setInterval(() => {
+    setInterval(async () => {
       if (sent) return;
       const phase=document.body.dataset.phase;
       const status=document.getElementById('status').textContent;
       if (phase==='playing'||phase==='stopped'||status!==last){
         sent=phase==='playing'||phase==='stopped';
         last=status;
-        fetch('./__qa',{method:'POST',body:JSON.stringify({phase,version:window.sdmsVersion,
+        // Simulators start upright. Keep the device screenshot with its
+        // rotation prompt and also capture the actual landscape game buffer.
+        if(phase==='playing'){
+          await new Promise(resolve=>setTimeout(resolve,2500));
+          try{
+            const canvas=document.getElementById('canvas');
+            const image=await new Promise(resolve=>canvas.toBlob(resolve));
+            if(image) await fetch('./__canvas',{method:'POST',body:image});
+          }catch(e){record('Canvas capture failed', e)}
+        }
+        fetch('./__qa',{method:'POST',body:JSON.stringify({phase:document.body.dataset.phase,version:window.sdmsVersion,
           graphics,contextLoss,trace,logs,launch:document.getElementById('loader').innerText,ua:navigator.userAgent})});
       }
     },500);
@@ -136,6 +147,14 @@ def main():
             super().__init__(*pos, directory=str(args.site), **kw)
 
         def do_POST(self):
+            if self.path == PREFIX + "__canvas":
+                length = int(self.headers["Content-Length"])
+                if not 0 < length <= 8 * 1024 * 1024:
+                    return self.send_error(413)
+                (args.out / "canvas.png").write_bytes(self.rfile.read(length))
+                self.send_response(204)
+                self.end_headers()
+                return
             if self.path != PREFIX + "__qa":
                 return self.send_error(404)
             result.update(json.loads(self.rfile.read(min(8192, int(self.headers["Content-Length"])))))

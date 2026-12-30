@@ -31,6 +31,12 @@ def split(src, parts):
         write = b"FS.writeFile(path,new Uint8Array(buffer))"
         if js.count(write) == 1 and b"if(canOwn)" in js:
             js = js.replace(write, b'FS.writeFile(path,new Uint8Array(buffer),{canOwn:path==="game.pck"})')
+        # The single-threaded export already presents on the main canvas.
+        # Keep its pixels across callbacks without allocating Emscripten's
+        # second color/depth buffer or blitting it onto itself on WebKit.
+        offscreen = b"contextAttributes.renderViaOffscreenBackBuffer=true"
+        if js.count(offscreen) == 1 and b"contextAttributes.explicitSwapControl&&!" in js:
+            js = js.replace(offscreen, b"contextAttributes.preserveDrawingBuffer=true")
         # This game is entirely 2D. Godot 4.7.2 still synchronously compiles
         # two expensive default spatial lighting programs during startup.
         # Use Godot's unshaded variant for those passes only, keeping canvas
