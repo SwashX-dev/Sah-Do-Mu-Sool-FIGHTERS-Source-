@@ -328,7 +328,7 @@ def cmd_smoke(args) -> None:
                    XDG_DATA_HOME=folder, XDG_CONFIG_HOME=folder, XDG_CACHE_HOME=folder)
         try:
             # Intel hosted Macs use Apple's software renderer for windowed checks.
-            limit = 1800 if args.window and sys.platform == "darwin" else 480
+            limit = 3000 if "--software-window" in command else 480
             if "--software-window" in command:
                 # Hosted Macs sometimes remain in the software GL driver for
                 # minutes. Record the app's main stack before the runner kills it.

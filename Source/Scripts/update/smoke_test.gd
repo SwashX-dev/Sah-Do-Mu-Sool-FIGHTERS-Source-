@@ -52,7 +52,9 @@ func _ready() -> void:
 func _watchdog() -> void:
 	# --fixed-fps advances the engine clock while the resource loader is
 	# waiting on real disk I/O. Apply the timeout in elapsed wall time.
-	var budget := 1750000 if OS.get_cmdline_user_args().has("--software-window") else TIME_LIMIT_MS
+	# Apple's hosted software renderer took 29 minutes to reach the last match.
+	# Leave time for its last shader compile and the return to the menu.
+	var budget := 2940000 if OS.get_cmdline_user_args().has("--software-window") else TIME_LIMIT_MS
 	var deadline := Time.get_ticks_msec() + budget
 	while Time.get_ticks_msec() < deadline:
 		await get_tree().create_timer(1.0, true, false, true).timeout
